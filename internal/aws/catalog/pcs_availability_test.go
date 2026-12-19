@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 // pcsStoredConfiguration deliberately enters below execute's native availability
@@ -43,6 +45,10 @@ func pcsStorageMutation(h *harness, ctx context.Context, operation string, input
 			return nil, err
 		}
 	}
+	// The engine clock moves on by one creation interval, so that earlier
+	// fixtures have finished creating.
+	h.now = h.now.Add(pcsSettleInterval)
+	defer func() { h.now = h.now.Add(pcsSettleInterval) }()
 	switch q.op.Kind {
 	case Create:
 		return q.create(0)
@@ -55,48 +61,97 @@ func pcsStorageMutation(h *harness, ctx context.Context, operation string, input
 	}
 }
 
-func TestPCSNativeUnavailableAdmissionPreservesConfiguration(t *testing.T) {
-	h, peer := newPCSHarness(t), newPCSHarness(t)
-	clusterInput := map[string]any{"clusterName": "pending", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}}
-	created := h.json1("pcs", "CreateCluster", clusterInput)
+func pcsNativeCluster(t *testing.T, h *harness, name string) string {
+	t.Helper()
+	created := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": name, "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
 	expect(t, created, 200, "")
-	parent := str(created.body["cluster"].(map[string]any)["id"])
-	expect(t, peer.json1("pcs", "CreateCluster", clusterInput), 200, "")
-	groupInput := map[string]any{"clusterIdentifier": parent, "computeNodeGroupName": "historical", "subnetIds": []any{"subnet-0a1b2c3d"}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 2}, "customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs"}
-	group := str(pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", groupInput)["computeNodeGroup"].(map[string]any)["id"])
-	refs := []any{map[string]any{"computeNodeGroupId": group}}
-	savedSettings := map[string]any{"slurmCustomSettings": []any{map[string]any{"parameterName": "PriorityTier", "parameterValue": "1"}}}
-	queueInput := map[string]any{"clusterIdentifier": parent, "queueName": "historical", "computeNodeGroupConfigurations": refs, "slurmConfiguration": savedSettings}
-	queue := str(pcsStoredConfiguration(t, h, "CreateQueue", queueInput)["queue"].(map[string]any)["id"])
-	// Admission probes use distinct unused names, so an old duplicate-name
-	// refusal cannot accidentally satisfy the provisioning oracle.
-	groupInput["computeNodeGroupName"] = "new-admission"
-	queueInput["queueName"] = "new-admission"
+	return str(created.body["cluster"].(map[string]any)["id"])
+}
+
+func pcsGroupInput(cluster, name string) map[string]any {
+	return map[string]any{"clusterIdentifier": cluster, "computeNodeGroupName": name, "subnetIds": []any{"subnet-0a1b2c3d"}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 2}, "customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs"}
+}
+
+// A resource is CREATING for the creation interval on the engine clock. While
+// its cluster is CREATING it admits no group or queue, and while a group or
+// queue is CREATING it cannot be updated. Refusals change nothing.
+func TestPCSCreatingResourcesRefuseAdmissionUntilActive(t *testing.T) {
+	h, peer := newPCSHarness(t), newPCSHarness(t)
+	parent := pcsNativeCluster(t, h, "pending")
+	pcsNativeCluster(t, peer, "pending")
 	before, other := groupCatalogFrame(t, h.db), groupCatalogFrame(t, peer.db)
-	cases := []struct {
+	h.now = h.now.Add(pcsSettleInterval - time.Millisecond)
+	refs := []any{map[string]any{"computeNodeGroupId": "pcs_anything"}}
+	for _, test := range []struct {
 		operation string
 		input     map[string]any
 	}{
-		{"CreateComputeNodeGroup", groupInput},
-		{"CreateQueue", queueInput},
-		{"UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": parent, "computeNodeGroupIdentifier": group, "amiId": "ami-0123"}},
-		{"UpdateQueue", map[string]any{"clusterIdentifier": parent, "queueIdentifier": queue, "computeNodeGroupConfigurations": refs}},
-	}
-	for _, test := range cases {
+		{"CreateComputeNodeGroup", pcsGroupInput(parent, "early")},
+		{"CreateQueue", map[string]any{"clusterIdentifier": parent, "queueName": "early", "computeNodeGroupConfigurations": refs}},
+	} {
 		t.Run(test.operation, func(t *testing.T) {
 			h.policy.deny["pcs:"+test.operation] = true
 			expect(t, h.json1("pcs", test.operation, test.input), 403, "AccessDeniedException")
 			delete(h.policy.deny, "pcs:"+test.operation)
 			response := h.json1("pcs", test.operation, test.input)
 			expect(t, response, 400, "ConflictException")
-			if response.body["resourceId"] != parent || response.body["resourceType"] != "cluster" || str(response.body["message"]) == "" {
+			if response.body["resourceId"] != parent || response.body["resourceType"] != "cluster" || !strings.Contains(str(response.body["message"]), "CREATING") {
 				t.Fatalf("invalid conflict shape: %v", response.body)
-			}
-			if !reflect.DeepEqual(before, groupCatalogFrame(t, h.db)) || !reflect.DeepEqual(other, groupCatalogFrame(t, peer.db)) {
-				t.Fatal("refused admission changed committed configuration")
 			}
 		})
 	}
+	got := h.json1("pcs", "GetCluster", map[string]any{"clusterIdentifier": parent})
+	if got.body["cluster"].(map[string]any)["status"] != "CREATING" || !reflect.DeepEqual(before, groupCatalogFrame(t, h.db)) || !reflect.DeepEqual(other, groupCatalogFrame(t, peer.db)) {
+		t.Fatal("refused admission or a read changed committed configuration")
+	}
+	h.now = h.now.Add(time.Millisecond)
+	got = h.json1("pcs", "GetCluster", map[string]any{"clusterIdentifier": parent})
+	if status := got.body["cluster"].(map[string]any); status["status"] != "ACTIVE" || status["modifiedAt"] == status["createdAt"] {
+		t.Fatalf("cluster not ACTIVE once its interval elapsed: %v", status)
+	}
+	if !reflect.DeepEqual(before, groupCatalogFrame(t, h.db)) {
+		t.Fatal("a read stored the lifecycle change")
+	}
+
+	made := h.json1("pcs", "CreateComputeNodeGroup", pcsGroupInput(parent, "fresh"))
+	expect(t, made, 200, "")
+	group := str(made.body["computeNodeGroup"].(map[string]any)["id"])
+	queue := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": parent, "queueName": "fresh", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
+	expect(t, queue, 200, "")
+	qid := str(queue.body["queue"].(map[string]any)["id"])
+	creating := map[string]map[string]any{
+		"UpdateComputeNodeGroup": {"clusterIdentifier": parent, "computeNodeGroupIdentifier": group, "amiId": "ami-0123"},
+		"UpdateQueue":            {"clusterIdentifier": parent, "queueIdentifier": qid, "computeNodeGroupConfigurations": []any{}},
+		"UpdateCluster":          {"clusterIdentifier": parent, "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}},
+	}
+	frame := groupCatalogFrame(t, h.db)
+	for operation, input := range creating {
+		response := h.json1("pcs", operation, input)
+		expect(t, response, 400, "ConflictException")
+		if !strings.Contains(str(response.body["message"]), "CREATING") || response.body["resourceId"] == nil {
+			t.Fatalf("%s: %v", operation, response.body)
+		}
+	}
+	if !reflect.DeepEqual(frame, groupCatalogFrame(t, h.db)) {
+		t.Fatal("refused updates changed committed configuration")
+	}
+	h.now = h.now.Add(pcsSettleInterval)
+	for operation, input := range creating {
+		expect(t, h.json1("pcs", operation, input), 200, "")
+	}
+}
+
+func TestPCSRefusedLookupsAndValidationChangeNothing(t *testing.T) {
+	h, peer := newPCSHarness(t), newPCSHarness(t)
+	parent := pcsNativeCluster(t, h, "stable")
+	pcsNativeCluster(t, peer, "stable")
+	h.now = h.now.Add(pcsSettleInterval)
+	group := str(h.json1("pcs", "CreateComputeNodeGroup", pcsGroupInput(parent, "stable")).body["computeNodeGroup"].(map[string]any)["id"])
+	h.now = h.now.Add(pcsSettleInterval)
+	refs := []any{map[string]any{"computeNodeGroupId": group}}
+	queue := str(h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": parent, "queueName": "stable", "computeNodeGroupConfigurations": refs}).body["queue"].(map[string]any)["id"])
+	h.now = h.now.Add(pcsSettleInterval)
+	before, other := groupCatalogFrame(t, h.db), groupCatalogFrame(t, peer.db)
 	for _, missing := range []struct {
 		operation, kind string
 		input           map[string]any
@@ -105,6 +160,7 @@ func TestPCSNativeUnavailableAdmissionPreservesConfiguration(t *testing.T) {
 		{"UpdateQueue", "queue", map[string]any{"clusterIdentifier": parent, "queueIdentifier": "pcs_missing", "computeNodeGroupConfigurations": refs}},
 		{"UpdateComputeNodeGroup", "computeNodeGroup", map[string]any{"clusterIdentifier": parent, "computeNodeGroupIdentifier": "pcs_missing", "amiId": "ami-0123"}},
 		{"CreateQueue", "cluster", map[string]any{"clusterIdentifier": "pcs_missing", "queueName": "missing-parent", "computeNodeGroupConfigurations": refs}},
+		{"UpdateCluster", "cluster", map[string]any{"clusterIdentifier": "pcs_missing", "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}}},
 	} {
 		h.policy.deny["pcs:"+missing.operation] = true
 		denied := h.json1("pcs", missing.operation, missing.input)
@@ -127,41 +183,18 @@ func TestPCSNativeUnavailableAdmissionPreservesConfiguration(t *testing.T) {
 	if !reflect.DeepEqual(before, groupCatalogFrame(t, h.db)) || !reflect.DeepEqual(other, groupCatalogFrame(t, peer.db)) {
 		t.Fatal("refused lookup/validation changed stored configuration")
 	}
-	changedSettings := map[string]any{"slurmCustomSettings": []any{map[string]any{"parameterName": "PriorityTier", "parameterValue": "2"}}}
-	for _, includeEmptyAssociations := range []bool{false, true} {
-		body := map[string]any{"clusterIdentifier": parent, "queueIdentifier": queue, "slurmConfiguration": changedSettings}
-		if includeEmptyAssociations {
-			body["computeNodeGroupConfigurations"] = []any{}
-		}
-		response := h.json1("pcs", "UpdateQueue", body)
-		expect(t, response, 400, "ConflictException")
-		if response.body["resourceId"] != parent || response.body["resourceType"] != "cluster" {
-			t.Fatalf("queue configuration refusal did not identify the parent: %v", response.body)
-		}
-		if !reflect.DeepEqual(before, groupCatalogFrame(t, h.db)) || !reflect.DeepEqual(other, groupCatalogFrame(t, peer.db)) {
-			t.Fatal("refused queue settings changed committed configuration")
-		}
-	}
-	// A pending scheduler must not block authorized removal of only the old association.
-	detach := map[string]any{"clusterIdentifier": parent, "queueIdentifier": queue, "computeNodeGroupConfigurations": []any{}, "clientToken": "detach-saved"}
-	h.policy.deny["pcs:UpdateQueue"] = true
-	expect(t, h.json1("pcs", "UpdateQueue", detach), 403, "AccessDeniedException")
-	delete(h.policy.deny, "pcs:UpdateQueue")
-	if !reflect.DeepEqual(before, groupCatalogFrame(t, h.db)) {
-		t.Fatal("denied queue detachment changed committed configuration")
-	}
-	expect(t, h.json1("pcs", "UpdateQueue", detach), 200, "")
+	expect(t, h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": parent, "queueIdentifier": queue, "slurmConfiguration": map[string]any{"slurmCustomSettings": []any{map[string]any{"parameterName": "PriorityTier", "parameterValue": "2"}}}}), 200, "")
 	got := h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": parent, "queueIdentifier": queue})
-	expect(t, got, 200, "")
-	if !reflect.DeepEqual(got.body["queue"].(map[string]any)["slurmConfiguration"], savedSettings) {
-		t.Fatalf("detachment changed saved queue settings: %v", got.body)
+	if got.body["queue"].(map[string]any)["slurmConfiguration"] == nil {
+		t.Fatal("queue settings not stored")
 	}
-	if entries, ok := got.body["queue"].(map[string]any)["computeNodeGroupConfigurations"].([]any); !ok || len(entries) != 0 {
-		t.Fatalf("detach not persisted: %v", got.body)
+	for _, step := range []map[string]any{
+		{"op": "DeleteQueue", "in": map[string]any{"clusterIdentifier": parent, "queueIdentifier": queue}},
+		{"op": "DeleteComputeNodeGroup", "in": map[string]any{"clusterIdentifier": parent, "computeNodeGroupIdentifier": group}},
+		{"op": "DeleteCluster", "in": map[string]any{"clusterIdentifier": parent}},
+	} {
+		expect(t, h.json1("pcs", str(step["op"]), step["in"].(map[string]any)), 200, "")
 	}
-	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": parent, "computeNodeGroupIdentifier": group}), 200, "")
-	expect(t, h.json1("pcs", "DeleteQueue", map[string]any{"clusterIdentifier": parent, "queueIdentifier": queue}), 200, "")
-	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": parent}), 200, "")
 	if !reflect.DeepEqual(other, groupCatalogFrame(t, peer.db)) {
 		t.Fatal("cleanup changed peer")
 	}

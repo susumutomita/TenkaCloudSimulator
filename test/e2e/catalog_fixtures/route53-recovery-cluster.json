@@ -1,0 +1,35 @@
+{
+ "client": "route53-recovery-cluster",
+ "denied_status": 400,
+ "steps": [
+  {"op": "list_routing_controls", "args": {}, "expect": {"RoutingControls#count": 0}},
+  {"client": "route53-recovery-control-config", "op": "create_cluster", "args": {"ClusterName": "data-plane"}, "save": {"cluster": "Cluster.ClusterArn"}},
+  {"client": "route53-recovery-control-config", "op": "create_control_panel", "args": {"ClusterArn": "${cluster}", "ControlPanelName": "failover"}, "save": {"panel": "ControlPanel.ControlPanelArn"}},
+  {"client": "route53-recovery-control-config", "op": "create_routing_control", "args": {"ClusterArn": "${cluster}", "ControlPanelArn": "${panel}", "RoutingControlName": "east"}, "save": {"east": "RoutingControl.RoutingControlArn"}},
+  {"client": "route53-recovery-control-config", "op": "create_routing_control", "args": {"ClusterArn": "${cluster}", "ControlPanelArn": "${panel}", "RoutingControlName": "west"}, "save": {"west": "RoutingControl.RoutingControlArn"}},
+  {"client": "route53-recovery-control-config", "op": "create_safety_rule", "args": {"AssertionRule": {"ControlPanelArn": "${panel}", "Name": "one-region", "AssertedControls": ["${east}", "${west}"], "RuleConfig": {"Type": "ATLEAST", "Threshold": 1, "Inverted": false}, "WaitPeriodMs": 0}}, "save": {"rule": "AssertionRule.SafetyRuleArn"}},
+  {"op": "get_routing_control_state", "args": {"RoutingControlArn": "${east}"}, "expect": {"RoutingControlState": "Off", "RoutingControlName": "east"}},
+  {"op": "update_routing_control_state", "args": {"RoutingControlArn": "${east}", "RoutingControlState": "On"}},
+  {"op": "update_routing_control_state", "args": {"RoutingControlArn": "${east}", "RoutingControlState": "Off"}, "error": "ConflictException", "status": 400},
+  {"op": "update_routing_control_states", "args": {"UpdateRoutingControlStateEntries": [{"RoutingControlArn": "${west}", "RoutingControlState": "On"}, {"RoutingControlArn": "${east}", "RoutingControlState": "Off"}]}},
+  {"op": "update_routing_control_states", "args": {"UpdateRoutingControlStateEntries": [{"RoutingControlArn": "${west}", "RoutingControlState": "Off"}]}, "error": "ConflictException", "status": 400},
+  {"op": "update_routing_control_states", "args": {"UpdateRoutingControlStateEntries": [{"RoutingControlArn": "${west}", "RoutingControlState": "Off"}], "SafetyRulesToOverride": ["${rule}"]}},
+  {"op": "list_routing_controls", "args": {"ControlPanelArn": "${panel}"}, "expect": {"RoutingControls#count": 2, "RoutingControls[0].RoutingControlState": "Off"}},
+  {"op": "update_routing_control_state", "args": {"RoutingControlArn": "${east}", "RoutingControlState": "On"}}
+ ],
+ "isolation": [
+  {"op": "list_routing_controls", "args": {}, "expect": {"RoutingControls#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_routing_control_state", "args": {"RoutingControlArn": "${east}"}, "expect": {"RoutingControlState": "On"}},
+  {"op": "update_routing_control_state", "args": {"RoutingControlArn": "${east}", "RoutingControlState": "Off"}, "error": "ConflictException", "status": 400}
+ ],
+ "cleanup": [
+  {"client": "route53-recovery-control-config", "op": "delete_safety_rule", "args": {"SafetyRuleArn": "${rule}"}},
+  {"client": "route53-recovery-control-config", "op": "delete_routing_control", "args": {"RoutingControlArn": "${east}"}},
+  {"client": "route53-recovery-control-config", "op": "delete_routing_control", "args": {"RoutingControlArn": "${west}"}},
+  {"client": "route53-recovery-control-config", "op": "delete_control_panel", "args": {"ControlPanelArn": "${panel}"}},
+  {"client": "route53-recovery-control-config", "op": "delete_cluster", "args": {"ClusterArn": "${cluster}"}},
+  {"op": "list_routing_controls", "args": {}, "expect": {"RoutingControls#count": 0}}
+ ]
+}

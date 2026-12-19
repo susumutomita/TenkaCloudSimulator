@@ -37,13 +37,6 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 		input map[string]any
 		code  string
 	}{
-		{"dsql unprotected", dsqlCreateCluster, map[string]any{"deletionProtectionEnabled": false}, ""},
-		{"dsql default protection", dsqlCreateCluster, map[string]any{}, "ValidationException"},
-		{"dsql enable protection", dsqlClusterOptions, map[string]any{"deletionProtectionEnabled": true}, "ValidationException"},
-		{"dsql multi-Region", dsqlClusterOptions, map[string]any{"multiRegionProperties": map[string]any{}}, "ValidationException"},
-		{"dsql owned key", dsqlClusterOptions, map[string]any{"kmsEncryptionKey": "AWS_OWNED_KMS_KEY"}, ""},
-		{"dsql key ARN", dsqlClusterOptions, map[string]any{"kmsEncryptionKey": keyARN}, ""},
-		{"dsql key alias", dsqlClusterOptions, map[string]any{"kmsEncryptionKey": "alias/app"}, "ValidationException"},
 		{"timestream tables of a database", timestreamListTables, map[string]any{"DatabaseName": "db"}, ""},
 		{"timestream tables of the Region", timestreamListTables, map[string]any{}, "ValidationException"},
 		{"memorydb description only", memoryDBSubnets, map[string]any{"Description": "d"}, ""},
@@ -64,17 +57,8 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"fsx cache without configuration", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}}, "MissingFileCacheConfiguration"},
 		{"fsx security groups", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}, "SecurityGroupIds": []any{"sg-0a1b2c3d"}, "LustreConfiguration": map[string]any{}}, "BadRequest"},
 		{"fsx cache", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}, "LustreConfiguration": map[string]any{}}, ""},
-		{"efs encrypted key", efsFileSystem, map[string]any{"KmsKeyId": keyARN, "Encrypted": true}, ""},
-		{"efs key without encryption", efsFileSystem, map[string]any{"KmsKeyId": keyARN}, "BadRequest"},
-		{"efs throughput without mode", efsFileSystem, map[string]any{"ProvisionedThroughputInMibps": 10.0}, "BadRequest"},
-		{"efs provisioned without throughput", efsThroughput, map[string]any{"ThroughputMode": "provisioned"}, "BadRequest"},
-		{"efs elastic with throughput", efsThroughput, map[string]any{"ThroughputMode": "elastic", "ProvisionedThroughputInMibps": 10.0}, "BadRequest"},
-		{"efs provisioned", efsThroughput, map[string]any{"ThroughputMode": "provisioned", "ProvisionedThroughputInMibps": 10.0}, ""},
-		{"efs unfiltered", efsFileSystemFilter, map[string]any{}, ""},
 		{"efs long IDs", efsPreferences, map[string]any{"ResourceIdType": "LONG_ID"}, ""},
 		{"efs short IDs", efsPreferences, map[string]any{"ResourceIdType": "SHORT_ID"}, "BadRequest"},
-		{"efs tag by ARN", efsResourceARN, map[string]any{"ResourceId": "arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-1"}, ""},
-		{"efs tag by ID", efsResourceARN, map[string]any{"ResourceId": "fs-1"}, "BadRequest"},
 		{"backup template", backupReportPlan, map[string]any{"ReportSetting": map[string]any{"ReportTemplate": "COPY_JOB_REPORT"}}, ""},
 		{"backup unknown template", backupReportPlan, map[string]any{"ReportSetting": map[string]any{"ReportTemplate": "X"}}, "InvalidParameterValueException"},
 		{"backup formats", backupReportPlan, map[string]any{"ReportDeliveryChannel": map[string]any{"S3BucketName": "b", "Formats": []any{"CSV", "JSON"}}}, ""},
@@ -135,11 +119,6 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 
 func TestDataCheckHooksStoreOfficialMembers(t *testing.T) {
 	keyARN := "arn:aws:kms:us-east-1:000000000000:key/k"
-	input := map[string]any{"kmsEncryptionKey": keyARN}
-	_ = dsqlClusterOptions(input)
-	if details := input["encryptionDetails"].(map[string]any); details["kmsKeyArn"] != keyARN || details["encryptionType"] != "CUSTOMER_MANAGED_KMS_KEY" || input["kmsEncryptionKey"] != nil {
-		t.Fatalf("dsql key %v", input)
-	}
 	subnets := map[string]any{"SubnetIds": []any{"subnet-a"}}
 	_ = memoryDBSubnets(subnets)
 	if list := subnets["Subnets"].([]any); len(list) != 1 || list[0].(map[string]any)["Identifier"] != "subnet-a" || subnets["SubnetIds"] != nil {
@@ -154,11 +133,6 @@ func TestDataCheckHooksStoreOfficialMembers(t *testing.T) {
 	_ = fsxFileSystem(persistent)
 	if persistent["LustreConfiguration"].(map[string]any)["DeploymentType"] != "PERSISTENT_2" {
 		t.Fatalf("fsx explicit deployment %v", persistent)
-	}
-	filter := map[string]any{"FileSystemId": "arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-0123"}
-	_ = efsFileSystemFilter(filter)
-	if filter["FileSystemId"] != "fs-0123" {
-		t.Fatalf("efs filter %v", filter)
 	}
 	plan := map[string]any{"ReportDeliveryChannel": map[string]any{"S3BucketName": "b"}}
 	_ = backupReportPlan(plan)
@@ -187,14 +161,14 @@ func TestDataCheckHooksStoreOfficialMembers(t *testing.T) {
 
 func TestDataServicesServeOfficialProtocols(t *testing.T) {
 	h := dataHarness(t)
-	created := h.rest("dsql", "POST", "/cluster", map[string]any{"deletionProtectionEnabled": false, "kmsEncryptionKey": "arn:aws:kms:us-east-1:000000000000:key/k", "tags": map[string]any{"a": "b"}})
+	created := h.rest("dsql", "POST", "/cluster", map[string]any{"deletionProtectionEnabled": false, "kmsEncryptionKey": "AWS_OWNED_KMS_KEY", "tags": map[string]any{"a": "b"}})
 	expect(t, created, 200, "")
 	id := str(created.body["identifier"])
 	if len(id) != 26 || created.body["arn"] != "arn:aws:dsql:us-east-1:000000000000:cluster/"+id {
 		t.Fatalf("dsql identity %v", created.body)
 	}
 	got := h.rest("dsql", "GET", "/cluster/"+id, nil)
-	if got.body["encryptionDetails"].(map[string]any)["encryptionType"] != "CUSTOMER_MANAGED_KMS_KEY" || got.body["endpoint"] != nil {
+	if got.body["encryptionDetails"].(map[string]any)["encryptionType"] != "AWS_OWNED_KMS_KEY" || got.body["endpoint"] != nil {
 		t.Fatalf("dsql cluster %v", got.body)
 	}
 	expect(t, h.rest("dsql", "POST", "/cluster", map[string]any{"deletionProtectionEnabled": false, "policy": "{}"}), 400, "ValidationException")
@@ -235,13 +209,14 @@ func TestDataServicesServeOfficialProtocols(t *testing.T) {
 		t.Fatalf("efs ARN filter %v", listed.body)
 	}
 	expect(t, h.rest("efs", "PUT", "/2015-02-01/file-systems/"+fsID, map[string]any{"ThroughputMode": "provisioned"}), 400, "BadRequest")
-	expect(t, h.rest("efs", "POST", "/2015-02-01/resource-tags/"+fsID, map[string]any{"Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}), 400, "BadRequest")
 	expect(t, h.rest("efs", "GET", "/2015-02-01/account-preferences", nil), 200, "")
 	expect(t, h.rest("efs", "DELETE", "/2015-02-01/file-systems/"+fsID, nil), 204, "")
 
 	expect(t, h.rest("backup", "PUT", "/backup-vaults/v1", map[string]any{}), 200, "")
 	expect(t, h.rest("backup", "GET", "/backup-vaults/v1?backupVaultAccountId=111111111111", nil), 400, "InvalidParameterValueException")
-	expect(t, h.rest("backup", "GET", "/backup-vaults/?shared=true", nil), 400, "InvalidParameterValueException")
+	if shared := h.rest("backup", "GET", "/backup-vaults/?shared=true", nil); shared.status != 200 || len(shared.body["BackupVaultList"].([]any)) != 0 {
+		t.Fatalf("no vault is shared with the simulator account: %s", shared.raw)
+	}
 
 	expect(t, h.json1("storagegateway", "CreateTapePool", map[string]any{"PoolName": "p", "StorageClass": "GLACIER"}), 200, "")
 	expect(t, h.json1("storagegateway", "ListTapePools", map[string]any{"PoolARNs": []any{"arn:aws:storagegateway:us-east-1:000000000000:tapepool/pool-00000000"}}), 400, "")
@@ -262,7 +237,7 @@ func TestDataServicesServeOfficialProtocols(t *testing.T) {
 	if id := str(configuration.body["id"]); len(id) != 34 || configuration.body["arn"] != "arn:aws:mq:us-east-1:000000000000:configuration:"+id {
 		t.Fatalf("mq configuration %v", configuration.body)
 	}
-	expect(t, h.rest("mq", "POST", "/v1/brokers", map[string]any{"brokerName": "b"}), 501, "UnknownOperationException")
+	expect(t, h.rest("mq", "GET", "/v1/broker-engine-types", nil), 501, "UnknownOperationException")
 
 	expect(t, h.json1("firehose", "CreateDeliveryStream", map[string]any{"DeliveryStreamName": "s", "ExtendedS3DestinationConfiguration": map[string]any{"RoleARN": "arn:aws:iam::000000000000:role/r", "BucketARN": "arn:aws:s3:::b"}}), 200, "")
 	expect(t, h.json1("firehose", "StartDeliveryStreamEncryption", map[string]any{"DeliveryStreamName": "s"}), 200, "")

@@ -120,6 +120,18 @@
     },
     "type": "object"
    },
+   "ApiPassthrough": {
+    "additionalProperties": false,
+    "properties": {
+     "Extensions": {
+      "$ref": "#/components/schemas/Extensions"
+     },
+     "Subject": {
+      "$ref": "#/components/schemas/ASN1Subject"
+     }
+    },
+    "type": "object"
+   },
    "CertificateAuthority": {
     "additionalProperties": false,
     "properties": {
@@ -427,6 +439,29 @@
     ],
     "type": "object"
    },
+   "CustomExtension": {
+    "additionalProperties": false,
+    "properties": {
+     "Critical": {
+      "type": "boolean"
+     },
+     "ObjectIdentifier": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ObjectIdentifier",
+     "Value"
+    ],
+    "type": "object"
+   },
    "DeleteCertificateAuthorityRequest": {
     "additionalProperties": false,
     "properties": {
@@ -488,6 +523,72 @@
     ],
     "type": "object"
    },
+   "ExtendedKeyUsage": {
+    "additionalProperties": false,
+    "properties": {
+     "ExtendedKeyUsageObjectIdentifier": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ExtendedKeyUsageType": {
+      "enum": [
+       "SERVER_AUTH",
+       "CLIENT_AUTH",
+       "CODE_SIGNING",
+       "EMAIL_PROTECTION",
+       "TIME_STAMPING",
+       "OCSP_SIGNING",
+       "SMART_CARD_LOGIN",
+       "DOCUMENT_SIGNING",
+       "CERTIFICATE_TRANSPARENCY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Extensions": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificatePolicies": {
+      "items": {
+       "$ref": "#/components/schemas/PolicyInformation"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "CustomExtensions": {
+      "items": {
+       "$ref": "#/components/schemas/CustomExtension"
+      },
+      "maxItems": 150,
+      "minItems": 1,
+      "type": "array"
+     },
+     "ExtendedKeyUsage": {
+      "items": {
+       "$ref": "#/components/schemas/ExtendedKeyUsage"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "KeyUsage": {
+      "$ref": "#/components/schemas/KeyUsage"
+     },
+     "SubjectAlternativeNames": {
+      "items": {
+       "$ref": "#/components/schemas/GeneralName"
+      },
+      "maxItems": 150,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "GeneralName": {
     "additionalProperties": false,
     "properties": {
@@ -523,6 +624,176 @@
      "UniformResourceIdentifier": {
       "maxLength": 253,
       "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetCertificateAuthorityCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn"
+    ],
+    "type": "object"
+   },
+   "GetCertificateAuthorityCertificateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Certificate": {
+      "type": "string"
+     },
+     "CertificateChain": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetCertificateAuthorityCsrRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn"
+    ],
+    "type": "object"
+   },
+   "GetCertificateAuthorityCsrResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Csr": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn",
+     "CertificateArn"
+    ],
+    "type": "object"
+   },
+   "GetCertificateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Certificate": {
+      "type": "string"
+     },
+     "CertificateChain": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportCertificateAuthorityCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Certificate": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "CertificateChain": {
+      "contentEncoding": "base64",
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn",
+     "Certificate"
+    ],
+    "type": "object"
+   },
+   "IssueCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApiPassthrough": {
+      "$ref": "#/components/schemas/ApiPassthrough"
+     },
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "Csr": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "IdempotencyToken": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SigningAlgorithm": {
+      "enum": [
+       "SHA256WITHECDSA",
+       "SHA384WITHECDSA",
+       "SHA512WITHECDSA",
+       "SHA256WITHRSA",
+       "SHA384WITHRSA",
+       "SHA512WITHRSA",
+       "SM3WITHSM2",
+       "ML_DSA_44",
+       "ML_DSA_65",
+       "ML_DSA_87"
+      ],
+      "type": "string"
+     },
+     "TemplateArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "Validity": {
+      "$ref": "#/components/schemas/Validity"
+     },
+     "ValidityNotBefore": {
+      "$ref": "#/components/schemas/Validity"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn",
+     "Csr",
+     "SigningAlgorithm",
+     "Validity"
+    ],
+    "type": "object"
+   },
+   "IssueCertificateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "maxLength": 200,
+      "minLength": 5,
       "type": "string"
      }
     },
@@ -681,6 +952,61 @@
     ],
     "type": "object"
    },
+   "PolicyInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "CertPolicyId": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PolicyQualifiers": {
+      "items": {
+       "$ref": "#/components/schemas/PolicyQualifierInfo"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "CertPolicyId"
+    ],
+    "type": "object"
+   },
+   "PolicyQualifierInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyQualifierId": {
+      "enum": [
+       "CPS"
+      ],
+      "type": "string"
+     },
+     "Qualifier": {
+      "$ref": "#/components/schemas/Qualifier"
+     }
+    },
+    "required": [
+     "PolicyQualifierId",
+     "Qualifier"
+    ],
+    "type": "object"
+   },
+   "Qualifier": {
+    "additionalProperties": false,
+    "properties": {
+     "CpsUri": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CpsUri"
+    ],
+    "type": "object"
+   },
    "RevocationConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -691,6 +1017,40 @@
       "$ref": "#/components/schemas/OcspConfiguration"
      }
     },
+    "type": "object"
+   },
+   "RevokeCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "CertificateSerial": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "RevocationReason": {
+      "enum": [
+       "UNSPECIFIED",
+       "KEY_COMPROMISE",
+       "CERTIFICATE_AUTHORITY_COMPROMISE",
+       "AFFILIATION_CHANGED",
+       "SUPERSEDED",
+       "CESSATION_OF_OPERATION",
+       "PRIVILEGE_WITHDRAWN",
+       "A_A_COMPROMISE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn",
+     "CertificateSerial",
+     "RevocationReason"
+    ],
     "type": "object"
    },
    "Tag": {
@@ -734,11 +1094,87 @@
      "Tags"
     ],
     "type": "object"
+   },
+   "UntagCertificateAuthorityRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn",
+     "Tags"
+    ],
+    "type": "object"
+   },
+   "UpdateCertificateAuthorityRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "RevocationConfiguration": {
+      "$ref": "#/components/schemas/RevocationConfiguration"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "PENDING_CERTIFICATE",
+       "ACTIVE",
+       "DELETED",
+       "DISABLED",
+       "EXPIRED",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateAuthorityArn"
+    ],
+    "type": "object"
+   },
+   "Validity": {
+    "additionalProperties": false,
+    "properties": {
+     "Type": {
+      "enum": [
+       "END_DATE",
+       "ABSOLUTE",
+       "DAYS",
+       "MONTHS",
+       "YEARS"
+      ],
+      "type": "string"
+     },
+     "Value": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Value",
+     "Type"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Certificate Manager Private Certificate Authority API (2017-08-22). Every other official operation returns HTTP 501 UnknownOperationException. Certificate authorities are configuration metadata that stay PENDING_CERTIFICATE: no key pair, CSR, CA certificate, CRL, OCSP response or audit report is generated, and nothing is written to S3. IssueCertificate, GetCertificate, GetCertificateAuthorityCsr, ImportCertificateAuthorityCertificate, RevokeCertificate, UpdateCertificateAuthority, RestoreCertificateAuthority, permissions and policies return UnknownOperationException with HTTP 501. DeleteCertificateAuthority removes the authority immediately instead of keeping a restorable DELETED state; PermanentDeletionTimeInDays and IdempotencyToken are refused. ListCertificateAuthorities returns no authorities for ResourceOwner OTHER_ACCOUNTS. UntagCertificateAuthority is not implemented because its key/value removal list has no catalog tag binding.",
+  "description": "Bounded simulator subset of the official AWS Certificate Manager Private Certificate Authority API (2017-08-22). Every other official operation returns HTTP 501 UnknownOperationException. CreateCertificateAuthority generates a real key pair with the Go standard library for RSA_2048, RSA_3072, RSA_4096, EC_prime256v1, EC_secp384r1 or EC_secp521r1 and a SigningAlgorithm of the same key family. ML-DSA and SM2 algorithms, CsrExtensions, UsageMode SHORT_LIVED_CERTIFICATE, KeyStorageSecurityStandard and IdempotencyToken are refused with InvalidArgsException. Subject accepts Country, Organization, OrganizationalUnit, State, CommonName, SerialNumber and Locality, encoded in that order; other members, custom attributes and an empty subject are refused. The private key is a software key stored unencrypted as PKCS#8 in the team's local SQLite database. No operation returns it. It is not in an HSM, nothing is FIPS validated, and DescribeCertificateAuthority reports no KeyStorageSecurityStandard for a new authority. Do not use these keys outside the simulator. GetCertificateAuthorityCsr returns the PKCS#10 request built once at creation, signed by the authority key, with a critical basic constraints extension. IssueCertificate supports only the templates EndEntityCertificate/V1 (the default), SubordinateCACertificate_PathLen0/V1 and RootCACertificate/V1. It verifies the signature of the Csr, copies the subject, public key and subject alternative name from it, and applies the extensions of the template. Other Csr extensions are not copied. The Csr must be one PEM block, name a subject or a subject alternative name, and carry an RSA key of at least 2048 bits or a P-256, P-384 or P-521 key. ApiPassthrough, ValidityNotBefore and every other template are refused. Not Before is the issuance time minus 60 minutes. The serial number is 16 random bytes, and CertificateArn ends with its 32 lowercase hexadecimal digits. IssueCertificate requires an ACTIVE authority whose certificate does not expire before the requested validity ends. The one exception is RootCACertificate/V1, which a ROOT authority in PENDING_CERTIFICATE uses to sign its own request. A CA certificate with path length 0 does not issue CA certificates. Validity MONTHS and YEARS are refused when the resulting day does not exist in the target month, and a validity that ends after the year 9999 is refused. Issuance is synchronous, so GetCertificate and GetCertificateAuthorityCsr never return RequestInProgressException. An IdempotencyToken returns the same CertificateArn for the same input for five minutes and is refused with different input. The token is read after the request passed every other check, so a repeated request to an authority that can no longer issue is refused. ImportCertificateAuthorityCertificate installs a certificate only while the authority is PENDING_CERTIFICATE: replacing or renewing an installed certificate is not supported. The certificate must carry the authority's public key, a critical basic constraints extension with CA true, key usage that allows certificate signing when key usage is present, and be valid at the current time. A ROOT certificate must be self-signed and come without a chain. A SUBORDINATE certificate must not be self-signed and needs a chain of at most 5 certificates and 64 KiB, ordered from its issuer to a self-signed root, that verifies with the Go X.509 verifier; a chain certificate whose path length constraint leaves no room for the imported authority is refused with CertificateMismatchException, a local rule that is not verified against AWS. The same constraint is applied when the authority issues a subordinate CA certificate, counting that certificate as one more CA below the chain, and self-issued chain certificates are counted like any other, as Go's verifier does, which RFC 5280 does not require. The authority then becomes ACTIVE and reports Serial, NotBefore and NotAfter. An ACTIVE authority whose certificate has expired reads as EXPIRED. RevokeCertificate requires an ACTIVE authority and records the serial number, reason and time of a certificate that authority issued. The revocation is only a local mark. No CRL and no OCSP response is produced, nothing is written to S3, no official operation reads the mark, and the certificate and its chain still verify. RevocationConfiguration accepts only CrlConfiguration and OcspConfiguration with Enabled false. A root CA certificate cannot be revoked. UpdateCertificateAuthority changes Status between ACTIVE and DISABLED and stores a disabled RevocationConfiguration. DeleteCertificateAuthority refuses an ACTIVE authority, as AWS does, and otherwise deletes the authority at once together with its private key row, its certificates and its revocation marks; no operation can read or use the key afterwards, but its bytes may remain in the free pages of the database file until SQLite reuses them. There is no restorable DELETED state, and PermanentDeletionTimeInDays is refused. Issued certificates are kept until their authority is deleted: an authority keeps at most 1000 and one team database at most 32 MiB of them, and IssueCertificate returns LimitExceededException beyond either budget. Audit reports, permissions, resource policies and RestoreCertificateAuthority return UnknownOperationException with HTTP 501. ListCertificateAuthorities returns no authorities for ResourceOwner OTHER_ACCOUNTS: there is no cross-account sharing. An authority stored by a simulator version that generated no key stays readable, taggable and deletable, and the operations that need its key return InvalidStateException.",
   "title": "AWS Certificate Manager Private Certificate Authority (simulator catalog)",
   "version": "2017-08-22"
  },
@@ -758,9 +1194,17 @@
         "ACMPrivateCA.CreateCertificateAuthority",
         "ACMPrivateCA.DeleteCertificateAuthority",
         "ACMPrivateCA.DescribeCertificateAuthority",
+        "ACMPrivateCA.GetCertificate",
+        "ACMPrivateCA.GetCertificateAuthorityCertificate",
+        "ACMPrivateCA.GetCertificateAuthorityCsr",
+        "ACMPrivateCA.ImportCertificateAuthorityCertificate",
+        "ACMPrivateCA.IssueCertificate",
         "ACMPrivateCA.ListCertificateAuthorities",
         "ACMPrivateCA.ListTags",
-        "ACMPrivateCA.TagCertificateAuthority"
+        "ACMPrivateCA.RevokeCertificate",
+        "ACMPrivateCA.TagCertificateAuthority",
+        "ACMPrivateCA.UntagCertificateAuthority",
+        "ACMPrivateCA.UpdateCertificateAuthority"
        ],
        "type": "string"
       }
@@ -782,6 +1226,26 @@
          "summary": "X-Amz-Target: ACMPrivateCA.DescribeCertificateAuthority",
          "value": {}
         },
+        "GetCertificate": {
+         "summary": "X-Amz-Target: ACMPrivateCA.GetCertificate",
+         "value": {}
+        },
+        "GetCertificateAuthorityCertificate": {
+         "summary": "X-Amz-Target: ACMPrivateCA.GetCertificateAuthorityCertificate",
+         "value": {}
+        },
+        "GetCertificateAuthorityCsr": {
+         "summary": "X-Amz-Target: ACMPrivateCA.GetCertificateAuthorityCsr",
+         "value": {}
+        },
+        "ImportCertificateAuthorityCertificate": {
+         "summary": "X-Amz-Target: ACMPrivateCA.ImportCertificateAuthorityCertificate",
+         "value": {}
+        },
+        "IssueCertificate": {
+         "summary": "X-Amz-Target: ACMPrivateCA.IssueCertificate",
+         "value": {}
+        },
         "ListCertificateAuthorities": {
          "summary": "X-Amz-Target: ACMPrivateCA.ListCertificateAuthorities",
          "value": {}
@@ -790,8 +1254,20 @@
          "summary": "X-Amz-Target: ACMPrivateCA.ListTags",
          "value": {}
         },
+        "RevokeCertificate": {
+         "summary": "X-Amz-Target: ACMPrivateCA.RevokeCertificate",
+         "value": {}
+        },
         "TagCertificateAuthority": {
          "summary": "X-Amz-Target: ACMPrivateCA.TagCertificateAuthority",
+         "value": {}
+        },
+        "UntagCertificateAuthority": {
+         "summary": "X-Amz-Target: ACMPrivateCA.UntagCertificateAuthority",
+         "value": {}
+        },
+        "UpdateCertificateAuthority": {
+         "summary": "X-Amz-Target: ACMPrivateCA.UpdateCertificateAuthority",
          "value": {}
         }
        },
@@ -838,7 +1314,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Certificate Manager Private Certificate Authority API (2017-08-22). Every other official operation returns HTTP 501 UnknownOperationException. Certificate authorities are configuration metadata that stay PENDING_CERTIFICATE: no key pair, CSR, CA certificate, CRL, OCSP response or audit report is generated, and nothing is written to S3. IssueCertificate, GetCertificate, GetCertificateAuthorityCsr, ImportCertificateAuthorityCertificate, RevokeCertificate, UpdateCertificateAuthority, RestoreCertificateAuthority, permissions and policies return UnknownOperationException with HTTP 501. DeleteCertificateAuthority removes the authority immediately instead of keeping a restorable DELETED state; PermanentDeletionTimeInDays and IdempotencyToken are refused. ListCertificateAuthorities returns no authorities for ResourceOwner OTHER_ACCOUNTS. UntagCertificateAuthority is not implemented because its key/value removal list has no catalog tag binding.",
+   "description": "Bounded simulator subset of the official AWS Certificate Manager Private Certificate Authority API (2017-08-22). Every other official operation returns HTTP 501 UnknownOperationException. CreateCertificateAuthority generates a real key pair with the Go standard library for RSA_2048, RSA_3072, RSA_4096, EC_prime256v1, EC_secp384r1 or EC_secp521r1 and a SigningAlgorithm of the same key family. ML-DSA and SM2 algorithms, CsrExtensions, UsageMode SHORT_LIVED_CERTIFICATE, KeyStorageSecurityStandard and IdempotencyToken are refused with InvalidArgsException. Subject accepts Country, Organization, OrganizationalUnit, State, CommonName, SerialNumber and Locality, encoded in that order; other members, custom attributes and an empty subject are refused. The private key is a software key stored unencrypted as PKCS#8 in the team's local SQLite database. No operation returns it. It is not in an HSM, nothing is FIPS validated, and DescribeCertificateAuthority reports no KeyStorageSecurityStandard for a new authority. Do not use these keys outside the simulator. GetCertificateAuthorityCsr returns the PKCS#10 request built once at creation, signed by the authority key, with a critical basic constraints extension. IssueCertificate supports only the templates EndEntityCertificate/V1 (the default), SubordinateCACertificate_PathLen0/V1 and RootCACertificate/V1. It verifies the signature of the Csr, copies the subject, public key and subject alternative name from it, and applies the extensions of the template. Other Csr extensions are not copied. The Csr must be one PEM block, name a subject or a subject alternative name, and carry an RSA key of at least 2048 bits or a P-256, P-384 or P-521 key. ApiPassthrough, ValidityNotBefore and every other template are refused. Not Before is the issuance time minus 60 minutes. The serial number is 16 random bytes, and CertificateArn ends with its 32 lowercase hexadecimal digits. IssueCertificate requires an ACTIVE authority whose certificate does not expire before the requested validity ends. The one exception is RootCACertificate/V1, which a ROOT authority in PENDING_CERTIFICATE uses to sign its own request. A CA certificate with path length 0 does not issue CA certificates. Validity MONTHS and YEARS are refused when the resulting day does not exist in the target month, and a validity that ends after the year 9999 is refused. Issuance is synchronous, so GetCertificate and GetCertificateAuthorityCsr never return RequestInProgressException. An IdempotencyToken returns the same CertificateArn for the same input for five minutes and is refused with different input. The token is read after the request passed every other check, so a repeated request to an authority that can no longer issue is refused. ImportCertificateAuthorityCertificate installs a certificate only while the authority is PENDING_CERTIFICATE: replacing or renewing an installed certificate is not supported. The certificate must carry the authority's public key, a critical basic constraints extension with CA true, key usage that allows certificate signing when key usage is present, and be valid at the current time. A ROOT certificate must be self-signed and come without a chain. A SUBORDINATE certificate must not be self-signed and needs a chain of at most 5 certificates and 64 KiB, ordered from its issuer to a self-signed root, that verifies with the Go X.509 verifier; a chain certificate whose path length constraint leaves no room for the imported authority is refused with CertificateMismatchException, a local rule that is not verified against AWS. The same constraint is applied when the authority issues a subordinate CA certificate, counting that certificate as one more CA below the chain, and self-issued chain certificates are counted like any other, as Go's verifier does, which RFC 5280 does not require. The authority then becomes ACTIVE and reports Serial, NotBefore and NotAfter. An ACTIVE authority whose certificate has expired reads as EXPIRED. RevokeCertificate requires an ACTIVE authority and records the serial number, reason and time of a certificate that authority issued. The revocation is only a local mark. No CRL and no OCSP response is produced, nothing is written to S3, no official operation reads the mark, and the certificate and its chain still verify. RevocationConfiguration accepts only CrlConfiguration and OcspConfiguration with Enabled false. A root CA certificate cannot be revoked. UpdateCertificateAuthority changes Status between ACTIVE and DISABLED and stores a disabled RevocationConfiguration. DeleteCertificateAuthority refuses an ACTIVE authority, as AWS does, and otherwise deletes the authority at once together with its private key row, its certificates and its revocation marks; no operation can read or use the key afterwards, but its bytes may remain in the free pages of the database file until SQLite reuses them. There is no restorable DELETED state, and PermanentDeletionTimeInDays is refused. Issued certificates are kept until their authority is deleted: an authority keeps at most 1000 and one team database at most 32 MiB of them, and IssueCertificate returns LimitExceededException beyond either budget. Audit reports, permissions, resource policies and RestoreCertificateAuthority return UnknownOperationException with HTTP 501. ListCertificateAuthorities returns no authorities for ResourceOwner OTHER_ACCOUNTS: there is no cross-account sharing. An authority stored by a simulator version that generated no key stays readable, taggable and deletable, and the operations that need its key return InvalidStateException.",
    "name": "AWS Certificate Manager Private Certificate Authority"
   }
  ],

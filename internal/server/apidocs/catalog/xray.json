@@ -1,6 +1,156 @@
 {
  "components": {
   "schemas": {
+   "AnnotationValue": {
+    "additionalProperties": false,
+    "properties": {
+     "BooleanValue": {
+      "type": "boolean"
+     },
+     "NumberValue": {
+      "type": "number"
+     },
+     "StringValue": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AvailabilityZoneDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorRootCause": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientImpacting": {
+      "type": "boolean"
+     },
+     "Services": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorRootCauseService"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorRootCauseEntity": {
+    "additionalProperties": false,
+    "properties": {
+     "Exceptions": {
+      "items": {
+       "$ref": "#/components/schemas/RootCauseException"
+      },
+      "type": "array"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Remote": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorRootCauseService": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "EntityPath": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorRootCauseEntity"
+      },
+      "type": "array"
+     },
+     "Inferred": {
+      "type": "boolean"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FaultRootCause": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientImpacting": {
+      "type": "boolean"
+     },
+     "Services": {
+      "items": {
+       "$ref": "#/components/schemas/FaultRootCauseService"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "FaultRootCauseEntity": {
+    "additionalProperties": false,
+    "properties": {
+     "Exceptions": {
+      "items": {
+       "$ref": "#/components/schemas/RootCauseException"
+      },
+      "type": "array"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Remote": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "FaultRootCauseService": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "EntityPath": {
+      "items": {
+       "$ref": "#/components/schemas/FaultRootCauseEntity"
+      },
+      "type": "array"
+     },
+     "Inferred": {
+      "type": "boolean"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Group": {
     "additionalProperties": false,
     "properties": {
@@ -37,6 +187,27 @@
     },
     "type": "object"
    },
+   "Http": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientIp": {
+      "type": "string"
+     },
+     "HttpMethod": {
+      "type": "string"
+     },
+     "HttpStatus": {
+      "type": "integer"
+     },
+     "HttpURL": {
+      "type": "string"
+     },
+     "UserAgent": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "InsightsConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -45,6 +216,327 @@
      },
      "NotificationsEnabled": {
       "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceIdDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "Id": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceARNDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "ARN": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResponseTimeRootCause": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientImpacting": {
+      "type": "boolean"
+     },
+     "Services": {
+      "items": {
+       "$ref": "#/components/schemas/ResponseTimeRootCauseService"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResponseTimeRootCauseEntity": {
+    "additionalProperties": false,
+    "properties": {
+     "Coverage": {
+      "type": "number"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Remote": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "ResponseTimeRootCauseService": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "EntityPath": {
+      "items": {
+       "$ref": "#/components/schemas/ResponseTimeRootCauseEntity"
+      },
+      "type": "array"
+     },
+     "Inferred": {
+      "type": "boolean"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RootCauseException": {
+    "additionalProperties": false,
+    "properties": {
+     "Message": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SamplingRateBoost": {
+    "additionalProperties": false,
+    "properties": {
+     "CooldownWindowMinutes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "MaxRate": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "MaxRate",
+     "CooldownWindowMinutes"
+    ],
+    "type": "object"
+   },
+   "SamplingRule": {
+    "additionalProperties": false,
+    "properties": {
+     "Attributes": {
+      "additionalProperties": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxProperties": 5,
+      "type": "object"
+     },
+     "FixedRate": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "HTTPMethod": {
+      "maxLength": 10,
+      "type": "string"
+     },
+     "Host": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "Priority": {
+      "maximum": 9999,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ReservoirSize": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "ResourceARN": {
+      "maxLength": 500,
+      "type": "string"
+     },
+     "RuleARN": {
+      "type": "string"
+     },
+     "RuleName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SamplingRateBoost": {
+      "$ref": "#/components/schemas/SamplingRateBoost"
+     },
+     "ServiceName": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "ServiceType": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "URLPath": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Version": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ResourceARN",
+     "Priority",
+     "FixedRate",
+     "ReservoirSize",
+     "ServiceName",
+     "ServiceType",
+     "Host",
+     "HTTPMethod",
+     "URLPath",
+     "Version"
+    ],
+    "type": "object"
+   },
+   "SamplingRuleRecord": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ModifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SamplingRule": {
+      "$ref": "#/components/schemas/SamplingRule"
+     }
+    },
+    "type": "object"
+   },
+   "SamplingRuleUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "Attributes": {
+      "additionalProperties": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxProperties": 5,
+      "type": "object"
+     },
+     "FixedRate": {
+      "type": "number"
+     },
+     "HTTPMethod": {
+      "maxLength": 10,
+      "type": "string"
+     },
+     "Host": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "Priority": {
+      "type": "integer"
+     },
+     "ReservoirSize": {
+      "type": "integer"
+     },
+     "ResourceARN": {
+      "maxLength": 500,
+      "type": "string"
+     },
+     "RuleARN": {
+      "type": "string"
+     },
+     "RuleName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SamplingRateBoost": {
+      "$ref": "#/components/schemas/SamplingRateBoost"
+     },
+     "ServiceName": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "ServiceType": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "URLPath": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SamplingStrategy": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "PartialScan",
+       "FixedRate"
+      ],
+      "type": "string"
+     },
+     "Value": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "Segment": {
+    "additionalProperties": false,
+    "properties": {
+     "Document": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceId": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Type": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -68,11 +560,188 @@
      "Value"
     ],
     "type": "object"
+   },
+   "Trace": {
+    "additionalProperties": false,
+    "properties": {
+     "Duration": {
+      "type": "number"
+     },
+     "Id": {
+      "maxLength": 35,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LimitExceeded": {
+      "type": "boolean"
+     },
+     "Segments": {
+      "items": {
+       "$ref": "#/components/schemas/Segment"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "TraceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Annotations": {
+      "additionalProperties": {
+       "items": {
+        "$ref": "#/components/schemas/ValueWithServiceIds"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "AvailabilityZones": {
+      "items": {
+       "$ref": "#/components/schemas/AvailabilityZoneDetail"
+      },
+      "type": "array"
+     },
+     "Duration": {
+      "type": "number"
+     },
+     "EntryPoint": {
+      "$ref": "#/components/schemas/ServiceId"
+     },
+     "ErrorRootCauses": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorRootCause"
+      },
+      "type": "array"
+     },
+     "FaultRootCauses": {
+      "items": {
+       "$ref": "#/components/schemas/FaultRootCause"
+      },
+      "type": "array"
+     },
+     "HasError": {
+      "type": "boolean"
+     },
+     "HasFault": {
+      "type": "boolean"
+     },
+     "HasThrottle": {
+      "type": "boolean"
+     },
+     "Http": {
+      "$ref": "#/components/schemas/Http"
+     },
+     "Id": {
+      "maxLength": 35,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceIds": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceIdDetail"
+      },
+      "type": "array"
+     },
+     "IsPartial": {
+      "type": "boolean"
+     },
+     "MatchedEventTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResourceARNs": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceARNDetail"
+      },
+      "type": "array"
+     },
+     "ResponseTime": {
+      "type": "number"
+     },
+     "ResponseTimeRootCauses": {
+      "items": {
+       "$ref": "#/components/schemas/ResponseTimeRootCause"
+      },
+      "type": "array"
+     },
+     "Revision": {
+      "type": "integer"
+     },
+     "ServiceIds": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceId"
+      },
+      "type": "array"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Users": {
+      "items": {
+       "$ref": "#/components/schemas/TraceUser"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "TraceUser": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceIds": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceId"
+      },
+      "type": "array"
+     },
+     "UserName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UnprocessedTraceSegment": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "Message": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ValueWithServiceIds": {
+    "additionalProperties": false,
+    "properties": {
+     "AnnotationValue": {
+      "$ref": "#/components/schemas/AnnotationValue"
+     },
+     "ServiceIds": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceId"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS X-Ray API (2016-04-12). Every other official operation returns HTTP 501 UnknownOperationException. Groups are stored metadata: no trace segment or telemetry is accepted, filter expressions are stored without parsing or evaluation, and no insight or insight notification is generated. The implicit Default group is not listed. Traces, service graphs, statistics, insights, trace retrieval, segment destinations, indexing rules and resource policies return UnknownOperationException with HTTP 501. Sampling rules and the encryption configuration are not implemented: a sampling rule record nests its identity inside SamplingRule, and an encryption configuration switched back to NONE would keep its key, which the bounded model cannot represent. ListTagsForResource refuses NextToken.",
+  "description": "Bounded simulator subset of the official AWS X-Ray API (2016-04-12). Every other official operation returns HTTP 501 UnknownOperationException. PutTraceSegments stores complete and in-progress segment documents per Region and reports every refused document in UnprocessedTraceSegments with a simulator-defined ErrorCode. Independent subsegment documents and arrays of subsegments are refused. Sending the same trace_id and id again replaces the stored segment. Only the members that trace summaries read are type-checked; subsegments nested in a segment are stored and returned but never read. Trace limits are simulator limits, not AWS quotas: a segment document is at most 64 KiB, a trace holds at most 100 segments, a Region holds at most 10,000 traces and 16 MiB of segment documents, and a document beyond a limit is refused without evicting older data. A trace ID whose embedded time is more than 30 days old or more than 5 minutes ahead is refused, although AWS does not validate that time. Traces older than 30 days by trace ID time are never returned and are deleted by the next PutTraceSegments request in their Region that carries a valid document. BatchGetTraces accepts one to five trace IDs, returns the stored segment documents unmerged, always reports LimitExceeded false and refuses NextToken. GetTraceSummaries requires a window of at most six hours, pages 100 traces newest first, supports the TraceId time range (trace ID time) and the Event time range (time of the last stored segment) and refuses the Service time range, Sampling, SamplingStrategy and a non-empty FilterExpression. A summary carries only Id, StartTime, Duration, ResponseTime, HasFault, HasError, HasThrottle, IsPartial, Http, Users and Annotations computed from stored segments; service IDs, resource ARNs, root causes, revisions and every other member are omitted. Sampling rules are stored configuration that nothing consumes: GetSamplingTargets returns HTTP 501 and no segment is ever sampled out. Each Region always has the built-in Default rule, which cannot be deleted or tagged and accepts only FixedRate and ReservoirSize updates; its CreatedAt is the Unix epoch and its ModifiedAt is the Unix epoch until its first local update. CreateSamplingRule requires RuleName and Version 1, refuses RuleARN and allows 25 custom rules per Region. UpdateSamplingRule refuses an update that names no member to change; an update that repeats the current values succeeds and advances ModifiedAt. GetSamplingRules returns every rule in one page ordered by Priority and then RuleName and refuses NextToken. Groups are stored metadata: filter expressions are stored without parsing or evaluation, no trace is assigned to a group and no insight or insight notification is generated. The implicit Default group is not listed. ListTagsForResource refuses NextToken. GetSamplingTargets, sampling statistic summaries, service graphs, trace graphs, time series statistics, insights, trace retrieval, segment destinations, indexing rules, the encryption configuration, PutTelemetryRecords and resource policies return UnknownOperationException with HTTP 501.",
   "title": "AWS X-Ray (simulator catalog)",
   "version": "2016-04-12"
  },
@@ -160,6 +829,80 @@
     ]
    }
   },
+  "/CreateSamplingRule": {
+   "post": {
+    "operationId": "xrayCreateSamplingRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "xray"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "SamplingRule": {
+          "$ref": "#/components/schemas/SamplingRule"
+         },
+         "Tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "maxItems": 200,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "required": [
+         "SamplingRule"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "SamplingRuleRecord": {
+           "$ref": "#/components/schemas/SamplingRuleRecord"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSamplingRule",
+    "tags": [
+     "AWS X-Ray"
+    ]
+   }
+  },
   "/DeleteGroup": {
    "post": {
     "operationId": "xrayDeleteGroup",
@@ -221,6 +964,72 @@
      }
     },
     "summary": "DeleteGroup",
+    "tags": [
+     "AWS X-Ray"
+    ]
+   }
+  },
+  "/DeleteSamplingRule": {
+   "post": {
+    "operationId": "xrayDeleteSamplingRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "xray"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "RuleARN": {
+          "type": "string"
+         },
+         "RuleName": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "SamplingRuleRecord": {
+           "$ref": "#/components/schemas/SamplingRuleRecord"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSamplingRule",
     "tags": [
      "AWS X-Ray"
     ]
@@ -291,6 +1100,75 @@
      }
     },
     "summary": "GetGroup",
+    "tags": [
+     "AWS X-Ray"
+    ]
+   }
+  },
+  "/GetSamplingRules": {
+   "post": {
+    "operationId": "xrayGetSamplingRules",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "xray"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "SamplingRuleRecords": {
+           "items": {
+            "$ref": "#/components/schemas/SamplingRuleRecord"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSamplingRules",
     "tags": [
      "AWS X-Ray"
     ]
@@ -519,6 +1397,280 @@
     ]
    }
   },
+  "/TraceSegments": {
+   "post": {
+    "operationId": "xrayPutTraceSegments",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "xray"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "TraceSegmentDocuments": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "TraceSegmentDocuments"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "UnprocessedTraceSegments": {
+           "items": {
+            "$ref": "#/components/schemas/UnprocessedTraceSegment"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutTraceSegments",
+    "tags": [
+     "AWS X-Ray"
+    ]
+   }
+  },
+  "/TraceSummaries": {
+   "post": {
+    "operationId": "xrayGetTraceSummaries",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "xray"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "EndTime": {
+          "description": "Epoch seconds in JSON protocols",
+          "type": [
+           "number",
+           "string"
+          ]
+         },
+         "FilterExpression": {
+          "type": "string"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "Sampling": {
+          "type": "boolean"
+         },
+         "SamplingStrategy": {
+          "$ref": "#/components/schemas/SamplingStrategy"
+         },
+         "StartTime": {
+          "description": "Epoch seconds in JSON protocols",
+          "type": [
+           "number",
+           "string"
+          ]
+         },
+         "TimeRangeType": {
+          "enum": [
+           "TraceId",
+           "Event",
+           "Service"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "EndTime",
+         "StartTime"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ApproximateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "NextToken": {
+           "type": "string"
+          },
+          "TraceSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/TraceSummary"
+           },
+           "type": "array"
+          },
+          "TracesProcessedCount": {
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetTraceSummaries",
+    "tags": [
+     "AWS X-Ray"
+    ]
+   }
+  },
+  "/Traces": {
+   "post": {
+    "operationId": "xrayBatchGetTraces",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "xray"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "NextToken": {
+          "type": "string"
+         },
+         "TraceIds": {
+          "items": {
+           "maxLength": 35,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "TraceIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "Traces": {
+           "items": {
+            "$ref": "#/components/schemas/Trace"
+           },
+           "type": "array"
+          },
+          "UnprocessedTraceIds": {
+           "items": {
+            "maxLength": 35,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchGetTraces",
+    "tags": [
+     "AWS X-Ray"
+    ]
+   }
+  },
   "/UntagResource": {
    "post": {
     "operationId": "xrayUntagResource",
@@ -669,6 +1821,72 @@
      "AWS X-Ray"
     ]
    }
+  },
+  "/UpdateSamplingRule": {
+   "post": {
+    "operationId": "xrayUpdateSamplingRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "xray"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "SamplingRuleUpdate": {
+          "$ref": "#/components/schemas/SamplingRuleUpdate"
+         }
+        },
+        "required": [
+         "SamplingRuleUpdate"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "SamplingRuleRecord": {
+           "$ref": "#/components/schemas/SamplingRuleRecord"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateSamplingRule",
+    "tags": [
+     "AWS X-Ray"
+    ]
+   }
   }
  },
  "servers": [
@@ -679,7 +1897,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS X-Ray API (2016-04-12). Every other official operation returns HTTP 501 UnknownOperationException. Groups are stored metadata: no trace segment or telemetry is accepted, filter expressions are stored without parsing or evaluation, and no insight or insight notification is generated. The implicit Default group is not listed. Traces, service graphs, statistics, insights, trace retrieval, segment destinations, indexing rules and resource policies return UnknownOperationException with HTTP 501. Sampling rules and the encryption configuration are not implemented: a sampling rule record nests its identity inside SamplingRule, and an encryption configuration switched back to NONE would keep its key, which the bounded model cannot represent. ListTagsForResource refuses NextToken.",
+   "description": "Bounded simulator subset of the official AWS X-Ray API (2016-04-12). Every other official operation returns HTTP 501 UnknownOperationException. PutTraceSegments stores complete and in-progress segment documents per Region and reports every refused document in UnprocessedTraceSegments with a simulator-defined ErrorCode. Independent subsegment documents and arrays of subsegments are refused. Sending the same trace_id and id again replaces the stored segment. Only the members that trace summaries read are type-checked; subsegments nested in a segment are stored and returned but never read. Trace limits are simulator limits, not AWS quotas: a segment document is at most 64 KiB, a trace holds at most 100 segments, a Region holds at most 10,000 traces and 16 MiB of segment documents, and a document beyond a limit is refused without evicting older data. A trace ID whose embedded time is more than 30 days old or more than 5 minutes ahead is refused, although AWS does not validate that time. Traces older than 30 days by trace ID time are never returned and are deleted by the next PutTraceSegments request in their Region that carries a valid document. BatchGetTraces accepts one to five trace IDs, returns the stored segment documents unmerged, always reports LimitExceeded false and refuses NextToken. GetTraceSummaries requires a window of at most six hours, pages 100 traces newest first, supports the TraceId time range (trace ID time) and the Event time range (time of the last stored segment) and refuses the Service time range, Sampling, SamplingStrategy and a non-empty FilterExpression. A summary carries only Id, StartTime, Duration, ResponseTime, HasFault, HasError, HasThrottle, IsPartial, Http, Users and Annotations computed from stored segments; service IDs, resource ARNs, root causes, revisions and every other member are omitted. Sampling rules are stored configuration that nothing consumes: GetSamplingTargets returns HTTP 501 and no segment is ever sampled out. Each Region always has the built-in Default rule, which cannot be deleted or tagged and accepts only FixedRate and ReservoirSize updates; its CreatedAt is the Unix epoch and its ModifiedAt is the Unix epoch until its first local update. CreateSamplingRule requires RuleName and Version 1, refuses RuleARN and allows 25 custom rules per Region. UpdateSamplingRule refuses an update that names no member to change; an update that repeats the current values succeeds and advances ModifiedAt. GetSamplingRules returns every rule in one page ordered by Priority and then RuleName and refuses NextToken. Groups are stored metadata: filter expressions are stored without parsing or evaluation, no trace is assigned to a group and no insight or insight notification is generated. The implicit Default group is not listed. ListTagsForResource refuses NextToken. GetSamplingTargets, sampling statistic summaries, service graphs, trace graphs, time series statistics, insights, trace retrieval, segment destinations, indexing rules, the encryption configuration, PutTelemetryRecords and resource policies return UnknownOperationException with HTTP 501.",
    "name": "AWS X-Ray"
   }
  ],

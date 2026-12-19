@@ -2,9 +2,11 @@ package catalog
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -58,6 +60,27 @@ func (b *binding) openAPI() map[string]any {
 			"403": map[string]any{"description": "AccessDeniedException from local identity policy evaluation."},
 			"501": map[string]any{"description": "Official operation not implemented by the simulator."},
 		}
+		// Document each denial with the code and status the engine answers it with.
+		denials, codes := map[int][]string{}, map[int][]string{}
+		for i := range ops {
+			code, status := b.denial(&ops[i])
+			denials[status] = append(denials[status], ops[i].Name)
+			if !slices.Contains(codes[status], code) {
+				codes[status] = append(codes[status], code)
+			}
+		}
+		delete(responses, "403")
+		for status, names := range denials {
+			text := strings.Join(codes[status], " or ") + " from local identity policy evaluation"
+			if len(denials) > 1 {
+				text += " for " + strings.Join(names, ", ")
+			}
+			if status == http.StatusForbidden {
+				responses["403"] = map[string]any{"description": text + "."}
+			} else {
+				responses[strconv.Itoa(status)] = map[string]any{"description": "Modeled exception in __type, including " + text + "."}
+			}
+		}
 		if b.spec.Model == "application-autoscaling" {
 			for _, op := range ops {
 				examples[op.Name].(map[string]any)["value"] = applicationScalingExample(op.Name)
@@ -79,12 +102,34 @@ func (b *binding) openAPI() map[string]any {
 			}
 		}
 		if b.spec.Model == "organizations" {
-			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}
 			responses["500"] = map[string]any{"description": "The organization transaction or backing store failed."}
 		}
-		if b.spec.Model == "service-quotas" {
+		if b.spec.Model == gaModel {
+			// The API reference documents every Global Accelerator error, AccessDeniedException included, as HTTP 400.
+			responses["400"] = map[string]any{"description": "Modeled Global Accelerator exception in __type, including AccessDeniedException; requests outside us-west-2 are refused."}
+		}
+		if b.spec.Model == "license-manager" {
+			// The License Manager API reference gives every client error,
+			// AccessDeniedException included, HTTP 400.
+			responses["400"] = map[string]any{"description": "Modeled License Manager exception in __type, including AccessDeniedException for local identity policy refusals, InvalidParameterValueException, LicenseUsageException, FilterLimitExceededException and ResourceLimitExceededException."}
+			responses["500"] = map[string]any{"description": "ServerInternalException when the local license transaction or storage fails."}
+		}
+		if b.spec.Model == coModel {
+			responses["403"] = map[string]any{"description": "AccessDeniedException from local identity policy evaluation, or OptInRequiredException when the Region is not opted in."}
+		}
+		if b.spec.Model == pcModel {
 			delete(responses, "403")
+			responses["400"] = map[string]any{"description": "Modeled Payment Cryptography exception in __type: AccessDeniedException, ValidationException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
+			responses["500"] = map[string]any{"description": "InternalServerException when the local key store cannot complete the operation."}
+		}
+		if b.spec.Model == fraudService {
+			responses["400"] = map[string]any{"description": "Modeled Fraud Detector exception in __type: AccessDeniedException, ValidationException, ResourceNotFoundException or ConflictException."}
+		}
+		if b.spec.Model == "keyspaces" {
+			responses["400"] = map[string]any{"description": "Modeled Amazon Keyspaces exception in __type: ValidationException, AccessDeniedException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
+		}
+		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
 		}
@@ -123,7 +168,7 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" {
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == mtModel || b.spec.Model == "dataexchange" {
 			// Unsigned requests need the signing service on these shared REST paths.
 			routeHeader["required"] = true
 			routeHeader["example"] = service
@@ -146,6 +191,19 @@ func (b *binding) openAPI() map[string]any {
 			}
 			if b.usesModeledForbidden(op.Name) {
 				operation["responses"].(map[string]any)["403"] = map[string]any{"description": "ForbiddenException."}
+			}
+			if b.spec.Model == "securityhub" {
+				// Security Hub answers its modeled exceptions with the statuses
+				// the model gives them (401, 409 and 429 among them).
+				responses := operation["responses"].(map[string]any)
+				for _, name := range official.Errors {
+					if shape := m.shape(name); shape != nil && shape.Error != nil && shape.Error.HTTPStatus >= 400 && shape.Error.HTTPStatus < 500 {
+						status := strconv.Itoa(shape.Error.HTTPStatus)
+						if _, listed := responses[status]; !listed {
+							responses[status] = map[string]any{"description": "Modeled exception named by X-Amzn-ErrorType."}
+						}
+					}
+				}
 			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)
@@ -201,6 +259,12 @@ func (b *binding) openAPI() map[string]any {
 								"Body":    map[string]any{"Text": map[string]string{"Data": "Hello from the local inbox."}},
 							}},
 						}
+					}
+					if b.spec.Model == reModel && op.Name == "Search" {
+						media["example"] = map[string]any{"QueryString": "service:s3"}
+					}
+					if b.spec.Model == reModel && op.Name == "ListResources" {
+						media["example"] = map[string]any{"Filters": map[string]any{"FilterString": "service:s3"}}
 					}
 					operation["requestBody"] = map[string]any{"content": map[string]any{"application/json": media}}
 				}
@@ -418,7 +482,7 @@ func (b *binding) queryPaths(ops []Op, schemas map[string]any, tag string) map[s
 				"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Request"}, "example": example}}},
 			"responses": map[string]any{
 				"200": map[string]any{"description": "XML " + op.Name + "Response with the projected official output shape.", "content": map[string]any{"text/xml": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Response"}}}},
-				"400": failure("Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
+				"400": failure("Modeled fault or common Query error (" + queryCommonErrors(b.spec.Model) + "InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
 				"403": failure("AccessDenied from local identity policy evaluation."),
 				"404": failure("Modeled not-found fault."),
 				"501": failure("UnknownOperationException: official operation not implemented by the simulator."),
@@ -576,6 +640,27 @@ func (b *binding) timestreamReference(paths map[string]map[string]any, schemas m
 		"operationId": b.spec.Model + name, "summary": name, "tags": []any{tag}, "description": description,
 		"parameters":  []any{map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "example": target, "schema": map[string]any{"type": "string", "enum": []any{target}, "default": target}}},
 		"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": b.schema(op.Input, schemas, 0), "example": example}}},
-		"responses":   map[string]any{"200": map[string]any{"description": "The native response from this local table.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "A modeled LiveAnalytics error."}},
+		"responses":   b.denialResponses(name, "A modeled LiveAnalytics error", map[string]any{"200": map[string]any{"description": "The native response from this local table.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "A modeled LiveAnalytics error."}}),
 	}}
+}
+
+// denialResponses documents, beside the modeled errors, the denial the engine
+// answers the named operation with.
+func (b *binding) denialResponses(name, modeled string, responses map[string]any) map[string]any {
+	for i := range b.spec.Ops {
+		if b.spec.Ops[i].Name == name {
+			code, status := b.denial(&b.spec.Ops[i])
+			responses[strconv.Itoa(status)] = map[string]any{"description": modeled + ", including " + code + " from local identity policy evaluation."}
+		}
+	}
+	return responses
+}
+
+// queryCommonErrors names the documented common Query errors a service's
+// native operations return beside the ones every Query service uses.
+func queryCommonErrors(model string) string {
+	if model == "autoscaling" {
+		return "ValidationError, "
+	}
+	return ""
 }

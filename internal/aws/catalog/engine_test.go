@@ -58,7 +58,7 @@ func newHarness(t *testing.T, services ...*Service) *harness {
 	if len(services) == 0 {
 		services = Services()
 	}
-	engine, err := New(store.Database(), Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, services)
+	engine, err := New(store.Database(), Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }, ValidatePCS: pcsAcceptReferences}, services)
 	if err != nil {
 		t.Fatal(err)
 	}

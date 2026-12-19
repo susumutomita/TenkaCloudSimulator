@@ -1,6 +1,26 @@
 {
  "components": {
   "schemas": {
+   "BatchError": {
+    "additionalProperties": false,
+    "properties": {
+     "accessorId": {
+      "type": "string"
+     },
+     "error": {
+      "type": "integer"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "accessorId",
+     "error",
+     "message"
+    ],
+    "type": "object"
+   },
    "ChannelData": {
     "additionalProperties": false,
     "properties": {
@@ -214,7 +234,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS re:Post Private API (2022-05-13). Every other official operation returns HTTP 501 UnknownOperationException. Spaces and channels are stored records: no private re:Post site, vanity or random domain, sign-in, IAM Identity Center application, question or answer exists, and a space never leaves status CREATING with configurationStatus UNCONFIGURED, as the other provisioned records of this catalog do. A space reports no vanityDomain, randomDomain, vanityDomainStatus, clientId, identityStoreId, applicationArn, storageLimit or administrators. RegisterAdmin, DeregisterAdmin, BatchAddRole, BatchRemoveRole, BatchAddChannelRoleToAccessors, BatchRemoveChannelRoleFromAccessors and SendInvites (which sends email) return UnknownOperationException with HTTP 501. CreateSpace validates the subdomain against the official shape but does not store it, because no domain exists to hold it; userKMSKey, the IAM role (reported as customerRoleArn) and supportedEmailDomains are stored without being resolved or used. Space names are unique per Region as the official documentation states, channel names are unique per space, and at most 5 spaces per Region and 20 channels per space exist as simulator limits. Channels report status CREATED, and there is no DeleteChannel operation, so deleting a space deletes its channels, a cascade the official operation does not document. Tags apply to spaces only, by ARN (arn:aws:repostspace:region:account:space/id); a channel ARN is refused. Channels have an ARN of the form space/id/channel/id for IAM evaluation only, which AWS does not define.",
+  "description": "Bounded simulator subset of the official AWS re:Post Private API (2022-05-13). Every other official operation returns HTTP 501 UnknownOperationException. Spaces and channels are stored records: no private re:Post site, vanity or random domain, sign-in, IAM Identity Center application, question or answer exists, and a space never leaves status CREATING with configurationStatus UNCONFIGURED, as the other provisioned records of this catalog do. A space reports no vanityDomain, randomDomain, vanityDomainStatus, clientId, identityStoreId, applicationArn or storageLimit. SendInvites returns UnknownOperationException with HTTP 501: it sends email, and the simulator sends none, stores no invitation and reports no delivery. RegisterAdmin, DeregisterAdmin, BatchAddRole, BatchRemoveRole, BatchAddChannelRoleToAccessors and BatchRemoveChannelRoleFromAccessors store records and nothing else. Administrators are listed in the space's userAdmins (a list, at most 100), space roles in roles and channel roles in channelRoles (maps keyed by accessor identifier, at most 1000 accessors per space or channel). An administrator or accessor identifier is 1 to 128 characters without white space or control characters, which is a simulator limit because the model gives no length. The simulator has no identity store, so it cannot tell a user from a group: every administrator is reported in userAdmins, groupAdmins is never reported, userCount stays 0 on spaces, and userCount and groupCount stay 0 on channels, which report them only through ListChannels (ChannelData); they are not derived from roles or channelRoles. Registering an administrator does not grant the ADMINISTRATOR role and no stored role changes what a caller may do: the accessor identifiers are IAM Identity Center IDs that no local identity maps to, so no membership boundary is demonstrated by these records. The boundary that is enforced is IAM evaluation of the calling principal against the space ARN (administrator and space role operations) or the channel ARN (channel role operations), after which a channel must belong to the space in the path. The model defines BatchError (accessorId, error, message) but lists no error code values, and the simulator cannot resolve accessor IDs, so the batch operations report no per-accessor error: every requested identifier, including one that no identity resolves, is returned as updated, the errors list is empty, and granting a role already held or removing one not held succeeds. Exceeding the accessor limit refuses the whole call and changes nothing. Registering an administrator twice and deregistering one that is not registered succeed. These cases are unverified against the service. The operations are accepted while a space is still CREATING, which the official documentation neither allows nor forbids. A concurrent change to the same space or channel record refuses the call and changes nothing, with ValidationException, because the model declares no ConflictException for these operations. Roles and administrators belong to the space or channel record: they survive a restart, stay inside their Region and are deleted with the space. CreateSpace validates the subdomain against the official shape but does not store it, because no domain exists to hold it; userKMSKey, the IAM role (reported as customerRoleArn) and supportedEmailDomains are stored without being resolved or used. Space names are unique per Region as the official documentation states, channel names are unique per space, and at most 5 spaces per Region and 20 channels per space exist as simulator limits. Channels report status CREATED, and there is no DeleteChannel operation, so deleting a space deletes its channels, a cascade the official operation does not document. Tags apply to spaces only, by ARN (arn:aws:repostspace:region:account:space/id); a channel ARN is refused. Channels have an ARN of the form space/id/channel/id for IAM evaluation only, which AWS does not define.",
   "title": "AWS re:Post Private (simulator catalog)",
   "version": "2022-05-13"
  },
@@ -689,6 +709,110 @@
     ]
    }
   },
+  "/spaces/{spaceId}/admins/{adminId}": {
+   "delete": {
+    "operationId": "repostspaceDeregisterAdmin",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "repostspace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "adminId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "spaceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeregisterAdmin",
+    "tags": [
+     "AWS re:Post Private"
+    ]
+   },
+   "post": {
+    "operationId": "repostspaceRegisterAdmin",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "repostspace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "adminId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "spaceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RegisterAdmin",
+    "tags": [
+     "AWS re:Post Private"
+    ]
+   }
+  },
   "/spaces/{spaceId}/channels": {
    "get": {
     "operationId": "repostspaceListChannels",
@@ -1056,6 +1180,422 @@
     ]
    }
   },
+  "/spaces/{spaceId}/channels/{channelId}/roles": {
+   "patch": {
+    "operationId": "repostspaceBatchRemoveChannelRoleFromAccessors",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "repostspace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "channelId",
+      "required": true,
+      "schema": {
+       "maxLength": 24,
+       "minLength": 24,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "spaceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accessorIds": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 0,
+          "type": "array"
+         },
+         "channelRole": {
+          "enum": [
+           "ASKER",
+           "EXPERT",
+           "MODERATOR",
+           "SUPPORTREQUESTOR"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "accessorIds",
+         "channelRole"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/BatchError"
+           },
+           "type": "array"
+          },
+          "removedAccessorIds": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 1000,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchRemoveChannelRoleFromAccessors",
+    "tags": [
+     "AWS re:Post Private"
+    ]
+   },
+   "post": {
+    "operationId": "repostspaceBatchAddChannelRoleToAccessors",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "repostspace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "channelId",
+      "required": true,
+      "schema": {
+       "maxLength": 24,
+       "minLength": 24,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "spaceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accessorIds": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 0,
+          "type": "array"
+         },
+         "channelRole": {
+          "enum": [
+           "ASKER",
+           "EXPERT",
+           "MODERATOR",
+           "SUPPORTREQUESTOR"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "accessorIds",
+         "channelRole"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "addedAccessorIds": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 1000,
+           "minItems": 0,
+           "type": "array"
+          },
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/BatchError"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchAddChannelRoleToAccessors",
+    "tags": [
+     "AWS re:Post Private"
+    ]
+   }
+  },
+  "/spaces/{spaceId}/roles": {
+   "patch": {
+    "operationId": "repostspaceBatchRemoveRole",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "repostspace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "spaceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accessorIds": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 0,
+          "type": "array"
+         },
+         "role": {
+          "enum": [
+           "EXPERT",
+           "MODERATOR",
+           "ADMINISTRATOR",
+           "SUPPORTREQUESTOR"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "accessorIds",
+         "role"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/BatchError"
+           },
+           "type": "array"
+          },
+          "removedAccessorIds": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 1000,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchRemoveRole",
+    "tags": [
+     "AWS re:Post Private"
+    ]
+   },
+   "post": {
+    "operationId": "repostspaceBatchAddRole",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "repostspace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "spaceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accessorIds": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 0,
+          "type": "array"
+         },
+         "role": {
+          "enum": [
+           "EXPERT",
+           "MODERATOR",
+           "ADMINISTRATOR",
+           "SUPPORTREQUESTOR"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "accessorIds",
+         "role"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "addedAccessorIds": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 1000,
+           "minItems": 0,
+           "type": "array"
+          },
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/BatchError"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchAddRole",
+    "tags": [
+     "AWS re:Post Private"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "repostspaceUntagResource",
@@ -1271,7 +1811,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS re:Post Private API (2022-05-13). Every other official operation returns HTTP 501 UnknownOperationException. Spaces and channels are stored records: no private re:Post site, vanity or random domain, sign-in, IAM Identity Center application, question or answer exists, and a space never leaves status CREATING with configurationStatus UNCONFIGURED, as the other provisioned records of this catalog do. A space reports no vanityDomain, randomDomain, vanityDomainStatus, clientId, identityStoreId, applicationArn, storageLimit or administrators. RegisterAdmin, DeregisterAdmin, BatchAddRole, BatchRemoveRole, BatchAddChannelRoleToAccessors, BatchRemoveChannelRoleFromAccessors and SendInvites (which sends email) return UnknownOperationException with HTTP 501. CreateSpace validates the subdomain against the official shape but does not store it, because no domain exists to hold it; userKMSKey, the IAM role (reported as customerRoleArn) and supportedEmailDomains are stored without being resolved or used. Space names are unique per Region as the official documentation states, channel names are unique per space, and at most 5 spaces per Region and 20 channels per space exist as simulator limits. Channels report status CREATED, and there is no DeleteChannel operation, so deleting a space deletes its channels, a cascade the official operation does not document. Tags apply to spaces only, by ARN (arn:aws:repostspace:region:account:space/id); a channel ARN is refused. Channels have an ARN of the form space/id/channel/id for IAM evaluation only, which AWS does not define.",
+   "description": "Bounded simulator subset of the official AWS re:Post Private API (2022-05-13). Every other official operation returns HTTP 501 UnknownOperationException. Spaces and channels are stored records: no private re:Post site, vanity or random domain, sign-in, IAM Identity Center application, question or answer exists, and a space never leaves status CREATING with configurationStatus UNCONFIGURED, as the other provisioned records of this catalog do. A space reports no vanityDomain, randomDomain, vanityDomainStatus, clientId, identityStoreId, applicationArn or storageLimit. SendInvites returns UnknownOperationException with HTTP 501: it sends email, and the simulator sends none, stores no invitation and reports no delivery. RegisterAdmin, DeregisterAdmin, BatchAddRole, BatchRemoveRole, BatchAddChannelRoleToAccessors and BatchRemoveChannelRoleFromAccessors store records and nothing else. Administrators are listed in the space's userAdmins (a list, at most 100), space roles in roles and channel roles in channelRoles (maps keyed by accessor identifier, at most 1000 accessors per space or channel). An administrator or accessor identifier is 1 to 128 characters without white space or control characters, which is a simulator limit because the model gives no length. The simulator has no identity store, so it cannot tell a user from a group: every administrator is reported in userAdmins, groupAdmins is never reported, userCount stays 0 on spaces, and userCount and groupCount stay 0 on channels, which report them only through ListChannels (ChannelData); they are not derived from roles or channelRoles. Registering an administrator does not grant the ADMINISTRATOR role and no stored role changes what a caller may do: the accessor identifiers are IAM Identity Center IDs that no local identity maps to, so no membership boundary is demonstrated by these records. The boundary that is enforced is IAM evaluation of the calling principal against the space ARN (administrator and space role operations) or the channel ARN (channel role operations), after which a channel must belong to the space in the path. The model defines BatchError (accessorId, error, message) but lists no error code values, and the simulator cannot resolve accessor IDs, so the batch operations report no per-accessor error: every requested identifier, including one that no identity resolves, is returned as updated, the errors list is empty, and granting a role already held or removing one not held succeeds. Exceeding the accessor limit refuses the whole call and changes nothing. Registering an administrator twice and deregistering one that is not registered succeed. These cases are unverified against the service. The operations are accepted while a space is still CREATING, which the official documentation neither allows nor forbids. A concurrent change to the same space or channel record refuses the call and changes nothing, with ValidationException, because the model declares no ConflictException for these operations. Roles and administrators belong to the space or channel record: they survive a restart, stay inside their Region and are deleted with the space. CreateSpace validates the subdomain against the official shape but does not store it, because no domain exists to hold it; userKMSKey, the IAM role (reported as customerRoleArn) and supportedEmailDomains are stored without being resolved or used. Space names are unique per Region as the official documentation states, channel names are unique per space, and at most 5 spaces per Region and 20 channels per space exist as simulator limits. Channels report status CREATED, and there is no DeleteChannel operation, so deleting a space deletes its channels, a cascade the official operation does not document. Tags apply to spaces only, by ARN (arn:aws:repostspace:region:account:space/id); a channel ARN is refused. Channels have an ARN of the form space/id/channel/id for IAM evaluation only, which AWS does not define.",
    "name": "AWS re:Post Private"
   }
  ],

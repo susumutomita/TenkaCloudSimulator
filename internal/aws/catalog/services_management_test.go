@@ -51,7 +51,10 @@ func TestManagementCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"stored query without expression", storedQueryExpression, map[string]any{"StoredQuery": map[string]any{"QueryName": "q"}}, "ValidationException"},
 		{"default retention", retentionName, map[string]any{"RetentionConfigurationName": "default"}, ""},
 		{"other retention", retentionName, map[string]any{"RetentionConfigurationName": "other"}, "NoSuchRetentionConfigurationException"},
-		{"custom policy", customLifecyclePolicy, map[string]any{"PolicyDetails": map[string]any{}}, ""},
+		{"custom policy", customLifecyclePolicy, map[string]any{"PolicyDetails": dlmDetails(dlmInterval6())}, ""},
+		{"policy without schedules", customLifecyclePolicy, map[string]any{"PolicyDetails": map[string]any{}}, "InvalidRequestException"},
+		{"update without details", updatedLifecyclePolicy, map[string]any{}, ""},
+		{"update with bad details", updatedLifecyclePolicy, map[string]any{"PolicyDetails": withParameters(dlmDetails(dlmInterval6()))}, "InvalidRequestException"},
 		{"default policy", customLifecyclePolicy, map[string]any{"DefaultPolicy": "VOLUME"}, "InvalidRequestException"},
 		{"policy without details", customLifecyclePolicy, map[string]any{}, "InvalidRequestException"},
 		{"yaml rules", prometheusRules, map[string]any{"data": []byte("# rules\ngroups:\n  - name: g\n")}, ""},
@@ -110,7 +113,7 @@ func TestCloudTrailTrailsUseOfficialDefaultsAndRefusals(t *testing.T) {
 	if trails := listed.body["Trails"].([]any); len(trails) != 1 || trails[0].(map[string]any)["HomeRegion"] != "us-east-1" {
 		t.Fatalf("list %v", listed.body)
 	}
-	expect(t, h.json1("cloudtrail", "StartLogging", map[string]any{"Name": "audit"}), 501, "UnknownOperationException")
+	expect(t, h.json1("cloudtrail", "GetEventSelectors", map[string]any{"TrailName": "audit"}), 501, "UnknownOperationException")
 	expect(t, h.json1("cloudtrail", "DeleteTrail", map[string]any{"Name": created.body["TrailARN"]}), 200, "")
 	expect(t, h.json1("cloudtrail", "GetTrail", map[string]any{"Name": "audit"}), 400, "TrailNotFoundException")
 }
@@ -135,13 +138,13 @@ func TestConfigStoredQueriesAndDefaultRetention(t *testing.T) {
 	expect(t, h.json1("config", "PutRetentionConfiguration", map[string]any{"RetentionPeriodInDays": 7}), 400, "InvalidParameterValueException")
 	expect(t, h.json1("config", "DeleteRetentionConfiguration", map[string]any{"RetentionConfigurationName": "other"}), 400, "NoSuchRetentionConfigurationException")
 	expect(t, h.json1("config", "DeleteRetentionConfiguration", map[string]any{"RetentionConfigurationName": "default"}), 200, "")
-	expect(t, h.json1("config", "PutConfigurationRecorder", map[string]any{"ConfigurationRecorder": map[string]any{"name": "default"}}), 501, "UnknownOperationException")
+	expect(t, h.json1("config", "PutConformancePack", map[string]any{"ConformancePackName": "pack"}), 501, "UnknownOperationException")
 }
 
 func TestLifecyclePoliciesPrometheusGroupsAndPortfolios(t *testing.T) {
 	h := managementHarness(t)
 	policy := h.rest("dlm", "POST", "/policies", map[string]any{"ExecutionRoleArn": "arn:aws:iam::000000000000:role/dlm", "Description": "daily", "State": "ENABLED",
-		"PolicyDetails": map[string]any{"PolicyType": "EBS_SNAPSHOT_MANAGEMENT"}})
+		"PolicyDetails": dlmDetails(dlmInterval6())})
 	expect(t, policy, 200, "")
 	got := h.rest("dlm", "GET", "/policies/"+str(policy.body["PolicyId"]), nil).body["Policy"].(map[string]any)
 	if !compiledPattern(h.binding("dlm").model.shape("PolicyArn").Pattern).MatchString(str(got["PolicyArn"])) || got["DefaultPolicy"] != false {
@@ -178,4 +181,9 @@ func TestLifecyclePoliciesPrometheusGroupsAndPortfolios(t *testing.T) {
 	expect(t, h.json1("servicecatalog", "CreatePortfolio", map[string]any{"DisplayName": "P", "ProviderName": "Team", "IdempotencyToken": "token-2", "AcceptLanguage": "zh"}), 400, "InvalidParametersException")
 	expect(t, h.json1("servicecatalog", "UpdatePortfolio", map[string]any{"Id": detail["Id"], "AddTags": []any{map[string]any{"Key": "k", "Value": "v"}}}), 400, "")
 	expect(t, h.json1("servicecatalog", "DeletePortfolio", map[string]any{"Id": detail["Id"]}), 200, "")
+}
+
+func withParameters(details map[string]any) map[string]any {
+	details["Parameters"] = map[string]any{"NoReboot": true}
+	return details
 }

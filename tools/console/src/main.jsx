@@ -1,4 +1,5 @@
 import KinesisDataStreams from './kinesis-data-streams.jsx';
+import {requestFailure} from './request-failure.mjs';
 import {KINESIS_DATA_STREAMS_PRODUCT,kinesisDataStreamsAvailable,kinesisDataStreamsHref,kinesisDataStreamsRoute} from './kinesis-data-streams.mjs';
 import AmplifyApps from './amplify-apps.jsx';
 import {AMPLIFY_APPS_PRODUCT,amplifyAppsAvailable,amplifyAppsHref,amplifyAppsRoute} from './amplify-apps.mjs';
@@ -87,6 +88,7 @@ import SakuraDisks from './sakura-disks.jsx';
 import SakuraServers from './sakura-servers.jsx';
 import GlobalNavigation from './global-navigation.jsx';
 import ConsoleHome from './console-home.jsx';
+import {embeddedConsoleCapabilities, embeddedConsoleRoute} from './embedded-scope.mjs';
 import CatalogView from './catalog.jsx';
 import GCPCatalogView from './gcp-catalog.jsx';
 import GCPAppEngineView from './gcp-appengine.jsx';
@@ -113,7 +115,34 @@ const keyPath = (bucket,key) => {
   if(key==='.' || key==='..') throw Error('A standalone dot key cannot be addressed safely in this browser. Use an S3 SDK for this key.');
   return '/'+bucket+'/'+encodeURIComponent(key);
 };
-function Console(){
+function SecureParameterValue({decrypt}){
+  const {t}=useLocale();
+  const [plaintext,setPlaintext]=useState(null);
+  const [pending,setPending]=useState(false);
+  const [error,setError]=useState('');
+  async function toggle(){
+    if(plaintext!==null){setPlaintext(null);return}
+    setPending(true);setError('');
+    try{setPlaintext(await decrypt())}
+    catch(e){setError(e.message)}
+    finally{setPending(false)}
+  }
+  return <SpaceBetween size="xs">
+    <FormField label={t('Value','値')} errorText={error}>
+      <Textarea readOnly rows={4} value={plaintext??'******'}/>
+    </FormField>
+    <Button loading={pending} onClick={toggle}>{plaintext===null?t('Show','表示'):t('Hide','非表示')}</Button>
+  </SpaceBetween>;
+}
+const standaloneTransport = Object.freeze({
+  request: (path, options) => globalThis.fetch(path, options),
+  onAuthenticationRequired: () => location.assign('/_simulator/login'),
+  onSignedOut: () => location.replace('/_simulator/login'),
+});
+
+export function Console({ transport = standaloneTransport } = {}){
+  const embedded = typeof TENKA_CONSOLE_EMBED_ONLY !== 'undefined';
+  const {request: wire, onAuthenticationRequired, onSignedOut, readOnlyLogs, defaultRegion = 'us-east-1'} = transport;
   const {locale, t} = useLocale();
   // Only locally-created notices are translated; opaque server errors stay verbatim.
   const feedbackPairs = new Map([
@@ -133,7 +162,10 @@ function Console(){
   }
   const dateTime=text=>text?new Date(text).toLocaleString(locale==='ja'?'ja-JP':'en-US'):'—';
 
-  const routeService=()=>serviceFromHash(location.hash);
+  const routeService=()=>{
+    const id=serviceFromHash(location.hash);
+    return embedded?embeddedConsoleRoute(id):id;
+  };
   const isVpcCreateRoute=()=>{
     const route=vpcConsoleRoute(location.hash);
     return route?.section==='vpcs'&&route.target==='create';
@@ -143,11 +175,12 @@ function Console(){
   const [cloudStorage,setCloudStorage]=useState({}),[sessionCapabilities,setCapabilities]=useState(null);
   const [service,setService]=useState(initial),[bucket,setBucket]=useState(null),[items,setItems]=useState([]),[selected,setSelected]=useState([]),[filter,setFilter]=useState(''),[page,setPage]=useState(1),[sort,setSort]=useState({sortingField:'name'}),[descending,setDescending]=useState(false);
   const [selectedRegion,setRegion]=useState(()=>{
+    if(embedded&&initial==='home')return defaultRegion;
     const amplify=amplifyAppsRoute(location.hash);
-    if(amplify!==undefined)return amplify?.region??'us-east-1';
+    if(amplify!==undefined)return amplify?.region??defaultRegion;
     const kinesis = kinesisDataStreamsRoute(location.hash);
-    if(kinesis!==undefined)return kinesis?.region??'us-east-1';
-    return ((initial==='vpc'?vpcConsoleRoute(location.hash)?.region:(cloudWatchRouteRegion(location.hash)??systemsManagerRouteRegion(location.hash)??imageBuilderDefinitionsRoute(location.hash)?.region??cloudTrailTrailsRoute(location.hash)?.region??((cloudWatchAIOpsRoute(location.hash)===null||cloudWatchAIOpsLegacyCatalogRoute(location.hash)===null||imageBuilderDefinitionsRoute(location.hash)===null||cloudTrailTrailsRoute(location.hash)===null||appConfigApplicationsRoute(location.hash)===null||timestreamCatalogTableFromHash(location.hash)===null)?null:timestreamCatalogRegionFromHash(location.hash)??cloudWatchAIOpsLegacyCatalogRoute(location.hash)?.region??new URLSearchParams(location.hash.split('?')[1]||'').get('region'))))||'us-east-1');
+    if(kinesis!==undefined)return kinesis?.region??defaultRegion;
+    return ((initial==='vpc'?vpcConsoleRoute(location.hash)?.region:(cloudWatchRouteRegion(location.hash)??systemsManagerRouteRegion(location.hash)??imageBuilderDefinitionsRoute(location.hash)?.region??cloudTrailTrailsRoute(location.hash)?.region??((cloudWatchAIOpsRoute(location.hash)===null||cloudWatchAIOpsLegacyCatalogRoute(location.hash)===null||imageBuilderDefinitionsRoute(location.hash)===null||cloudTrailTrailsRoute(location.hash)===null||appConfigApplicationsRoute(location.hash)===null||timestreamCatalogTableFromHash(location.hash)===null)?null:timestreamCatalogRegionFromHash(location.hash)??cloudWatchAIOpsLegacyCatalogRoute(location.hash)?.region??new URLSearchParams(location.hash.split('?')[1]||'').get('region'))))||defaultRegion);
   }),[principal,setPrincipal]=useState('simulator-admin'),[persistent,setPersistent]=useState(false),[busy,setBusy]=useState(true),[ready,setReady]=useState(false),[identitySelection,setIdentitySelection]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[modal,setModal]=useState(null),[form,setForm]=useState({}),[modalError,setModalError]=useState(''),[saving,setSaving]=useState(false),[navOpen,setNavOpen]=useState(innerWidth>900),[toolsOpen,setToolsOpen]=useState(false),[detail,setDetail]=useState(null);
   // A location hash updates the ordinary selection, not the server-bound handoff Region.
   const region=sessionCapabilities?.consoleScope?.region??selectedRegion;
@@ -222,43 +255,65 @@ function Console(){
 
   const [showVersions,setShowVersions]=useState(false),[bucketTab,setBucketTab]=useState("objects");
   const change=(key,v)=>setForm(old=>({...old,[key]:v}));
-  const close=()=>{setModal(null);requestAnimationFrame(()=>{const previous=opener.current;if(!previous)return;if(previous.node.isConnected){previous.node.focus();return}const match=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===previous.label&&!b.disabled&&b.getClientRects().length);match?.focus()})};
+  const close=()=>{if(modal==='parameter')setForm({});setModal(null);requestAnimationFrame(()=>{const previous=opener.current;if(!previous)return;if(previous.node.isConnected){previous.node.focus();return}const match=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===previous.label&&!b.disabled&&b.getClientRects().length);match?.focus()})};
   const open=(kind,values={})=>{if(saving)return;opener.current={node:document.activeElement,label:document.activeElement?.getAttribute('aria-label')||document.activeElement?.textContent.trim()};setModalError('');setForm(values);file.current=null;setModal(kind)};
   const request=useCallback(async(path,options={},identity=principal)=>{
-    const r=await fetch(path,{...options,headers:{'X-Simulator-Principal':identity,...options.headers}});
-    if(r.status===401){location.assign('/_simulator/login');throw Error('Sign in to continue.');}
-    if(!r.ok){const text=await r.text();let message=value(readXML(text),'Message');try{const j=JSON.parse(text);message=j.message||(typeof j.error==='object'?j.error?.message:j.error)||message}catch{};const failure=Error((value(readXML(text),'Code')||r.status)+': '+(message||text));failure.code=r.headers.get('X-Amzn-ErrorType')?.split(':')[0];throw failure;}
+    const r=await wire(path,{...options,headers:{'X-Simulator-Principal':identity,...options.headers}});
+    if(r.status===401){onAuthenticationRequired();throw Error('Sign in to continue.');}
+    if(!r.ok){const text=await r.text(),xml=readXML(text);throw requestFailure({status:r.status,text,errorType:r.headers.get('X-Amzn-ErrorType'),xmlMessage:value(xml,'Message'),xmlCode:value(xml,'Code')});}
     return r;
-  },[principal]);
+  },[principal,wire,onAuthenticationRequired]);
   async function signOut(){
     if(saving||!authenticationRequired)return;
     setSaving(true);setAccessError('');
     try{
-      const response=await fetch('/_simulator/logout',{method:'POST',credentials:'same-origin'});
+      const response=await wire('/_simulator/logout',{method:'POST',credentials:'same-origin'});
       if(response.status!==204)throw Error('The server did not confirm sign out ('+response.status+').');
-      location.replace('/_simulator/login');
+      onSignedOut();
     }catch{setAccessError('Sign out was not confirmed. Your session may still be active. Try Sign out again.');setSaving(false)}
   }
   const invokeRequest=useCallback(async(path,options={})=>{
-    const response=await fetch(path,{...options,headers:{'X-Simulator-Principal':principal,...options.headers}});
+    const response=await wire(path,{...options,headers:{'X-Simulator-Principal':principal,...options.headers}});
     // A guest application may legitimately return 401. Check host authentication
     // on its own protected endpoint before treating that status as an expired session.
     if(response.status===401)await request('/_simulator/v1/capabilities');
     return response;
-  },[principal,request]);
+  },[principal,request,wire]);
   // Return raw status for the ECR panel to distinguish rejected/stale edits from
   // unverified saves. The private adapter uses only the authenticated browser
   // session and its own Region query, not native selected-principal headers.
-  const ecrNativeRequest=useCallback((path,options={})=>fetch(path,{...options,
-    credentials:'same-origin',redirect:'error',headers:{...options.headers,'X-Simulator-Principal':principal}}),[principal]);
-  const ecrSettingsRequest=useCallback((path,options={})=>fetch(path,{...options,
-    credentials:'same-origin',redirect:'error'}),[]);
+  const ecrNativeRequest=useCallback((path,options={})=>wire(path,{...options,
+    credentials:'same-origin',redirect:'error',headers:{...options.headers,'X-Simulator-Principal':principal}}),[principal,wire]);
+  const ecrSettingsRequest=useCallback((path,options={})=>wire(path,{...options,
+    credentials:'same-origin',redirect:'error'}),[wire]);
   // Keep native refusal and missing responses intact. The pane supplies only
   // its fixed same-origin read paths and exact selected Region.
-  const amplifyRequest=useCallback((path,options={})=>fetch(path,{...options,method:'GET',mode:'same-origin',
-    credentials:'same-origin',redirect:'error',headers:{...options.headers,'X-Simulator-Principal':principal}}),[principal]);
+  const amplifyRequest=useCallback((path,options={})=>wire(path,{...options,method:'GET',mode:'same-origin',
+    credentials:'same-origin',redirect:'error',headers:{...options.headers,'X-Simulator-Principal':principal}}),[principal,wire]);
   const ssm=async(op,input)=> (await request('/',{method:'POST',headers:{'Content-Type':'application/x-amz-json-1.1','X-Amz-Target':'AmazonSSM.'+op,'X-Simulator-Region':region},body:JSON.stringify(input)})).json();
   const cfn=async(op,input={})=>readXML(await (await request('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-Simulator-Region':region},body:new URLSearchParams({Action:op,Version:'2010-05-15',...input})})).text());
+  const secureStringEnabled=capabilities?.services?.ssm?.types?.includes('SecureString')===true;
+  async function decryptParameter(){
+    const revision=generation.current;
+    const {Parameter:p}=await ssm('GetParameter',{Name:detail.Name,WithDecryption:true});
+    if(revision!==generation.current||p?.Name!==detail.Name||p.Type!=='SecureString'||p.Version!==detail.Version||typeof p.Value!=='string'){
+      throw Error(t('Refresh the parameter and try again.','パラメータを更新して、もう一度お試しください。'));
+    }
+    return p.Value;
+  }
+  async function editParameter(){
+    const revision=generation.current;
+    const hash=location.hash;
+    const secure=detail.Type==='SecureString';
+    setError('');
+    if(secure)setSaving(true);
+    try{
+      const value=secure?await decryptParameter():detail.Value;
+      if(revision!==generation.current||hash!==location.hash)return;
+      open('parameter',{name:detail.Name,type:detail.Type,value,...(detail.Description!==undefined?{description:detail.Description}:{}),overwrite:true});
+    }catch(e){if(revision===generation.current)setError(e.message)}
+    finally{if(secure)setSaving(false)}
+  }
   async function load(){
     const revision=++generation.current;setBusy(true);setError('');setSelected([]);
     // Discovery is presentation only; unavailable routes must not issue native API calls.
@@ -271,7 +326,7 @@ function Console(){
         else{const xml=readXML(await(await request('/')).text());list=nodes(xml,'Bucket').map(n=>({name:value(n,'Name'),region:value(n,'BucketRegion'),created:value(n,'CreationDate')})).filter(b=>b.region===region);}
       }else if(service==='ssm'){
         const deepParameter=new URLSearchParams(location.hash.split('?')[1]||'').get('parameter');
-        if(deepParameter){const selection=parameterSelection.current;parameterSelection.current=null;const result=await ssm('GetParameter',{Name:deepParameter});if(revision===generation.current){const description=selection?.name===deepParameter&&selection.region===region&&selection.principal===principal?selection.description:undefined;setDetail({...result.Parameter,...(description!==undefined?{Description:description}:{})});setItems([]);setPage(1)}return;}
+        if(deepParameter){const selection=parameterSelection.current;parameterSelection.current=null;const result=await ssm('GetParameter',{Name:deepParameter});if(revision===generation.current){const description=selection?.name===deepParameter&&selection.region===region&&selection.principal===principal?selection.description:undefined;setDetail({...result.Parameter,...(result.Parameter.Type==='SecureString'?{Value:undefined}:{}),...(description!==undefined?{Description:description}:{})});setItems([]);setPage(1)}return;}
         const scopedParameter=capabilities?.consoleScope?.parameterName;
         // The handoff scope already supplies this exact name. Do not fetch its
         // value merely to render a list, and do not broaden enumeration rights.
@@ -281,7 +336,7 @@ function Console(){
       if(revision===generation.current){setItems(list);setPage(1)}
     }catch(e){if(revision===generation.current){setItems([]);setError(e.message)}}finally{if(revision===generation.current)setBusy(false)}
   }
-  useEffect(()=>{fetch('/_simulator/v1/capabilities').then(async r=>{if(r.status===401){location.assign('/_simulator/login');return null}setAuthenticationRequired(r.headers.get('X-Simulator-Authentication')==='required');return r.json()}).then(c=>{if(!c)return;setCapabilities(c);if(c.consoleScope?.region)setRegion(c.consoleScope.region);setPrincipal(c.principal||'simulator-admin');setIdentitySelection(c.identitySelection===true);setPersistent(c.persistence==='file');setCloudStorage(c.cloudStorage||{});setReady(true)}).catch(e=>{setError(e.message);setBusy(false)})},[]);
+  useEffect(()=>{wire('/_simulator/v1/capabilities').then(async r=>{if(r.status===401){onAuthenticationRequired();return null}if(!r.ok)throw new Error('Could not load service capabilities.');setAuthenticationRequired(r.headers.get('X-Simulator-Authentication')==='required');return r.json()}).then(c=>{if(!c)return;if(embedded)c=embeddedConsoleCapabilities(c);setCapabilities(c);if(c.consoleScope?.region)setRegion(c.consoleScope.region);setPrincipal(c.principal||'simulator-admin');setIdentitySelection(c.identitySelection===true);setPersistent(c.persistence==='file');setCloudStorage(c.cloudStorage||{});setReady(true)}).catch(e=>{setError(e.message);setBusy(false)})},[]);
   // Refresh owner-bound resource discovery when the effective identity changes.
   // The normal capabilities set retains the bootstrap session settings.
   useEffect(()=>{
@@ -303,7 +358,7 @@ function Console(){
       const amplify=amplifyAppsRoute(location.hash),kinesis=kinesisDataStreamsRoute(location.hash);
       const routedRegion=amplify!==undefined?amplify?.region:kinesis!==undefined?kinesis?.region:next==='vpc' ? vpcConsoleRoute(location.hash)?.region||'us-east-1' :
         cloudWatchRouteRegion(location.hash)??systemsManagerRouteRegion(location.hash)??imageBuilderDefinitionsRoute(location.hash)?.region??cloudTrailTrailsRoute(location.hash)?.region??((cloudWatchAIOpsRoute(location.hash)===null||cloudWatchAIOpsLegacyCatalogRoute(location.hash)===null||imageBuilderDefinitionsRoute(location.hash)===null||cloudTrailTrailsRoute(location.hash)===null||appConfigApplicationsRoute(location.hash)===null||timestreamCatalogTableFromHash(location.hash)===null)?null:timestreamCatalogRegionFromHash(location.hash)??cloudWatchAIOpsLegacyCatalogRoute(location.hash)?.region??new URLSearchParams(location.hash.split('?')[1]||'').get('region'));
-      if(routedRegion)setRegion(routedRegion);
+      if(routedRegion&&(!embedded||next!=='home'))setRegion(routedRegion);
       generation.current++;setNavigationVersion(v=>v+1);setService(next);
       setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setFilter('');setSelected([]);dismissResourceForm();
     };
@@ -311,6 +366,7 @@ function Console(){
     return()=>removeEventListener('hashchange',change);
   },[]);
   function navigate(next){
+    if(embedded&&next!=='cloudwatch'&&embeddedConsoleRoute(next)!==next)return;
     if(next==='amplify'){
       if(saving||activeServiceWrite.current||!amplifyVisible)return;
       const href=amplifyAppsHref(region);
@@ -406,7 +462,7 @@ function Console(){
     const ssmHref=systemsManagerHref(service,capabilities,next);
     if(ssmHref)history.replaceState(null,'',ssmHref);
     else if(inCloudWatch)history.replaceState(null,'',cloudWatchHref(service,next));
-    generation.current++;setRegion(next);setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setSelected([]);setFilter('');setModal(null);setModalError('');setError('');setMessage('');
+    generation.current++;setRegion(next);setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setSelected([]);setFilter('');dismissResourceForm();setError('');setMessage('');
   }
   function openStackHistory(stackName){setDetail({stackName,revision:++stackDetailsGeneration.current});}
   async function inspect(item){
@@ -430,7 +486,7 @@ function Console(){
       }else if(modal==='policy'){
         let document;try{document=JSON.parse(form.policy)}catch{throw Error('Enter valid JSON.');}await request('/_simulator/v1/iam/principals/'+encodeURIComponent(form.principal)+'/policy',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(document)},'simulator-admin');setMessage('Identity policy saved.');
       }else if(modal==='parameter'){
-        await ssm('PutParameter',{Name:form.name,Type:form.type||'String',Value:form.value||'',Overwrite:!!form.overwrite,...(Object.hasOwn(form,'description')?{Description:form.description}:{})});setDetail(null);setMessage('Parameter saved.');
+        await ssm('PutParameter',{Name:form.name,Type:form.type||'String',Value:form.value||'',Overwrite:!!form.overwrite,...(Object.hasOwn(form,'description')?{Description:form.description}:{})});setForm({});setDetail(null);setMessage('Parameter saved.');
       }
       setModal(null);await load();
     }catch(e){setModalError(e.message)}finally{setSaving(false)}
@@ -481,7 +537,7 @@ function Console(){
     {(modal==='create-bucket'||modal==='upload'||modal==='parameter')&&<FormField label={modal==='create-bucket'?t('Bucket name','バケット名'):modal==='upload'?t('Object key','オブジェクトキー'):t('Name','名前')} constraintText={modal==='upload'?t("Maximum 1024 UTF-8 bytes. Slashes and dot segments are literal key data.","最大1024 UTF-8バイト。スラッシュとドットはキーの文字列として扱います。"):modal==='parameter'?t("Use a name such as /team/hello. Only Standard text parameters are supported.","/team/helloなどの名前を使用してください。Standardのテキストパラメータのみ対応しています。"):t("3–63 lowercase letters, numbers, dots and hyphens.","3〜63文字の英小文字、数字、ドット、ハイフン。")}><Input autoFocus value={form.name||''} readOnly={!!form.overwrite} onChange={({detail})=>change('name',detail.value)}/></FormField>}
     {modal==='create-bucket'&&<FormField label={t('Region','リージョン')}><Select disabled={saving} selectedOption={{label:region,value:region}} options={regions.map(r=>({label:r,value:r}))} onChange={({detail})=>setRegion(detail.selectedOption.value)}/></FormField>}
     {modal==='upload'&&<FormField label={t('Choose a file','ファイルを選択')}><FileUpload value={file.current?[file.current]:[]} onChange={({detail})=>{file.current=detail.value[0];setForm(f=>({...f,name:detail.value[0]?.name||f.name}))}} showFileSize i18nStrings={{uploadButtonText:()=> t("Add files","ファイルを追加"),removeFileAriaLabel:i=>t('Remove file ','ファイルを削除 ')+i}} constraintText={t('Maximum 8 MiB. Uploads change the local SQLite state.','最大8 MiB。アップロードはローカルSQLiteの状態を変更します。')}/></FormField>}
-    {modal==='parameter'&&<><FormField label={t('Description','説明')} description={form.overwrite&&!Object.hasOwn(form,'description')?t('The current description was not loaded. Leave this field untouched to preserve it, or enter a replacement.','現在の説明は未取得です。変更しなければ保持されます。置き換える場合は入力してください。'):undefined}><Input value={form.description||''} onChange={({detail})=>change('description',detail.value)}/></FormField><FormField label={t('Parameter tier','パラメータ階層')}><RadioGroup value="Standard" items={[{value:'Standard',label:'Standard'},{value:'Advanced',label:'Advanced',disabled:true,description:t('Advanced tier is not implemented in this simulator','このシミュレーターはAdvanced階層に対応していません')}]}/></FormField><FormField label={t('Type','タイプ')}><Select disabled={!!form.overwrite} selectedOption={{label:form.type||'String',value:form.type||'String'}} options={[{label:'String',value:'String'},{label:'StringList',value:'StringList'},{label:'SecureString',value:'SecureString',disabled:true,description:t('SecureString encryption is not integrated with Parameter Store.','SecureStringの暗号化はParameter Storeと連携していません。')}]} onChange={({detail})=>change('type',detail.selectedOption.value)}/></FormField><FormField label={t('Data type','データ型')}><Select disabled selectedOption={{label:"text",value:"text"}} options={[{label:"text",value:"text"}]}/></FormField><FormField label={t('Value','値')}><Textarea rows={5} value={form.value||''} onChange={({detail})=>change('value',detail.value)}/></FormField></>}
+    {modal==='parameter'&&<><FormField label={t('Description','説明')} description={form.overwrite&&!Object.hasOwn(form,'description')?t('The current description was not loaded. Leave this field untouched to preserve it, or enter a replacement.','現在の説明は未取得です。変更しなければ保持されます。置き換える場合は入力してください。'):undefined}><Input value={form.description||''} onChange={({detail})=>change('description',detail.value)}/></FormField><FormField label={t('Parameter tier','パラメータ階層')}><RadioGroup value="Standard" items={[{value:'Standard',label:'Standard'},{value:'Advanced',label:'Advanced',disabled:true,description:t('Advanced tier is not implemented in this simulator','このシミュレーターはAdvanced階層に対応していません')}]}/></FormField><FormField label={t('Type','タイプ')}><Select disabled={!!form.overwrite} selectedOption={{label:form.type||'String',value:form.type||'String'}} options={[{label:'String',value:'String'},{label:'StringList',value:'StringList'},{label:'SecureString',value:'SecureString',disabled:!secureStringEnabled,description:secureStringEnabled?undefined:t('Start the simulator with --ssm-key-file to enable encryption.','暗号化を有効にするには --ssm-key-file を指定して起動してください。')}]} onChange={({detail})=>change('type',detail.selectedOption.value)}/></FormField>{form.type==='SecureString'?<FormField label={t('KMS key ID','KMS キー ID')} description={t('Only the local default service key is available.','ローカルのデフォルトサービスキーのみ利用できます。')}><Input readOnly value="alias/aws/ssm"/></FormField>:<FormField label={t('Data type','データ型')}><Select disabled selectedOption={{label:"text",value:"text"}} options={[{label:"text",value:"text"}]}/></FormField>}<FormField label={t('Value','値')}><Textarea rows={5} value={form.value||''} onChange={({detail})=>change('value',detail.value)}/></FormField></>}
     {(modal==='identity'||modal==='policy')&&<FormField label={t('Principal name','演習ID名')}><Input autoFocus value={form.principal||''} onChange={({detail})=>change('principal',detail.value)}/></FormField>}
     {modal==='policy'&&<FormField label={t('Identity policy JSON','IDポリシーJSON')}><Textarea rows={12} value={form.policy||''} onChange={({detail})=>change('policy',detail.value)}/></FormField>}
     {modal==='object'&&<KeyValuePairs columns={1} items={[{label:t('Key','キー'),value:identifier(form.name)},...(form.versionId?[{label:t('Version ID','バージョンID'),value:identifier(form.versionId)}]:[]),{label:t('Size','サイズ'),value:form.size+' B'},{label:'ETag',value:form.etag}]}/>}
@@ -505,7 +561,7 @@ function Console(){
     request={request} capabilities={capabilities} authenticationRequired={authenticationRequired} available={vpcAvailable}
     acquireWrite={acquireServiceWrite} navigate={navigateVpc}/>:(service==='ec2'||service==='vpc')?<EC2Readonly key={service+'|'+region+'|'+principal+'|'+navigationVersion} kind={service} region={region} request={request} sessionInstance={capabilities?.consoleScope?.instanceId} onSession={()=>navigate('ssm-session')} instanceStackLaunchVisible={service==='ec2'&&instanceStackLaunchVisible(capabilities,authenticationRequired,principal)} instanceStackLaunchAllowed={service==='ec2'&&instanceStackLaunchAvailable(capabilities,authenticationRequired,principal)} vpcLifecycle={vpcLifecycleAvailable(capabilities)} vpcDetailsCapabilities={service==='vpc'?capabilities:undefined} vpcDetailsAuthenticationRequired={service==='vpc'&&authenticationRequired}
     initialVpcCreate={service==='vpc'&&vpcCreating} initialVpcId={service==='vpc'&&breadcrumbResource?vpcRoute.target:''} onVpcCreateView={changeVpcPage} vpcSubnet={service==='vpc'&&vpcSubnetAvailable(capabilities,authenticationRequired,principal)} vpcNativeSubnets={service==='vpc'&&vpcNativeSubnetsAvailable(capabilities,authenticationRequired)} vpcNativeSubnetPublicIPv4={service==='vpc'&&vpcNativeSubnetPublicIPv4Available(capabilities,authenticationRequired)} vpcSecurityGroups={service==='vpc'&&vpcSecurityGroupsAvailable(capabilities,authenticationRequired)} vpcNativeSecurityGroups={service==='vpc'&&vpcNativeSecurityGroupsAvailable(capabilities,authenticationRequired)} vpcNativeSecurityGroupRules={service==='vpc'&&vpcNativeSecurityGroupRulesAvailable(capabilities,authenticationRequired)} vpcNetworkACLs={service==='vpc'&&vpcNetworkACLsAvailable(capabilities,authenticationRequired)} vpcRouteTables={service==='vpc'&&vpcRouteTablesAvailable(capabilities,authenticationRequired)} vpcNativeRouteTables={service==='vpc'&&vpcNativeRouteTablesAvailable(capabilities,authenticationRequired)} vpcNativeRouteAssociations={service==='vpc'&&vpcNativeRouteTableAssociationsAvailable(capabilities,authenticationRequired)} vpcNativeRouteReplacement={service==='vpc'&&vpcNativeRouteTableReplacementAvailable(capabilities,authenticationRequired)} vpcNativeIPv4RouteLimit={service==='vpc'?vpcNativeIPv4RoutesLimit(capabilities,authenticationRequired):0} vpcInternetGateways={service==='vpc'&&internetGatewaysAvailable(capabilities,authenticationRequired)} onSaving={setSaving}/>:service==='imagebuilder'?<ImageBuilderDefinitions request={request} capabilities={capabilities} authenticationRequired={authenticationRequired} region={region} principal={principal} scopeKey={navigationVersion}/>:service==='cloudtrail'?<CloudTrailTrails key={region+'|'+principal+'|'+navigationVersion} capabilities={capabilities} authenticationRequired={authenticationRequired} region={region} principal={principal} request={request}/>:service==='ssm-appconfig'?<AppConfigApplications key={region+'|'+principal+'|'+navigationVersion} capabilities={capabilities} authenticationRequired={authenticationRequired} region={region} principal={principal} request={request}/>:service==='home'?<ConsoleHome capabilities={capabilities} onNavigate={navigate} region={region} authenticationRequired={authenticationRequired} principal={principal}/>:service==='wafv2'?<WAFv2View key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='catalog'?<CatalogView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} mediaRequest={invokeRequest} ecrNativeRequest={ecrNativeRequest} ecrSettingsRequest={ecrSettingsRequest} authenticationRequired={authenticationRequired} principal={principal} catalog={capabilities?.services?.catalog} capabilities={capabilities} initialTimestreamModel={timestreamCatalogModelFromHash(location.hash)} initialTimestreamTable={timestreamCatalogTableFromHash(location.hash)} initialAIOpsCatalog={!!cloudWatchAIOpsLegacyCatalogRoute(location.hash)} onSaving={setSaving}/>:service==='dynamodb'?<DynamoDBView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='sns'?<SNSView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='sqs'?<SQSView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='cloudwatch'?<CloudWatchMetricsView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request}/>:service==='aiops'?<CloudWatchAIOps
-    request={request} capabilities={capabilities} region={region} authenticationRequired={authenticationRequired} principal={principal} scopeKey={navigationVersion}/>:service==='logs'?<CloudWatchLogsView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='secretsmanager'?<SecretsManagerView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='kms'?<KMSView key={region+principal+navigationVersion} region={region} principal={principal} request={request} onSaving={setSaving}/>:service==='apigateway'?<APIGatewayView key={region+principal+navigationVersion} region={region} request={request} invokeRequest={invokeRequest} onSaving={setSaving}/>:service==='iam'?<IAMView key={principal+navigationVersion} request={request} onSaving={setSaving} onLambda={()=>navigate('lambda')}/>:service==='lambda'?<LambdaView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving} onIAM={()=>navigate('iam')}/>:pageForm?<ContentLayout header={<Header variant="h1">{modalTitle}</Header>}><form onSubmit={e=>{e.preventDefault();submit()}}><Form errorText={modalError} actions={<SpaceBetween direction="horizontal" size="xs"><Button disabled={saving} onClick={close}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={saving}>{actionText}</Button></SpaceBetween>}><Container header={<Header variant="h2">{modal==='create-bucket'?t('General configuration','全般設定'):modal==='upload'?t('Files and folders','ファイルとフォルダー'):t('Parameter details','パラメータの詳細')}</Header>}><SpaceBetween size="l"><Alert type="info">{t("Only the documented simulator subset is available. Unsupported AWS settings cannot be enabled.","ドキュメントに記載された機能のみ利用できます。未対応のAWS設定は有効にできません。")}</Alert>{fields}</SpaceBetween></Container></Form></form></ContentLayout>:service==='ssm'&&detail?<ContentLayout header={<Header variant="h1" actions={<SpaceBetween direction="horizontal" size="xs"><Button iconName="refresh" ariaLabel={t('Refresh parameter','パラメータを更新')} onClick={load}/><Button onClick={()=>open('parameter',{name:detail.Name,type:detail.Type,value:detail.Value,...(detail.Description!==undefined?{description:detail.Description}:{}),overwrite:true})}>{t('Edit parameter','パラメータを編集')}</Button><Button onClick={()=>open('delete',{name:detail.Name})}>{t('Delete parameter','パラメータを削除')}</Button></SpaceBetween>}>{identifier(detail.Name)}</Header>}><SpaceBetween size="l">{error&&<Alert type="error">{error}</Alert>}{message&&<Alert type="success" dismissible onDismiss={()=>setMessage('')}>{notice(message)}</Alert>}<Alert type="info">{t("Independent local simulation. Standard text parameters only.","独立したローカルシミュレーションです。Standardのテキストパラメータのみ対応しています。")}</Alert><Tabs activeTabId="overview" tabs={[{id:'overview',label:t('Overview','概要')},{id:'history',label:t('History','履歴'),disabled:true},{id:'tags',label:t('Tags','タグ'),disabled:true}]}/><Container header={<Header variant="h2">{t('Parameter details','パラメータの詳細')}</Header>}><SpaceBetween size="l"><KeyValuePairs columns={2} minColumnWidth={280} items={[{label:t('Name','名前'),value:identifier(detail.Name)},{label:'ARN',value:identifier(detail.ARN)},{label:t('Type','タイプ'),value:detail.Type},{label:t('Version','バージョン'),value:detail.Version},{label:t('Tier','階層'),value:'Standard'},{label:t('Data type','データ型'),value:detail.DataType}]}/><FormField label={t('Value','値')}><Textarea readOnly rows={4} value={detail.Value}/></FormField></SpaceBetween></Container></SpaceBetween></ContentLayout>:<SpaceBetween size="l">
+    request={request} capabilities={capabilities} region={region} authenticationRequired={authenticationRequired} principal={principal} scopeKey={navigationVersion}/>:service==='logs'?<CloudWatchLogsView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving} readOnly={readOnlyLogs}/>:service==='secretsmanager'?<SecretsManagerView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='kms'?<KMSView key={region+principal+navigationVersion} region={region} principal={principal} request={request} onSaving={setSaving}/>:service==='apigateway'?<APIGatewayView key={region+principal+navigationVersion} region={region} request={request} invokeRequest={invokeRequest} onSaving={setSaving}/>:service==='iam'?<IAMView key={principal+navigationVersion} request={request} onSaving={setSaving} onLambda={()=>navigate('lambda')}/>:service==='lambda'?<LambdaView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving} onIAM={()=>navigate('iam')}/>:pageForm?<ContentLayout header={<Header variant="h1">{modalTitle}</Header>}><form onSubmit={e=>{e.preventDefault();submit()}}><Form errorText={modalError} actions={<SpaceBetween direction="horizontal" size="xs"><Button disabled={saving} onClick={close}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={saving}>{actionText}</Button></SpaceBetween>}><Container header={<Header variant="h2">{modal==='create-bucket'?t('General configuration','全般設定'):modal==='upload'?t('Files and folders','ファイルとフォルダー'):t('Parameter details','パラメータの詳細')}</Header>}><SpaceBetween size="l"><Alert type="info">{t("Only the documented simulator subset is available. Unsupported AWS settings cannot be enabled.","ドキュメントに記載された機能のみ利用できます。未対応のAWS設定は有効にできません。")}</Alert>{fields}</SpaceBetween></Container></Form></form></ContentLayout>:service==='ssm'&&detail?<ContentLayout header={<Header variant="h1" actions={<SpaceBetween direction="horizontal" size="xs"><Button iconName="refresh" ariaLabel={t('Refresh parameter','パラメータを更新')} onClick={load}/><Button disabled={saving||busy} onClick={editParameter}>{t('Edit parameter','パラメータを編集')}</Button><Button onClick={()=>open('delete',{name:detail.Name})}>{t('Delete parameter','パラメータを削除')}</Button></SpaceBetween>}>{identifier(detail.Name)}</Header>}><SpaceBetween size="l">{error&&<Alert type="error">{error}</Alert>}{message&&<Alert type="success" dismissible onDismiss={()=>setMessage('')}>{notice(message)}</Alert>}<Alert type="info">{t("Independent local simulation. Standard text parameters only.","独立したローカルシミュレーションです。Standardのテキストパラメータのみ対応しています。")}</Alert><Tabs activeTabId="overview" tabs={[{id:'overview',label:t('Overview','概要')},{id:'history',label:t('History','履歴'),disabled:true},{id:'tags',label:t('Tags','タグ'),disabled:true}]}/><Container header={<Header variant="h2">{t('Parameter details','パラメータの詳細')}</Header>}><SpaceBetween size="l"><KeyValuePairs columns={2} minColumnWidth={280} items={[{label:t('Name','名前'),value:identifier(detail.Name)},{label:'ARN',value:identifier(detail.ARN)},{label:t('Type','タイプ'),value:detail.Type},{label:t('Version','バージョン'),value:detail.Version},{label:t('Tier','階層'),value:'Standard'},{label:t('Data type','データ型'),value:detail.DataType}]}/>{detail.Type==='SecureString'?<SecureParameterValue key={JSON.stringify([detail.Name,detail.Version,region,principal,generation.current])} decrypt={decryptParameter}/>:<FormField label={t('Value','値')}><Textarea readOnly rows={4} value={detail.Value}/></FormField>}</SpaceBetween></Container></SpaceBetween></ContentLayout>:<SpaceBetween size="l">
         <Alert type="info" header={t('Local simulation','ローカルシミュレーション')}>{persistent?t("Your resources survive restart.","リソースは再起動後も保持されます。"):t("Your resources reset when the process stops.","プロセスが停止するとリソースがリセットされます。")} {t('This is an independent simulator, not the AWS console.','AWSコンソールとは異なる独立したシミュレーターです。')}</Alert>
         {error&&items.length>0&&<Alert type="error">{error}</Alert>}
         {message&&<Alert type="success" dismissible onDismiss={()=>setMessage('')}>{notice(message)}</Alert>}
@@ -532,4 +588,7 @@ function Console(){
     {!pageForm&&<Modal visible={!!modal} onDismiss={()=>!saving&&close()} header={modalTitle} closeAriaLabel={t('Close dialog','ダイアログを閉じる')} footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs"><Button disabled={saving} onClick={close}>{t('Cancel','キャンセル')}</Button><Button variant="primary" loading={saving} onClick={submit}>{modal==='delete'?(bucket&&!form.versionId?t('Delete object','オブジェクトを削除'):t('Delete permanently','完全に削除')):modal==='object'?t('Download object','オブジェクトをダウンロード'):modal==='identity'?t('Choose identity','演習IDを選択'):modal==='policy'?t('Save policy','ポリシーを保存'):modal==='parameter'?(form.overwrite?t('Save changes','変更を保存'):t('Create parameter','パラメータを作成')):primaryText}</Button></SpaceBetween></Box>}><Form errorText={modalError}>{fields}</Form></Modal>}
   </>;
 }
-createRoot(document.getElementById('root')).render(<LocaleProvider>{location.pathname==='/_simulator/login'?<Login/>:location.hash==='#/terminal'?<SSMTerminal/>:<Console/>}</LocaleProvider>);
+// The existing standalone build still mounts on its original routes.
+if (typeof TENKA_CONSOLE_EMBED_ONLY === 'undefined') {
+  createRoot(document.getElementById('root')).render(<LocaleProvider>{location.pathname==='/_simulator/login'?<Login/>:location.hash==='#/terminal'?<SSMTerminal/>:<Console/>}</LocaleProvider>);
+}

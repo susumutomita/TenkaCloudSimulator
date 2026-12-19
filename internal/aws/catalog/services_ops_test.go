@@ -291,7 +291,7 @@ func TestResourceExplorerIndexesAndViews(t *testing.T) {
 	if got.body["View"].(map[string]any)["Filters"].(map[string]any)["FilterString"] != "region:us-east-1" {
 		t.Fatalf("view update %v", got.body)
 	}
-	expect(t, h.rest("resource-explorer-2", "POST", "/Search", map[string]any{"QueryString": "*"}), 501, "UnknownOperationException")
+	expect(t, h.rest("resource-explorer-2", "POST", "/Search", map[string]any{"QueryString": "*"}), 400, "ValidationException")
 	expect(t, h.rest("resource-explorer-2", "POST", "/DeleteView", map[string]any{"ViewArn": viewArn}), 200, "")
 	if deleted := h.rest("resource-explorer-2", "POST", "/DeleteIndex", map[string]any{"Arn": indexArn}); deleted.body["State"] != "DELETED" {
 		t.Fatalf("deleted index %v", deleted.body)
@@ -311,7 +311,8 @@ func TestIncidentPlansPackagesNotificationsAndGroups(t *testing.T) {
 	if got := h.rest("ssm-incidents", "GET", "/getResponsePlan?arn="+url.QueryEscape(planArn), nil); got.body["displayName"] != "Severity 2" || got.body["incidentTemplate"].(map[string]any)["title"] != "Outage" {
 		t.Fatalf("response plan %v", got.body)
 	}
-	expect(t, h.rest("ssm-incidents", "POST", "/startIncident", map[string]any{"responsePlanArn": planArn}), 501, "UnknownOperationException")
+	expect(t, h.rest("ssm-incidents", "POST", "/startIncident", map[string]any{"responsePlanArn": planArn}), 404, "ResourceNotFoundException")
+	expect(t, h.rest("ssm-incidents", "POST", "/putResourcePolicy", map[string]any{"resourceArn": planArn, "policy": "{}"}), 501, "UnknownOperationException")
 	expect(t, h.rest("ssm-incidents", "POST", "/deleteResponsePlan", map[string]any{"arn": planArn}), 204, "")
 	expect(t, h.rest("ssm-incidents", "POST", "/deleteResponsePlan", map[string]any{"arn": planArn}), 204, "")
 
@@ -328,17 +329,19 @@ func TestIncidentPlansPackagesNotificationsAndGroups(t *testing.T) {
 	expect(t, h.rest("tnb", "PUT", "/sol/vnfpkgm/v1/vnf_packages/"+id+"/package_content", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("tnb", "DELETE", "/sol/vnfpkgm/v1/vnf_packages/"+id, nil), 204, "")
 
-	config := h.rest("notifications", "POST", "/notification-configurations", map[string]any{"name": "ops", "description": "operations"})
+	config := h.rest("notifications", "POST", "/notification-configurations", map[string]any{"name": "ops", "description": "operations", "aggregationDuration": "NONE"})
 	expect(t, config, 201, "")
 	configArn := str(config.body["arn"])
 	if !compiledPattern(`^arn:aws:notifications::000000000000:configuration/[a-z0-9]{27}$`).MatchString(configArn) || config.body["status"] != "INACTIVE" {
 		t.Fatalf("notification configuration %v", config.body)
 	}
-	expect(t, h.rest("notifications", "PUT", "/notification-configurations/"+url.PathEscape(configArn), map[string]any{"aggregationDuration": "SHORT"}), 200, "")
-	if listed := h.rest("notifications", "GET", "/notification-configurations?status=INACTIVE", nil); listed.body["notificationConfigurations"].([]any)[0].(map[string]any)["aggregationDuration"] != "SHORT" {
+	expect(t, h.rest("notifications", "PUT", "/notification-configurations/"+url.PathEscape(configArn), map[string]any{"aggregationDuration": "SHORT"}), 400, "ValidationException")
+	if listed := h.rest("notifications", "GET", "/notification-configurations?status=INACTIVE", nil); listed.body["notificationConfigurations"].([]any)[0].(map[string]any)["aggregationDuration"] != "NONE" {
 		t.Fatalf("configurations %v", listed.body)
 	}
-	expect(t, h.rest("notifications", "GET", "/notification-configurations?eventRuleSource=aws.ec2", nil), 400, "ValidationException")
+	if listed := h.rest("notifications", "GET", "/notification-configurations?eventRuleSource=aws.ec2", nil); len(listed.body["notificationConfigurations"].([]any)) != 0 {
+		t.Fatal(listed.raw)
+	}
 	expect(t, h.rest("notifications", "DELETE", "/notification-configurations/"+url.PathEscape(configArn), nil), 200, "")
 
 	group := h.rest("xray", "POST", "/CreateGroup", map[string]any{"GroupName": "errors", "FilterExpression": "fault = true"})
@@ -352,7 +355,7 @@ func TestIncidentPlansPackagesNotificationsAndGroups(t *testing.T) {
 		t.Fatalf("group update %v", got)
 	}
 	expect(t, h.rest("xray", "POST", "/GetGroup", map[string]any{"GroupName": "missing"}), 400, "InvalidRequestException")
-	expect(t, h.rest("xray", "POST", "/CreateSamplingRule", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("xray", "POST", "/SamplingTargets", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("xray", "POST", "/DeleteGroup", map[string]any{"GroupName": "errors"}), 200, "")
 }
 

@@ -1,0 +1,39 @@
+{
+ "client": "comprehendmedical",
+ "not_exercised": {"StopEntitiesDetectionV2Job": "No job is ever in progress because the simulator has no analysis engine, so every stop answers InvalidRequestException; this fixture checks that refusal for StopEntitiesDetectionV2Job and the Go tests for every job type.", "StopPHIDetectionJob": "No job is ever in progress because the simulator has no analysis engine, so every stop answers InvalidRequestException; this fixture checks that refusal for StopEntitiesDetectionV2Job and the Go tests for every job type.", "StopICD10CMInferenceJob": "No job is ever in progress because the simulator has no analysis engine, so every stop answers InvalidRequestException; this fixture checks that refusal for StopEntitiesDetectionV2Job and the Go tests for every job type.", "StopRxNormInferenceJob": "No job is ever in progress because the simulator has no analysis engine, so every stop answers InvalidRequestException; this fixture checks that refusal for StopEntitiesDetectionV2Job and the Go tests for every job type.", "StopSNOMEDCTInferenceJob": "No job is ever in progress because the simulator has no analysis engine, so every stop answers InvalidRequestException; this fixture checks that refusal for StopEntitiesDetectionV2Job and the Go tests for every job type."},
+ "steps": [
+  {"op": "start_entities_detection_v2_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en", "JobName": "fixture notes", "ClientRequestToken": "fixture-entities"}, "save": {"job": "JobId"}},
+  {"op": "start_entities_detection_v2_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en", "JobName": "fixture notes", "ClientRequestToken": "fixture-entities"}, "expect": {"JobId": "${job}"}},
+  {"op": "start_entities_detection_v2_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en", "JobName": "other", "ClientRequestToken": "fixture-entities"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "describe_entities_detection_v2_job", "args": {"JobId": "${job}"}, "expect": {"ComprehendMedicalAsyncJobProperties.JobStatus": "FAILED", "ComprehendMedicalAsyncJobProperties.JobName": "fixture notes", "ComprehendMedicalAsyncJobProperties.DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "ComprehendMedicalAsyncJobProperties.InputDataConfig.S3Bucket": "synthetic-notes"}},
+  {"op": "list_entities_detection_v2_jobs", "args": {}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 1, "ComprehendMedicalAsyncJobPropertiesList[0].JobId": "${job}"}},
+  {"op": "list_entities_detection_v2_jobs", "args": {"Filter": {"JobStatus": "COMPLETED"}}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 0}},
+  {"op": "list_entities_detection_v2_jobs", "args": {"Filter": {"JobStatus": "FAILED", "JobName": "fixture notes"}}, "error": "ValidationException", "status": 400},
+  {"op": "stop_entities_detection_v2_job", "args": {"JobId": "${job}"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "describe_entities_detection_v2_job", "args": {"JobId": "00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "start_phi_detection_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "a//b"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "detect_entities_v2", "args": {"Text": "Synthetic note: patient takes 5 mg of an example drug."}, "error": "UnknownOperationException", "status": 501},
+  {"op": "infer_icd10_cm", "args": {"Text": "Synthetic note."}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_phi_detection_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en"}, "save": {"PHIDetection": "JobId"}},
+  {"op": "describe_phi_detection_job", "args": {"JobId": "${PHIDetection}"}, "expect": {"ComprehendMedicalAsyncJobProperties.JobStatus": "FAILED"}},
+  {"op": "list_phi_detection_jobs", "args": {"MaxResults": 1}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 1}},
+  {"op": "start_icd10_cm_inference_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en"}, "save": {"ICD10CMInference": "JobId"}},
+  {"op": "describe_icd10_cm_inference_job", "args": {"JobId": "${ICD10CMInference}"}, "expect": {"ComprehendMedicalAsyncJobProperties.JobStatus": "FAILED"}},
+  {"op": "list_icd10_cm_inference_jobs", "args": {"MaxResults": 1}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 1}},
+  {"op": "start_rx_norm_inference_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en"}, "save": {"RxNormInference": "JobId"}},
+  {"op": "describe_rx_norm_inference_job", "args": {"JobId": "${RxNormInference}"}, "expect": {"ComprehendMedicalAsyncJobProperties.JobStatus": "FAILED"}},
+  {"op": "list_rx_norm_inference_jobs", "args": {"MaxResults": 1}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 1}},
+  {"op": "start_snomedct_inference_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en"}, "save": {"SNOMEDCTInference": "JobId"}},
+  {"op": "describe_snomedct_inference_job", "args": {"JobId": "${SNOMEDCTInference}"}, "expect": {"ComprehendMedicalAsyncJobProperties.JobStatus": "FAILED"}},
+  {"op": "list_snomedct_inference_jobs", "args": {"MaxResults": 1}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 1}}
+ ],
+ "isolation": [
+  {"op": "list_entities_detection_v2_jobs", "args": {}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 0}},
+  {"op": "list_phi_detection_jobs", "args": {}, "expect": {"ComprehendMedicalAsyncJobPropertiesList#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_entities_detection_v2_job", "args": {"JobId": "${job}"}, "expect": {"ComprehendMedicalAsyncJobProperties.JobStatus": "FAILED", "ComprehendMedicalAsyncJobProperties.JobName": "fixture notes"}},
+  {"op": "start_entities_detection_v2_job", "args": {"InputDataConfig": {"S3Bucket": "synthetic-notes", "S3Key": "in/"}, "OutputDataConfig": {"S3Bucket": "synthetic-results"}, "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-medical", "LanguageCode": "en", "JobName": "fixture notes", "ClientRequestToken": "fixture-entities"}, "expect": {"JobId": "${job}"}}
+ ],
+ "cleanup": []
+}

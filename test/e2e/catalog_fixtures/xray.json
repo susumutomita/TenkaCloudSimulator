@@ -8,16 +8,31 @@
   {"op": "tag_resource", "args": {"ResourceARN": "${group}", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "untag_resource", "args": {"ResourceARN": "${group}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${group}"}, "expect": {"Tags": [{"Key": "k", "Value": "v"}]}},
+  {"op": "put_trace_segments", "args": {"TraceSegmentDocuments": ["${segment_document}", "{"]}, "expect": {"UnprocessedTraceSegments#count": 1, "UnprocessedTraceSegments[0].ErrorCode": "ParseError"}},
+  {"op": "batch_get_traces", "args": {"TraceIds": ["${trace_id}", "${missing_trace_id}"]}, "expect": {"Traces#count": 1, "Traces[0].Id": "${trace_id}", "Traces[0].Duration": 1.5, "Traces[0].LimitExceeded": false, "Traces[0].Segments#count": 1, "Traces[0].Segments[0].Document": "${segment_document}", "UnprocessedTraceIds": ["${missing_trace_id}"]}},
+  {"op": "get_trace_summaries", "args": {"StartTime": "${window_start}", "EndTime": "${window_end}"}, "expect": {"TraceSummaries#count": 1, "TraceSummaries[0].Id": "${trace_id}", "TraceSummaries[0].Duration": 1.5, "TraceSummaries[0].ResponseTime": 1.5, "TraceSummaries[0].HasFault": true, "TraceSummaries[0].HasError": false, "TraceSummaries[0].HasThrottle": false, "TraceSummaries[0].IsPartial": false, "TraceSummaries[0].Http.HttpStatus": 503, "TraceSummaries[0].Http.HttpMethod": "GET", "TraceSummaries[0].Users": [{"UserName": "fixture-user"}], "TraceSummaries[0].Annotations.tier[0].AnnotationValue.StringValue": "gold", "TracesProcessedCount": 1}},
+  {"op": "get_trace_summaries", "args": {"StartTime": "${window_start}", "EndTime": "${window_end}", "FilterExpression": "fault = true"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "get_sampling_rules", "args": {}, "expect": {"SamplingRuleRecords#count": 1, "SamplingRuleRecords[0].SamplingRule.RuleName": "Default", "SamplingRuleRecords[0].SamplingRule.Priority": 10000, "SamplingRuleRecords[0].SamplingRule.FixedRate": 0.05, "SamplingRuleRecords[0].SamplingRule.ReservoirSize": 1}},
+  {"op": "create_sampling_rule", "args": {"SamplingRule": {"RuleName": "fixture-orders", "ResourceARN": "*", "Priority": 100, "FixedRate": 0.5, "ReservoirSize": 2, "ServiceName": "checkout", "ServiceType": "*", "Host": "*", "HTTPMethod": "GET", "URLPath": "/cart/*", "Version": 1, "Attributes": {"tier": "gold"}}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"rule": "SamplingRuleRecord.SamplingRule.RuleARN"}, "expect": {"SamplingRuleRecord.SamplingRule.RuleName": "fixture-orders", "SamplingRuleRecord.SamplingRule.Attributes": {"tier": "gold"}}},
+  {"op": "update_sampling_rule", "args": {"SamplingRuleUpdate": {"RuleARN": "${rule}", "FixedRate": 0.25, "Priority": 50}}, "expect": {"SamplingRuleRecord.SamplingRule.FixedRate": 0.25, "SamplingRuleRecord.SamplingRule.Priority": 50, "SamplingRuleRecord.SamplingRule.ServiceName": "checkout"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceARN": "${rule}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
+  {"op": "delete_sampling_rule", "args": {"RuleName": "Default"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "get_sampling_targets", "args": {"SamplingStatisticsDocuments": []}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_encryption_config", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_group", "args": {"GroupName": "missing"}, "error": "InvalidRequestException", "status": 400}
  ],
  "isolation": [
-  {"op": "get_groups", "args": {}, "expect": {"Groups#count": 0}}
+  {"op": "get_groups", "args": {}, "expect": {"Groups#count": 0}},
+  {"op": "get_sampling_rules", "args": {}, "expect": {"SamplingRuleRecords#count": 1, "SamplingRuleRecords[0].SamplingRule.RuleName": "Default"}}
  ],
  "after_restart": [
-  {"op": "get_group", "args": {"GroupARN": "${group}"}, "expect": {"Group.InsightsConfiguration.InsightsEnabled": true}}
+  {"op": "get_group", "args": {"GroupARN": "${group}"}, "expect": {"Group.InsightsConfiguration.InsightsEnabled": true}},
+  {"op": "batch_get_traces", "args": {"TraceIds": ["${trace_id}"]}, "expect": {"Traces#count": 1, "Traces[0].Segments[0].Document": "${segment_document}"}},
+  {"op": "get_sampling_rules", "args": {}, "expect": {"SamplingRuleRecords#count": 2, "SamplingRuleRecords[0].SamplingRule.RuleARN": "${rule}", "SamplingRuleRecords[0].SamplingRule.FixedRate": 0.25, "SamplingRuleRecords[1].SamplingRule.RuleName": "Default"}}
  ],
  "cleanup": [
+  {"op": "delete_sampling_rule", "args": {"RuleARN": "${rule}"}, "expect": {"SamplingRuleRecord.SamplingRule.RuleName": "fixture-orders"}},
+  {"op": "get_sampling_rules", "args": {}, "expect": {"SamplingRuleRecords#count": 1}},
   {"op": "delete_group", "args": {"GroupName": "fixture-errors"}},
   {"op": "get_groups", "args": {}, "expect": {"Groups#count": 0}}
  ]

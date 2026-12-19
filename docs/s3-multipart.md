@@ -201,7 +201,8 @@ Cloudscapeを使う独立Simulatorの画面であり、認証済み実AWSコン�
 
 `test/e2e/run_s3_multipart_paging.py` は、ビルド済みbinaryと既存の
 `scripts/requirements-test.txt` で固定されたPlaywright/Chromiumを使う開発用入口である。
-通常のPR CIのconsole jobでは、このlauncherのオフライン拒否テストだけを実行する。
+hosted CIでは、フルラン（リリースタグと手動実行）の `console-acceptance` jobがこのlauncherの
+オフライン拒否テストだけを実行する。PRとmainへのpushのクイックランは実行しない（[CI](ci.md)）。
 実ブラウザー検証は `make e2e` を明示的に実行するか、隔離条件を満たすLinuxで
 launcherに `--binary` とビルド済みbinaryのパスを渡して単独実行する。
 launcherはbinaryのSHA-256とPlaywrightのChromiumパスを取得し、現在の非root UIDを

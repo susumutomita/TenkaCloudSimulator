@@ -10,13 +10,33 @@
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${storeArn}"}, "expect": {"tags": {"k": "v"}}},
   {"op": "get_policy_store", "args": {"policyStoreId": "${store}", "tags": true}, "expect": {"tags": {"k": "v"}}},
   {"op": "create_policy_store", "args": {"validationSettings": {"mode": "OFF"}, "deletionProtection": "ENABLED"}, "error": "ValidationException", "status": 400},
-  {"op": "is_authorized", "args": {"policyStoreId": "${store}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_policy", "args": {"policyStoreId": "${store}", "definition": {"static": {"statement": "permit(principal, action, resource);"}}}, "error": "ValidationException", "status": 400},
+  {"op": "get_schema", "args": {"policyStoreId": "${store}"}, "error": "ResourceNotFoundException"},
+  {"op": "put_schema", "args": {"policyStoreId": "${store}", "definition": {"cedarJson": "{\"App\":{\"actions\":{\"view\":{}},\"entityTypes\":{\"Photo\":{},\"User\":{}}}}"}}, "expect": {"namespaces": ["App"]}},
+  {"op": "create_policy", "args": {"policyStoreId": "${store}", "definition": {"static": {"statement": "@id(\"x\") permit(principal, action, resource);"}}}, "error": "ValidationException", "status": 400},
+  {"op": "create_policy", "args": {"policyStoreId": "${store}", "definition": {"static": {"statement": "permit(principal is App::User, action == App::Action::\"view\", resource is App::Photo);", "description": "Users view photos"}}}, "save": {"policy": "policyId"}, "expect": {"effect": "Permit", "policyType": "STATIC"}},
+  {"op": "create_policy", "args": {"policyStoreId": "${store}", "definition": {"static": {"statement": "forbid(principal, action, resource) when { context.blocked };"}}}, "save": {"forbid": "policyId"}},
+  {"op": "get_policy", "args": {"policyStoreId": "${store}", "policyId": "${policy}"}, "expect": {"definition.static.description": "Users view photos"}},
+  {"op": "list_policies", "args": {"policyStoreId": "${store}"}, "expect": {"policies#count": 2}},
+  {"op": "is_authorized", "args": {"policyStoreId": "${store}", "principal": {"entityType": "App::User", "entityId": "alice"}, "action": {"actionType": "App::Action", "actionId": "view"}, "resource": {"entityType": "App::Photo", "entityId": "p1"}, "context": {"contextMap": {"blocked": {"boolean": false}}}}, "expect": {"decision": "ALLOW", "determiningPolicies[0].policyId": "${policy}", "errors#count": 0}},
+  {"op": "is_authorized", "args": {"policyStoreId": "${store}", "principal": {"entityType": "App::User", "entityId": "alice"}, "action": {"actionType": "App::Action", "actionId": "view"}, "resource": {"entityType": "App::Photo", "entityId": "p1"}, "context": {"contextMap": {"blocked": {"boolean": true}}}}, "expect": {"decision": "DENY", "determiningPolicies[0].policyId": "${forbid}"}},
+  {"op": "is_authorized", "args": {"policyStoreId": "${store}", "principal": {"entityType": "App::User", "entityId": "alice"}, "action": {"actionType": "App::Action", "actionId": "other"}, "resource": {"entityType": "App::Photo", "entityId": "p1"}}, "expect": {"decision": "DENY", "determiningPolicies#count": 0}},
+  {"op": "get_schema", "args": {"policyStoreId": "${store}"}, "expect": {"namespaces": ["App"]}},
+  {"op": "update_policy", "args": {"policyStoreId": "${store}", "policyId": "${policy}", "definition": {"static": {"statement": "permit(principal is App::User, action == App::Action::\"view\", resource is App::Photo) when { true };"}}}, "expect": {"effect": "Permit"}},
+  {"op": "update_policy", "args": {"policyStoreId": "${store}", "policyId": "${policy}", "definition": {"static": {"statement": "forbid(principal is App::User, action == App::Action::\"view\", resource is App::Photo);"}}}, "error": "ValidationException", "status": 400},
+  {"op": "batch_is_authorized", "args": {"policyStoreId": "${store}", "requests": [{"principal": {"entityType": "App::User", "entityId": "alice"}, "action": {"actionType": "App::Action", "actionId": "view"}, "resource": {"entityType": "App::Photo", "entityId": "p1"}}, {"principal": {"entityType": "App::User", "entityId": "alice"}, "action": {"actionType": "App::Action", "actionId": "view"}, "resource": {"entityType": "App::Photo", "entityId": "p1"}, "context": {"contextMap": {"blocked": {"boolean": true}}}}]}, "expect": {"results[0].decision": "ALLOW", "results[1].decision": "DENY"}},
+  {"op": "batch_get_policy", "args": {"requests": [{"policyStoreId": "${store}", "policyId": "${policy}"}, {"policyStoreId": "${store}", "policyId": "missing"}]}, "expect": {"results#count": 1, "errors[0].code": "POLICY_NOT_FOUND"}},
+  {"op": "delete_policy", "args": {"policyStoreId": "${store}", "policyId": "${forbid}"}},
+  {"op": "get_policy", "args": {"policyStoreId": "${store}", "policyId": "${forbid}"}, "error": "ResourceNotFoundException"},
+  {"op": "is_authorized_with_token", "args": {"policyStoreId": "${store}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_policy_template", "args": {"policyStoreId": "${store}", "statement": "permit(principal == ?principal, action, resource);"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_policy_store", "args": {"policyStoreId": "missingstore"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
   {"op": "list_policy_stores", "args": {}, "expect": {"policyStores#count": 0}}
  ],
  "after_restart": [
+  {"op": "is_authorized", "args": {"policyStoreId": "${store}", "principal": {"entityType": "App::User", "entityId": "alice"}, "action": {"actionType": "App::Action", "actionId": "view"}, "resource": {"entityType": "App::Photo", "entityId": "p1"}}, "expect": {"decision": "ALLOW", "determiningPolicies[0].policyId": "${policy}"}},
   {"op": "get_policy_store", "args": {"policyStoreId": "${store}"}, "expect": {"validationSettings.mode": "STRICT"}}
  ],
  "cleanup": [

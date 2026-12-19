@@ -64,7 +64,7 @@ func TestAppFlowStoresFlowsWithoutRunningThem(t *testing.T) {
 	delete(missing, "tags")
 	expect(t, h.rest("appflow", "POST", "/update-flow", missing), 404, "ResourceNotFoundException")
 	// Operations that would run or stop a flow are not implemented.
-	expect(t, h.rest("appflow", "POST", "/start-flow", map[string]any{"flowName": "copy-reports"}), 501, "UnknownOperationException")
+	expect(t, h.rest("appflow", "POST", "/stop-flow", map[string]any{"flowName": "copy-reports"}), 501, "UnknownOperationException")
 	expect(t, h.rest("appflow", "POST", "/create-connector-profile", map[string]any{}), 501, "UnknownOperationException")
 }
 
@@ -94,7 +94,7 @@ func TestAppFlowRefusesConnectorsThatNeedCredentials(t *testing.T) {
 	if err := appFlowDefinition(map[string]any{"tasks": []any{}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(appFlow.Bounds[1], "connector profile") {
+	if !strings.Contains(appFlow.Bounds[2], "connector profiles hold third-party credentials") {
 		t.Fatal("Bounds must say why connector profiles are unbound")
 	}
 }
@@ -297,8 +297,7 @@ func TestCloudSearchDomainsAreStoredRecords(t *testing.T) {
 		t.Fatalf("remaining %d", len(left))
 	}
 	// Index, expression and access policy operations are not implemented.
-	expectFault(t, h.search("IndexDocuments", "DomainName", "books"), 501, "UnknownOperationException")
-	expectFault(t, h.search("DefineIndexField", "DomainName", "books"), 501, "UnknownOperationException")
+	expectFault(t, h.search("DefineExpression", "DomainName", "books"), 501, "UnknownOperationException")
 	expectFault(t, h.search("ListDomainNames"), 501, "UnknownOperationException")
 	h.policy.deny["cloudsearch:CreateDomain"] = true
 	expectFault(t, h.search("CreateDomain", "DomainName", "denied"), 403, "AccessDenied")
@@ -422,7 +421,7 @@ func TestEMRStoresSecurityConfigurationsAndBlockPublicAccess(t *testing.T) {
 		bad := map[string]any{"BlockPublicSecurityGroupRules": true, "PermittedPublicSecurityGroupRuleRanges": ranges}
 		expect(t, h.json1("emr", "PutBlockPublicAccessConfiguration", map[string]any{"BlockPublicAccessConfiguration": bad}), 400, "InvalidRequestException")
 	}
-	expect(t, h.json1("emr", "RunJobFlow", map[string]any{"Name": "c"}), 501, "UnknownOperationException")
+	expect(t, h.json1("emr", "AddTags", map[string]any{"ResourceId": "j-ABCDEFGHIJKLM"}), 501, "UnknownOperationException")
 	expect(t, h.json1("emr", "CreateStudio", map[string]any{"Name": "s"}), 501, "UnknownOperationException")
 }
 

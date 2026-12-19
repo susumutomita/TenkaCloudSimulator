@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "f2cafe5efc403be47fdb26b8f39d057f4f36fc69",
+  "base_sha": "98bc760077bc687f0c667dbff9d9ce0223169f97",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "4771f402338c0e815b0b890471e800ded43ad659a55c1d62e6c2dce6f42b13de",
+      "sha256": "e07c01bd25c681e9b4b7a0e597796a81d6e83351f11443dd06740b2b2a803710",
       "disposition": "formal-infrastructure",
       "reason": "Runs the AppConfig rollout console helper tests in a new CI step; no gate is removed or weakened.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "3045bf43007e8e0cf6c588b22b88d27b753844372d712781ea7c38ffdf51ed7e",
+      "sha256": "3becd22ea7ff6442339fc28f0f34c52645b37590ce18d9ca3b4094b3160de9c7",
       "disposition": "documentation",
       "reason": "Adds the AppConfig rollout paragraph and link; documentation only.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "8aef7fe27412d37681cb74abe0d7fec2c4f78344688bf05938d9a0dcc0335e0d",
+      "sha256": "cdb28b18c68d7e7a6a873e299ab7a9009ee91ba200327ddab0bf32e314b95e23",
       "disposition": "documentation",
       "reason": "Regenerated service table with the nine added AppConfig operations and the new bounds.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "7d4fb3e259ae91d24c73a949220cfe2c9036eac12628f61742fae9240234ccc0",
+      "sha256": "b100a85e4b8827ace73139fdab68cb08f8c46b01e877ac40ec9c4b62bc20a8db",
       "disposition": "documentation",
       "reason": "Design paragraph for AppConfig versions and clock-derived rollouts.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "35cbb471e51287ad611229ecd07095c8ebd2d027274ef46f92b78c5a6c523673",
+      "sha256": "d5bccd9ac251627d117e741833b6105d578862a168ad7bbc1b4013017ed6a785",
       "disposition": "formal-infrastructure",
       "reason": "Registers AppConfigDeployments with its properties, limits, scope and mutants.",
       "models": []
@@ -190,7 +190,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "7a8138d7cb20adc9958a5672de859294673b88a77dc71b6ffbcc2cd27a16a3a9",
+      "sha256": "ce69608213fd39f9c9a9e8fb4e035ebdaf571f650c6f716ba164f2e4f38a141c",
       "disposition": "modeled",
       "reason": "Initializes the AppConfig tables and writes the modeled BadRequestException body for failed validation.",
       "models": [
@@ -673,7 +673,7 @@
     },
     {
       "path": "internal/aws/catalog/protocol.go",
-      "sha256": "a1dea7c85f33a3cc98824a0da2db7e37f7383740768b8cf19cf1a3efa67ec19e",
+      "sha256": "4ad2ec911be7f084ad672803fb84411ceab5fd2add3d7e59fd799b4dcc756d42",
       "disposition": "modeled",
       "reason": "Writes a blob payload as raw bytes and keeps a modeled Content-Type header; no state change.",
       "models": [
@@ -715,7 +715,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "c519875797899f14e9110396003f1454d559d27532b48fe666a88b3f5cb53a66",
+      "sha256": "869bb75c452f8a4711f83e783db3f9e732e4aeb7fcceb79b8d0d8df87e03b8f9",
       "disposition": "modeled",
       "reason": "Selects the nine added AppConfig operations.",
       "models": [
@@ -960,7 +960,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "daf2b5614053e93ca529dd02848d4f4b4610cbdac2533333fddb0ee291d72186",
+      "sha256": "f17eb96f8648c1240daa22cc846a87360bb954fbee6477c73d8a37261425f92e",
       "disposition": "modeled",
       "reason": "Runs the AppConfig deployment guard inside the deleting transaction and enrolls AppConfig in the context-bound mutation transactions.",
       "models": [
@@ -1332,7 +1332,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "b0aee25fae9ee6e8d2a4bfa67326489a1bfbfc80093326b2e0350b4524cb9cb2",
+      "sha256": "3ac9edb1d87ae9ad3dab6f3d9e3ed0ed5d2a91b45cdaf36a1ceb749f4e624551",
       "disposition": "modeled",
       "reason": "Binds the nine operations, derives environment state from the latest deployment and states the updated bounds.",
       "models": [
@@ -1374,10 +1374,19 @@
     },
     {
       "path": "internal/aws/catalog/services_management_test.go",
-      "sha256": "966f5dfd4cfbe37f3799feb22af2dcf4f7fd82f306e6a1580b19ad144713067b",
-      "disposition": "test-support",
-      "reason": "Moves the unbound-operation check from StartDeployment to account settings and extensions.",
-      "models": []
+      "sha256": "f0a3587be5392b939a0836f7eebf0c42d6f632f82f5e5fde9e856c92b813361c",
+      "disposition": "modeled",
+      "reason": "Moves the AppConfig unbound-operation check from StartDeployment to account settings and extensions. The file is in the CloudTrailEventHistory scope for its trail tests, which this change leaves unchanged.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "This change edits only an AppConfig assertion in the shared test file; the CloudTrail trail tests in it are unchanged. The finite model abstracts the HTTP wire, SQLite and the console and is not a proof of the Go code."
+        }
+      ]
     },
     {
       "path": "internal/server/apidocs/catalog/appconfig.json",
@@ -1405,7 +1414,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "d6c8543fbd3f6b1de401b2f3b9c9552db73eb65293b1c12cd799f8ffab5880e2",
+      "sha256": "6d4b8c45a6be2fe57459eac72b0332548431ab81d6a02e1c02d0396605c13523",
       "disposition": "modeled",
       "reason": "Regenerated catalog reference index.",
       "models": [
@@ -1484,7 +1493,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "ec9294af21581bb61e46936e8a276f04e7701469195aa8a989d3f8164804b557",
+      "sha256": "c41308b6697c651858be15e434c77c2659891315355c5d0d9a25d368d8a43fe0",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the AppConfig rollout panel.",
       "models": [
@@ -2319,14 +2328,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "1b15118d90cf0fb2086c3d82dd7fa6b871e084481bab1014f19d17024aba0f5e",
+      "sha256": "314bbf5ac3cd51efcae6a06ae7508eabd38ee433ba61edbcc309ca2ad943ef47",
       "disposition": "formal-infrastructure",
       "reason": "Registers the AppConfigDeployments model, properties, scope and mutants in the formal gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "59547ddbb50fa130f7033877d1e2215bcd653c91e8ff79258ac78df0c05b9697",
+      "sha256": "7157e63f2b701afdadf9369e7f245a818171230c400523a7624989c4473367dc",
       "disposition": "formal-infrastructure",
       "reason": "Self-test counts and expectations for the added model.",
       "models": []
@@ -2381,7 +2390,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "9ddae73647d2f10810cc22112e3bef0a72f0f228fb3a8c318a90d8f904ad5faa",
+      "sha256": "8c97c8113604aa38fa653cf2287941435338c50b6efc2e0f7a69776fe87dbbba",
       "disposition": "modeled",
       "reason": "Bundle digest for the rebuilt console.",
       "models": [
@@ -2535,7 +2544,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "109cf76382a79cbac5f1300dda75dbf53df5e2d8551bb59648261c2f53cefc9f",
+      "sha256": "9791a1ad34c6d4994e039d79385796abd3f6d3eb597402927b54dd528152f451",
       "disposition": "modeled",
       "reason": "Bundle input list for the rebuilt console.",
       "models": [
@@ -2703,14 +2712,83 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "7349ea756afea3a246054f4ce59689fdb0dd22ad9fae56df912743ef1ba1c9d0",
-      "disposition": "presentation",
-      "reason": "Removes the stale limitation that StartDeployment is not selected.",
-      "models": []
+      "sha256": "e9a17a0a5917a2a11634527e460371162b94620c10be3f09fabb915f080316dc",
+      "disposition": "modeled",
+      "reason": "Maps the evs model to an Amazon Elastic VMware Service product under Migration and Transfer, reached through the catalog panel. Lists AWS End User Messaging Social in the reviewed navigation ledger. Compute Optimizer (#193): Records AWS Compute Optimizer as a reviewed Management and Governance product reached through its catalog panel. The behaviour is checked by ComputeOptimizerEnrollment; the wire, SQLite, file validation, filters and paging are covered by native, fixture, console and SDK tests. #264: Adds the reviewed mapping of the new model payment-cryptography-data to its catalog panel. Integration: keeps the reviewed entries of Elastic VMware Service, End User Messaging Social, Compute Optimizer and Payment Cryptography Data as their pull requests wrote them.",
+      "models": [
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ControlTowerEnabledControls",
+          "properties": [
+            "TypeOK",
+            "OnlyCatalogControls",
+            "OnlyLiveUnits",
+            "OnePerPair",
+            "RegionIsolation",
+            "EnabledLimit",
+            "OperationRetention"
+          ],
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "HealthEventVisibility",
+          "properties": [
+            "TypeOK",
+            "VisibleOnlyToAffected",
+            "EntitiesOfOwnAccount",
+            "StatusFollowsClock",
+            "RetentionBound",
+            "DeniedDisclosesNothing"
+          ],
+          "limits": "The finite model checks that a read discloses an ACCOUNT_SPECIFIC event only to an affected account, an entity only to its own account and only under a disclosed event, a status derived from the clock at the time of the read, no closed event after its retention period, and nothing at all when the read is denied. It abstracts the HTTP wire, the file format and its validation, filters, sorting, pagination tokens, IAM resource names, locales and Regions, which native Go tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "TrustedAdvisorAuthoredState",
+          "properties": [
+            "TypeOK",
+            "DocumentedTransitions",
+            "PriorityOnlyLifecycle",
+            "StandardOnlyExclusion",
+            "BatchLimit",
+            "RefusalFrame",
+            "StatusFromIncluded",
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
+          ],
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        }
+      ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "c81f85bc0289a1004e4174de19cf8ee7562d54e233a2ba6b63e259a753a5aab8",
+      "sha256": "8ef595201808b634349b50de82837358ef9c77e164f42db70f600262d2f710c9",
       "disposition": "modeled",
       "reason": "Registers the AppConfig panel.",
       "models": [

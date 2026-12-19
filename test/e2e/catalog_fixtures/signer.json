@@ -1,5 +1,6 @@
 {
  "client": "signer",
+ "inject_host_prefix": false,
  "steps": [
   {"op": "put_signing_profile", "args": {"profileName": "fixture_profile", "platformId": "AWSLambda-SHA384-ECDSA", "tags": {"team": "a"}}, "save": {"profile": "arn", "version": "profileVersion"}},
   {"op": "get_signing_profile", "args": {"profileName": "fixture_profile"}, "expect": {"status": "Active", "platformId": "AWSLambda-SHA384-ECDSA", "profileVersion": "${version}", "signatureValidityPeriod.value": 135, "tags.team": "a"}},
@@ -11,16 +12,40 @@
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${profile}"}, "expect": {"tags": {"team": "a"}}},
   {"op": "put_signing_profile", "args": {"profileName": "fixture_profile", "platformId": "AWSLambda-SHA384-ECDSA"}, "error": "ValidationException", "status": 400},
   {"op": "put_signing_profile", "args": {"profileName": "device_profile", "platformId": "AWSIoTDeviceManagement-SHA256-ECDSA", "signingMaterial": {"certificateArn": "arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"}}, "error": "ValidationException", "status": 400},
+  {"op": "put_signing_profile", "args": {"profileName": "notation_profile", "platformId": "Notation-OCI-SHA384-ECDSA"}, "save": {"notation": "arn", "notationVersion": "profileVersion"}},
+  {"op": "sign_payload", "args": {"profileName": "notation_profile", "payload": "{\"targetArtifact\":{\"digest\":\"sha256:fixture\"}}", "payloadFormat": "application/vnd.cncf.notary.payload.v1+json"}, "save": {"job": "jobId"}, "expect": {"jobOwner": "000000000000"}},
+  {"op": "sign_payload", "args": {"profileName": "fixture_profile", "payload": "x", "payloadFormat": "application/vnd.cncf.notary.payload.v1+json"}, "error": "ValidationException", "status": 400},
+  {"op": "sign_payload", "args": {"profileName": "notation_profile", "payload": "x", "payloadFormat": "application/json"}, "error": "ValidationException", "status": 400},
+  {"op": "describe_signing_job", "args": {"jobId": "${job}"}, "expect": {"status": "Succeeded", "profileName": "notation_profile", "platformId": "Notation-OCI-SHA384-ECDSA", "jobOwner": "000000000000", "platformDisplayName": "Notation for container registries"}},
+  {"op": "list_signing_jobs", "args": {"isRevoked": false}, "expect": {"jobs#count": 1, "jobs[0].jobId": "${job}"}},
+  {"op": "list_signing_jobs", "args": {"isRevoked": true}, "expect": {"jobs#count": 0}},
+  {"op": "get_revocation_status", "args": {"platformId": "Notation-OCI-SHA384-ECDSA", "signatureTimestamp": 1893456000, "profileVersionArn": "${notation}/${notationVersion}", "jobArn": "arn:aws:signer:us-east-1:000000000000:/signing-jobs/${job}", "certificateHashes": ["a"]}, "expect": {"revokedEntities#count": 0}},
+  {"op": "revoke_signature", "args": {"jobId": "${job}", "reason": "fixture revocation"}},
+  {"op": "revoke_signature", "args": {"jobId": "${job}", "reason": "again"}, "error": "ValidationException", "status": 400},
+  {"op": "describe_signing_job", "args": {"jobId": "${job}"}, "expect": {"revocationRecord.reason": "fixture revocation"}},
+  {"op": "get_revocation_status", "args": {"platformId": "Notation-OCI-SHA384-ECDSA", "signatureTimestamp": 1893456000, "profileVersionArn": "${notation}/${notationVersion}", "jobArn": "arn:aws:signer:us-east-1:000000000000:/signing-jobs/${job}", "certificateHashes": ["a"]}, "expect": {"revokedEntities#count": 1}},
+  {"op": "describe_signing_job", "args": {"jobId": "missing-job"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "start_signing_job", "args": {"source": {"s3": {"bucketName": "b", "key": "k", "version": "v"}}, "destination": {"s3": {"bucketName": "d"}}, "profileName": "fixture_profile", "clientRequestToken": "t"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "put_signing_profile", "args": {"profileName": "bad_period", "platformId": "Notation-OCI-SHA384-ECDSA", "signatureValidityPeriod": {"value": 136, "type": "MONTHS"}}, "error": "ValidationException", "status": 400},
+  {"op": "put_signing_profile", "args": {"profileName": "bad_override", "platformId": "Notation-OCI-SHA384-ECDSA", "overrides": {"signingConfiguration": {"encryptionAlgorithm": "RSA"}}}, "error": "ValidationException", "status": 400},
+  {"op": "revoke_signing_profile", "args": {"profileName": "notation_profile", "profileVersion": "${notationVersion}", "reason": "future", "effectiveTime": 4102444800}, "error": "ValidationException", "status": 400},
   {"op": "get_signing_platform", "args": {"platformId": "AWSLambda-SHA384-ECDSA"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_signing_profile", "args": {"profileName": "missing_profile"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_signing_profiles", "args": {}, "expect": {"profiles#count": 0}}
+  {"op": "list_signing_profiles", "args": {}, "expect": {"profiles#count": 0}},
+  {"op": "list_signing_jobs", "args": {}, "expect": {"jobs#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_signing_profile", "args": {"profileName": "fixture_profile"}, "expect": {"status": "Active", "profileVersion": "${version}"}}
+  {"op": "get_signing_profile", "args": {"profileName": "fixture_profile"}, "expect": {"status": "Active", "profileVersion": "${version}"}},
+  {"op": "describe_signing_job", "args": {"jobId": "${job}"}, "expect": {"status": "Succeeded", "revocationRecord.reason": "fixture revocation"}}
  ],
  "cleanup": [
+  {"op": "revoke_signing_profile", "args": {"profileName": "notation_profile", "profileVersion": "${notationVersion}", "reason": "fixture cleanup", "effectiveTime": 1700000000}},
+  {"op": "revoke_signing_profile", "args": {"profileName": "notation_profile", "profileVersion": "${notationVersion}", "reason": "earlier", "effectiveTime": 1600000000}},
+  {"op": "revoke_signing_profile", "args": {"profileName": "notation_profile", "profileVersion": "${notationVersion}", "reason": "later", "effectiveTime": 1650000000}, "error": "ValidationException", "status": 400},
+  {"op": "get_signing_profile", "args": {"profileName": "notation_profile"}, "expect": {"status": "Revoked", "statusReason": "earlier"}},
+  {"op": "sign_payload", "args": {"profileName": "notation_profile", "payload": "x", "payloadFormat": "application/vnd.cncf.notary.payload.v1+json"}, "error": "ValidationException", "status": 400},
   {"op": "cancel_signing_profile", "args": {"profileName": "fixture_profile"}},
   {"op": "get_signing_profile", "args": {"profileName": "fixture_profile"}, "expect": {"status": "Canceled"}},
   {"op": "put_signing_profile", "args": {"profileName": "fixture_profile", "platformId": "AWSLambda-SHA384-ECDSA"}, "error": "ValidationException", "status": 400}

@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"encoding/json"
 	"strings"
 )
 
@@ -43,7 +42,7 @@ var eventBridge = &Service{
 		{Name: "ListRules", Kind: List, Resource: "rule", Parent: "EventBusName", Check: customEventBus("EventBusName")},
 		{Name: "EnableRule", Kind: Update, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Set: map[string]any{"State": "ENABLED"}},
 		{Name: "DisableRule", Kind: Update, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Set: map[string]any{"State": "DISABLED"}},
-		{Name: "DeleteRule", Kind: Delete, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Accept: []string{"Force"}},
+		{Name: "DeleteRule", Kind: Delete, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Accept: []string{"Force"}, CheckDelete: eventsRuleHasTargets},
 		{Name: "CreateArchive", Kind: Create, Resource: "archive", Check: eventsArchivePattern},
 		{Name: "DescribeArchive", Kind: Read, Resource: "archive", Lookup: "ArchiveName"},
 		{Name: "ListArchives", Kind: List, Resource: "archive", Filters: map[string]string{"EventSourceArn": "EventSourceArn", "State": "State"}},
@@ -56,12 +55,21 @@ var eventBridge = &Service{
 		{Name: "UpdateConnection", Kind: Update, Resource: "connection", Lookup: "Name", Check: eventsUpdateConnection,
 			Fields: []string{"Description", "AuthorizationType", "AuthParameters", "KmsKeyIdentifier"}, Touch: []string{"LastModifiedTime"}},
 		{Name: "DeleteConnection", Kind: Delete, Resource: "connection", Lookup: "Name", Set: map[string]any{"ConnectionState": "DELETING"}},
+		{Name: "PutEvents", Kind: Native, Handle: eventsPutEvents, Check: eventsCheckPutEvents},
+		{Name: "TestEventPattern", Kind: Native, Handle: eventsTestEventPattern},
+		{Name: "PutTargets", Kind: Native, Handle: eventsPutTargets, Check: eventsCheckTargets},
+		{Name: "RemoveTargets", Kind: Native, Handle: eventsRemoveTargets, Check: customEventBus("EventBusName")},
+		{Name: "ListTargetsByRule", Kind: Native, Handle: eventsListTargets, Check: customEventBus("EventBusName")},
+		{Name: "ListRuleNamesByTarget", Kind: Native, Handle: eventsListRuleNamesByTarget, Check: customEventBus("EventBusName")},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN", Check: eventsTaggable},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN", Check: eventsTaggable},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN", Check: eventsTaggable},
 	},
 	Bounds: []string{
-		"Custom event buses, their event-pattern rules, archives and connections are stored as configuration metadata: no event is accepted, matched, archived, replayed or delivered, and PutEvents, PutTargets, StartReplay and the other delivery APIs return UnknownOperationException with HTTP 501.",
+		"Custom event buses, rules, targets and events work end to end. PutEvents validates each entry, matches it against the enabled rules of its custom event bus and, in one transaction, delivers it to the rule's targets and records every attempt as DELIVERED or FAILED; a failed attempt is never reported as delivered. Deliveries are listed newest first at /_simulator/v1/events/{region}/deliveries (the last 1000 per Region are kept).",
+		"Event patterns use a documented subset, enforced by PutRule, CreateArchive, UpdateArchive and TestEventPattern with InvalidEventPatternException, so no stored pattern is silently ignored: nested objects, arrays of alternatives (OR) with every field required (AND), exact string, number, true, false, null and empty string, prefix, suffix, equals-ignore-case, anything-but with a string, a number or a list of them, numeric comparisons with = < <= > >= and ranges (|n| up to 2^53, compared as binary64), and exists. $or, cidr, wildcard, the nested forms of prefix, suffix and anything-but, patterns over 2048 characters or nested deeper than 10 levels are refused. An event array matches when any element matches (for anything-but, when any element is not excluded), and nested arrays are flattened at any depth; an object is not a leaf, nor is an array holding only objects, so exists:false matches either. A nested pattern under a scalar, null or an array holding no object sees no fields, so only its exists:false leaves match. Below an event array of objects the fields of one match come from one element, and an exists:false leaf is checked as event-ruler checks it: against the element chosen by the value matches of keys that sort before it by flattened path, or, while none has chosen one, against every element, so the key counts as present if any element has it. An empty event array counts as absent for exists inside an array of objects, as event-ruler treats it, and as present elsewhere; the documentation does not say how the service treats it.",
+		"Targets: PutTargets accepts Id, Arn, Input, InputPath and InputTransformer only, at most 10 per request and 5 per rule, and only for a Standard SQS queue of this Region and account or another custom event bus of this Region; any other target type or member (RoleArn, DeadLetterConfig, RetryPolicy, parameters) is refused with HTTP 400. Input, InputPath (JSON dot notation) and InputTransformer (JSON object or array templates, reserved aws.events variables) are applied at delivery; an InputPath that does not resolve makes that delivery FAILED, and an unresolved transformer variable is left out of the output. Event bus targets receive the event unchanged and refuse Input members; an event received from a bus is never forwarded to a third bus, as in AWS. RemoveTargets of an unknown Id succeeds (unverified). Delivery needs the PutEvents caller to be allowed sqs:SendMessage on the queue or events:PutEvents on the target bus, because the simulator has no resource policies or target roles (stricter and looser than AWS).",
+		"Scheduled rules are refused: ScheduleExpression is supported by AWS only on the default event bus, which is not modeled, and the engine has no timer; no rule fires except through PutEvents. The default event bus, partner event sources, API destinations, archives that store events, replays, endpoints and the Pipes, Scheduler and Schemas services stay refused or are stored as configuration only.",
 		"The account's default event bus and partner event buses are not modeled: rule operations require EventBusName to name a custom event bus, schedule expressions (which AWS supports only on the default bus) are refused, and every rule needs a JSON event pattern whose values are arrays or objects.",
 		"PutRule on an existing rule replaces only the members it supplies; omitted members keep their stored values instead of being cleared.",
 		"Connections support BASIC and API_KEY authorization and are reported AUTHORIZED without contacting any endpoint; OAuth client credentials, private connectivity and secret invocation parameters are refused. Passwords and API key values stay in the private simulator database, are never returned, and no Secrets Manager secret is created. UpdateConnection replaces AuthParameters as a whole, so it requires AuthorizationType and complete credentials.",
@@ -114,37 +122,6 @@ func eventsArchivePattern(input map[string]any) error {
 		return validEventPattern(pattern)
 	}
 	return nil
-}
-
-// validEventPattern checks the structural event-pattern rule: a non-empty
-// JSON object whose values are non-empty arrays of matchers or nested objects.
-func validEventPattern(text string) error {
-	var pattern map[string]any
-	if err := json.Unmarshal([]byte(text), &pattern); err != nil || !eventPatternObject(pattern) {
-		return Failure("InvalidEventPatternException", "Event pattern is not valid: use a JSON object whose values are non-empty arrays or objects.")
-	}
-	return nil
-}
-
-func eventPatternObject(object map[string]any) bool {
-	if len(object) == 0 {
-		return false
-	}
-	for _, value := range object {
-		switch v := value.(type) {
-		case map[string]any:
-			if !eventPatternObject(v) {
-				return false
-			}
-		case []any:
-			if len(v) == 0 {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 // eventsConnectionScope refuses connection features that need an authorization
@@ -246,13 +223,13 @@ var mwaa = &Service{
 	Resources: []*Resource{
 		{Kind: "environment", Shape: "Environment", ID: "name", ARN: "arn:{partition}:airflow:{region}:{account}:environment/{name}",
 			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 10,
-			Generate: map[string]any{"Status": "CREATING", "CreatedAt": "$now"}},
+			Generate: map[string]any{"Status": "CREATING", "CreatedAt": "$now"}, InitDocument: mwaaInit},
 	},
 	Ops: []Op{
-		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: airflowCapacity},
+		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: func(input map[string]any) error { return mwaaValidate(input, input) }},
 		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "Name"},
 		{Name: "ListEnvironments", Kind: List, Resource: "environment", ListValue: "Name"},
-		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "Name", Check: airflowCapacity, Merged: func(document, _ map[string]any) error { return airflowCapacity(document) },
+		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "Name", Check: func(input map[string]any) error { return mwaaValidate(input, input) }, Merged: mwaaMerged, CheckReplacement: mwaaTransition, Accept: []string{"WorkerReplacementStrategy"},
 			Fields: []string{"ExecutionRoleArn", "AirflowConfigurationOptions", "AirflowVersion", "DagS3Path", "EnvironmentClass", "LoggingConfiguration",
 				"MaxWorkers", "MinWorkers", "MaxWebservers", "MinWebservers", "PluginsS3Path", "PluginsS3ObjectVersion", "RequirementsS3Path",
 				"RequirementsS3ObjectVersion", "Schedulers", "SourceBucketArn", "StartupScriptS3Path", "StartupScriptS3ObjectVersion",
@@ -263,9 +240,12 @@ var mwaa = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Environments are configuration metadata and stay CREATING: no Airflow scheduler, worker, web server, VPC endpoint or log group is provisioned, and DAG, plugin, requirement and startup-script paths in S3 are not read.",
-		"CreateCliToken, CreateWebLoginToken, InvokeRestApi and PublishMetrics return UnknownOperationException with HTTP 501; no WebserverUrl or service-linked role is assigned.",
-		"UpdateEnvironment cannot change NetworkConfiguration or WorkerReplacementStrategy. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+		"Environments are configuration metadata and stay CREATING: no Airflow scheduler, worker, web server, VPC endpoint or log group is provisioned, and DAG, plugin, requirement and startup-script paths in S3 are not read. No DAG run exists: the official API has no operation that lists or creates DAG runs, which live in Airflow and are reached only through InvokeRestApi.",
+		"CreateCliToken, CreateWebLoginToken, InvokeRestApi and PublishMetrics return UnknownOperationException with HTTP 501; no WebserverUrl, ServiceRoleArn, VPC endpoint service or Celery queue is assigned.",
+		"Create and update refuse AirflowVersion values outside the current API reference (2.7.2, 2.8.1, 2.9.2, 2.10.1, 2.10.3, 2.11.0, 3.0.6; the pinned model lists an older set, the user guide lists newer versions such as 3.3.1 that the API reference does not and they are refused, and deprecations cannot be told apart), EnvironmentClass values outside the documented list, MinWorkers and MaxWorkers above 25 and MinWebservers and MaxWebservers above 5 (the default service quotas, which AWS can raise; the simulator keeps the defaults), Schedulers below 1 or other than 2 to 5 on a larger-than-micro class, web server counts other than 2 to 5 on a larger-than-micro class, and any worker, web server or scheduler count above 1 on mw1.micro, which does not scale. A rule is applied to the members a request supplies, so a row written by an earlier release stays readable and updatable. UpdateEnvironment refuses an AirflowVersion change to another major version (for example 2.x to 3.x); the simulator does not model deprecated versions, so any listed version of the same major version is accepted, up or down. Up to 10 environments exist per Region; the separate quota of 5 mw1.xlarge or mw1.2xlarge environments is not enforced.",
+		"CreateEnvironment stores the latest AirflowVersion of that list (3.0.6) when none is sent, and a Schedulers count only when the class decides it (1 for mw1.micro, 2 for another class); EnvironmentClass has no documented default and stays absent.",
+		"KmsKey must be an enabled customer managed key of the account and Region in the native KMS service, by key ID, key/<id> or key ARN; aliases are refused. ExecutionRoleArn, SourceBucketArn, subnets and security groups are checked for shape only, not against the native IAM, S3 or EC2 stores.",
+		"UpdateEnvironment cannot change NetworkConfiguration. It records LastUpdate with CreatedAt and the supplied WorkerReplacementStrategy but no Status, because nothing applies the update. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
 	},
 }
 
@@ -286,7 +266,7 @@ var managedBlockchain = &Service{
 	Resources: []*Resource{
 		{Kind: "accessor", Shape: "Accessor", Summary: "AccessorSummary", ID: "alnum:26:ac-",
 			ARN:       "arn:{partition}:managedblockchain:{region}:{account}:accessors/{id}",
-			ARNMember: "Arn", IDMember: "Id", Limit: 50, Aliases: map[string]string{"AccessorType": "Type"},
+			ARNMember: "Arn", IDMember: "Id", Limit: 50, Aliases: map[string]string{"AccessorType": "Type"}, TagOnCreate: "TagResource",
 			Generate: map[string]any{"AccessorId": "$id", "Status": "AVAILABLE", "CreationDate": "$now", "BillingToken": "$fmt:tcsim-billing{id}"}},
 	},
 	Ops: []Op{
@@ -294,13 +274,35 @@ var managedBlockchain = &Service{
 		{Name: "GetAccessor", Kind: Read, Resource: "accessor", Lookup: "AccessorId"},
 		{Name: "ListAccessors", Kind: List, Resource: "accessor", Filters: map[string]string{"NetworkType": "NetworkType"}},
 		{Name: "DeleteAccessor", Kind: Delete, Resource: "accessor", Lookup: "AccessorId"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateNetwork", Kind: Native, Handle: mbOperation},
+		{Name: "GetNetwork", Kind: Native, Handle: mbOperation},
+		{Name: "ListNetworks", Kind: Native, Handle: mbOperation},
+		{Name: "GetMember", Kind: Native, Handle: mbOperation},
+		{Name: "ListMembers", Kind: Native, Handle: mbOperation},
+		{Name: "UpdateMember", Kind: Native, Handle: mbOperation},
+		{Name: "DeleteMember", Kind: Native, Handle: mbOperation},
+		{Name: "CreateNode", Kind: Native, Handle: mbOperation},
+		{Name: "GetNode", Kind: Native, Handle: mbOperation},
+		{Name: "ListNodes", Kind: Native, Handle: mbOperation},
+		{Name: "UpdateNode", Kind: Native, Handle: mbOperation},
+		{Name: "DeleteNode", Kind: Native, Handle: mbOperation},
+		{Name: "CreateMember", Kind: Native, Handle: mbOperation},
+		{Name: "CreateProposal", Kind: Native, Handle: mbOperation},
+		{Name: "GetProposal", Kind: Native, Handle: mbOperation},
+		{Name: "ListProposals", Kind: Native, Handle: mbOperation},
+		{Name: "ListProposalVotes", Kind: Native, Handle: mbOperation},
+		{Name: "VoteOnProposal", Kind: Native, Handle: mbOperation},
+		{Name: "ListInvitations", Kind: Native, Handle: mbOperation},
+		{Name: "RejectInvitation", Kind: Native, Handle: mbOperation},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Handle: mbTagOperation},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Handle: mbTagOperation},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn", Handle: mbTagOperation},
 	},
 	Bounds: []string{
-		"Only token-based accessors are stored. Their BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable.",
-		"Hyperledger Fabric networks, members, nodes, proposals and invitations are not implemented and return UnknownOperationException with HTTP 501. Deleted accessors are removed immediately instead of passing through PENDING_DELETION.",
+		"Token-based accessors keep their generic implementation: the BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Deleted accessors are removed immediately instead of passing through PENDING_DELETION.",
+		"Hyperledger Fabric control plane only: CreateNetwork (with its first member), GetNetwork, ListNetworks, CreateMember, GetMember, ListMembers, UpdateMember, DeleteMember, CreateNode, GetNode, ListNodes, UpdateNode, DeleteNode, CreateProposal, GetProposal, ListProposals, ListProposalVotes, VoteOnProposal, ListInvitations and RejectInvitation. Only Fabric version 2.2, the one the current guide documents, is accepted, and Ethereum networks, including the public ones, are refused or not found. There is no ledger, peer, ordering service or certificate authority: no transaction, block or chaincode exists, and the endpoints, VpcEndpointServiceName and Fabric client credentials the real service returns are omitted rather than invented. Transaction and ledger queries belong to the separate managedblockchain-query service, which is not implemented.",
+		"Resources are AVAILABLE as soon as they are created and removed as soon as they are deleted: there is no CREATING, UPDATING or DELETING period, no DELETED retention and no UNHEALTHY or FAILED state. DeleteMember removes the member and its nodes; deleting the network's last member also deletes the network with its proposals, votes and invitations, as the guide documents. Members join through proposals: CreateProposal (Invitations or Removals, not both; at most 20 actions, a simulator choice; Principal must be a 12-digit account ID and a removal must name a member of the network) records how many members the network has; only those members can vote, once each, and IllegalActionException answers a second vote, a vote by a member that joined later and a vote on a decided or expired proposal. The network's ApprovalThresholdPolicy is evaluated at each vote: APPROVED when YES votes times 100 exceed (GREATER_THAN) or reach (GREATER_THAN_OR_EQUAL_TO) ThresholdPercentage times the voter count, REJECTED when that can no longer happen, and EXPIRED on read once ProposalDurationInHours have passed (evaluated against the engine clock; no background work). An approved proposal acts in the same transaction: an invitation to this account becomes a PENDING invitation expiring ProposalDurationInHours later, an invitation to another account is kept in the proposal only because no other account exists in the process, and a removal deletes the member and its nodes; a removal of a member that no longer exists or of the network's last member fails that action and the proposal reads ACTION_FAILED. CreateMember needs a PENDING invitation of the same network (other states return InvalidRequestException) and marks it ACCEPTED; RejectInvitation marks it REJECTED. CreateNetwork requires all three ApprovalThresholdPolicy members because none has a documented default; a network stored by an earlier release without them still loads, lists and deletes, and CreateProposal on it returns InvalidRequestException.",
+		"Limits: six networks per edition per Region (documented account quota for networks with a member), 5 members per Starter network and 14 per Standard network (CreateMember beyond that returns ResourceLimitExceededException), Starter nodes bc.t3.small or bc.t3.medium with at most 2 peer nodes per member, Standard nodes of the twelve documented types (bc.t3.small, medium, large and xlarge, bc.m5.large, xlarge, 2xlarge and 4xlarge, bc.c5.large, xlarge, 2xlarge and 4xlarge) with at most 3 per member, as listed on the Managed Blockchain pricing page. Edition has no default in the official model, so FrameworkConfiguration.Fabric.Edition is required. StateDB defaults to CouchDB. The administrator password is validated and never stored, a customer managed KmsKeyArn is refused because nothing is encrypted (KmsKeyArn reads AWS Owned KMS Key), and log publishing settings are stored and returned but nothing is published. TagResource, UntagResource and ListTagsForResource work for networks, members, nodes, proposals, invitations and accessors; network and proposal ARNs have an empty account segment, which the simulator accepts although the model's ResourceArn pattern needs five non-empty segments. A create request with tags is also checked as managedblockchain:TagResource on the new resource. CreateNode and ListNodes are evaluated on the member and the network ARN (an explicit denial on either wins); CreateMember, CreateProposal and ListProposals on the network ARN; GetProposal, ListProposalVotes and VoteOnProposal on the proposal ARN; RejectInvitation on the invitation ARN; ListInvitations on *. Lists return 10 networks or 20 members, nodes, proposals, votes or invitations by default (a simulator choice) and reject a NextToken from another operation, filter or Region; ClientRequestToken replays are honoured for 24 hours (the administrator password is not part of the replay fingerprint) and a reused token with other parameters returns InvalidRequestException (a simulator choice). Missing parents of ListMembers, ListNodes and ListProposalVotes return InvalidRequestException because those operations model no ResourceNotFoundException.",
 	},
 }
 
@@ -309,29 +311,50 @@ var appFabric = &Service{
 	Resources: []*Resource{
 		{Kind: "appBundle", Shape: "AppBundle", Summary: "AppBundleSummary", ID: "uuid",
 			ARN:       "arn:{partition}:appfabric:{region}:{account}:appbundle/{id}",
-			ARNMember: "arn", Limit: 10, Aliases: map[string]string{"customerManagedKeyIdentifier": "customerManagedKeyArn"}},
+			ARNMember: "arn", Limit: appFabricBundleQuota, TagOnCreate: "TagResource",
+			Aliases: map[string]string{"customerManagedKeyIdentifier": "customerManagedKeyArn"}},
+		{Kind: "appAuthorization", Shape: "AppAuthorization", Summary: "AppAuthorizationSummary", Parent: "appBundle", ParentMember: "appBundleArn", ID: "uuid",
+			ARN:       "arn:{partition}:appfabric:{region}:{account}:appbundle/{parent}/appauthorization/{id}",
+			ARNMember: "appAuthorizationArn", Limit: appFabricAuthorizationQuota, TagOnCreate: "TagResource", CheckCreate: appFabricRegionQuota(appFabricAuthorizationQuota),
+			Generate: map[string]any{"appBundleArn": "$parentArn", "status": "PendingConnect", "createdAt": "$now", "updatedAt": "$now"}},
 		{Kind: "ingestion", Shape: "Ingestion", Summary: "IngestionSummary", Parent: "appBundle", ParentMember: "appBundleArn", ID: "uuid",
 			ARN:       "arn:{partition}:appfabric:{region}:{account}:appbundle/{parent}/ingestion/{id}",
-			ARNMember: "arn", Limit: 50,
+			ARNMember: "arn", Limit: appFabricIngestionQuota, TagOnCreate: "TagResource", CheckCreate: appFabricRegionQuota(appFabricIngestionQuota),
 			Generate: map[string]any{"appBundleArn": "$parentArn", "state": "disabled", "createdAt": "$now", "updatedAt": "$now"}},
+		{Kind: "ingestionDestination", Shape: "IngestionDestination", Summary: "IngestionDestinationSummary", Parent: "ingestion", ParentMember: "ingestionArn", ID: "uuid",
+			ARN:       "arn:{partition}:appfabric:{region}:{account}:appbundle/{grandparent}/ingestion/{parent}/ingestiondestination/{id}",
+			ARNMember: "arn", Limit: appFabricDestinationQuota, TagOnCreate: "TagResource",
+			Generate: map[string]any{"ingestionArn": "$parentArn", "createdAt": "$now", "updatedAt": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateAppBundle", Kind: Create, Resource: "appBundle", Check: appBundleKey},
 		{Name: "GetAppBundle", Kind: Read, Resource: "appBundle", Lookup: "appBundleIdentifier"},
 		{Name: "ListAppBundles", Kind: List, Resource: "appBundle"},
 		{Name: "DeleteAppBundle", Kind: Delete, Resource: "appBundle", Lookup: "appBundleIdentifier"},
-		{Name: "CreateIngestion", Kind: Create, Resource: "ingestion", Parent: "appBundleIdentifier"},
-		{Name: "GetIngestion", Kind: Read, Resource: "ingestion", Parent: "appBundleIdentifier", Lookup: "ingestionIdentifier"},
-		{Name: "ListIngestions", Kind: List, Resource: "ingestion", Parent: "appBundleIdentifier"},
-		{Name: "DeleteIngestion", Kind: Delete, Resource: "ingestion", Parent: "appBundleIdentifier", Lookup: "ingestionIdentifier"},
+		{Name: "CreateAppAuthorization", Kind: Create, Resource: "appAuthorization", Parent: "appBundleIdentifier", AuthorizeChain: true, AuthorizeParent: true,
+			Accept: []string{"credential"}, Check: appFabricAuthorizationCreate},
+		{Name: "GetAppAuthorization", Kind: Read, Resource: "appAuthorization", Parent: "appBundleIdentifier", AuthorizeChain: true, Lookup: "appAuthorizationIdentifier"},
+		{Name: "ListAppAuthorizations", Kind: List, Resource: "appAuthorization", Parent: "appBundleIdentifier", AuthorizeChain: true, AuthorizeParent: true},
+		{Name: "UpdateAppAuthorization", Kind: Update, Resource: "appAuthorization", Parent: "appBundleIdentifier", AuthorizeChain: true, Lookup: "appAuthorizationIdentifier",
+			Fields: []string{"tenant"}, Accept: []string{"credential"}, Touch: []string{"updatedAt"}, Set: map[string]any{"status": "PendingConnect"},
+			Merged: appFabricAuthorizationUpdate, CheckUpdate: appFabricTenantChange},
+		{Name: "DeleteAppAuthorization", Kind: Delete, Resource: "appAuthorization", Parent: "appBundleIdentifier", AuthorizeChain: true, Lookup: "appAuthorizationIdentifier",
+			CheckDelete: appFabricAuthorizationDelete},
+		{Name: "CreateIngestion", Kind: Create, Resource: "ingestion", Parent: "appBundleIdentifier", AuthorizeChain: true, AuthorizeParent: true, Check: appFabricIngestionCreate},
+		{Name: "GetIngestion", Kind: Read, Resource: "ingestion", Parent: "appBundleIdentifier", AuthorizeChain: true, Lookup: "ingestionIdentifier"},
+		{Name: "ListIngestions", Kind: List, Resource: "ingestion", Parent: "appBundleIdentifier", AuthorizeChain: true, AuthorizeParent: true},
+		{Name: "DeleteIngestion", Kind: Delete, Resource: "ingestion", Parent: "appBundleIdentifier", AuthorizeChain: true, Lookup: "ingestionIdentifier"},
+		{Name: "CreateIngestionDestination", Kind: Create, Resource: "ingestionDestination", Parent: "ingestionIdentifier", AuthorizeChain: true, Ancestor: "appBundleIdentifier", AuthorizeParent: true},
+		{Name: "GetIngestionDestination", Kind: Read, Resource: "ingestionDestination", Parent: "ingestionIdentifier", AuthorizeChain: true, Ancestor: "appBundleIdentifier", Lookup: "ingestionDestinationIdentifier"},
+		{Name: "ListIngestionDestinations", Kind: List, Resource: "ingestionDestination", Parent: "ingestionIdentifier", AuthorizeChain: true, Ancestor: "appBundleIdentifier", AuthorizeParent: true},
+		{Name: "UpdateIngestionDestination", Kind: Update, Resource: "ingestionDestination", Parent: "ingestionIdentifier", AuthorizeChain: true, Ancestor: "appBundleIdentifier", Lookup: "ingestionDestinationIdentifier",
+			Fields: []string{"destinationConfiguration"}, Touch: []string{"updatedAt"}},
+		{Name: "DeleteIngestionDestination", Kind: Delete, Resource: "ingestionDestination", Parent: "ingestionIdentifier", AuthorizeChain: true, Ancestor: "appBundleIdentifier", Lookup: "ingestionDestinationIdentifier"},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
-	Bounds: []string{
-		"App bundles and audit-log ingestions are configuration metadata: ingestions stay disabled because StartIngestion, StopIngestion and data collection are not implemented, and no SaaS application is contacted.",
-		"App authorizations (OAuth and API-key credentials), ingestion destinations and user-access tasks return UnknownOperationException with HTTP 501. App bundles with ingestions cannot be deleted, and customer managed keys must be given as key ARNs; no encryption is performed.",
-	},
+	Bounds: appFabricBounds,
 }
 
 // appBundleKey requires a key ARN because the stored member is the key ARN
@@ -375,27 +398,41 @@ var smsVoice = &Service{
 	Resources: []*Resource{
 		{Kind: "configurationSet", Shape: "ConfigurationSetInformation", ID: "name",
 			ARN:       "arn:{partition}:sms-voice:{region}:{account}:configuration-set/{name}",
-			ARNMember: "ConfigurationSetArn", NameMember: "ConfigurationSetName", Unique: true, Limit: 25,
+			ARNMember: "ConfigurationSetArn", NameMember: "ConfigurationSetName", Unique: true, Limit: 25, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedTimestamp": "$now", "EventDestinations": []any{}, "DefaultMessageFeedbackEnabled": false}},
 		{Kind: "optOutList", Shape: "OptOutListInformation", ID: "name",
 			ARN:       "arn:{partition}:sms-voice:{region}:{account}:opt-out-list/{name}",
-			ARNMember: "OptOutListArn", NameMember: "OptOutListName", Unique: true, Limit: 25,
+			ARNMember: "OptOutListArn", NameMember: "OptOutListName", Unique: true, Limit: 25, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedTimestamp": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateConfigurationSet", Kind: Create, Resource: "configurationSet"},
+		{Name: "CreateConfigurationSet", Kind: Create, Resource: "configurationSet", Check: smsTagRule, AuthorizeResource: smsAnyResource},
 		{Name: "DescribeConfigurationSets", Kind: List, Resource: "configurationSet", Names: "ConfigurationSetNames"},
 		{Name: "DeleteConfigurationSet", Kind: Delete, Resource: "configurationSet", Lookup: "ConfigurationSetName"},
-		{Name: "CreateOptOutList", Kind: Create, Resource: "optOutList", Check: smsOptOutListName},
+		{Name: "CreateOptOutList", Kind: Create, Resource: "optOutList", Check: smsOptOutListName, AuthorizeResource: smsAnyResource},
 		{Name: "DescribeOptOutLists", Kind: List, Resource: "optOutList", Names: "OptOutListNames"},
 		{Name: "DeleteOptOutList", Kind: Delete, Resource: "optOutList", Lookup: "OptOutListName"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: smsTagRule},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "RequestSenderId", Kind: Native, Handle: smsRequestSenderID, Check: smsRequestSenderCheck},
+		{Name: "DescribeSenderIds", Kind: Native, Handle: smsDescribeSenderIDs, Check: smsDescribeCheck},
+		{Name: "ReleaseSenderId", Kind: Native, Handle: smsReleaseSenderID},
+		{Name: "CreatePool", Kind: Native, Handle: smsCreatePool, Check: smsCreatePoolCheck},
+		{Name: "DescribePools", Kind: Native, Handle: smsDescribePools, Check: smsDescribeCheck},
+		{Name: "DeletePool", Kind: Native, Handle: smsDeletePool},
+		{Name: "AssociateOriginationIdentity", Kind: Native, Handle: smsAssociate},
+		{Name: "DisassociateOriginationIdentity", Kind: Native, Handle: smsDisassociate},
+		{Name: "ListPoolOriginationIdentities", Kind: Native, Handle: smsListPoolIdentities, Check: smsListPoolIdentitiesCheck},
+		{Name: "SendTextMessage", Kind: Native, Handle: smsSendTextMessage, Check: smsSendCheck},
+		{Name: "PutMessageFeedback", Kind: Native, Handle: smsPutMessageFeedback},
 	},
 	Bounds: []string{
-		"Configuration sets and opt-out lists are configuration metadata: no text, voice or media message is sent, no phone number, sender ID, pool or registration is requested, and SendTextMessage and the other sending APIs return UnknownOperationException with HTTP 501.",
-		"Event destinations, default sender settings, opted-out numbers, protect configurations and spend limits are not implemented. The account's Default opt-out list is not pre-created and its name is reserved. Describe filters and the Owner member are refused.",
+		"Sender IDs, pools of sender IDs, configuration sets and opt-out lists are stored locally. No phone number, registration, verified destination number, keyword, protect configuration, event destination, opted-out number, spend limit or resource policy exists; RequestPhoneNumber, UpdatePool, UpdateSenderId, SendVoiceMessage, SendMediaMessage and every other unbound operation return UnknownOperationException with HTTP 501.",
+		"RequestSenderId accepts the 22 countries that have a documented destination simulator phone number and plain sender ID support (AT, CH, CZ, DE, DK, EE, FI, FR, HK, IL, IT, JE, LU, MX, NL, NO, PK, PL, PT, RO, SE, SG). It answers ValidationException with Reason SENDER_ID_NOT_SUPPORTED for BE, BR, CA, CL, HU, TW and US, SENDER_ID_REQUIRES_REGISTRATION for AU, ES, GB and IN, and ValidationException without a Reason for every other country. A sender ID needs a letter, cannot start or end with a hyphen, and is alphanumeric only for France. A Singapore sender ID is recorded as sent, although AWS changes an unregistered one to LIKELY-SCAM. MonthlyLeasingPrice is always \"0.00\" and Registered is always false; MessageTypes is stored as sent, and AWS's default for an omitted list is not documented. DeletionProtectionEnabled true is refused for sender IDs and pools because the update operations are not implemented.",
+		"A pool is created ACTIVE from one existing sender ID that supports the pool's MessageType (otherwise ConflictException MESSAGE_TYPE_MISMATCH) and reports OptOutListName Default, TwoWayEnabled, SelfManagedOptOutsEnabled and SharedRoutesEnabled false. A phone number identity answers ResourceNotFoundException. ReleaseSenderId of a pool member answers ConflictException SENDER_ID_ASSOCIATED_TO_POOL; disassociating the last identity of a pool answers ConflictException; DeletePool removes the pool and its associations and reports DELETING. Documented quotas per Region: 200 sender IDs, 25 pools, 100 origination identities per pool, each refused with ServiceQuotaExceededException. Describe filters and Owner are refused; a page holds MaxResults or the simulator's 100 items.",
+		"SendTextMessage sends nothing outside the simulator. DestinationPhoneNumber must be one of the 66 destination simulator phone numbers of the AWS user guide (the random-outcome United States number is refused), OriginationIdentity is required and names a sender ID of the destination's country or a pool, whose first associated sender ID of that country is used (none: ConflictException NO_ORIGINATION_IDENTITIES_FOUND). The message is stored in the Region's local sink with the documented outcome of its number, SUCCESS or FAILURE; no TEXT_* event is produced and no opt-out, sandbox, price, throughput or message-type check is made. Keyword, MaxPrice, TimeToLive, Context, DestinationCountryParameters, ProtectConfigurationId and DryRun true are refused with ValidationException. A named configuration set must exist and is recorded.",
+		"A message sent with MessageFeedbackEnabled true has a feedback record: PENDING until PutMessageFeedback sets RECEIVED or FAILED, and FAILED once one hour has passed without a status, evaluated when it is read. PutMessageFeedback answers ResourceNotFoundException for an unknown message and for one sent without feedback, and accepts a later status at any time. The sink holds at most 100 messages per Region (the simulator's bound; a further send answers ServiceQuotaExceededException) until the team operator deletes them at /_simulator/v1/sms/sink/<region>/messages, the only place records are read: the service has no operation that returns a message. AccessDeniedException is HTTP 400, as the API reference states. RequestSenderId, CreatePool, CreateConfigurationSet and CreateOptOutList with Tags also check sms-voice:TagResource on the new resource, as the service authorization reference lists. Tag keys starting with aws: in any letter case and NUL in tag keys or values are refused with ValidationException FIELD_VALIDATION_FAILED on those operations and TagResource; UntagResource still removes such keys. Client tokens replay the original result for 24 hours and answer ConflictException for a different request.",
 	},
 }
 
@@ -405,7 +442,7 @@ func smsOptOutListName(input map[string]any) error {
 	if input["OptOutListName"] == "Default" {
 		return Failure("ValidationException", "The Default opt-out list is reserved and not modeled by the simulator.")
 	}
-	return nil
+	return smsTagRule(input)
 }
 
 var sesV2 = &Service{

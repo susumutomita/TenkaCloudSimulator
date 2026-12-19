@@ -26,11 +26,13 @@ func pcsContextTeam(t *testing.T, path string) (*core.Store, *harness) {
 	t.Cleanup(func() { _ = host.Close() })
 	p := &policy{deny: map[string]bool{}}
 	identities := core.NewIdentities(host)
-	engine, err := New(host.Database(), Config{Regions: []string{"us-east-1", "us-west-2"}, Account: "000000000000", DefaultPrincipal: "fixture", Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}, []*Service{pcs})
+	h := &harness{t: t, db: host.Database(), policy: p, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
+	engine, err := New(host.Database(), Config{Regions: []string{"us-east-1", "us-west-2"}, Account: "000000000000", DefaultPrincipal: "fixture", Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot, ValidatePCS: pcsAcceptReferences, Now: func() time.Time { return h.now }}, []*Service{pcs})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host, &harness{t: t, db: host.Database(), engine: engine, policy: p}
+	h.engine = engine
+	return host, h
 }
 
 func pcsContextGrant(t *testing.T, host *core.Store) {
@@ -215,6 +217,7 @@ func TestPCSStorageTransactionInterruptionAfterStagedWrite(t *testing.T) {
 					t.Fatal(err)
 				}
 				_, resumed := pcsContextTeam(t, path)
+				resumed.now = owner.now
 				if !reflect.DeepEqual(before, pcsContextFrame(t, resumed.db)) || !reflect.DeepEqual(peerBefore, pcsContextFrame(t, peer.db)) {
 					t.Fatal("interrupted write changed durable row/sequence/token/tag/policy or private peer frame")
 				}

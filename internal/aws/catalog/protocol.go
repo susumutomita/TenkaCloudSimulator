@@ -120,12 +120,17 @@ func splitEscapedPath(r *http.Request) []string {
 	return strings.Split(escaped, "/")
 }
 
-// readBody reads a bounded request body.
-func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+// readBody reads a bounded request body. A limit of zero is the catalog bound;
+// an operation that stores a streaming payload names its own bound.
+func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+	message := fmt.Sprintf("This operation accepts a request body of at most %d bytes in the simulator.", limit)
+	if limit == 0 {
+		limit, message = maxRequestBytes, "Catalog requests are limited to 256 KiB."
+	}
 	var buffer bytes.Buffer
-	reader := http.MaxBytesReader(w, r.Body, maxRequestBytes)
+	reader := http.MaxBytesReader(w, r.Body, limit)
 	if _, err := buffer.ReadFrom(reader); err != nil {
-		return nil, invalid("Catalog requests are limited to 256 KiB.")
+		return nil, invalid("%s", message)
 	}
 	return buffer.Bytes(), nil
 }
@@ -254,7 +259,8 @@ func restInput(model *Model, op *Operation, r *http.Request, labels map[string]s
 	if shape.Payload != "" {
 		member := shape.Members[shape.Payload]
 		target := model.shape(member.Shape)
-		if len(bytes.TrimSpace(body)) == 0 {
+		// Every byte of a blob payload is data, including white space.
+		if len(body) == 0 || target.Type != "blob" && len(bytes.TrimSpace(body)) == 0 {
 			return raw, nil
 		}
 		switch target.Type {
@@ -311,6 +317,8 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 	}
 	body := map[string]any{}
 	var raw []byte
+	media := contentType(model)
+	rawBlob, typed := false, false
 	if op.Output != "" {
 		shape := model.shape(op.Output)
 		for name, value := range output {
@@ -325,6 +333,14 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				if wire == "" {
 					wire = name
 				}
+				// A modeled Content-Type member describes a raw payload. Only
+				// the two inert media types a service handler returns are sent.
+				if strings.EqualFold(wire, "Content-Type") {
+					if value == "application/octet-stream" || value == "application/json" {
+						media, typed = value.(string), true
+					}
+					continue
+				}
 				w.Header().Set(wire, fmt.Sprint(value))
 			case "statusCode":
 				if n, ok := value.(int64); ok && n >= 100 && n <= 599 {
@@ -332,7 +348,9 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				}
 			default:
 				if shape.Payload == name {
-					if text, ok := value.(string); ok && model.shape(member.Shape).Type == "blob" {
+					if data, ok := value.([]byte); ok {
+						raw, rawBlob = data, true
+					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type == "blob" {
 						// A blob payload is raw bytes on the wire; the engine carries it as base64 text.
 						if decoded, err := base64.StdEncoding.DecodeString(text); err == nil {
 							raw = decoded
@@ -349,9 +367,15 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 			}
 		}
 	}
-	if w.Header().Get("Content-Type") == "" {
-		// A modeled Content-Type header member (a hosted blob) is the caller's own media type.
-		w.Header().Set("Content-Type", contentType(model))
+	// CodeArtifact models no Content-Type for an asset download, which is
+	// opaque bytes. Other services keep the protocol's media type.
+	if rawBlob && !typed && model.Metadata.EndpointPrefix == "codeartifact" {
+		media = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", media)
+	if raw == nil && len(body) == 0 && (model.Metadata.EndpointPrefix == "savingsplans" || model.Metadata.EndpointPrefix == "trustedadvisor") {
+		// The Savings Plans and Trusted Advisor API references document an HTTP 200 with an empty body.
+		raw = []byte{}
 	}
 	if raw == nil {
 		raw, _ = json.Marshal(body)
@@ -363,9 +387,17 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 
 // writeError serializes a typed error with its documented status.
 func writeError(w http.ResponseWriter, model *Model, code string, status int, message string) {
+	writeErrorFields(w, model, code, status, message, nil)
+}
+
+// writeErrorFields also writes modeled exception members of a JSON body.
+func writeErrorFields(w http.ResponseWriter, model *Model, code string, status int, message string, fields map[string]any) {
 	if model != nil && model.Metadata.Protocol == "query" {
 		writeQueryError(w, model, code, status, message)
 		return
+	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
 	}
 	body := map[string]any{"message": message}
 	if model != nil {
@@ -377,7 +409,18 @@ func writeError(w http.ResponseWriter, model *Model, code string, status int, me
 				}
 				body = map[string]any{key: message}
 			}
+			// An exception that models code and type members (Amazon S3
+			// Glacier) repeats its name and the fault side in the body.
+			if shape.Members["code"].Shape != "" && shape.Members["type"].Shape != "" {
+				body["code"], body["type"] = code, "Client"
+				if status >= 500 {
+					body["type"] = "Server"
+				}
+			}
 		}
+	}
+	for name, value := range fields {
+		body[name] = value
 	}
 	w.Header().Set("X-Amzn-ErrorType", code)
 	if model != nil && model.Metadata.Protocol == "json" {
@@ -443,7 +486,7 @@ func (e *Engine) serveQuery(w http.ResponseWriter, r *http.Request, b *binding) 
 		writeError(w, b.model, "MalformedQueryString", 400, "Use a form-encoded POST to / without a query string for Query protocol operations.")
 		return
 	}
-	body, err := readBody(w, r)
+	body, err := readBody(w, r, 0)
 	if err != nil {
 		e.fail(w, b, nil, err)
 		return
@@ -942,6 +985,9 @@ func xmlElement(buffer *bytes.Buffer, model *Model, tag, shapeName string, value
 func writeQueryError(w http.ResponseWriter, model *Model, code string, status int, message string) {
 	if shape := model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.Code != "" {
 		code = shape.Error.Code
+	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
 	}
 	party := "Sender"
 	if status >= 500 {

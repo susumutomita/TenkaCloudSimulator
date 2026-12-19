@@ -1,26 +1,40 @@
 {
  "client": "dsql",
  "steps": [
-  {"op": "create_cluster", "args": {"deletionProtectionEnabled": false, "kmsEncryptionKey": "AWS_OWNED_KMS_KEY", "tags": {"team": "a"}}, "save": {"cluster": "identifier", "arn": "arn"}, "expect": {"status": "CREATING"}},
-  {"op": "get_cluster", "args": {"identifier": "${cluster}"}, "expect": {"arn": "${arn}", "encryptionDetails.encryptionType": "AWS_OWNED_KMS_KEY", "deletionProtectionEnabled": false, "tags": {"team": "a"}}},
+  {"op": "create_cluster", "args": {"kmsEncryptionKey": "AWS_OWNED_KMS_KEY", "tags": {"team": "a"}}, "save": {"cluster": "identifier", "arn": "arn"}, "expect": {"status": "CREATING", "deletionProtectionEnabled": true, "encryptionDetails.encryptionStatus": "ENABLED"}, "waiter": {"name": "cluster_active", "args": {"identifier": "${cluster}"}}},
+  {"op": "get_cluster", "args": {"identifier": "${cluster}"}, "expect": {"arn": "${arn}", "status": "ACTIVE", "encryptionDetails.encryptionType": "AWS_OWNED_KMS_KEY", "deletionProtectionEnabled": true, "tags": {"team": "a"}}},
   {"op": "list_clusters", "args": {}, "expect": {"clusters#count": 1, "clusters[0].identifier": "${cluster}"}},
-  {"op": "update_cluster", "args": {"identifier": "${cluster}", "kmsEncryptionKey": "arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab"}, "expect": {"arn": "${arn}", "status": "CREATING"}},
+  {"op": "delete_cluster", "args": {"identifier": "${cluster}"}, "error": "ValidationException", "status": 400},
+  {"op": "update_cluster", "args": {"identifier": "${cluster}", "deletionProtectionEnabled": false}, "expect": {"arn": "${arn}", "status": "UPDATING"}},
+  {"op": "update_cluster", "args": {"identifier": "${cluster}", "deletionProtectionEnabled": true}, "error": "ConflictException", "status": 409},
+  {"op": "get_cluster", "args": {"identifier": "${cluster}"}, "expect": {"deletionProtectionEnabled": false}, "waiter": {"name": "cluster_active", "args": {"identifier": "${cluster}"}}},
+  {"op": "update_cluster", "args": {"identifier": "${cluster}", "kmsEncryptionKey": "1234abcd-12ab-44cd-96ef-1234567890ab"}, "error": "ValidationException"},
+  {"op": "update_cluster", "args": {"identifier": "${cluster}", "multiRegionProperties": {"witnessRegion": "us-west-2"}}, "error": "ValidationException"},
+  {"op": "create_cluster", "args": {"multiRegionProperties": {"witnessRegion": "us-east-1"}}, "error": "ValidationException"},
+  {"op": "get_cluster_policy", "args": {"identifier": "${cluster}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "put_cluster_policy", "args": {"identifier": "${cluster}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"readers\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::000000000000:role/reader\"},\"Action\":\"dsql:DbConnect\",\"Resource\":\"*\"}]}"}, "expect": {"policyVersion": "1"}},
+  {"op": "put_cluster_policy", "args": {"identifier": "${cluster}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"admins\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::000000000000:role/reader\"},\"Action\":\"dsql:DbConnectAdmin\",\"Resource\":\"*\"}]}", "expectedPolicyVersion": "1"}, "expect": {"policyVersion": "2"}},
+  {"op": "put_cluster_policy", "args": {"identifier": "${cluster}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"readers\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::000000000000:role/reader\"},\"Action\":\"dsql:DbConnect\",\"Resource\":\"*\"}]}", "expectedPolicyVersion": "1"}, "error": "ConflictException", "status": 409},
+  {"op": "put_cluster_policy", "args": {"identifier": "${cluster}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":[\"dsql:PutClusterPolicy\",\"dsql:DeleteClusterPolicy\"],\"Resource\":\"*\"}]}"}, "error": "ValidationException"},
+  {"op": "get_cluster_policy", "args": {"identifier": "${cluster}"}, "expect": {"policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"admins\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::000000000000:role/reader\"},\"Action\":\"dsql:DbConnectAdmin\",\"Resource\":\"*\"}]}", "policyVersion": "2"}},
   {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"stage": "dev"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
   {"op": "get_vpc_endpoint_service_name", "args": {"identifier": "${cluster}"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_cluster", "args": {"identifier": "abcdefghijklmnopqrstuvwxyz"}, "error": "ResourceNotFoundException"},
-  {"op": "create_cluster", "args": {}, "error": "ValidationException"},
-  {"op": "update_cluster", "args": {"identifier": "${cluster}", "deletionProtectionEnabled": true}, "error": "ValidationException"}
+  {"op": "get_cluster", "args": {"identifier": "abcdefghijklmnopqrstuvwxyz"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
   {"op": "list_clusters", "args": {}, "expect": {"clusters#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_cluster", "args": {"identifier": "${cluster}"}, "expect": {"encryptionDetails.encryptionType": "CUSTOMER_MANAGED_KMS_KEY", "encryptionDetails.kmsKeyArn": "arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab"}}
+  {"op": "get_cluster", "args": {"identifier": "${cluster}"}, "expect": {"status": "ACTIVE", "deletionProtectionEnabled": false, "tags": {"team": "a"}}},
+  {"op": "get_cluster_policy", "args": {"identifier": "${cluster}"}, "expect": {"policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"admins\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::000000000000:role/reader\"},\"Action\":\"dsql:DbConnectAdmin\",\"Resource\":\"*\"}]}", "policyVersion": "2"}}
  ],
  "cleanup": [
-  {"op": "delete_cluster", "args": {"identifier": "${cluster}"}, "expect": {"status": "DELETING", "arn": "${arn}"}},
+  {"op": "delete_cluster_policy", "args": {"identifier": "${cluster}", "expectedPolicyVersion": "1"}, "error": "ConflictException", "status": 409},
+  {"op": "delete_cluster_policy", "args": {"identifier": "${cluster}", "expectedPolicyVersion": "2"}, "expect": {"policyVersion": "2"}},
+  {"op": "get_cluster_policy", "args": {"identifier": "${cluster}"}, "error": "ResourceNotFoundException"},
+  {"op": "delete_cluster", "args": {"identifier": "${cluster}"}, "expect": {"status": "DELETING", "arn": "${arn}"}, "waiter": {"name": "cluster_not_exists", "args": {"identifier": "${cluster}"}}},
   {"op": "list_clusters", "args": {}, "expect": {"clusters#count": 0}}
  ]
 }

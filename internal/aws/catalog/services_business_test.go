@@ -116,7 +116,7 @@ func TestB2BILifecycleOfEveryResource(t *testing.T) {
 	}
 	expect(t, call("TagResource", map[string]any{"ResourceARN": "arn:aws:b2bi:us-east-1:000000000000:partnerships/ps-nope", "Tags": []any{}}), 400, "ResourceNotFoundException")
 
-	for _, op := range []string{"StartTransformerJob", "GetTransformerJob", "TestMapping", "TestParsing", "TestConversion", "GenerateMapping", "CreateStarterMappingTemplate"} {
+	for _, op := range []string{"TestMapping", "TestParsing", "TestConversion", "GenerateMapping", "CreateStarterMappingTemplate"} {
 		expect(t, call(op, map[string]any{}), 501, "UnknownOperationException")
 	}
 	expect(t, call("DeletePartnership", map[string]any{"partnershipId": partnershipID}), 200, "")
@@ -713,7 +713,7 @@ func TestRePostPrivateLifecycleOfEveryResource(t *testing.T) {
 	okay(t, call("DELETE", "/tags/"+bizEscapeARN(arn)+"?tagKeys=k", nil))
 	expect(t, call("GET", "/tags/"+bizEscapeARN(arn+"/channel/"+channelID), nil), 400, "ValidationException")
 
-	for _, path := range []string{"/spaces/" + spaceID + "/admins/x", "/spaces/" + spaceID + "/invite"} {
+	for _, path := range []string{"/spaces/" + spaceID + "/invite"} {
 		expect(t, call("POST", path, map[string]any{}), 501, "UnknownOperationException")
 	}
 	okay(t, call("DELETE", "/spaces/"+spaceID, nil))

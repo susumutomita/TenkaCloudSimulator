@@ -685,6 +685,22 @@ cascades. Seven mutations remove each of these controls. Security groups and
 network ACLs are abstracted into the subnet kind. It does not prove SQL/Go/UI
 refinement, pagination or the load balancer placement query.
 
+The Amazon S3 Glacier vault model
+[`GlacierArchiveJobs`](GlacierArchiveJobs.tla) bounds one vault with two
+archives, one archive-retrieval and one inventory-retrieval job, three clock
+values and an unchanged vault of another Region. Every request carries its own
+permission, validity and storage outcome, of which at most one refuses. It
+checks that a refused request changes nothing, that job output goes only to a
+permitted caller for a completed job that is still held, that a vault holding
+an archive or written since its last inventory is never deleted, that a
+retrieval needs a stored archive and keeps its own copy, that `CreateVault` for
+an existing vault changes nothing, that the inventory lists exactly the
+archives unless the vault was written since, and that a deleted vault leaves
+no archive, job or inventory. Twenty-four mutations remove each of these
+controls. Validity stands for the tree hash, request members, retrieval policy
+and simulator limits as one outcome. It does not prove SQL/Go/HTTP refinement,
+archive bytes, byte ranges, checksums or pagination.
+
 
 ## Opt-in EC2 instance stack console
 

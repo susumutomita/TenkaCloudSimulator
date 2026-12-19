@@ -274,7 +274,7 @@ func (b *binding) describe() Descriptor {
 			if b.spec.Model == "budgets" && op.Resource == res.Kind && op.Handle != nil {
 				rd.Ops[op.Name] = b.describeOp(op, res, inputs)
 			}
-			if op.Resource == res.Kind && op.Handle == nil {
+			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
@@ -501,7 +501,7 @@ func (b *binding) editable(op *Op, res *Resource) []string {
 	q := &request{b: b, op: op}
 	var out []string
 	for _, name := range input.sortedMembers() {
-		if q.passive(name) || op.Fixed[name] != nil {
+		if q.passive(name) || op.Fixed[name] != nil || slices.Contains(op.Hide, name) {
 			continue
 		}
 		target := name

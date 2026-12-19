@@ -10,16 +10,30 @@
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${membershipArn}"}, "expect": {"tags": {"k": "v"}}},
   {"op": "update_membership", "args": {"membershipId": "${membership}", "optInFeatures": [{"featureName": "Triage", "isEnabled": true}]}, "error": "ValidationException", "status": 400},
   {"op": "create_membership", "args": {"membershipName": "second", "incidentResponseTeam": [{"name": "Alice Example", "jobTitle": "Lead", "email": "alice@example.com"}, {"name": "Bob Example", "jobTitle": "Engineer", "email": "bob@example.com"}]}, "error": "ServiceQuotaExceededException"},
-  {"op": "create_case", "args": {"resolverType": "Self", "title": "t", "description": "d", "engagementType": "Investigation", "reportedIncidentStartDate": "2026-11-01T00:00:00Z", "impactedAccounts": [], "watchers": []}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_case", "args": {"resolverType": "Self", "title": "Unexpected sign-ins", "description": "Console sign-ins from unknown addresses", "engagementType": "Security Incident", "reportedIncidentStartDate": "2026-11-01T00:00:00Z", "impactedAccounts": ["000000000000"], "watchers": [{"email": "watcher@example.com", "name": "Wanda"}], "tags": {"exercise": "ir"}}, "save": {"case": "caseId"}},
+  {"op": "create_case", "args": {"resolverType": "AWS", "title": "t", "description": "d", "engagementType": "Investigation", "reportedIncidentStartDate": "2026-11-01T00:00:00Z", "impactedAccounts": [], "watchers": []}, "error": "ValidationException", "status": 400},
+  {"op": "get_case", "args": {"caseId": "${case}"}, "expect": {"caseStatus": "Submitted", "resolverType": "Self", "title": "Unexpected sign-ins", "watchers#count": 1, "watchers[0].email": "watcher@example.com"}},
+  {"op": "list_cases", "args": {}, "expect": {"total": 1, "items#count": 1, "items[0].caseId": "${case}"}},
+  {"op": "update_case", "args": {"caseId": "${case}", "title": "Renamed incident", "watchersToAdd": [{"email": "second@example.com"}], "watchersToDelete": [{"email": "watcher@example.com"}]}},
+  {"op": "update_case_status", "args": {"caseId": "${case}", "caseStatus": "Detection and Analysis"}, "expect": {"caseStatus": "Detection and Analysis"}},
+  {"op": "update_case_status", "args": {"caseId": "${case}", "caseStatus": "Submitted"}, "error": "ConflictException", "status": 409},
+  {"op": "get_case", "args": {"caseId": "${case}"}, "expect": {"caseStatus": "Detection and Analysis", "title": "Renamed incident", "watchers#count": 1, "watchers[0].email": "second@example.com"}},
+  {"op": "create_case_comment", "args": {"caseId": "${case}", "body": "note"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "update_resolver_type", "args": {"caseId": "${case}", "resolverType": "AWS"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_membership", "args": {"membershipId": "m-0000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_memberships", "args": {}, "expect": {"items#count": 0}}
+  {"op": "list_memberships", "args": {}, "expect": {"items#count": 0}},
+  {"op": "list_cases", "args": {}, "expect": {"total": 0, "items#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_membership", "args": {"membershipId": "${membership}"}, "expect": {"membershipName": "fixture-ir-renamed"}}
+  {"op": "get_membership", "args": {"membershipId": "${membership}"}, "expect": {"membershipName": "fixture-ir-renamed"}},
+  {"op": "get_case", "args": {"caseId": "${case}"}, "expect": {"caseStatus": "Detection and Analysis", "title": "Renamed incident"}}
  ],
  "cleanup": [
+  {"op": "close_case", "args": {"caseId": "${case}"}, "expect": {"caseStatus": "Closed"}},
+  {"op": "update_case", "args": {"caseId": "${case}", "title": "late"}, "error": "ConflictException", "status": 409},
+  {"op": "get_case", "args": {"caseId": "${case}"}, "expect": {"caseStatus": "Closed"}},
   {"op": "cancel_membership", "args": {"membershipId": "${membership}"}, "expect": {"membershipId": "${membership}"}},
   {"op": "get_membership", "args": {"membershipId": "${membership}"}, "expect": {"membershipStatus": "Cancelled"}}
  ]

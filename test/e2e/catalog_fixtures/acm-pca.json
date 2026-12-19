@@ -7,17 +7,51 @@
   {"op": "list_certificate_authorities", "args": {"ResourceOwner": "OTHER_ACCOUNTS"}, "expect": {"CertificateAuthorities#count": 0}},
   {"op": "tag_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "list_tags", "args": {"CertificateAuthorityArn": "${ca}"}, "expect": {"Tags#count": 2}},
+  {"op": "untag_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}", "Tags": [{"Key": "k"}]}},
+  {"op": "list_tags", "args": {"CertificateAuthorityArn": "${ca}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "team"}},
   {"op": "create_certificate_authority", "args": {"CertificateAuthorityConfiguration": {"KeyAlgorithm": "RSA_2048", "SigningAlgorithm": "SHA256WITHRSA", "Subject": {"CommonName": "again.example"}}, "CertificateAuthorityType": "ROOT", "IdempotencyToken": "fixture"}, "error": "InvalidArgsException", "status": 400},
-  {"op": "get_certificate_authority_csr", "args": {"CertificateAuthorityArn": "${ca}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_certificate_authority", "args": {"CertificateAuthorityConfiguration": {"KeyAlgorithm": "ML_DSA_65", "SigningAlgorithm": "ML_DSA_65", "Subject": {"CommonName": "pq.example"}}, "CertificateAuthorityType": "ROOT"}, "error": "InvalidArgsException", "status": 400},
+  {"op": "get_certificate_authority_csr", "args": {"CertificateAuthorityArn": "${ca}"}, "save": {"csr": "Csr"}, "expect_contains": {"Csr": "-----BEGIN CERTIFICATE REQUEST-----"}},
+  {"op": "get_certificate_authority_certificate", "args": {"CertificateAuthorityArn": "${ca}"}, "error": "InvalidStateException", "status": 400},
+  {"op": "issue_certificate", "args": {"CertificateAuthorityArn": "${ca}", "Csr": "${csr}", "SigningAlgorithm": "SHA256WITHRSA", "Validity": {"Value": 30, "Type": "DAYS"}}, "error": "InvalidStateException", "status": 400},
+  {"op": "issue_certificate", "args": {"CertificateAuthorityArn": "${ca}", "Csr": "${csr}", "SigningAlgorithm": "SHA256WITHRSA", "TemplateArn": "arn:aws:acm-pca:::template/RootCACertificate/V1", "Validity": {"Value": 3650, "Type": "DAYS"}}, "save": {"rootCertificateArn": "CertificateArn"}, "expect_contains": {"CertificateArn": "${ca}/certificate/"}},
+  {"op": "get_certificate", "args": {"CertificateAuthorityArn": "${ca}", "CertificateArn": "${rootCertificateArn}"}, "save": {"rootCertificate": "Certificate"}, "expect_contains": {"Certificate": "-----BEGIN CERTIFICATE-----"}},
+  {"op": "import_certificate_authority_certificate", "args": {"CertificateAuthorityArn": "${ca}", "Certificate": "${csr}"}, "error": "MalformedCertificateException", "status": 400},
+  {"op": "import_certificate_authority_certificate", "args": {"CertificateAuthorityArn": "${ca}", "Certificate": "${rootCertificate}"}},
+  {"op": "describe_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}"}, "expect": {"CertificateAuthority.Status": "ACTIVE"}},
+  {"op": "get_certificate_authority_certificate", "args": {"CertificateAuthorityArn": "${ca}"}, "expect": {"Certificate": "${rootCertificate}"}},
+  {"op": "create_certificate_authority", "args": {"CertificateAuthorityConfiguration": {"KeyAlgorithm": "EC_prime256v1", "SigningAlgorithm": "SHA256WITHECDSA", "Subject": {"CommonName": "issuing.fixture.example", "Organization": "Fixture"}}, "CertificateAuthorityType": "SUBORDINATE"}, "save": {"sub": "CertificateAuthorityArn"}},
+  {"op": "get_certificate_authority_csr", "args": {"CertificateAuthorityArn": "${sub}"}, "save": {"subCsr": "Csr"}},
+  {"op": "issue_certificate", "args": {"CertificateAuthorityArn": "${ca}", "Csr": "${subCsr}", "SigningAlgorithm": "SHA256WITHRSA", "TemplateArn": "arn:aws:acm-pca:::template/SubordinateCACertificate_PathLen0/V1", "Validity": {"Value": 5, "Type": "YEARS"}, "ApiPassthrough": {"Subject": {"CommonName": "other.example"}}}, "error": "InvalidArgsException", "status": 400},
+  {"op": "issue_certificate", "args": {"CertificateAuthorityArn": "${ca}", "Csr": "${subCsr}", "SigningAlgorithm": "SHA256WITHRSA", "TemplateArn": "arn:aws:acm-pca:::template/SubordinateCACertificate_PathLen0/V1", "Validity": {"Value": 1825, "Type": "DAYS"}, "IdempotencyToken": "fixture-sub"}, "save": {"subCertificateArn": "CertificateArn"}},
+  {"op": "issue_certificate", "args": {"CertificateAuthorityArn": "${ca}", "Csr": "${subCsr}", "SigningAlgorithm": "SHA256WITHRSA", "TemplateArn": "arn:aws:acm-pca:::template/SubordinateCACertificate_PathLen0/V1", "Validity": {"Value": 1825, "Type": "DAYS"}, "IdempotencyToken": "fixture-sub"}, "expect": {"CertificateArn": "${subCertificateArn}"}},
+  {"op": "get_certificate", "args": {"CertificateAuthorityArn": "${ca}", "CertificateArn": "${subCertificateArn}"}, "save": {"subCertificate": "Certificate"}, "expect": {"CertificateChain": "${rootCertificate}"}},
+  {"op": "import_certificate_authority_certificate", "args": {"CertificateAuthorityArn": "${sub}", "Certificate": "${subCertificate}"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "import_certificate_authority_certificate", "args": {"CertificateAuthorityArn": "${sub}", "Certificate": "${subCertificate}", "CertificateChain": "${rootCertificate}"}},
+  {"op": "describe_certificate_authority", "args": {"CertificateAuthorityArn": "${sub}"}, "save": {"subSerial": "CertificateAuthority.Serial"}, "expect": {"CertificateAuthority.Status": "ACTIVE", "CertificateAuthority.Type": "SUBORDINATE"}},
+  {"op": "get_certificate_authority_certificate", "args": {"CertificateAuthorityArn": "${sub}"}, "expect": {"Certificate": "${subCertificate}", "CertificateChain": "${rootCertificate}"}},
+  {"op": "revoke_certificate", "args": {"CertificateAuthorityArn": "${ca}", "CertificateSerial": "${subSerial}", "RevocationReason": "SUPERSEDED"}},
+  {"op": "revoke_certificate", "args": {"CertificateAuthorityArn": "${ca}", "CertificateSerial": "${subSerial}", "RevocationReason": "SUPERSEDED"}, "error": "RequestAlreadyProcessedException", "status": 400},
+  {"op": "update_certificate_authority", "args": {"CertificateAuthorityArn": "${sub}", "Status": "DISABLED"}},
+  {"op": "describe_certificate_authority", "args": {"CertificateAuthorityArn": "${sub}"}, "expect": {"CertificateAuthority.Status": "DISABLED"}},
+  {"op": "issue_certificate", "args": {"CertificateAuthorityArn": "${sub}", "Csr": "${csr}", "SigningAlgorithm": "SHA256WITHECDSA", "Validity": {"Value": 30, "Type": "DAYS"}}, "error": "InvalidStateException", "status": 400},
+  {"op": "restore_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_certificate_authority_audit_report", "args": {"CertificateAuthorityArn": "${ca}", "S3BucketName": "fixture-audit", "AuditReportResponseFormat": "JSON"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_certificate_authority", "args": {"CertificateAuthorityArn": "arn:aws:acm-pca:us-east-1:000000000000:certificate-authority/00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
   {"op": "list_certificate_authorities", "args": {}, "expect": {"CertificateAuthorities#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}"}, "expect": {"CertificateAuthority.Status": "PENDING_CERTIFICATE"}}
+  {"op": "describe_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}"}, "expect": {"CertificateAuthority.Status": "ACTIVE"}},
+  {"op": "get_certificate_authority_csr", "args": {"CertificateAuthorityArn": "${ca}"}, "expect": {"Csr": "${csr}"}},
+  {"op": "get_certificate", "args": {"CertificateAuthorityArn": "${ca}", "CertificateArn": "${subCertificateArn}"}, "expect": {"Certificate": "${subCertificate}", "CertificateChain": "${rootCertificate}"}},
+  {"op": "revoke_certificate", "args": {"CertificateAuthorityArn": "${ca}", "CertificateSerial": "${subSerial}", "RevocationReason": "SUPERSEDED"}, "error": "RequestAlreadyProcessedException", "status": 400}
  ],
  "cleanup": [
+  {"op": "delete_certificate_authority", "args": {"CertificateAuthorityArn": "${sub}"}},
+  {"op": "delete_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}"}, "error": "InvalidStateException", "status": 400},
+  {"op": "update_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}", "Status": "DISABLED"}},
   {"op": "delete_certificate_authority", "args": {"CertificateAuthorityArn": "${ca}"}},
   {"op": "list_certificate_authorities", "args": {}, "expect": {"CertificateAuthorities#count": 0}}
  ]

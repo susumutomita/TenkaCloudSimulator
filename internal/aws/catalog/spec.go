@@ -42,6 +42,10 @@ type Op struct {
 	// CheckReplacement validates read-only views of the old and new stored
 	// documents in the update transaction before writing an existing row.
 	CheckReplacement func(previous, next map[string]any) error
+	// Patch runs after an update replaced the members it supplied. It receives
+	// a copy of the document as it was stored and the new document, and merges
+	// nested members the request did not mention back into the new one.
+	Patch func(previous, document map[string]any) error
 	// Action is the documented IAM action when it differs from the
 	// operation name (for example budgets:ModifyBudget for CreateBudget).
 	Action    string
@@ -53,11 +57,34 @@ type Op struct {
 	Filters   map[string]string
 	ListValue string
 
-	// AuthorizeParent binds a child Read/Put to its resolved parent's ARN.
-	// The child ARN remains an internal storage identity, not an IAM target.
+	// AuthorizeParent binds a child Read, Put, Create or List to its resolved
+	// parent's ARN. The child ARN remains an internal storage identity, not an
+	// IAM target.
 	AuthorizeParent bool
+	// Ancestor names the input member that identifies the parent's own
+	// parent (for a destination under an ingestion, the app bundle). The
+	// resolved parent must belong to it, or the request fails as not found,
+	// so a child can never be reached through another ancestor. The ARN
+	// template may then use {grandparent}.
+	Ancestor string
+	// AuthorizeChain also authorizes the ARN of every ancestor (the parent and
+	// the Ancestor row) before the target, so an explicit deny on a bundle also
+	// stops its children, as the service authorization reference lists both
+	// resource types for such operations.
+	AuthorizeChain bool
+	// CheckUpdate validates the authorized row's matching generation against
+	// the replacement in the update transaction and can read related rows.
+	CheckUpdate func(tx querier, previous, next row) error
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
+	// Described publishes a native List handler in the console descriptors,
+	// which otherwise leave out every operation that has a Handle. The
+	// handler must serve the official list shape and its own token member.
+	Described bool
+	// AuthorizeResource names the IAM resource a create is authorized against
+	// when the service authorization reference gives it a resource other than
+	// the new resource's own ARN. It receives that ARN and returns the target.
+	AuthorizeResource func(q *request, own string) string
 	// Touch lists stored members set to the current time by this operation.
 	Touch []string
 	// Set assigns fixed values to stored members after a successful mutation,
@@ -97,6 +124,12 @@ type Op struct {
 	// CheckDelete validates the authorized row's matching generation and can
 	// read related rows in the same delete transaction.
 	CheckDelete func(querier, row) error
+	// CheckInUse refuses deleting a row that live rows of the service still
+	// use. It runs in the delete transaction with the request's engine clock.
+	CheckInUse func(*request, querier, row) error
+	// Total names a numeric output member that reports how many resources
+	// match the list request, across all pages.
+	Total string
 	// HasMore names a boolean output member that reports a further page.
 	HasMore string
 	// Token names the input member of an update, put or delete that carries
@@ -104,10 +137,24 @@ type Op struct {
 	// or the request fails as stale and changes nothing; the official shape
 	// decides whether it is required.
 	Token string
+	// Hide lists update members the operation always refuses, so the
+	// published edit form does not offer them; Check still refuses them.
+	Hide []string
+	// By restricts the lookup to the stored "name" or "id" only, for an
+	// operation whose official lookup member is exactly that one value.
+	By string
+	// DefaultPage is the page size of a list request that sends no limit
+	// member, for an operation whose official documentation states a default
+	// below the catalog's own 100.
+	DefaultPage int
 	// Match lists input members that, when supplied, must equal the stored
 	// member of the same name, or the resource is not found (for example a
 	// Type sent beside the name).
 	Match []string
+	// BodyLimit replaces the catalog request bound, in bytes, for an operation
+	// whose official input payload is a streaming blob (for example an
+	// archive upload). Zero keeps the catalog bound.
+	BodyLimit int64
 }
 
 // Failure returns a semantic validation error with a modeled exception code
@@ -186,6 +233,17 @@ type Resource struct {
 	// counter, an integer that starts at 1 and grows by one per change.
 	Token   string
 	TokenID string
+	// CheckCreate validates a new resource against related rows in the
+	// transaction that inserts it. It runs after authorization and after a
+	// replayed client token has been answered, so a replay never re-checks.
+	CheckCreate func(tx querier, r row) error
+	// IdentityOnly resolves a lookup identifier by ARN or ID only, so a
+	// resource name that looks like another resource's ID cannot capture it.
+	IdentityOnly bool
+	// TagOnCreate names the IAM action (without the service prefix) that a
+	// create request carrying tags must also be allowed to perform on the
+	// new resource, for example TagResource.
+	TagOnCreate string
 	// Beside lists input members stored with the resource outside its
 	// official shape (for example a FirewallPolicy body beside the
 	// FirewallPolicyResponse metadata); an output returns one in its
