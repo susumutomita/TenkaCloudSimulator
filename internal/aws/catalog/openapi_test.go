@@ -127,7 +127,7 @@ func TestServedReferenceDocumentsTheAccessDeniedStatusTheEngineSends(t *testing.
 		}
 	}
 	slices.Sort(overridden)
-	if want := []string{"cloud9", "discovery", gaModel, "kinesis", "license-manager", "lightsail", "mgh", "organizations", arcClusterModel, "service-quotas", "swf", "timestream-query", "timestream-write", "workspaces"}; !slices.Equal(overridden, want) {
+	if want := []string{"cloud9", "discovery", fraudService, gaModel, fwModel, "keyspaces", "kinesis", "license-manager", "lightsail", "mgh", "organizations", pcModel, smsModel, arcClusterModel, "service-quotas", ssoModel, "swf", "timestream-query", "timestream-write", "transfer", "workspaces"}; !slices.Equal(overridden, want) {
 		t.Fatalf("models with a non-403 denial %v, want %v", overridden, want)
 	}
 }

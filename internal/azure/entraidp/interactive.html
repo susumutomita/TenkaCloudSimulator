@@ -129,6 +129,7 @@ dl{grid-template-columns:1fr;gap:2px}dt{font-weight:600;margin-top:7px}dd{margin
 <dl>
 <dt>一意のユーザー識別子 (NameID)</dt><dd>user.objectid (persistent)</dd>
 <dt>メールアドレス</dt><dd><code data-setting="email">{{.EmailClaim}}</code></dd>
+{{if .NameClaim}}<dt>表示名</dt><dd><code data-setting="name">{{.NameClaim}}</code></dd>{{end}}
 <dt>オブジェクト ID</dt><dd><code>{{.ObjectClaim}}</code></dd>
 <dt>テナント ID</dt><dd><code>{{.TenantClaim}}</code></dd>
 </dl></li>

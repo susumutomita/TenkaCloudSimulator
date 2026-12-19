@@ -40,6 +40,10 @@ type localSAMLSetupOptions struct {
 	logoutURL       string
 	interactive     bool
 	parallelSignIns bool
+	provider        string
+	scopes          []string
+	preToken        bool
+	parameterStore  bool
 }
 
 func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions, error) {
@@ -52,10 +56,24 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 	flags.StringVar(&cfg.callback, "callback-url", "", "exact existing local HTTPS application callback")
 	flags.BoolVar(&cfg.interactive, "interactive", false, "rotate the one-time code for each fresh sign-in in an eight-hour local development run")
 	flags.BoolVar(&cfg.parallelSignIns, "parallel-sign-ins", false, "allow up to eight independent interactive sign-ins with signed logout")
+	flags.StringVar(&cfg.provider, "provider-name", "Entra", "registered name for this local Entra provider")
+	flags.Func("client-scopes", "space-delimited allowed scopes for the dormant client", func(value string) error {
+		scopes := strings.Split(value, " ")
+		if !cognitoidp.ValidLocalEntraScopes(scopes) {
+			return errors.New("invalid local SAML client scopes")
+		}
+		cfg.scopes = scopes
+		return nil
+	})
+	flags.BoolVar(&cfg.parameterStore, "parameter-store", false, "enable signed GetParameter and PutParameter in this disposable management endpoint")
+	flags.BoolVar(&cfg.preToken, "pre-token-generation", false, "invoke a V1 ID token trigger over inherited private socket 3")
 	flags.StringVar(&cfg.logoutURL, "logout-url", "", "optional exact local HTTPS sign-out return on the same app")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(output, "Usage: tenkacloud-simulator local-saml-setup --token-file ABSOLUTE_FILE --fixture-dir NEW_ABSOLUTE_DIRECTORY --callback-url https://127.0.0.1:PORT/PATH [--logout-url https://127.0.0.1:PORT/PATH [--interactive [--parallel-sign-ins]]]")
+			fmt.Fprintln(output, "--client-scopes sets the dormant client's allowed scopes (default: openid email, both required). Register and attach the provider through the signed management API.")
+			fmt.Fprintln(output, "--parameter-store also exposes signed GetParameter and PutParameter for this run.")
+			fmt.Fprintln(output, "--provider-name selects the Entra registration name. --pre-token-generation requires a private socket on descriptor 3.")
 			fmt.Fprintln(output, "Interactive forms link to read-only Entra SAML settings. --parallel-sign-ins allows a fresh sign-in before the last session expires.")
 			fmt.Fprintln(output, "--interactive requires signed logout. Open a fresh sign-in form before reading the private login-code file. Stop with Ctrl+C (eight-hour limit).")
 			fmt.Fprintln(output, "Use local-ca.pem and login-code inside your selected fixture directory. The run's files are removed when it stops.")
@@ -68,7 +86,7 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 			return cfg, errors.New("local SAML setup requires explicit absolute token and fixture paths")
 		}
 	}
-	if flags.NArg() != 0 || cfg.tokenFile == cfg.fixtureDir {
+	if !cognitoidp.ValidLocalEntraProviderName(cfg.provider) || flags.NArg() != 0 || cfg.tokenFile == cfg.fixtureDir {
 		return cfg, errors.New("invalid local SAML setup arguments")
 	}
 	if len(cfg.callback) > 384 || !localSAMLSetupCallback.MatchString(cfg.callback) {
@@ -89,7 +107,9 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 	if cfg.interactive && cfg.logoutURL == "" {
 		return cfg, errors.New("interactive local SAML setup requires an exact sign-out URL")
 	}
-	if cfg.logoutURL != "" {
+	// An explicit root on the validated callback origin is also a canonical
+	// logout target. Keep the callback's nonempty path requirement intact.
+	if cfg.logoutURL != "" && cfg.logoutURL != "https://"+callback.Host+"/" {
 		logout, err := url.Parse(cfg.logoutURL)
 		if err != nil || len(cfg.logoutURL) > 384 || !localSAMLSetupCallback.MatchString(cfg.logoutURL) ||
 			logout.String() != cfg.logoutURL || logout.Host != callback.Host || logout.Path == callback.Path {
@@ -223,6 +243,10 @@ func localSAMLSetupHost(l net.Listener) (string, error) {
 // bearer-token login. NewAccess and the provider, not this presentation
 // guard, verify the actual signature and authorize the selected action.
 func localSAMLSetupManagement(host string, next http.Handler) http.Handler {
+	return localSAMLManagementServices(host, next, false)
+}
+
+func localSAMLManagementServices(host string, next http.Handler, parameters bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		peer, err := netip.ParseAddrPort(r.RemoteAddr)
@@ -244,6 +268,10 @@ func localSAMLSetupManagement(host string, next http.Handler) http.Handler {
 		target := r.Header.Values("X-Amz-Target")
 		if len(authorization) != 1 || !strings.HasPrefix(authorization[0], "AWS4-HMAC-SHA256 ") || len(target) != 1 {
 			http.Error(w, "Direct signed management required", http.StatusForbidden)
+			return
+		}
+		if parameters && (target[0] == "AmazonSSM.GetParameter" || target[0] == "AmazonSSM.PutParameter") {
+			next.ServeHTTP(w, r)
 			return
 		}
 		op, native := strings.CutPrefix(target[0], cognitoidp.TargetPrefix)
@@ -270,15 +298,14 @@ type localSAMLSetupClient struct {
 	Name       string   `json:"ClientName"`
 	Providers  []string `json:"SupportedIdentityProviders"`
 	Callbacks  []string `json:"CallbackURLs"`
-	LogoutURLs []string `json:"LogoutURLs"`
+	LogoutURLs []string `json:"LogoutURLs,omitempty"`
 	Flows      []string `json:"AllowedOAuthFlows"`
 	Scopes     []string `json:"AllowedOAuthScopes"`
 	OAuth      bool     `json:"AllowedOAuthFlowsUserPoolClient"`
 }
 
-// Seed canonical native objects only. The first IdP is saved by the
-// operator later, over the same management listener, not by this bootstrap.
-func localSAMLSetupBootstrap(ctx context.Context, native localSAMLSetupNative, callback string, logoutURLs ...string) (string, string, error) {
+// The caller registers the provider and attaches it to this dormant client.
+func localSAMLSetupBootstrap(ctx context.Context, native localSAMLSetupNative, callback string, scopes []string, logoutURLs ...string) (string, string, error) {
 	var pool struct{ UserPool struct{ ID string } }
 	if err := native(ctx, "CreateUserPool", map[string]any{"PoolName": "Local SAML setup"}, &pool); err != nil {
 		return "", "", errors.New("could not create the local SAML setup pool")
@@ -287,7 +314,9 @@ func localSAMLSetupBootstrap(ctx context.Context, native localSAMLSetupNative, c
 	if !localSSOPoolID.MatchString(id) || len(id) > 96 {
 		return "", "", errors.New("invalid local SAML setup pool")
 	}
-	scopes := []string{"openid", "email"}
+	if scopes == nil {
+		scopes = []string{"openid", "email"}
+	}
 	var created, stored struct{ UserPoolClient localSAMLSetupClient }
 	input := map[string]any{
 		"UserPoolId": id, "ClientName": localSAMLSetupClientName, "GenerateSecret": false, "CallbackURLs": []string{callback},
@@ -325,6 +354,8 @@ type localSAMLSetupReady struct {
 	CallbackURL      string            `json:"callbackUrl"`
 	LogoutURL        string            `json:"logoutUrl,omitempty"`
 	Provider         string            `json:"identityProvider"`
+	Subject          string            `json:"subject,omitempty"`
+	Email            string            `json:"email,omitempty"`
 	Scope            string            `json:"scope"`
 	SPMetadataURL    string            `json:"spMetadataUrl"`
 	EntraMetadataURL string            `json:"entraMetadataUrl"`
@@ -342,6 +373,14 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	}
 	if err := parent.Err(); err != nil {
 		return err
+	}
+	var socket net.Conn
+	if cfg.preToken {
+		socket, err = localSAMLTriggerSocket()
+		if err != nil {
+			return err
+		}
+		defer socket.Close()
 	}
 	token, err := readLocalSAMLSetupToken(cfg.tokenFile)
 	if err != nil {
@@ -416,12 +455,15 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 		return errors.New("could not open shared local SAML setup state")
 	}
 	closeState = closePair
+	if err := cognitoidp.ConfigureLocalEntraProvider(pair.Browser, cfg.provider, cfg.scopes...); err != nil {
+		return err
+	}
 	management = pair.AWS // assigned once before starting the serving goroutine
-	aws.serve(localSAMLSetupManagement(aws.Addr().String(), access), leaves[0])
+	aws.serve(localSAMLManagementServices(aws.Addr().String(), access, cfg.parameterStore), leaves[0])
 	call := func(ctx context.Context, op string, input, output any) error {
 		return localSSOAWS(ctx, httpClient, aws.origin(), token, op, input, output)
 	}
-	pool, client, err := localSAMLSetupBootstrap(ctx, call, cfg.callback, logoutURLs...)
+	pool, client, err := localSAMLSetupBootstrap(ctx, call, cfg.callback, cfg.scopes, logoutURLs...)
 	if err != nil {
 		return err
 	}
@@ -430,9 +472,13 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 		return errors.New("local SAML setup service-provider metadata unavailable")
 	}
 	var code string
-	idpCfg := entraidp.Config{Origin: entra.origin(), ServiceProvider: entraidp.ServiceProvider{
+	idpCfg := entraidp.Config{IncludeName: slices.Contains(cfg.scopes, "profile"), Origin: entra.origin(), ServiceProvider: entraidp.ServiceProvider{
 		EntityID: sp.EntityID, ACS: sp.ACS, LogoutACS: sp.LogoutACS, SigningCertificateDER: sp.SigningCertificateDER}}
 	if cfg.interactive {
+		pair.Browser, err = cognitoidp.WithManagedLogin(pair.Browser)
+		if err != nil {
+			return err
+		}
 		idp, err = entraidp.NewInteractiveWithOptions(idpCfg, localSAMLCodePublisher(workspace), entraidp.InteractiveOptions{
 			ApplicationOrigin: "https://" + callback.Host,
 			ParallelSignIns:   cfg.parallelSignIns,
@@ -442,6 +488,16 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	}
 	if err != nil {
 		return errors.New("could not enroll the local Entra fixture with that service provider")
+	}
+	var subject, email string
+	if cfg.preToken {
+		pair.Browser, err = cognitoidp.WithPreTokenTrigger(pair.Browser, localSAMLTrigger(socket, cfg.provider+"_"+idp.Public().ObjectID))
+		if err != nil {
+			return errLocalTrigger
+		}
+	}
+	if cfg.preToken || cfg.scopes != nil {
+		subject, email = idp.Public().ObjectID, idp.Public().Email()
 	}
 	hosted.serve(pair.Browser, leaves[1])
 	entra.serve(idp, leaves[2])
@@ -454,19 +510,25 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 		return errors.New("local SAML setup Entra metadata listener unavailable")
 	}
 	mapping := map[string]string{"email": entraidp.EmailClaimURI}
-	// Check that the actual metadata exported to the operator can round-trip
-	// within the existing native request bound. This is not a management write.
+	if idpCfg.IncludeName {
+		mapping["name"] = entraidp.NameClaimURI
+	}
+	// Check that the caller can submit the exported metadata in one signed request.
 	providerDetails := map[string]string{"MetadataFile": string(metadata)}
 	if cfg.logoutURL != "" {
 		providerDetails["IDPSignout"] = "true"
 		providerDetails["IDPInit"] = "false"
 	}
 	provider, err := json.Marshal(map[string]any{
-		"UserPoolId": pool, "ProviderName": "Entra", "ProviderType": "SAML", "AttributeMapping": mapping,
-		"ProviderDetails": providerDetails,
+		"UserPoolId": pool, "ProviderName": cfg.provider, "ProviderType": "SAML",
+		"AttributeMapping": mapping, "ProviderDetails": providerDetails,
 	})
 	if err != nil || len(provider) > cognitoidp.RequestLimit {
 		return errors.New("local Entra metadata exceeds the signed setup request limit")
+	}
+	scope := "openid email"
+	if cfg.scopes != nil {
+		scope = strings.Join(cfg.scopes, " ")
 	}
 	if err := localSAMLSetupWrite(workspace, "local-ca.pem", ca); err != nil {
 		return err
@@ -489,7 +551,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	}
 	if err := json.NewEncoder(output).Encode(localSAMLSetupReady{
 		ManagementURL: aws.origin(), Issuer: hosted.origin() + "/_simulator/cognito/" + pool,
-		UserPoolID: pool, ClientID: client, ClientName: localSAMLSetupClientName, CallbackURL: cfg.callback, LogoutURL: cfg.logoutURL, Provider: "Entra", Scope: "openid email",
+		UserPoolID: pool, ClientID: client, ClientName: localSAMLSetupClientName, CallbackURL: cfg.callback, LogoutURL: cfg.logoutURL, Provider: cfg.provider, Subject: subject, Email: email, Scope: scope,
 		SPMetadataURL: sp.MetadataURL, EntraMetadataURL: metadataURL, AttributeMapping: mapping,
 	}); err != nil {
 		return errors.New("could not publish local SAML setup readiness")

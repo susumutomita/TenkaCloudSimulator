@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
+  "base_sha": "274a437114de73fb4debb392e27a7370270be591",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "f2285ecf145130914af29254fa9b95db9cca99c29bc3a7c0353e18f1b08daad9",
+      "sha256": "54a8addb6f5e5f8e9e32320f1feeacfd32d2afb990c9f9ec198ba864f444e284",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkSpacesLifecycle model, its properties, mutants and source scope in the formal gate (#142).",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "1cd8ec21326250a177a5289030f73729f13d453315c455ce124b69ff68814c30",
+      "sha256": "3837bfa1fda14be80426da753d0805e406e238eee3491529790204af3fa11015",
       "disposition": "documentation",
       "reason": "Documents the native WorkSpaces directories, images, bundles and WorkSpaces, their limits and the verification (#142).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "13712adad5dc601117bd6a460a79d26793eea76cdebd390dfcdc48f8011485f9",
+      "sha256": "18106df3773a50a3e0aae7b82a0d85853e4ca2686acb88abffd4768a83c3073e",
       "disposition": "documentation",
       "reason": "Documents the native WorkSpaces directories, images, bundles and WorkSpaces, their limits and the verification (#142).",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0752b967768201f865b42f183981613503827d475272d7decbf5eade94d794d0",
+      "sha256": "bb91069c0849bc88825ecbef2edd7b248249ec2f23e3b29bbb4b80729ed39a9d",
       "disposition": "documentation",
       "reason": "Documents the native WorkSpaces directories, images, bundles and WorkSpaces, their limits and the verification (#142).",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "cfaecff8a7706afebd67cf06509a193784cfd40c260babead1c635003eb39c99",
+      "sha256": "14e68920b95d6297eb3d226b7c286bcdc3e1a2c5995cd7b3ba35e81cbefab48a",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkSpacesLifecycle model, its properties, mutants and source scope in the formal gate (#142).",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "11212668c15e5b67095fd0fd4f387c2493b9a70e583e52952df252474e55c027",
+      "sha256": "4931e9cc8103a20af22a5a0e2ca85dee3018b474fd7dc00fe5907eeca6b4f613",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -1146,7 +1146,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "850196c9e146d2359679c7604e1bc1a78ecb314f4d64074d2c001f1491ea23ea",
+      "sha256": "7ad2d99fac2ebc9fa45989a1229557d1f9b4660a9ce6520af91481940c4a0ad2",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -1166,7 +1166,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "9ac2e445b7983794ec423ddf86f0199fd990447ee0c2c8c95a7de49e9d40cf6f",
+      "sha256": "5d3c920a665e7662359f1ae62c89cf525fb77c8a2eb7277e1aefac9a9e5c85ca",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -1238,7 +1238,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "0da8c49cb554d8f5e70086ddaf20b25dc2be665f36f3773ab5a02926cd614a89",
+      "sha256": "f2107d49bf4b02f47f98ca4e9cfaffb761dbfdc53aa087f649ab3c372d3b9890",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -2082,7 +2082,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "d7f512c011a38c653d4eae2fee31662cb41d9bb54fafb5eff8fd100393fd36c0",
+      "sha256": "302093086c1bec3ac31432d8f39a1c8f8cefe89c088b1c04a8eef73b1ad43493",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -2267,7 +2267,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "7bc55d1b31128cb1ceeee4730b12033507f3dfd9347eef13b856300e6a3b0364",
+      "sha256": "a2115345bcb6480f7ef6b5dbed8bf85f6e17d58e7f6c9d7f5a1c46170c230203",
       "disposition": "modeled",
       "reason": "Shared file in the scope of the listed models; the WorkSpaces change adds its own lines only (#142).",
       "models": [
@@ -2519,7 +2519,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "3ce551d31315cab124a5ac81b91ae56e060b5311f1229f9f655e50ece1039b6f",
+      "sha256": "6bbf685f59bb55ee9488ce562d19aeac6c14e476b38a8111e728b30038c47174",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -3880,7 +3880,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "13f6630be66cd5a20adf0e1086bba81bda4fd7afca226b4e14170e8708ddbe41",
+      "sha256": "615ea8e4f3979d670c0fda7f3d601e848f0f976992191a0d7c70d2d8cba3cb54",
       "disposition": "modeled",
       "reason": "Shared file in the scope of the listed models; the WorkSpaces change adds its own lines only (#142).",
       "models": [
@@ -5234,14 +5234,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d796f6d63a08bce34ed967a63d69bdcfb0b5ee5251bdfaf182eedf385f810d7a",
+      "sha256": "b09e46002c3275184ad2bab04f6fa9a9687a913fbf28867b0bea476748b11da1",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkSpacesLifecycle model, its properties, mutants and source scope in the formal gate (#142).",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "626458bd8077a6a7ce711975f68419dae34beed45c05b4f15234030411ff9aad",
+      "sha256": "327fa3a765b9ac1ca870fa2129dea81ef431ada9a82e9f1ac02530053db6e95b",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkSpacesLifecycle model, its properties, mutants and source scope in the formal gate (#142).",
       "models": []
@@ -5288,7 +5288,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d522b931b406a927145047897f70bb844b6063143e1698f8aa7ecae14cf946dc",
+      "sha256": "dc6909cb6a655201cdf77109d2a32509f15d1c763772e5e3fccf7b2a62dfd476",
       "disposition": "modeled",
       "reason": "Shared file in the scope of the listed models; the WorkSpaces change adds its own lines only (#142).",
       "models": [
@@ -5961,7 +5961,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "19ddc4c43cce8d07e7c9ab27d638b1ab2a27ea786dc1f01f1b125cde10a8e760",
+      "sha256": "863ebcde3c4f1f3135abf399539bb32c7bf9f987b8b2a5e5c621d787d267687a",
       "disposition": "modeled",
       "reason": "Shared file in the scope of the listed models; the WorkSpaces change adds its own lines only (#142).",
       "models": [
@@ -6634,7 +6634,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "413f889852492bb95c3c8bedd467e69adf9ce593525f33de0c5b80b03e7415d5",
+      "sha256": "376b3fe52d3141f713aead0c406c79fca31a0da771332e9ac45e97d142ba7000",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
