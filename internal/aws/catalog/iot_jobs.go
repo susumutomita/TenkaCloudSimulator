@@ -107,7 +107,7 @@ func iotText(input map[string]any, member string, lines bool) error {
 
 // iotRefuse refuses members whose behaviour the simulator does not apply.
 func iotRefuse(input map[string]any, reasons map[string]string) error {
-	for _, member := range sortedKeys(reasons) {
+	for _, member := range iotSortedKeys(reasons) {
 		if _, sent := input[member]; sent {
 			return iotRequest("%s is not supported by the simulator: %s.", member, reasons[member])
 		}
@@ -115,7 +115,7 @@ func iotRefuse(input map[string]any, reasons map[string]string) error {
 	return nil
 }
 
-func sortedKeys(m map[string]string) []string {
+func iotSortedKeys(m map[string]string) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
@@ -754,13 +754,6 @@ func iotJobChange(q *request) (map[string]any, error) {
 		out["description"] = description.String
 	}
 	return q.iotOutput(out)
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // ---- Job executions ----

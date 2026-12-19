@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "98bc760077bc687f0c667dbff9d9ce0223169f97",
+  "base_sha": "f79680df6048e11b49651b82f8cf3a4b69fcf136",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "f4951d5da2c78b47fb870560850d9c948129dc92d39adc9c82e08cbf727eb846",
+      "sha256": "f17bfabfdb1f1159ed4b0e20d655c37467e5061d7e6a2b8534ba34de9586bbdd",
       "disposition": "formal-infrastructure",
       "reason": "#155: Registers the IoTJobExecutions model and its mutants in the registry and the gate, or appends the IoT jobs console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "2ec0a18695cfb26b56063d12e19a1285a11b39aae887e97b0f6c7ffb4eec75f5",
+      "sha256": "1749cd27f4b65d6fe9e0e97d87c881dac4336aaa0a4c4aca442f0ca6b9f6fbab",
       "disposition": "documentation",
       "reason": "#155: Documents AWS IoT thing group membership, SNAPSHOT jobs, job executions, the Jobs data plane and their limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d87ab2769d50bb663bcbb47cff132ab80e799dd2aae41ad9bdfbbe2b36f0323a",
+      "sha256": "15e2c6649111e01b312d38e32e9a4350c42c407de1e8534947715a2bfd2cf26f",
       "disposition": "documentation",
       "reason": "#155: Documents AWS IoT thing group membership, SNAPSHOT jobs, job executions, the Jobs data plane and their limits.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "227dfbfbc51ea11efadadd03e23fbc0f652999524cd22650e8b737c761ad9ebd",
+      "sha256": "a701b1d8cef2f3de9e04ced0ac8d16c4cc23619ebd1df018e1ed4383d19d2173",
       "disposition": "documentation",
       "reason": "#155: Documents AWS IoT thing group membership, SNAPSHOT jobs, job executions, the Jobs data plane and their limits.",
       "models": []
@@ -87,14 +87,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "edf8d0dceb8f3fc12fcd72573233ebc9e1fdd5dd10082400bedab0a1c656cf02",
+      "sha256": "db11bcab8a44b8c0e06b0147751a2e085858027778c64a3b814e0e2890e6551d",
       "disposition": "formal-infrastructure",
       "reason": "#155: Registers the IoTJobExecutions model and its mutants in the registry and the gate, or appends the IoT jobs console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "44fb67763af1e7bd02994bdda840b51d30277e55760b43ab525c234413332071",
+      "sha256": "a7b5939134322ccc0cb78406f5c2cacc039b4ad59053b58495576f6f8ebbdf06",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -1192,7 +1192,7 @@
     },
     {
       "path": "internal/aws/catalog/iot_jobs.go",
-      "sha256": "5cbefb7d99e21a9184f2376d335b92ccf556fa49860600238dfe6b0d3d9665d4",
+      "sha256": "12ca5b679e061061977ced6fe8eb99f7e0079f77d480bf95d6778d54d8452f6e",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -1307,7 +1307,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "f8aa1f18eedf071cf4465e195b4f91b749ff2b9b50fc2b9c56a1f09f1d845a7d",
+      "sha256": "47d7cdc4c4612e90ee9091657249a4a8b4a7fd33c711418dfd135c1350be1aea",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -2215,7 +2215,7 @@
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "23fa13d8786fac8f7ae413c69fdca78294a254f1aaaeeef5b0643487479cf954",
+      "sha256": "fe1b5dfcb0c4f300fd4d8093383fb90b9f0ab1f059da889553a25f481d41d102",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -2558,7 +2558,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "cdb10ab47b17f460a6f730d12d1cce48950b5e60d564b65d4d6742493a4fdb39",
+      "sha256": "0d11543a6f9cc7f22297036b503d92063470fceb28f78b6ae9e061bd442ec311",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -2833,7 +2833,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4631dbc628768aaaffa3002dbcb9cd82e67bb2e03dbc96c361bcb5b53396744e",
+      "sha256": "74a4dcfc93c40d31b5fe8bba5a59e9e283fee6c425c41110c3d83b9a844cac00",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -4301,14 +4301,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "36672a9d8b5b8a5767d42a615f98a80e0186fc575ac4a1c31ec57f9ad623886f",
+      "sha256": "2d0b2839e0fe1049002041d56d5ca080ba7559b22a016619695d7bd93d48347d",
       "disposition": "formal-infrastructure",
       "reason": "#155: Registers the IoTJobExecutions model and its mutants in the registry and the gate, or appends the IoT jobs console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "dd96211d12a634807c9aaa6c35ed3a43ca7d16bf498f5bdc7937f33e23d6b860",
+      "sha256": "dd121716bf08dcf9495959ee7608ba863737af9b8ae738924283d5dfe32c8c2c",
       "disposition": "formal-infrastructure",
       "reason": "#155: Registers the IoTJobExecutions model and its mutants in the registry and the gate, or appends the IoT jobs console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
@@ -4387,7 +4387,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "09c1ede108fdefb29e163053790cdf4d80b2c2e7b1396b161dd3c63ae067704a",
+      "sha256": "1b3323d04d4e5d24866061fb6bbebd22ae4925187dff6856e4c81b99ce445f20",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -5126,7 +5126,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "6eacb14ef3e4935544792b90782bcc6d16e7e16af7f80ef7db7b62469ddc5b1a",
+      "sha256": "555e71c5cd9e253ed87919b2143202e9f42dad00830d3d81459917852862e6e7",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
@@ -5865,7 +5865,7 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "188cf7e29b05536ed05dab7efb1afe918caae2b17f11eadcb8685027aba871db",
+      "sha256": "9aa5e1dae1a1cc29bf3f2d02c48f3b2c4cadb86fc88ec56fc90707b6f79a5bb5",
       "disposition": "modeled",
       "reason": "#155: Adds the reviewed Internet of Things (IoT) navigation category and the AWS IoT Device Management product for the iot-jobs-data model; the other models in whose scope this shared file lies are unchanged.",
       "models": [
@@ -5913,7 +5913,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "929eb7fa7ea607a486fb1fa11cc4e00d891e15f7d928de7713b7e07547db7749",
+      "sha256": "3a4dace76b7645b9b56cf2b6b0fb1e4bb6dc93a24e5081353f88bbbece4377b5",
       "disposition": "modeled",
       "reason": "#155: Implements, tests, generates, registers or presents the AWS IoT thing group membership, SNAPSHOT jobs and device job executions checked by IoTJobExecutions; shared files gain only the IoT lines, and the wire, SQLite and console are covered by native Go tests, SDK fixtures, the boto3 and browser script and console tests.",
       "models": [
