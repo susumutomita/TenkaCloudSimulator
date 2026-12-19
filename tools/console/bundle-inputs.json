@@ -42150,6 +42150,72 @@
       ],
       "format": "esm"
     },
+    "src/sitewise-assets.mjs": {
+      "bytes": 5355,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/sitewise-assets.jsx": {
+      "bytes": 6478,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/sitewise-assets.mjs",
+          "kind": "import-statement",
+          "original": "./sitewise-assets.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/elasticache-caches.mjs": {
       "bytes": 5075,
       "imports": [
@@ -49847,7 +49913,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 122809,
+      "bytes": 123083,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -50253,6 +50319,11 @@
           "path": "src/mq-brokers.jsx",
           "kind": "import-statement",
           "original": "./mq-brokers.jsx"
+        },
+        {
+          "path": "src/sitewise-assets.jsx",
+          "kind": "import-statement",
+          "original": "./sitewise-assets.jsx"
         },
         {
           "path": "src/elasticache-caches.jsx",
@@ -55636,7 +55707,7 @@
           "bytesInOutput": 7241
         },
         "src/ec2-vpc-tags.mjs": {
-          "bytesInOutput": 4491
+          "bytesInOutput": 4495
         },
         "src/ec2-native-subnets.mjs": {
           "bytesInOutput": 8513
@@ -56224,7 +56295,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 78781
+          "bytesInOutput": 78976
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -56591,6 +56662,12 @@
         },
         "src/mq-brokers.mjs": {
           "bytesInOutput": 1000
+        },
+        "src/sitewise-assets.jsx": {
+          "bytesInOutput": 5001
+        },
+        "src/sitewise-assets.mjs": {
+          "bytesInOutput": 2723
         },
         "src/elasticache-caches.jsx": {
           "bytesInOutput": 3922
@@ -57334,7 +57411,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4910178
+      "bytes": 4918101
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

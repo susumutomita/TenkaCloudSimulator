@@ -711,6 +711,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "iotsitewise" {
+			if _, err := db.Exec(siteWiseSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "mq" {
 			if _, err := db.Exec(mqSchema); err != nil {
 				return nil, err

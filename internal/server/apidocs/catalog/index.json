@@ -716,7 +716,7 @@
  {
   "model": "iotsitewise",
   "official": 104,
-  "operations": 10,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "AWS IoT SiteWise"
  },

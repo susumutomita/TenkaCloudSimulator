@@ -14942,3 +14942,62 @@ REQUIRED_SOURCE_SCOPES['M2ApplicationVersions'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# AWS IoT SiteWise asset models, assets, associations and ingestion: deletion guards, hierarchy, timestamp window, ACTIVE rules, atomic refusal and Region isolation.
+BASE_MODELS.add('SiteWiseAssets')
+BASE_INVARIANTS['SiteWiseAssets'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'AssetModelExists',
+    'HierarchyChildExists',
+    'AssociationValid',
+    'Acyclic',
+    'ValuesOfLiveAssets',
+    'TimestampWindow',
+    'ActiveOnly',
+    'RegionFrame',
+}
+REQUIRED_MUTANTS['SiteWiseAssets'] = {
+    'CorruptAssetModel',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'DeleteModelWithAssets',
+    'DeleteReferencedModel',
+    'CreateModelWithoutChild',
+    'AssociateWrongModel',
+    'DeleteLinkedAsset',
+    'AllowCycle',
+    'KeepValuesOfDeletedAsset',
+    'IgnoreTimestampWindow',
+    'CreateFromCreatingModel',
+    'IngestIntoCreatingAsset',
+    'CreateModelInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['SiteWiseAssets'] = {
+    'formal/SiteWiseAssets.cfg',
+    'formal/SiteWiseAssets.tla',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/iotsitewise.json',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/sitewise.go',
+    'internal/aws/catalog/sitewise_faults_test.go',
+    'internal/aws/catalog/sitewise_test.go',
+    'internal/aws/catalog/sitewise_values.go',
+    'internal/aws/catalog/store.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/iotsitewise.json',
+    'test/e2e/iot_sitewise_workflow.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/sitewise-assets.jsx',
+    'tools/console/src/sitewise-assets.mjs',
+    'tools/console/test/sitewise-assets.test.mjs',
+}

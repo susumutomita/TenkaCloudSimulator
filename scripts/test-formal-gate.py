@@ -3081,6 +3081,7 @@ class FormalGateTests(unittest.TestCase):
             'HealthImagingImports',
             'OmicsReferenceImport',
             'M2ApplicationVersions',
+            'SiteWiseAssets',
         })
 
         for model in registry['models']:
