@@ -271,7 +271,7 @@ func TestLocalSAMLSetupProvisionNativeClientBeforeManualFirstIdP(t *testing.T) {
 				}
 				return json.Unmarshal(data, output)
 			}
-			gotPool, gotClient, err := localSAMLSetupBootstrap(t.Context(), native, callback)
+			gotPool, gotClient, err := localSAMLSetupBootstrap(t.Context(), native, callback, nil)
 			if !slices.Equal(operations, tc.operations) {
 				t.Fatal("unexpected bootstrap operations", operations)
 			}
@@ -354,6 +354,12 @@ func TestLocalSAMLSetupRequiresAnExactDistinctLogoutPath(t *testing.T) {
 		name, value, wantError string
 	}{
 		{"normal", valid, ""},
+		{"explicit root", "https://127.0.0.1:18443/", ""},
+		{"missing slash", "https://127.0.0.1:18443", "exact distinct sign-out URL"},
+		{"root another port", "https://127.0.0.1:18444/", "exact distinct sign-out URL"},
+		{"root with query", "https://127.0.0.1:18443/?return=other", "exact distinct sign-out URL"},
+		{"root with fragment", "https://127.0.0.1:18443/#", "exact distinct sign-out URL"},
+		{"double slash", "https://127.0.0.1:18443//", "sign-out path is not canonical"},
 		{"same path", callback, "exact distinct sign-out URL"},
 		{"another application port", "https://127.0.0.1:18444/signed-out", "exact distinct sign-out URL"},
 		{"different scheme", "http://127.0.0.1:18443/signed-out", "exact distinct sign-out URL"},
@@ -364,7 +370,7 @@ func TestLocalSAMLSetupRequiresAnExactDistinctLogoutPath(t *testing.T) {
 			a := append(localSAMLSetupTestArgs(root, callback), "--logout-url", tc.value)
 			opts, err := parseLocalSAMLSetup(a, io.Discard)
 			if tc.wantError == "" {
-				if err != nil || opts.logoutURL != valid {
+				if err != nil || opts.logoutURL != tc.value {
 					t.Fatal("valid exact logout URL not retained", err)
 				}
 			} else if err == nil || !strings.Contains(err.Error(), tc.wantError) {
@@ -450,7 +456,7 @@ func TestLocalSAMLSetupRejectsUnconfirmedPoolBeforeAppEnrollment(t *testing.T) {
 					t.Fatal("client enrolled before the native pool was confirmed")
 				}
 				return tc.readErr
-			}, "https://127.0.0.1:18443/callback", "https://127.0.0.1:18443/signed-out")
+			}, "https://127.0.0.1:18443/callback", nil, "https://127.0.0.1:18443/signed-out")
 			if pool != "" || client != "" || err == nil || err.Error() != tc.message {
 				t.Fatal("unconfirmed setup disclosed identifiers or failed to refuse", err)
 			}
@@ -481,5 +487,36 @@ func TestLocalSAMLSetupRefusesDuplicateListenerOrigins(t *testing.T) {
 	}
 	if _, err := os.Stat(args[3]); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("duplicate listener failure left fixture state")
+	}
+}
+
+func TestLocalSAMLSetupClientScopesDoNotRegisterProviders(t *testing.T) {
+	args := localSAMLSetupTestArgs(localSAMLSetupTestRoot(t), "https://127.0.0.1:18443/callback")
+	if _, err := parseLocalSAMLSetup(append(args, "--register-provider"), io.Discard); err == nil {
+		t.Fatal("launcher accepted a request to register a provider")
+	}
+	var help bytes.Buffer
+	if _, err := parseLocalSAMLSetup([]string{"--help"}, &help); !errors.Is(err, flag.ErrHelp) ||
+		!strings.Contains(help.String(), "--client-scopes") || strings.Contains(help.String(), "--register-provider") {
+		t.Fatal("help did not describe independent client scopes")
+	}
+	for _, preToken := range []bool{false, true} {
+		input := append(args, "--client-scopes", "openid email profile files/read")
+		if preToken {
+			input = append(input, "--pre-token-generation")
+		}
+		cfg, err := parseLocalSAMLSetup(input, io.Discard)
+		if err != nil || cfg.preToken != preToken || !slices.Equal(cfg.scopes, []string{"openid", "email", "profile", "files/read"}) {
+			t.Fatal("launcher failed to preserve the explicit client scopes")
+		}
+	}
+	for _, scopes := range []string{
+		"", "openid", "email", "openid  email", "openid email email", "openid email files/*",
+		"openid email /read", "openid email files/read/extra", "openid email offline_access",
+		"openid email a/a a/b a/c a/d a/e a/f a/g a/h a/i a/j a/k a/l a/m a/n a/o",
+	} {
+		if _, err := parseLocalSAMLSetup(append(args, "--client-scopes", scopes), io.Discard); err == nil {
+			t.Fatal("unsupported client scope configuration accepted")
+		}
 	}
 }
