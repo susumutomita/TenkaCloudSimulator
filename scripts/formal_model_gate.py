@@ -12892,3 +12892,38 @@ REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
     'tools/console/src/storagegateway.mjs',
     'tools/console/test/storagegateway.test.mjs',
 }
+
+BASE_MODELS.add('CodeGuruProfilerAggregates')
+BASE_INVARIANTS['CodeGuruProfilerAggregates'] = {
+    'TypeOK',
+    'RefusedPostFrame',
+    'TokenOnce',
+    'DeleteCascade',
+    'PeerFrame',
+    'RetainedRead',
+    'DeniedRead',
+}
+REQUIRED_MUTANTS['CodeGuruProfilerAggregates'] = {
+    'ClockPastBound',
+    'IgnoreDeny',
+    'CommitInvalidPost',
+    'PostWithoutGroup',
+    'IgnoreProfileToken',
+    'KeepAggregatesOnDelete',
+    'WriteToPeerRegion',
+    'ReadExpiredAggregates',
+    'LeakDeniedRead',
+}
+REQUIRED_SOURCE_SCOPES['CodeGuruProfilerAggregates'] = {
+    'internal/aws/catalog/codeguruprofiler_profiles.go',
+    'internal/aws/catalog/codeguruprofiler_profiles_test.go',
+    'internal/aws/catalog/services_ml2.go',
+    'internal/aws/catalog/services_ml2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/codeguruprofiler.json',
+    'test/e2e/catalog_fixtures/codeguruprofiler.json',
+    'test/e2e/codeguruprofiler_agent.py',
+    'formal/CodeGuruProfilerAggregates.tla',
+    'formal/CodeGuruProfilerAggregates.cfg',
+}

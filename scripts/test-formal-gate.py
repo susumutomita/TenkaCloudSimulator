@@ -3037,6 +3037,7 @@ class FormalGateTests(unittest.TestCase):
             'OpenSearchDocumentStore',
             'PersonalizePopularity',
             'StorageGatewayAppliance',
+            'CodeGuruProfilerAggregates',
         })
 
         for model in registry['models']:
