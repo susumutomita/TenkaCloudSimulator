@@ -39504,6 +39504,77 @@
       ],
       "format": "esm"
     },
+    "src/cleanrooms-queries.mjs": {
+      "bytes": 3270,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/cleanrooms-queries.jsx": {
+      "bytes": 7966,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/cleanrooms-queries.mjs",
+          "kind": "import-statement",
+          "original": "./cleanrooms-queries.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/swf-workflows.mjs": {
       "bytes": 2980,
       "imports": [],
@@ -46631,7 +46702,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 109057,
+      "bytes": 109402,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46787,6 +46858,16 @@
           "path": "src/managedblockchain-fabric.mjs",
           "kind": "import-statement",
           "original": "./managedblockchain-fabric.mjs"
+        },
+        {
+          "path": "src/cleanrooms-queries.jsx",
+          "kind": "import-statement",
+          "original": "./cleanrooms-queries.jsx"
+        },
+        {
+          "path": "src/cleanrooms-queries.mjs",
+          "kind": "import-statement",
+          "original": "./cleanrooms-queries.mjs"
         },
         {
           "path": "src/swf-workflows.jsx",
@@ -52347,13 +52428,13 @@
           "bytesInOutput": 22528
         },
         "src/s3-settings.jsx": {
-          "bytesInOutput": 9072
+          "bytesInOutput": 9073
         },
         "src/s3-tags.jsx": {
-          "bytesInOutput": 6166
+          "bytesInOutput": 6167
         },
         "node_modules/@cloudscape-design/components/tag-editor/index.js": {
-          "bytesInOutput": 5815
+          "bytesInOutput": 5817
         },
         "node_modules/@cloudscape-design/components/attribute-editor/internal.js": {
           "bytesInOutput": 2755
@@ -52452,7 +52533,7 @@
           "bytesInOutput": 374
         },
         "node_modules/@cloudscape-design/components/tag-editor/validation.js": {
-          "bytesInOutput": 1001
+          "bytesInOutput": 1002
         },
         "src/s3-bucket-location.jsx": {
           "bytesInOutput": 1272
@@ -52653,7 +52734,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 71496
+          "bytesInOutput": 71650
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -52807,6 +52888,12 @@
         },
         "src/managedblockchain-invitations.jsx": {
           "bytesInOutput": 4491
+        },
+        "src/cleanrooms-queries.jsx": {
+          "bytesInOutput": 5734
+        },
+        "src/cleanrooms-queries.mjs": {
+          "bytesInOutput": 1475
         },
         "src/swf-workflows.jsx": {
           "bytesInOutput": 7033
@@ -53499,7 +53586,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4450797
+      "bytes": 4458165
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

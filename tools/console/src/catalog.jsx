@@ -29,6 +29,8 @@ import ComputeOptimizer from './compute-optimizer.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
 import ManagedBlockchainInvitations from './managedblockchain-invitations.jsx';
 import {fabricOperations, invitationOperations} from './managedblockchain-fabric.mjs';
+import CleanRoomsQueries from './cleanrooms-queries.jsx';
+import {cleanRoomsOperations} from './cleanrooms-queries.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
 import ConfigRecording from './config-recording.jsx';
 import {configPanel} from './config-recording.mjs';
@@ -1039,6 +1041,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='athena' && ['StartQueryExecution','GetQueryExecution','StopQueryExecution','GetQueryResults','ListQueryExecutions'].every(op=>service.operations.includes(op)) && <AthenaQueries key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='managedblockchain' && invitationOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainInvitations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='cleanrooms' && cleanRoomsOperations.every(op=>service.operations.includes(op)) && <CleanRoomsQueries key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
