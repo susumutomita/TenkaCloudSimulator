@@ -14,6 +14,8 @@ from openapi_json10 import validator
 from kms_reference_projection import project_before_kms_grants_and_deletion
 from route53_openapi import project_before_route53, project_before_route53_console
 from cloudwatch_reference_projection import project_monitoring
+from iam_key_reference_projection import project_iam_key_metadata
+from s3_default_storage_reference_projection import project_before_s3_default_storage_class
 from route53_ptr_reference import project_before_ptr
 from batch_reference_projection import project_batches
 from secret_reference_projection import project_secret_description
@@ -221,6 +223,8 @@ def project_sakura_server_list_only(spec):
 
 def project_server_list(spec):
     spec = project_sakura_server_list_only(spec)
+    project_iam_key_metadata(spec)
+    project_before_s3_default_storage_class(spec, digest)
     project_before_kms_grants_and_deletion(spec, digest)
     project_monitoring(spec)
     project_simpledb_create_domain(spec)
@@ -467,6 +471,29 @@ class SakuraReference(unittest.TestCase):
             with self.subTest(inherited_or_revised=path):
                 rejected(path, change)
 
+    def test_default_storage_projection_rejects_changes_before_rewriting_fields(self):
+        def delete_covered_path(doc):
+            del doc["paths"]["/{bucket}"]["put"]
+
+        def duplicate_selector(doc):
+            parameters = doc["paths"]["/{bucket}"]["get"]["parameters"]
+            selector = next(p for p in parameters if p.get("name") == "default-storage-class")
+            parameters.insert(0, copy.deepcopy(selector))
+
+        def change_example(doc):
+            media = doc["paths"]["/{bucket}"]["get"]["responses"]["200"]["content"]["application/xml"]
+            media["examples"]["defaultStorageClass"]["value"] = "<unreviewed />"
+
+        for change in (delete_covered_path, duplicate_selector, change_example):
+            with self.subTest(change=change.__name__):
+                candidate = copy.deepcopy(self.spec)
+                change(candidate)
+                before = copy.deepcopy(candidate)
+                with self.assertRaisesRegex(AssertionError, "S3 default storage class field"):
+                    project_before_s3_default_storage_class(candidate, digest)
+                self.assertEqual(candidate, before)
+        preserved(self.spec)
+
     def test_all_existing_operations_components_and_28_templates_are_exact(self):
         preserved(self.spec)
 
@@ -478,6 +505,7 @@ class SakuraReference(unittest.TestCase):
         self.assertEqual(example, {'Action': 'Select', 'Version': '2009-04-15',
             'SelectExpression': 'select itemName() from `example-domain` limit 25', 'ConsistentRead': 'true'})
         preceding = copy.deepcopy(self.spec)
+        project_iam_key_metadata(preceding)
         project_monitoring(preceding)
         project_simpledb_create_domain(preceding)
         project_ec2_describe_instances(preceding)
@@ -506,6 +534,7 @@ class SakuraReference(unittest.TestCase):
                                    'DomainName': 'scalar-practice-domain', 'ItemName': 'scalar-practice-item',
                                    'ConsistentRead': 'true'})
         preceding = copy.deepcopy(self.spec)
+        project_iam_key_metadata(preceding)
         project_monitoring(preceding)
         project_simpledb_create_domain(preceding)
         project_ec2_describe_instances(preceding)

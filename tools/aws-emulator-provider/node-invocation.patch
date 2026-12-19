@@ -1,0 +1,160 @@
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/node/runtime.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/node/runtime.rs
+index 7c59dee2a280e9ca73241e41534af726c8ce4148..1bee9fd41ed19145f1f87966b4d4e03f8a85252e 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/node/runtime.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/node/runtime.rs
+@@ -1728,0 +1729,17 @@ pub(super) const RUNTIME_SOURCE: &str = r##"
++        // Use the guest's timer queue, so a deadline has the same clock and
++        // execution bounds as other asynchronous work of the invocation.
++        AbortSignal.timeout = function (delay) {
++            if (typeof delay !== 'number') {
++                throw new TypeError('The "delay" argument must be of type number');
++            }
++            if (!Number.isInteger(delay) || delay < 0 || delay > 4294967295) {
++                throw new RangeError('The value of "delay" is out of range');
++            }
++            var controller = new AbortController();
++            setTimeout(function () {
++                controller.abort(new DOMException(
++                    'The operation was aborted due to timeout', 'TimeoutError'
++                ));
++            }, delay).unref();
++            return controller.signal;
++        };
+@@ -2623,0 +2641,37 @@ pub(super) const RUNTIME_SOURCE: &str = r##"
++    // The single-invocation store shared by the managed runtime and bundled
++    // copies of @aws/lambda-invoke-store. Its identity lasts for the execution
++    // environment, but its data belongs to one request, including on warm reuse.
++    var requestKey = Symbol.for('_AWS_LAMBDA_REQUEST_ID');
++    var traceKey = Symbol.for('_AWS_LAMBDA_X_RAY_TRACE_ID');
++    var tenantKey = Symbol.for('_AWS_LAMBDA_TENANT_ID');
++    var parentKey = Symbol.for('_AWS_LAMBDA_TRACEPARENT');
++    var traceStateKey = Symbol.for('_AWS_LAMBDA_TRACESTATE');
++    var baggageKey = Symbol.for('_AWS_LAMBDA_BAGGAGE');
++    var reserved = new Set([requestKey, traceKey, tenantKey, parentKey, traceStateKey, baggageKey]);
++    var invokeContext;
++    var invokeStore = Object.freeze({
++        run: function (context, callback) {
++            invokeContext = context;
++            return callback();
++        },
++        hasContext: function () { return invokeContext !== undefined; },
++        getContext: function () { return invokeContext; },
++        get: function (key) { return invokeContext && invokeContext[key]; },
++        isProtectedKey: function (key) { return reserved.has(key); },
++        set: function (key, value) {
++            if (reserved.has(key)) {
++                throw new Error('Cannot modify protected Lambda context field: ' + String(key));
++            }
++            if (invokeContext === undefined) {
++                invokeContext = {};
++            }
++            invokeContext[key] = value;
++        },
++        getRequestId: function () { return this.get(requestKey) || '-'; },
++        getXRayTraceId: function () { return this.get(traceKey); },
++        getTenantId: function () { return this.get(tenantKey); },
++        getTraceparent: function () { return this.get(parentKey); },
++        getTracestate: function () { return this.get(traceStateKey); },
++        getBaggage: function () { return this.get(baggageKey); }
++    });
++
+@@ -2625,0 +2680 @@ pub(super) const RUNTIME_SOURCE: &str = r##"
++            InvokeStore: invokeStore,
+@@ -2896 +2951,5 @@ pub(super) const RUNTIME_SOURCE: &str = r##"
+-            return invoke(input);
++            var context = {};
++            context[requestKey] = input.requestId;
++            context[traceKey] = input.environment._X_AMZN_TRACE_ID;
++            context[tenantKey] = input.tenantId === null ? undefined : input.tenantId;
++            return invokeStore.run(context, function () { return invoke(input); });
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/node_runtime_environment.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/node_runtime_environment.rs
+index 6e37dbe5093a20edd38cf7d62692ec9b2f5c3c98..2034eb72b85c46fd701f8dd0945d77f1018d84d0 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/node_runtime_environment.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/node_runtime_environment.rs
+@@ -908,0 +909,86 @@ async fn an_es_module_knows_its_url_and_node_options_is_applied() {
++
++/// A bundled SDK keeps a handle to the runtime's store across warm invocations.
++/// Only that handle should survive. Both request metadata and user keys must be fresh.
++#[tokio::test]
++async fn the_invoke_store_follows_the_request_in_a_reused_node_environment() {
++    let engine = Arc::new(engine::InMemoryEngine::new());
++    let router = router_on(&engine);
++    let name = "node-request-store";
++    let source = r#"
++        const store = awslambda.InvokeStore;
++        let runs = 0;
++        exports.handler = async (_, context) => {
++            const before = store.get('label');
++            store.set('label', context.awsRequestId);
++            await Promise.resolve();
++            let protectedField = false;
++            try { store.set(Symbol.for('_AWS_LAMBDA_REQUEST_ID'), 'changed'); }
++            catch (_) { protectedField = true; }
++            return {
++                runs: ++runs,
++                clean: before === undefined,
++                same: store === awslambda.InvokeStore && store.hasContext(),
++                trace: store.getXRayTraceId() === process.env._X_AMZN_TRACE_ID,
++                tenant: store.getTenantId() === context.tenantId,
++                label: store.get('label'),
++                id: store.getRequestId(),
++                request: context.awsRequestId,
++                protectedField
++            };
++        };
++    "#;
++    create_function(
++        &router,
++        name,
++        &[("index.js", source)],
++        json!({"Runtime": "nodejs24.x"}),
++    )
++    .await;
++    let mut last = Value::Null;
++    for run in 1..=2 {
++        let response = invoke(&router, name, b"{}").await;
++        assert_eq!(response.status, 200);
++        assert_eq!(response.function_error(), None, "{}", response.text());
++        let body = response.json();
++        assert!(body["request"].is_string());
++        assert_ne!(body["request"], last);
++        assert_eq!(body["runs"], run);
++        assert_eq!(body["label"], body["request"]);
++        assert_eq!(body["id"], body["request"]);
++        for key in ["clean", "same", "trace", "tenant", "protectedField"] {
++            assert_eq!(body[key], true, "run {run}, {key}");
++        }
++        last = body["request"].clone();
++    }
++}
++
++#[tokio::test]
++async fn abort_signal_timeout_delivers_a_timeout_error() {
++    let engine = Arc::new(engine::InMemoryEngine::new());
++    let router = router_on(&engine);
++    let name = "signal-timeout";
++    let source = r#"
++        exports.handler = async () => {
++            const signal = AbortSignal.timeout(5);
++            const before = signal.aborted;
++            const reason = await new Promise(resolve => {
++                signal.addEventListener('abort', () => resolve(signal.reason.name));
++            });
++            let validation = false;
++            try { AbortSignal.timeout(-1); }
++            catch (e) { validation = e instanceof RangeError; }
++            return [before, signal.aborted, reason, validation];
++        };
++    "#;
++    create_function(
++        &router,
++        name,
++        &[("index.js", source)],
++        json!({"Runtime": "nodejs24.x"}),
++    )
++    .await;
++    let response = invoke(&router, name, b"{}").await;
++    assert_eq!(response.status, 200);
++    assert_eq!(response.function_error(), None, "{}", response.text());
++    assert_eq!(response.json(), json!([false, true, "TimeoutError", true]));
++}

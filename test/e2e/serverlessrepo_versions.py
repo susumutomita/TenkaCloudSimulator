@@ -1,7 +1,8 @@
 """Publish, read and list application versions through the SDK across a restart.
 
 Run by hand against the built binary (dist/tenkacloud-simulator); no CI step runs it.
-The unbound hand-off operations stay refused. The console panel is checked separately in a browser.
+The unbound CloudFormation hand-off operations stay refused. Nested applications, unsharing and the
+console panel are driven by serverlessrepo_teams.py.
 """
 import tempfile
 
@@ -37,7 +38,7 @@ def main():
             refused('NotFoundException', lambda: other.client('serverlessrepo').get_application(ApplicationId=arn), 404)
             for operation, arguments in {'create_cloud_formation_change_set': dict(ApplicationId=arn, StackName='s'),
                                          'create_cloud_formation_template': dict(ApplicationId=arn),
-                                         'list_application_dependencies': dict(ApplicationId=arn)}.items():
+                                         'get_cloud_formation_template': dict(ApplicationId=arn, TemplateId='00000000-0000-0000-0000-000000000000')}.items():
                 refused('UnknownOperationException', lambda: getattr(sdk, operation)(**arguments), 501)
             team.stop()
             team.start()

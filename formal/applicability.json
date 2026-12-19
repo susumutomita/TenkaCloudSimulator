@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "ed2feb1672b70746938a4128606bc39a43d7d1b1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "ce51c960478bdae5f89264d1f03b079db40b4b857fe69781cbcd1a8337cd9ec6",
+      "sha256": "2f4a8bb03970856e49ca0946d167a4f9b9f5000ed9c71093ebbd9fc8310dace3",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Kendra document panel unit test to the command line of the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "09c80f6fb112b9be5c2d455c3b98d7bd76910853d4bb1fc17089cb103a64a79d",
+      "sha256": "097013a894520f5bfc34949cb34560093749136dc641d5415966144b776ba1bd",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon Kendra operations and limits page (#174).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d51eb6f8e2c208e760028b83207068f862aac6621b0f90544b6e008bcbb6652c",
+      "sha256": "f2fb091e1aa085b21284486d62935817aa63e56c25aff74f9bdb769f42d93bdd",
       "disposition": "documentation",
       "reason": "Regenerated service table row for the Kendra specification, its new document and search operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b6b4d13414f9334bf1d493eacce77f34ac3d5db7ec2780ffe06a93b129f3c939",
+      "sha256": "d61017923905000c2583a1991d579819b32a6c2c657dfe64891ddca7d241f833",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on Kendra document ingestion, lexical search, refusals, authorization and the maintenance-mode dates.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b471c5312f1efd43dfd50ecad0557c12f1c05ff261c4d68aeda88f3ca43cd1ae",
+      "sha256": "54c694705e6f7dd20ed3aaba73e494bac3c9fbeb1ccfc129c8b8f674485bd354",
       "disposition": "formal-infrastructure",
       "reason": "Registers KendraIndexDocuments with its properties, limits, source scope and ten mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "d648a596aa40e6f8007a101d5885fc7fa20fc4077c3e90b42c2d8385d216c60d",
+      "sha256": "ddbd5574d270f157d73abe0d9730b281d33674b71ead0d771d6321c65f7c12bb",
       "disposition": "modeled",
       "reason": "Creates the Kendra document table when the kendra specification is bound and lists kendra among the models whose AccessDeniedException is HTTP 400; no other service changes.",
       "models": [
@@ -1319,7 +1319,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "b1db7748389aa252d38dc11154649d831831b57f444a5ae7bf4a13329db46b9d",
+      "sha256": "907651a1b320dbcffca61cb69e780d73a0403977431bc3cfc57742aa9cad0e26",
       "disposition": "modeled",
       "reason": "Adds kendra to the pinned list of models whose denial is HTTP 400.",
       "models": [
@@ -1339,7 +1339,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "c442b83e7c4d0c6cc5ec27d5803897bf2e5f29005bb1dd95e14577e875f3f672",
+      "sha256": "4e04f57ef5b6075c3350574e61642aab7159437244f51808a0e1a07bf604a189",
       "disposition": "modeled",
       "reason": "Adds the five Kendra document and search operations to the bound selection.",
       "models": [
@@ -2243,7 +2243,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "6b419c5c3c01e3079654a24ce604bef894eceaebdd7c194d6ad2259cea3091ce",
+      "sha256": "9519362db92fa9bb5f1865caab7243bf0cda84b8830919937859ce932c770d01",
       "disposition": "modeled",
       "reason": "Calls the Kendra iam:PassRole check before the generic index and data source writes; no other service changes.",
       "models": [
@@ -3122,7 +3122,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "75262512e3ed6d505ca1a45664782da87dfd756543e04d0af6b096bb54272f71",
+      "sha256": "fe30dee500785c83c87ae05e509f7daa5c298f0e2d54a5789e1244937370143a",
       "disposition": "modeled",
       "reason": "Binds the Kendra document and search operations, DescribeIndex statistics and TagOnCreate, and rewrites the Kendra bounds; no other service changes.",
       "models": [
@@ -3201,7 +3201,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "13cda6606e842c9c39089ecb293e34ea6d91120883c5176214f883326cee77c5",
+      "sha256": "5da5f166d519fe2ac1a7ef11b7d760fe40ba9e5d0d71a018b710096e50ffb0cf",
       "disposition": "modeled",
       "reason": "Regenerated served reference index for the Kendra operation count.",
       "models": [
@@ -3469,7 +3469,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "47c360c47a0f6bd0bd8f24abef20b6b8621e64343682ff22ab8258ee2e9282a3",
+      "sha256": "291454bd96d7badc50a75ec690a47512c7d51a6f4f9496da72a0d084e6387f47",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Kendra document panel.",
       "models": [
@@ -4921,14 +4921,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "86555be9543d20857bb9182c1c21331a280f83df404800a88bdb2cb42979b5e2",
+      "sha256": "f5ad914897c1eba62c001374a3b5d41fec3897a0624020427f743570f97e39d9",
       "disposition": "formal-infrastructure",
       "reason": "Registers the KendraIndexDocuments base invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "a54d3fbf44685ea2d1840b9667a8cc79def6d5088df7418a6ea8d7afbff3a6f3",
+      "sha256": "87027adac273b439b1434a44aada9c19dd50bddb294017fdbf3c749bd6a6be88",
       "disposition": "formal-infrastructure",
       "reason": "Adds KendraIndexDocuments to the expected set of registry ids.",
       "models": []
@@ -4975,7 +4975,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e6160d17b59796a24f009cbc59dee491ec3fd49fa573de1d0a08c961be8105c8",
+      "sha256": "be766c28b579bfa6a34ad88e4765770e676210285308a36f6a7452be829b365c",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle digests with the Kendra document panel.",
       "models": [
@@ -5698,7 +5698,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "994d0f44c745c436d76819e3e3623b600087adb51ff92abb4d0d6dbab40ba11e",
+      "sha256": "48b0a30f993b2eb7be346f4cd08dde268a58be44e1d331fe5252f2903da41e5a",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle inputs with the Kendra document panel sources.",
       "models": [
@@ -6421,7 +6421,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "572f6175d9e66e0f62c396cc83b073ac76bafec8ae1a96701db4db5c69314338",
+      "sha256": "37fb7f9845b540f2eefc8a9e366a92f42a6df5691cb0a23a65e906c122fc25e3",
       "disposition": "modeled",
       "reason": "Renders the Kendra document panel on an index detail page when the document operations are bound; no other panel changes.",
       "models": [
