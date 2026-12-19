@@ -693,7 +693,7 @@ func TestAuroraConcurrentStatementsNeverFailInternally(t *testing.T) {
 
 func TestAuroraUnboundOperationsAnswer501(t *testing.T) {
 	h, _ := auroraHarness(t)
-	for _, action := range []string{"RestoreDBClusterFromSnapshot", "CopyDBClusterSnapshot", "FailoverDBCluster", "EnableHttpEndpoint", "StartDBCluster"} {
+	for _, action := range []string{"RestoreDBClusterFromSnapshot", "CopyDBClusterSnapshot", "FailoverDBCluster", "EnableHttpEndpoint"} {
 		expectQuery(t, h.query(action), 501, "UnknownOperationException")
 	}
 	req := httptest.NewRequest("POST", "/BeginTransaction", strings.NewReader(`{}`))

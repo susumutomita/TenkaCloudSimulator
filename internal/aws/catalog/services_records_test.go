@@ -265,7 +265,9 @@ func TestRDSClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 
 func TestRDSRecordsLeaveRunningDatabaseOperationsUnbound(t *testing.T) {
 	h := newHarness(t, rds)
-	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster", "StartDBCluster", "StopDBCluster",
+	// StartDBCluster, StopDBCluster and the DB cluster snapshot operations are
+	// bound for DocumentDB (docdb_lifecycle_test.go) and Aurora.
+	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster",
 		"CreateDBSnapshot", "RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
 		"CreateDBInstanceReadReplica", "PromoteReadReplica", "BacktrackDBCluster", "SwitchoverReadReplica", "SwitchoverGlobalCluster", "CreateGlobalCluster",
 		"CreateDBProxy", "ModifyDBParameterGroup", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions", "DescribeDBLogFiles"} {

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -51,6 +52,12 @@ type request struct {
 	ancestorRow *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
+	// docdbErr records a DocumentDB record whose lifecycle could not be read.
+	docdbErr error
+	// lexErr records a Lex locale whose build state could not be read.
+	lexErr error
+	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
+	lexAliases []string
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -112,6 +119,25 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == personalizeModel {
+		if err := q.personalizeDependents(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "kendra" {
+		if err := q.kendraPassRole(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "sagemaker" && q.op.Name == "CreateFlowDefinition" {
+		// The service authorization reference lists iam:PassRole for the role
+		// Augmented AI assumes to write human loop output.
+		if role, _ := q.input["RoleArn"].(string); role != "" {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err
@@ -133,6 +159,12 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
 		return q.sarApplication()
+	}
+	if q.b.spec.Model == "rds" {
+		return q.docdbExecute()
+	}
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexExecute()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -502,6 +534,9 @@ func (q *request) authorize(resource string) error {
 	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
+	}
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexAuthorize(resource)
 	}
 	if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource); err != nil {
 		return err
@@ -1065,8 +1100,8 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 			tags = q.tagsFrom(inputShape.Members[tagsMember].Shape, value)
 		}
 	}
-	if len(tags) > maxTagsPerResource {
-		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(tags) > q.tagLimit() {
+		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	r := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, Parent: parentID(parent), ID: id, Name: name, Tags: tags}
 	r.ARN = q.formatARN(res, id, name, parent)
@@ -1262,6 +1297,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+		return nil, err
+	}
+	if err := q.docdbCreating(tx, r); err != nil {
 		return nil, err
 	}
 	if err := q.auroraCreating(tx, r); err != nil {
@@ -1560,6 +1598,9 @@ func (q *request) update() (map[string]any, error) {
 		if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 			return err
 		}
+		if err := q.docdbUpdating(tx, r); err != nil {
+			return err
+		}
 		if err := q.auroraUpdating(tx, r); err != nil {
 			return err
 		}
@@ -1670,7 +1711,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "servicecatalog" || q.b.spec.Model == "macie2" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
+	if q.b.spec.Model == "appconfig" || q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "servicecatalog" || q.b.spec.Model == "macie2" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1691,7 +1732,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "servicecatalog", "macie2", mpcModel, "datapipeline", flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
+	case "kafka", "appconfig", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "servicecatalog", "macie2", mpcModel, "datapipeline", rsdModel, flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1784,6 +1825,9 @@ func (q *request) remove() (map[string]any, error) {
 				}
 			}
 		}
+		if err := lexDeleting(tx, r); err != nil {
+			return err
+		}
 		if r.Service == "elasticbeanstalk" {
 			if err := q.beanstalkDeleting(tx, r); err != nil {
 				return err
@@ -1822,6 +1866,11 @@ func (q *request) remove() (map[string]any, error) {
 		}
 		if r.Service == arcConfigModel && r.Kind == "cluster" {
 			if err := q.arcClusterDeleting(tx, r); err != nil {
+				return err
+			}
+		}
+		if r.Service == "appconfig" {
+			if err := q.appConfigDeleteGuard(tx, r); err != nil {
 				return err
 			}
 		}
@@ -1923,6 +1972,10 @@ func (q *request) list() (map[string]any, error) {
 	if q.b.spec.Model == "acm" {
 		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
+	connectFlows := q.b.spec.Model == "connect" && q.op.Name == "ListContactFlows"
+	if connectFlows {
+		consumed["ContactFlowTypes"] = true
+	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
 	}
@@ -1976,6 +2029,9 @@ func (q *request) list() (map[string]any, error) {
 			continue
 		}
 		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input, q.now()) {
+			continue
+		}
+		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {
 			continue
 		}
 		keep := true
@@ -2120,10 +2176,19 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 		res.ProjectResponse(doc)
 	}
 	if q.b.spec.Model == "rds" {
+		q.docdbView(res, r, doc)
+	}
+	if q.b.spec.Model == "lexv2-models" && res.Kind == "botLocale" {
+		q.lexLocaleView(r, doc)
+	}
+	if q.b.spec.Model == "rds" {
 		q.auroraView(res, r, doc)
 	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
+	}
+	if q.b.spec.Model == "redshift" && res.Kind == "cluster" {
+		doc["ClusterStatus"] = redshiftClusterStatus(doc, q.now())
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
@@ -2147,6 +2212,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
 		q.lmDecorate(r.ARN, doc)
+	}
+	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
+		q.cgpDecorate(r.ARN, doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
@@ -2177,6 +2245,12 @@ func (q *request) output(r row, parent *row) map[string]any {
 			document[k] = v
 		}
 		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
+	}
+	if q.b.spec.Model == "lexv2-models" && r.Kind == "botLocale" {
+		// The locale operations answer with the locale description itself.
+		document := maps.Clone(r.Document)
+		q.lexLocaleView(r, document)
 		r.Document = document
 	}
 	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
@@ -2293,6 +2367,15 @@ func parentAlive(tx *sql.Tx, parent *row) error {
 	return nil
 }
 
+// tagLimit is the per-resource tag limit: the simulator's 50, or the TagMap
+// maximum of the official model for a service that serves it (Clean Rooms).
+func (q *request) tagLimit() int {
+	if q.b.spec.Model == crService {
+		return crTagLimit
+	}
+	return maxTagsPerResource
+}
+
 func (q *request) tag() (map[string]any, error) {
 	r, err := q.tagged()
 	if err != nil {
@@ -2318,8 +2401,8 @@ func (q *request) tag() (map[string]any, error) {
 			return nil, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 	}
-	if len(r.Tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(r.Tags) > q.tagLimit() {
+		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	if err := q.retireOwnedPrivateRDS(r); err != nil {
 		return nil, err

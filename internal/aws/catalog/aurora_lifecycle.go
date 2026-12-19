@@ -326,41 +326,26 @@ func (q *request) auroraView(res *Resource, r row, doc map[string]any) {
 	}
 }
 
-// auroraSnapshotIdentifier applies the CreateDBClusterSnapshot rule: 1 to 63
-// letters, numbers or hyphens, first a letter, no trailing or consecutive
-// hyphens, stored in lowercase.
-func auroraSnapshotIdentifier(input map[string]any) error {
-	if err := rdsIdentifier(input, "DBClusterSnapshotIdentifier"); err != nil {
-		return err
+// rdsCreateClusterSnapshot serves CreateDBClusterSnapshot for the two DB
+// cluster lifecycles of the shared RDS API: an Aurora DB cluster takes the
+// Aurora rules and any other cluster the DocumentDB rules, which refuse a
+// cluster outside that lifecycle. Both authorize the cluster and the snapshot
+// before they read anything, so a denied caller learns nothing either way.
+func rdsCreateClusterSnapshot(q *request) (map[string]any, error) {
+	name, _ := q.input["DBClusterIdentifier"].(string)
+	if cluster, err := findBy(q.readStore(), "rds", q.region, "dbCluster", "", name, "name"); err == nil && auroraEngine(cluster.Document) {
+		return auroraCreateSnapshot(q)
 	}
-	lowerMember(input, "DBClusterIdentifier")
-	return rdsTags(input)
+	return docdbCreateSnapshot(q)
 }
 
-// auroraDescribeSnapshots is the Check of DescribeDBClusterSnapshots.
-func auroraDescribeSnapshots(input map[string]any) error {
-	if err := rdsDescribe("DBClusterSnapshotIdentifier")(input); err != nil {
-		return err
+// rdsClusterSnapshotDeletable is the CheckInUse of DeleteDBClusterSnapshot:
+// each lifecycle requires its snapshot to be available.
+func rdsClusterSnapshotDeletable(q *request, tx querier, snapshot row) error {
+	if auroraTracked(snapshot.Document) {
+		return auroraSnapshotDeletable(q, tx, snapshot)
 	}
-	lowerMember(input, "DBClusterIdentifier")
-	_, cluster := input["DBClusterIdentifier"]
-	_, snapshot := input["DBClusterSnapshotIdentifier"]
-	if cluster && snapshot {
-		return invalid("DBClusterIdentifier can't be used in conjunction with DBClusterSnapshotIdentifier.")
-	}
-	if _, given := input["DbClusterResourceId"]; given {
-		return invalid("DbClusterResourceId is not supported: the simulator assigns no DB cluster resource IDs.")
-	}
-	switch kind, _ := input["SnapshotType"].(string); kind {
-	case "", "manual":
-		// Only manual snapshots exist; no SnapshotType means automated and manual.
-		delete(input, "SnapshotType")
-	case "automated", "shared", "public":
-		input["SnapshotType"] = "none"
-	default:
-		return invalid("SnapshotType must be automated, manual, shared or public.")
-	}
-	return nil
+	return docdbSnapshotDeletable(q, tx, snapshot)
 }
 
 // auroraCreateSnapshot serves CreateDBClusterSnapshot for an available

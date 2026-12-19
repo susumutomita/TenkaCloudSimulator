@@ -374,14 +374,32 @@ var pinpoint = &Service{
 			Generate: map[string]any{"CreationDate": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateApp", Kind: Create, Resource: "app", From: "CreateApplicationRequest", Check: pinpointUntagged},
+		{Name: "CreateApp", Kind: Create, Resource: "app", From: "CreateApplicationRequest", Check: pinpointCreate},
 		{Name: "GetApp", Kind: Read, Resource: "app", Lookup: "ApplicationId"},
 		{Name: "DeleteApp", Kind: Delete, Resource: "app", Lookup: "ApplicationId"},
+		{Name: "GetApps", Kind: List, Resource: "app", Handle: pushGetApps, Check: pushInput, Described: true},
+		{Name: "UpdateGcmChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
+		{Name: "GetGcmChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
+		{Name: "DeleteGcmChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
+		{Name: "UpdateApnsChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
+		{Name: "GetApnsChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
+		{Name: "DeleteApnsChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
+		{Name: "SendMessages", Kind: Native, Handle: pushSend, Check: pushInput},
 	},
 	Bounds: []string{
-		"Only projects (apps) are stored: no message, campaign, journey, segment, endpoint, template or event is sent, scheduled or recorded, and SendMessages and the other sending APIs return UnknownOperationException with HTTP 501.",
-		"Push, email, SMS and voice channels are not implemented, so no APNs, FCM, Baidu or ADM credential is accepted. GetApps and the tagging APIs are not implemented, and CreateApp refuses tags.",
+		"AWS ended Amazon Pinpoint on October 30, 2026; push continues as AWS End User Messaging Push on the same API. Projects (CreateApp, GetApp, GetApps, DeleteApp; at most 100 per Region, the documented quota), the GCM (FCM) and APNs channels (Update, Get and Delete) and SendMessages to device addresses are implemented. Endpoints, segments, campaigns, journeys, analytics, templates, events, SendUsersMessages and the other channels (APNs sandbox and VoIP, Baidu, ADM, email, SMS, voice) return UnknownOperationException with HTTP 501. GetApps returns every project when PageSize is omitted; its token is the simulator's creation sequence.",
+		"Channel credentials are checked for completeness (GCM: ApiKey for KEY, ServiceJson as one JSON object for TOKEN; APNs: Certificate with PrivateKey for CERTIFICATE, TokenKey, TokenKeyId, TeamId and BundleId for TOKEN) and are never stored or sent to Google or Apple: only which kinds were supplied is kept, so the authentication method needs credentials in that request or an earlier one. An omitted DefaultAuthenticationMethod is KEY for GCM (documented) and, for APNs, TOKEN when only token credentials are sent, otherwise CERTIFICATE; a new channel without Enabled is enabled (simulator choices). Version starts at 1 and grows by one per update; LastModifiedBy, Id and HasCredential are not returned.",
+		"SendMessages accepts up to 100 addresses of channel type GCM or APNS with DefaultMessage, DefaultPushNotificationMessage, GCMMessage and APNSMessage, Context, RawContent (one JSON object), BodyOverride, TitleOverride and TraceId. Endpoints (sending to a stored endpoint ID, which AWS no longer supports), TemplateConfiguration, Substitutions, other channel messages and other channel types are refused with BadRequestException, as is a rendered payload over the documented 4 KB push quota, and nothing is recorded. No APNs or FCM request is made: an address whose channel exists and is enabled gets DeliveryStatus SUCCESSFUL, StatusCode 200 and a MessageId, meaning delivery to the local sink only; any other address gets PERMANENT_FAILURE with StatusCode 400 (simulator status codes and messages). OPT_OUT, DUPLICATE, THROTTLED and the temporary failures are never produced.",
+		"Every address result is kept as a local delivery record (address, channel, status, rendered payload, request and trace IDs) that the team operator reads or clears at /_simulator/v1/push/sink/<region>/<project-id>/messages; there is no AWS API that returns sent messages. The newest 100 records per project are kept (simulator retention bound), and a project's channels and records are deleted with it. Projects refuse tags because the tagging APIs are not implemented. Text members with control characters other than tab and line breaks are refused with BadRequestException.",
 	},
+}
+
+// pinpointCreate refuses control characters, then creation tags.
+func pinpointCreate(input map[string]any) error {
+	if err := pushText(input); err != nil {
+		return err
+	}
+	return pinpointUntagged(input)
 }
 
 // pinpointUntagged refuses creation tags: the tagging APIs, which use a
