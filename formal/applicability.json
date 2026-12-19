@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "055e12c890f49cb04c2f7d9b9f302cb110a50cc6",
+  "base_sha": "31d445f26ed46d219b7e3bcd3295ee9769b32434",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,14 +11,14 @@
     },
     {
       "path": "README.md",
-      "sha256": "5a449e515606df990e9c83e295bfdb1b4cdfa9f6fc8f705728b40d3d051b056e",
+      "sha256": "e7d1411baf214758629b039064ed0e1a1824c0dc0586c811cfad8c17801801ec",
       "disposition": "documentation",
       "reason": "#260: Adds one bullet linking the IAM Identity Center account assignment page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a2ba25c2a3317b4cf9a7af15fa212be0b87220d5961bca42c4ab755dd404495d",
+      "sha256": "35bf24641f8b4abea80377182495c2bd663b45a1d56ce07efcf95c3b62dc0bde",
       "disposition": "documentation",
       "reason": "#260: Regenerated service table: the IAM Identity Center row lists the ten account assignment operations and the rewritten bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ee885a93d0397ddca74caa3884c3a9be7d1193ec225b50ab3ea2e1503d79b4f5",
+      "sha256": "4e8774197871881f7cdd2250bd92638bd2db991ffcfbf5b65638538961f89161",
       "disposition": "documentation",
       "reason": "#260: Adds one Japanese paragraph on IAM Identity Center account assignments and their limits.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "5483ce0be1f74de009e57d2670106396526ae6a01dcdd7dc9a72a62c58dd346c",
+      "sha256": "c73ee6069993d1e1bda945298dd1c5e00137b5b9d659dacd39e48f8cf8e5d16a",
       "disposition": "formal-infrastructure",
       "reason": "#260: Registers the IdentityCenterAssignments model with its properties, limits, source scope and twelve mutants.",
       "models": []
@@ -1096,7 +1096,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "a3ad0c15177c16cacd525c98b4035af711ddc40648ec900eab64d06523acbbcb",
+      "sha256": "ba9edb1877ee07977db34a5b930b77814c23f184183418c9fcd406b2c26ed4d0",
       "disposition": "modeled",
       "reason": "#260: Selects the ten account assignment operations of sso-admin; no other service changes.",
       "models": [
@@ -1807,7 +1807,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "57fba5f1e2576553b19776b935e1ff55f8bd520f5b25667c3e5f9ce3151d9c7d",
+      "sha256": "3576769daf79b1887c41e6a50b7d709cd4ecc8c4a9ad614a27478b2ef2c65d1c",
       "disposition": "modeled",
       "reason": "#260: DeleteInstance and DeletePermissionSet call the IAM Identity Center hook in their transaction; no other service changes.",
       "models": [
@@ -2630,7 +2630,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "9b10ca9724c960e61cd3b9bc53abec121bbb7295ab473cf9bf1d595b60bcedaf",
+      "sha256": "ff338870f751492c8b5026b37362f87c3bad1f8ce87d3c3ab99bf4bdc62151f6",
       "disposition": "modeled",
       "reason": "#260: Generated API reference index: the IAM Identity Center entry changed with its bounds and operations.",
       "models": [
@@ -2898,7 +2898,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a1ba025bde9ebc06db96928b95d26b33e76b3090f08d454cb94a6e767b57a928",
+      "sha256": "0242ec8b2ccb57669bda11da0f907059d3b87fc65dc2477317784d0831657eb4",
       "disposition": "modeled",
       "reason": "#260: Generated console bundle with the IAM Identity Center account assignments panel.",
       "models": [
@@ -4196,7 +4196,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "93ff92e9fc1bca92be6364384312a1ccd5b8c5f7225948e3c4b7d636de6a1846",
+      "sha256": "a2f451dcafa04c05c60f9fe293f64c5d78d96fc7125c4f629c606d4fea29610f",
       "disposition": "formal-infrastructure",
       "reason": "#260: Registers IdentityCenterAssignments: base model, invariants, required mutants and source scope.",
       "models": []
@@ -4252,7 +4252,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f3bd44dc6924f40c9f6c0e1cd0ddbf4d64f25bd8d3e6ff650157d0b3967b0d5d",
+      "sha256": "db28e9034cfe29ea623139baeb9cc31054212f9787468c04da4b8fc13cfec2f4",
       "disposition": "modeled",
       "reason": "#260: Generated bundle digests for the rebuilt console.",
       "models": [
@@ -4821,7 +4821,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "844494564655d447221b729a50ff086c22bccac6728aea6623b04bf3513ba6de",
+      "sha256": "16c77161b91b7cab5b1ab0d98bc07fd2a24384a82c8a1299c403f60c69850f8d",
       "disposition": "modeled",
       "reason": "#260: Generated bundle input list: adds the IAM Identity Center panel sources.",
       "models": [
@@ -5390,7 +5390,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "b1f56ba59145fa74a8dbb5c60bacb8a9cdbcc9452bb45be5085e690acf4d6e5e",
+      "sha256": "76c44ec76cac74c78adfd219957aab45ad3cd0585275f55361a354eac78affbd",
       "disposition": "modeled",
       "reason": "#260: Registers the IAM Identity Center account assignments panel for the sso-admin service; nothing else changes.",
       "models": [
