@@ -64997,6 +64997,76 @@
       ]
     },
     {
+      "id": "ResourceExplorerNativeInventory",
+      "model": "formal/ResourceExplorerNativeInventory.tla",
+      "config": "formal/ResourceExplorerNativeInventory.cfg",
+      "bounds": "One catalog row in Region a and three native resources (one in Region a, one in Region b, one global) that can be created and deleted between pages, a LOCAL or AGGREGATOR index in the searching Region, and a Search that pages one resource at a time from a tokenless first page until no resource is left.",
+      "properties": [
+        "TypeOK",
+        "Stored",
+        "RegionIsolation",
+        "NoRepeat",
+        "NoGap"
+      ],
+      "limits": "Checks that native resources are answered only from the stores at the instant of each page, with the index's Region scope, and that a token holding a catalog sequence or a native ARN pages across both parts without a repeat or a gap. It does not model the query filters, views, tags, the 1,000-result cap or authorization (ResourceExplorerSearch and the Go tests cover those), and it does not prove that the SQL reads of each native store refine this model; the Go tests in internal/aws and internal/server read every store's real table.",
+      "source_scope": [
+        "internal/aws/resource_explorer_inventory.go",
+        "internal/aws/resource_explorer_inventory_test.go",
+        "internal/aws/catalog/resource_explorer.go",
+        "internal/aws/catalog/resource_explorer_native_test.go",
+        "internal/server/resource_explorer_inventory_test.go",
+        "formal/ResourceExplorerNativeInventory.tla",
+        "formal/ResourceExplorerNativeInventory.cfg",
+        "test/e2e/resource_explorer_teams.py"
+      ],
+      "mutants": [
+        {
+          "id": "SkipNativeStores",
+          "edits": [
+            {
+              "old": "Answerable(e, a) == {r \\in e : Reg(r)",
+              "new": "Answerable(e, a) == {r \\in e \\cap Catalog : Reg(r)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoGap"
+        },
+        {
+          "id": "NativeIgnoresRegion",
+          "edits": [
+            {
+              "old": "Answerable(e, a) == {r \\in e : Reg(r) \\in {\"a\",\"g\"}",
+              "new": "Answerable(e, a) == {r \\in e : r \\in Native \\/ Reg(r) \\in {\"a\",\"g\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "NativeTokenLosesPosition",
+          "edits": [
+            {
+              "old": "/\\ cur' = Pos(nxt)",
+              "new": "/\\ cur' = (IF nxt \\in Native THEN 1 ELSE Pos(nxt))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRepeat"
+        },
+        {
+          "id": "InventNativeResource",
+          "edits": [
+            {
+              "old": "After(c) == {r \\in Answerable(exists, agg)",
+              "new": "After(c) == {r \\in Answerable(Resources, agg)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Stored"
+        }
+      ]
+    },
+    {
       "id": "ThinClientEnvironments",
       "model": "formal/ThinClientEnvironments.tla",
       "config": "formal/ThinClientEnvironments.cfg",

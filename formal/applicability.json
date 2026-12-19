@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "c675d6f82d3f333952bf9500a2b565236a542f79",
+  "base_sha": "2a8bd7fc7cfaf552ca79a9dd1d485544e459cf11",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,14 +11,14 @@
     },
     {
       "path": "README.md",
-      "sha256": "f6e0d2d456e0d7b553c00adf9b45d604881cbf683bee111b957b74d93efdbec3",
+      "sha256": "836d7de5a53b099a35f69e51704dc22ed0ce98895a6a9a3602c8ee3b00f7d2d1",
       "disposition": "documentation",
       "reason": "#145: One bullet for the WorkSpaces Thin Client environments contract.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "84ec5da9adba882366eea7659c1ca854c38d5c5b63a43bf6800eedf3e02aeb2a",
+      "sha256": "3b36c05fb86816ca18d38e37f8ed8040d2a496b5afd30497f732eb29f157e3e3",
       "disposition": "documentation",
       "reason": "#145: Regenerated service table with the new WorkSpaces Thin Client bounds. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "3308ec2aef4bc1c13a9335bc8759ec3e75f59814b43f7728e93dc589b6b6d772",
+      "sha256": "7d10642af774b72753d01b11be7f76c26c353bc6cb262c0ea7e88a8d4a34a4d7",
       "disposition": "documentation",
       "reason": "#145: One Japanese paragraph for the WorkSpaces Thin Client environments contract.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "02a1eb6f13bcd68e0a33ed2531395b508e7b3c6e4410fbee148e90b5fcb74fb8",
+      "sha256": "eb9b2626931d70b746a6ed9c603fe5e4c3af317cc1db93ecd44c19edfce206a2",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "36a3d3d34860752aaa7dd494fbb5c25d1175ec05c0e0c75ea7226ee8ff5e6b86",
+      "sha256": "48e93ae51a2635e7d607950fe70769d404b2e5a845ec1b4a835c260a40634b69",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": [
@@ -2713,7 +2713,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "5c766dc27856dd803b62f9e0c4bfc741d2d59f3198bcde41bb48a230d25e2435",
+      "sha256": "fef422bb5579aa5cc5bdaae355b8263d7eb609c5412f1655299a9e729badade2",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -4455,14 +4455,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "7cec1cbc82e389313505577b187edb5ebe886bc03bc58fb852b3bf6ba9db4dce",
+      "sha256": "15ec7d08daa1bd4282d9091cc930844493721c641cb50a2a3e300b17054b5834",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "9e795659e951e47d9fba529c9bb7bc67d30e15a491259362fd26d2bfd4596ce2",
+      "sha256": "2a3ebed776f7459823836f8447e211872e389400b9b0218c082a6e6c3e5e39c9",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
@@ -4509,7 +4509,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "21dda82f256b2bcd26bd07e7b17b32b7ab81bd501ec7f900b9c7eb3ef9f940a3",
+      "sha256": "015872331e96873d65ac535bd1bc66b793cce21cb2f25f00fc768b9d4431f318",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -5508,7 +5508,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ca7b764c0fa36573ddf761d87a9fbac88be286758297ca1a6b94a092d3025d8d",
+      "sha256": "20ef25418f4ee1728d8f42c6221ec054e3681f00eb30683af5469c9e1fcc2656",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [

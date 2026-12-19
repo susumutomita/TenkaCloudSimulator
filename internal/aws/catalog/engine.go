@@ -121,6 +121,12 @@ type Config struct {
 	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
 	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
+
+	// ResourceExplorerInventory lists, inside the caller's read transaction,
+	// the resources held by native stores outside the catalog (S3, DynamoDB,
+	// IAM, EC2 network, Lambda and others) that Resource Explorer reports. Each
+	// type it returns must be one of ResourceExplorerNativeTypes.
+	ResourceExplorerInventory func(ctx context.Context, tx *sql.Tx) ([]InventoryResource, error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
