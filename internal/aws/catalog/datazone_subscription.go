@@ -509,7 +509,12 @@ func (q *request) dzPageOffset(domain row, scope string, total int) (from, to in
 	if err != nil {
 		return 0, 0, "", err
 	}
-	from = int(min(after, int64(total)))
+	// A token past the end (the list shrank) continues at the end; the
+	// comparison bounds the value before it is converted to int.
+	from = total
+	if after < int64(total) {
+		from = int(after)
+	}
 	to = min(from+limit, total)
 	if to < total {
 		next = q.dzNextToken(bind, int64(to))

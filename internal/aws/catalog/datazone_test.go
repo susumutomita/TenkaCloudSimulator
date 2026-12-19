@@ -525,4 +525,15 @@ func TestDataZoneTiesAndSubscriptionPages(t *testing.T) {
 	if len(requests) != 3 || requests[0].(map[string]any)["id"] != asc[2].(map[string]any)["id"] {
 		t.Fatalf("request ties: %v / %v", requests, asc)
 	}
+	// A list that shrinks below a token's offset continues at its end.
+	first := h.dz(dzAlice, "GET", w.base+"/subscriptions?maxResults=2", nil)
+	token := str(first.body["nextToken"])
+	for _, id := range subs[:2] {
+		expect(t, h.dz(dzAlice, "PUT", w.base+"/subscriptions/"+id+"/revoke", map[string]any{}), 200, "")
+	}
+	rest := h.dz(dzAlice, "GET", w.base+"/subscriptions?maxResults=2&nextToken="+token, nil)
+	expect(t, rest, 200, "")
+	if len(rest.body["items"].([]any)) != 0 || rest.body["nextToken"] != nil {
+		t.Fatalf("shrunk list: %s", rest.raw)
+	}
 }
