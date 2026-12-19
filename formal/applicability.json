@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "6b5a4d83b818cf0b53e72405b85fde1c678dc814",
+  "base_sha": "d2594d6982fba2150ffffe7ed0a89e15a66c6318",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "3f4a2a806120b55f9b073e77a485bc8c0616a8f5f7da11e98559ac6d0e5d95b8",
+      "sha256": "2eb5a754a1046786b38b95db3bedf9fd09b49c97552ca4131ed8f1721cca36d4",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Cloud Directory panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "69ca42900dfb629f98f576a1e513ea04de7fc632d6aaffd25edfcc25f4c08701",
+      "sha256": "a8eebcdd9cabc0cfacdda44840c0aad2d3862beee2b52b025e58e31a30f39898",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon Cloud Directory operations and limits page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "2c28de688a64d51d2d6ca636944ac5a1dd371f00063f7f0c10f0e83c2c60170a",
+      "sha256": "3500863b0eb709e65ae69010c539181d159e8d89c5a421fd892f116d90a59853",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Amazon Cloud Directory row lists its bound operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c1069654f8b99fb4a2e5213475e5ea7afcd14772eaf5fb8c09c146023cf9f0ac",
+      "sha256": "5a51fc6e835d355030a90bbac73f60de846d50a255e0b6b80e6897bc469c6b5d",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the Amazon Cloud Directory contract.",
       "models": []
@@ -89,7 +89,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "eda9dd33a3832655dde7bb134cf904f978bc9b6a2849ea60f7113b4372b66e93",
+      "sha256": "e72daa24e7b86a020af0ce0244ff058f9ee8ae8f4cd0c993cff9507fddd879a1",
       "disposition": "formal-infrastructure",
       "reason": "Registers CloudDirectoryGraph with its twelve properties, limits, source scope and eleven mutants; no existing model changes.",
       "models": []
@@ -221,7 +221,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "e3aa3930caa371616b059a9cd65245d3c210b9237d3e7246a60951d6943324e0",
+      "sha256": "30cccc36a9b0290a8268d98741d7ac766476063cb954dbaacbdc7bb224f4c031",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257) adds its lines to this shared file: creates the Cloud Directory tables at start-up; no other service changes. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -1829,7 +1829,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "31965b56eb9d9c4512739d4301c1bf823c104dc0355955938ea8438caa84fd5a",
+      "sha256": "9de8f7c1009a2926f028811ec0d8c1b7f00efea1328c47bfe86522a856f9ba7b",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257) adds its lines to this shared file: lists the newly bound Cloud Directory operations; no other service changes. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -3446,7 +3446,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "524100326c2729e05cbc1d1aff420e739a9c168225127c69110d33e58bec2b98",
+      "sha256": "203220c9a59ba8ab03bd76222497ab61ff1ccf2384a1fc7ce33664499e5ad194",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257) adds its lines to this shared file: the regenerated API reference index reflects the Cloud Directory operation count. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -3709,7 +3709,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "7331b331e88456256ae40ff8f7dd71104f17b36b9351f2a58a2e6ce5d61c66ff",
+      "sha256": "92a7da395d5ddf162b10c39edb1bbcc4d1a417d64bf9e46c149e1300ba8bab8e",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257) adds its lines to this shared file: the rebuilt console bundle contains the Cloud Directory panel. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -5452,14 +5452,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "300be217f3a4ad5ae9667953a8a66f90f4ce8e875f74f2967cc9c88de4e6b109",
+      "sha256": "092ac02c2c99314cabc7d5b4010632237f9ba307321d116fd2d2cf0c6e4abcf5",
       "disposition": "formal-infrastructure",
       "reason": "Registers the CloudDirectoryGraph base model, invariants, mutants and source scope at the end of the gate; nothing else changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "9efe20e8b50b5350fa51301d3fd7b233ab3b44f3570fa5c252c1c2641253ed0f",
+      "sha256": "ee1d14a14624738d026fa0e9fca17b1d66cd90cccb3f113874fd864207d7b783",
       "disposition": "formal-infrastructure",
       "reason": "Adds CloudDirectoryGraph to the explicit inventory of registered models; nothing else changes.",
       "models": []
@@ -5516,7 +5516,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0a58728ba1ff15fc1c2d1e99ade2c3d4f8598138aa0294ca9ef8ce0cc78a198b",
+      "sha256": "e72851501e10327f9871663675bde00eeafff9f1a75447707a3359bc11c3ba8e",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257): the regenerated bundle digests for the bundle with the Cloud Directory panel. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -6565,7 +6565,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "f8af91192e2045d9c0b581399f00ce7d1de9f32629464531b5db274c6abe4d05",
+      "sha256": "414c5bdf926c21766aa96e5373fee44a5f4ed34ddfbec2e8174b1b7396e4c9b9",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257): the regenerated bundle input list adds the Cloud Directory panel sources. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -7614,7 +7614,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d50c7a912b5335a44b38c0f1fbd51cb2711e7dd2731c012a8937b229bf9f02a3",
+      "sha256": "e033fc1914a7948658f93b61d5c81a1fe14f2b99aeadba30475a2122862cf89a",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257) adds its lines to this shared file: imports and shows the Cloud Directory panel; no other panel changes. The other bound models keep the properties and limits they declare for this file.",
       "models": [

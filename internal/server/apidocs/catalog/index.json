@@ -828,7 +828,7 @@
  {
   "model": "location",
   "official": 60,
-  "operations": 28,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "Amazon Location Service"
  },
@@ -952,6 +952,13 @@
   "title": "Amazon Managed Workflows for Apache Airflow"
  },
  {
+  "model": "neptune-graph",
+  "official": 34,
+  "operations": 18,
+  "protocol": "rest-json",
+  "title": "Amazon Neptune Analytics"
+ },
+ {
   "model": "network-firewall",
   "official": 79,
   "operations": 18,
@@ -1003,7 +1010,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 16,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },

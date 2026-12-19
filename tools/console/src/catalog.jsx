@@ -21,6 +21,7 @@ import {maciePanel} from './macie-jobs.mjs';
 import ServiceCatalog from './service-catalog.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
+import LocationTracking from './location-tracking.jsx';
 import BackupRecovery from './backup-recovery.jsx';
 import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
@@ -34,6 +35,8 @@ import {cleanRoomsOperations} from './cleanrooms-queries.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
 import ConfigRecording from './config-recording.jsx';
 import {configPanel} from './config-recording.mjs';
+import NeptuneGraphs from './neptune-graphs.jsx';
+import {neptuneGraphOperations} from './neptune-graphs.mjs';
 import LaunchWizard from './launch-wizard.jsx';
 import {lwPanel} from './launch-wizard.mjs';
 import MarketplaceCatalog from './marketplace-catalog.jsx';
@@ -101,6 +104,7 @@ import PaymentCryptography, {PaymentCryptographyData} from './payment-cryptograp
 import {PAYMENT_OPERATIONS} from './payment-cryptography.mjs';
 import KeyspacesSchema from './keyspaces-schema.jsx';
 import IdentityCenterAssignments from './identitycenter-assignments.jsx';
+import OutpostsAssets from './outposts-assets.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import CodeBuildBuilds from './codebuild-builds.jsx';
 import {codeBuildPanel} from './codebuild-builds.mjs';
@@ -1054,6 +1058,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='sso-admin' && ['ListInstances','ListPermissionSets','CreateAccountAssignment','DeleteAccountAssignment','ListAccountAssignments','ListAccountAssignmentCreationStatus','ListAccountAssignmentDeletionStatus'].every(op=>service.operations.includes(op)) && <IdentityCenterAssignments key={region} region={region} request={request}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='outposts' && ['ListAssets','ListAssetInstances'].every(op=>service.operations.includes(op)) && <OutpostsAssets key={'assets-'+region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
     <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');
@@ -1078,6 +1083,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {service.model==='memorydb' && ['DescribeClusters','DescribeACLs','DeleteCluster'].every(op=>service.operations.includes(op)) && <MemoryDBClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
+   {service.model==='location' && ['ListGeofenceCollections','ListTrackers','PutGeofence','ListGeofences','BatchDeleteGeofence','BatchUpdateDevicePosition','ListDevicePositions','ListTrackerConsumers','AssociateTrackerConsumer','DisassociateTrackerConsumer','DescribeGeofenceCollection'].every(op=>service.operations.includes(op)) && <LocationTracking key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&
     <BackupRecovery key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1133,6 +1139,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <EFSFileSystems key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
     <FlinkApplications key={region} region={region} request={request} t={t}/> : devopsGuruPanel(service) ?
     <DevOpsGuruPanel key={region} region={region} request={request}/> :
+    service.model==='neptune-graph' && neptuneGraphOperations.every(op=>service.operations.includes(op)) ?
+    <NeptuneGraphs key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='notifications' && ['ListNotificationConfigurations','ListEventRules','ListChannels','ListNotificationEvents','GetNotificationEvent'].every(op=>service.operations.includes(op)) ?
     <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?

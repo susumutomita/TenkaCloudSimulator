@@ -503,6 +503,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "location" {
+			if _, err := db.Exec(locationSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -687,6 +692,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "securitylake" {
 			if err := e.initSecurityLake(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == ngModel {
+			if _, err := db.Exec(ngSchema); err != nil {
 				return nil, err
 			}
 		}

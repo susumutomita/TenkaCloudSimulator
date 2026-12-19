@@ -9252,6 +9252,9 @@ BASE_INVARIANTS['OutpostsSiteInventory'] = {
     'ReadMatchesStored',
     'PagesCoverOnce',
     'RegionFrame',
+    'InventoryAfterAuthorization',
+    'InventoryMatchesOutpost',
+    'InventoryHoldsStoredAssets',
 }
 REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'DeleteSiteWithOutpost',
@@ -9264,6 +9267,10 @@ REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'SkipOnNextPage',
     'RepeatPage',
     'WriteBothRegions',
+    'InventoryBeforeAuthorization',
+    'InventoryImplicitDenyAllowed',
+    'InventoryFromOtherRegion',
+    'InventoryFabricatesAsset',
 }
 REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/outposts_sites.go',
@@ -9290,6 +9297,11 @@ REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/securityir.go',
     'tools/console/tests/outposts-list.test.mjs',
     'tools/console/tests/fixtures/catalog-descriptors.json',
+    'tools/console/src/outposts-assets.jsx',
+    'tools/console/src/outposts-assets.mjs',
+    'tools/console/test/outposts-assets.test.mjs',
+    'test/e2e/outposts_inventory_console.py',
+    'internal/aws/catalog/openapi.go',
 }
 
 
@@ -13035,6 +13047,108 @@ REQUIRED_SOURCE_SCOPES['CleanRoomsProtectedQuery'] = {
     'formal/CleanRoomsProtectedQuery.cfg',
     'internal/aws/catalog/cleanrooms_review_test.go',
     'internal/aws/catalog/cleanrooms_methods_contract_test.go',
+}
+
+
+# Neptune Analytics graphs: quotas, lifecycle, protection, point-in-time snapshots and authorized writes.
+BASE_MODELS.add('NeptuneGraphLifecycle')
+BASE_INVARIANTS['NeptuneGraphLifecycle'] = {
+    'TypeOK',
+    'GraphQuota',
+    'SnapshotQuota',
+    'WritesNeedCompute',
+    'ProtectedNotDeleted',
+    'StopStartFollowDocs',
+    'SnapshotIsPointInTime',
+    'RestoreCopiesSnapshot',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['NeptuneGraphLifecycle'] = {
+    'WriteOutsideDomain',
+    'CreateBeyondQuota',
+    'SnapshotBeyondQuota',
+    'WriteWithoutCompute',
+    'WriteWithoutAuthorization',
+    'DeleteProtectedGraph',
+    'DeleteWithoutAuthorization',
+    'StopFromStopped',
+    'StartFromAvailable',
+    'SnapshotFollowsWrites',
+    'RestoreEmptyGraph',
+}
+REQUIRED_SOURCE_SCOPES['NeptuneGraphLifecycle'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/neptune-graph.json',
+    'internal/aws/catalog/neptunegraph.go',
+    'internal/aws/catalog/neptunegraph_boundaries_test.go',
+    'internal/aws/catalog/neptunegraph_cypher.go',
+    'internal/aws/catalog/neptunegraph_cypher_test.go',
+    'internal/aws/catalog/neptunegraph_eval.go',
+    'internal/aws/catalog/neptunegraph_snapshot.go',
+    'internal/aws/catalog/neptunegraph_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_neptunegraph.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/neptune-graph.json',
+    'test/e2e/neptune_graph.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/neptune-graphs.jsx',
+    'tools/console/src/neptune-graphs.mjs',
+    'tools/console/test/neptune-graphs.test.mjs',
+}
+
+
+# Amazon Location geofence evaluation: documented ENTER/EXIT transitions, retention, budgets and Region isolation.
+BASE_MODELS.add('LocationGeofenceEvents')
+BASE_INVARIANTS['LocationGeofenceEvents'] = {
+    'TypeOK',
+    'TransitionEvents',
+    'MembershipCurrent',
+    'RefusedFrame',
+    'AuthorizedEvaluation',
+    'EventBound',
+    'PositionBudget',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['LocationGeofenceEvents'] = {
+    'UnknownResult',
+    'NeverExpireMembership',
+    'ExitDeletedGeofence',
+    'SkipEnterEvents',
+    'KeepStaleMembership',
+    'StoreRefusedPosition',
+    'IgnoreDeny',
+    'CommitInvalidInput',
+    'UnboundedEventLog',
+    'SkipPositionBudget',
+    'WritePeerRegionLog',
+}
+REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
+    'internal/aws/catalog/location_geofence.go',
+    'internal/aws/catalog/location_geometry.go',
+    'internal/aws/catalog/location_tracker.go',
+    'internal/aws/catalog/location_test.go',
+    'internal/aws/catalog/location_boundaries_test.go',
+    'internal/aws/catalog/models/location.json',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/location_events.go',
+    'internal/server/location_events_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/location.json',
+    'test/e2e/location_tracking.py',
+    'tools/console/src/location-tracking.jsx',
+    'tools/console/src/location-tracking.mjs',
+    'tools/console/test/location-tracking.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
 }
 
 

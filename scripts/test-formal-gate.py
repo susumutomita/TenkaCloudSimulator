@@ -3040,6 +3040,8 @@ class FormalGateTests(unittest.TestCase):
             'CodeGuruProfilerAggregates',
             'DocDBClusterLifecycle',
             'CleanRoomsProtectedQuery',
+            'NeptuneGraphLifecycle',
+            'LocationGeofenceEvents',
             'CloudDirectoryGraph',
         })
 

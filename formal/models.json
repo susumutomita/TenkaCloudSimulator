@@ -53089,16 +53089,19 @@
       "id": "OutpostsSiteInventory",
       "model": "formal/OutpostsSiteInventory.tla",
       "config": "formal/OutpostsSiteInventory.cfg",
-      "bounds": "Two isolated Regions, each with one site and at most one Outpost, three operations on one Region (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time.",
+      "bounds": "Two isolated Regions, each with one site and at most one Outpost, three operations on one Region (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time. An inventory read (ListAssets or ListAssetInstances) in either Region under the three IAM outcomes.",
       "properties": [
         "TypeOK",
         "OutpostNeedsSite",
         "FailedWriteFrame",
         "ReadMatchesStored",
         "PagesCoverOnce",
-        "RegionFrame"
+        "RegionFrame",
+        "InventoryAfterAuthorization",
+        "InventoryMatchesOutpost",
+        "InventoryHoldsStoredAssets"
       ],
-      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise.",
+      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city that a paged list visits each resource once, and that an inventory read answers only after authorization, reports NotFound exactly when the Region holds no such Outpost and lists only the assets stored for it, which no action creates. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise.",
       "source_scope": [
         "internal/aws/catalog/outposts_sites.go",
         "internal/aws/catalog/outposts_sites_test.go",
@@ -53123,7 +53126,12 @@
         "internal/aws/catalog/query_test.go",
         "internal/aws/catalog/securityir.go",
         "tools/console/tests/outposts-list.test.mjs",
-        "tools/console/tests/fixtures/catalog-descriptors.json"
+        "tools/console/tests/fixtures/catalog-descriptors.json",
+        "tools/console/src/outposts-assets.jsx",
+        "tools/console/src/outposts-assets.mjs",
+        "tools/console/test/outposts-assets.test.mjs",
+        "test/e2e/outposts_inventory_console.py",
+        "internal/aws/catalog/openapi.go"
       ],
       "mutants": [
         {
@@ -53235,6 +53243,50 @@
             }
           ],
           "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "InventoryBeforeAuthorization",
+          "edits": [
+            {
+              "old": "answer'=IF a#\"allow\" THEN \"denied\" ELSE",
+              "new": "answer'=IF st[r].outpost=\"none\" THEN \"notfound\" ELSE IF a#\"allow\" THEN \"denied\" ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryAfterAuthorization"
+        },
+        {
+          "id": "InventoryImplicitDenyAllowed",
+          "edits": [
+            {
+              "old": "answer'=IF a#\"allow\" THEN",
+              "new": "answer'=IF a=\"deny\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryAfterAuthorization"
+        },
+        {
+          "id": "InventoryFromOtherRegion",
+          "edits": [
+            {
+              "old": "ELSE IF st[r].outpost=\"bound\" THEN \"listed\"",
+              "new": "ELSE IF st[CHOOSE x \\in Regions : x # r].outpost=\"bound\" THEN \"listed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryMatchesOutpost"
+        },
+        {
+          "id": "InventoryFabricatesAsset",
+          "edits": [
+            {
+              "old": "THEN st[r].assets ELSE 0",
+              "new": "THEN st[r].assets + 1 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryHoldsStoredAssets"
         }
       ]
     },
@@ -67131,6 +67183,334 @@
             }
           ],
           "expect_invariant": "CreatorLeavesOnlyAfterDeletion"
+        }
+      ]
+    },
+    {
+      "id": "NeptuneGraphLifecycle",
+      "model": "formal/NeptuneGraphLifecycle.tla",
+      "config": "formal/NeptuneGraphLifecycle.cfg",
+      "bounds": "Two graph identifiers with at most one live graph, two snapshot identifiers with at most one kept snapshot, two data contents, every graph status the simulator produces, an engine-clock step that settles each transitional status, and an allow or deny decision for openCypher writes and deletes.",
+      "properties": [
+        "TypeOK",
+        "GraphQuota",
+        "SnapshotQuota",
+        "WritesNeedCompute",
+        "ProtectedNotDeleted",
+        "StopStartFollowDocs",
+        "SnapshotIsPointInTime",
+        "RestoreCopiesSnapshot",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/neptune-graph.json",
+        "internal/aws/catalog/neptunegraph.go",
+        "internal/aws/catalog/neptunegraph_boundaries_test.go",
+        "internal/aws/catalog/neptunegraph_cypher.go",
+        "internal/aws/catalog/neptunegraph_cypher_test.go",
+        "internal/aws/catalog/neptunegraph_eval.go",
+        "internal/aws/catalog/neptunegraph_snapshot.go",
+        "internal/aws/catalog/neptunegraph_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_neptunegraph.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/neptune-graph.json",
+        "test/e2e/neptune_graph.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/neptune-graphs.jsx",
+        "tools/console/src/neptune-graphs.mjs",
+        "tools/console/test/neptune-graphs.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "WriteOutsideDomain",
+          "edits": [
+            {
+              "old": "1 - gdata[g]",
+              "new": "gdata[g] + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateBeyondQuota",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"NONE\" /\\ Cardinality(Live) < MaxGraphs",
+              "new": "  /\\ gstatus[g] = \"NONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GraphQuota"
+        },
+        {
+          "id": "SnapshotBeyondQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(Kept) < MaxSnapshots",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotQuota"
+        },
+        {
+          "id": "WriteWithoutCompute",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ gstatus[g] \\in Queryable IN",
+              "new": "LET ok == allowed IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesNeedCompute"
+        },
+        {
+          "id": "WriteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ gstatus[g] \\in Queryable IN",
+              "new": "LET ok == TRUE /\\ gstatus[g] \\in Queryable IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "DeleteProtectedGraph",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ ~protect[g] IN",
+              "new": "LET ok == allowed IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedNotDeleted"
+        },
+        {
+          "id": "DeleteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ ~protect[g] IN",
+              "new": "LET ok == TRUE /\\ ~protect[g] IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "StopFromStopped",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"AVAILABLE\"\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STOPPING\"]",
+              "new": "  /\\ gstatus[g] \\in {\"AVAILABLE\", \"STOPPED\"}\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STOPPING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopStartFollowDocs"
+        },
+        {
+          "id": "StartFromAvailable",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"STOPPED\"\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STARTING\"]",
+              "new": "  /\\ gstatus[g] \\in {\"AVAILABLE\", \"STOPPED\"}\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STARTING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopStartFollowDocs"
+        },
+        {
+          "id": "SnapshotFollowsWrites",
+          "edits": [
+            {
+              "old": "       /\\ sdata' = sdata\n",
+              "new": "       /\\ sdata' = [s \\in Snaps |-> IF sstatus[s] # \"NONE\" THEN gdata'[g] ELSE sdata[s]]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotIsPointInTime"
+        },
+        {
+          "id": "RestoreEmptyGraph",
+          "edits": [
+            {
+              "old": "gdata' = [gdata EXCEPT ![g] = sdata[s]]",
+              "new": "gdata' = [gdata EXCEPT ![g] = 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreCopiesSnapshot"
+        }
+      ]
+    },
+    {
+      "id": "LocationGeofenceEvents",
+      "model": "formal/LocationGeofenceEvents.tla",
+      "config": "formal/LocationGeofenceEvents.cfg",
+      "bounds": "Two Regions with requests on one and the other as peer, one device, two geofences put and deleted, a clock of 2 steps with membership kept 2 steps after the latest update, an event log of 2 per Region, a budget of 2 stored positions, allow or deny, valid or invalid input and stored or unstored positions.",
+      "properties": [
+        "TypeOK",
+        "TransitionEvents",
+        "MembershipCurrent",
+        "RefusedFrame",
+        "AuthorizedEvaluation",
+        "EventBound",
+        "PositionBudget",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script.",
+      "source_scope": [
+        "internal/aws/catalog/location_geofence.go",
+        "internal/aws/catalog/location_geometry.go",
+        "internal/aws/catalog/location_tracker.go",
+        "internal/aws/catalog/location_test.go",
+        "internal/aws/catalog/location_boundaries_test.go",
+        "internal/aws/catalog/models/location.json",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/server/location_events.go",
+        "internal/server/location_events_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/location.json",
+        "test/e2e/location_tracking.py",
+        "tools/console/src/location-tracking.jsx",
+        "tools/console/src/location-tracking.mjs",
+        "tools/console/test/location-tracking.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownResult",
+          "edits": [
+            {
+              "old": "last' = \"tick\"",
+              "new": "last' = \"ticked\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "NeverExpireMembership",
+          "edits": [
+            {
+              "old": "IF clock < updated[r] + Retention THEN inside[r] ELSE {}",
+              "new": "inside[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TransitionEvents"
+        },
+        {
+          "id": "ExitDeletedGeofence",
+          "edits": [
+            {
+              "old": "f \\in (previous \\cap fences[r]) \\ holds",
+              "new": "f \\in previous \\ holds",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TransitionEvents"
+        },
+        {
+          "id": "SkipEnterEvents",
+          "edits": [
+            {
+              "old": "enters == {[kind |-> \"ENTER\", fence |-> f] : f \\in holds \\ previous}",
+              "new": "enters == {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TransitionEvents"
+        },
+        {
+          "id": "KeepStaleMembership",
+          "edits": [
+            {
+              "old": "inside' = [inside EXCEPT ![r] = holds]",
+              "new": "inside' = [inside EXCEPT ![r] = @ \\cup holds]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipCurrent"
+        },
+        {
+          "id": "StoreRefusedPosition",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<inside, updated, log, positions>>",
+              "new": "ELSE /\\ UNCHANGED <<inside, updated, log>> /\\ positions' = [positions EXCEPT ![r] = Min(@ + 1, MaxPositions)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid",
+              "new": "ok == TRUE /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedEvaluation"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedEvaluation"
+        },
+        {
+          "id": "UnboundedEventLog",
+          "edits": [
+            {
+              "old": "Min(@ + Cardinality(exits \\cup enters), MaxEvents)",
+              "new": "@ + Cardinality(exits \\cup enters)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EventBound"
+        },
+        {
+          "id": "SkipPositionBudget",
+          "edits": [
+            {
+              "old": "(~store \\/ positions[r] < MaxPositions)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositionBudget"
+        },
+        {
+          "id": "WritePeerRegionLog",
+          "edits": [
+            {
+              "old": "log' = [log EXCEPT ![r] = Min(@ + Cardinality(exits \\cup enters), MaxEvents)]",
+              "new": "log' = [o \\in Regions |-> Min(log[r] + Cardinality(exits \\cup enters), MaxEvents)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
         }
       ]
     },
