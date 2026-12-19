@@ -2,7 +2,7 @@
 // returns public PEM text only. The console never calls ExportCertificate, and
 // this module refuses any response that holds something other than the
 // expected CERTIFICATE blocks, so it never offers a private key for download.
-export const acmCertificateOperations = ['GetCertificate'];
+export const acmCertificateOperations = ['GetCertificate', 'DescribeCertificate', 'RenewCertificate', 'RevokeCertificate'];
 
 const day = 86400000;
 
@@ -62,4 +62,46 @@ export function certificateValidity(detail, now) {
   if (notBefore === null || notAfter === null) return {status, issued: false};
   return {status, issued: true, notBefore, notAfter, expired: now > notAfter,
     remainingDays: now > notAfter ? 0 : Math.floor((notAfter - now) / day)};
+}
+
+// The reasons RevokeCertificate accepts: the four the ACM user guide page
+// "Revoke an AWS Certificate Manager public certificate" lists.
+export const acmRevocationReasons = Object.freeze(['UNSPECIFIED', 'AFFILIATION_CHANGED', 'SUPERSEDED', 'CESSATION_OF_OPERATION']);
+
+async function acmCall(request, service, region, operation, input, signal) {
+  const response = await request('/', {
+    method: 'POST', signal, redirect: 'error',
+    headers: {'Content-Type': 'application/x-amz-json-' + service.jsonVersion, 'X-Simulator-Region': region,
+      'X-Amz-Target': service.targetPrefix + '.' + operation},
+    body: JSON.stringify(input),
+  });
+  const text = await response.text();
+  let output = {};
+  if (text.trim()) {
+    try {
+      output = JSON.parse(text);
+    } catch {
+      throw Error('HTTP ' + response.status);
+    }
+  }
+  if (!response.ok) throw Error(output.message || output.Message || output.__type || 'HTTP ' + response.status);
+  return output;
+}
+
+// acmCertificateAction renews or revokes one certificate and reads it again,
+// so the panel shows the stored result. RenewCertificate answers with an empty
+// body. The detail read must name the same certificate.
+export async function acmCertificateAction(request, service, region, arn, action, reason, signal) {
+  if (!certificateId(arn)) throw Error('Unknown AWS Certificate Manager certificate.');
+  if (action === 'renew') {
+    await acmCall(request, service, region, 'RenewCertificate', {CertificateArn: arn}, signal);
+  } else if (action === 'revoke') {
+    if (!acmRevocationReasons.includes(reason)) throw Error('Choose a revocation reason.');
+    await acmCall(request, service, region, 'RevokeCertificate', {CertificateArn: arn, RevocationReason: reason}, signal);
+  } else {
+    throw Error('Unknown AWS Certificate Manager action.');
+  }
+  const detail = (await acmCall(request, service, region, 'DescribeCertificate', {CertificateArn: arn}, signal)).Certificate;
+  if (detail?.CertificateArn !== arn) throw Error('Invalid AWS Certificate Manager response.');
+  return detail;
 }

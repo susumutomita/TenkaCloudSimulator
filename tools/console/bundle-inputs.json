@@ -42670,6 +42670,82 @@
       ],
       "format": "esm"
     },
+    "src/identitycenter-assignments.mjs": {
+      "bytes": 7974,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/identitycenter-assignments.jsx": {
+      "bytes": 7668,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/identitycenter-assignments.mjs",
+          "kind": "import-statement",
+          "original": "./identitycenter-assignments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/sagemaker-studio.mjs": {
       "bytes": 1738,
       "imports": [],
@@ -44855,17 +44931,27 @@
       "format": "esm"
     },
     "src/acm-certificate.mjs": {
-      "bytes": 3778,
+      "bytes": 5908,
       "imports": [],
       "format": "esm"
     },
     "src/acm-certificate.jsx": {
-      "bytes": 5484,
+      "bytes": 8162,
       "imports": [
         {
           "path": "node_modules/react/index.js",
           "kind": "import-statement",
           "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
         },
         {
           "path": "node_modules/@cloudscape-design/components/alert/index.js",
@@ -45703,7 +45789,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 105167,
+      "bytes": 105706,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46114,6 +46200,11 @@
           "path": "src/keyspaces-schema.jsx",
           "kind": "import-statement",
           "original": "./keyspaces-schema.jsx"
+        },
+        {
+          "path": "src/identitycenter-assignments.jsx",
+          "kind": "import-statement",
+          "original": "./identitycenter-assignments.jsx"
         },
         {
           "path": "src/sagemaker-studio.jsx",
@@ -51601,7 +51692,7 @@
           "bytesInOutput": 64
         },
         "src/cognito-password.mjs": {
-          "bytesInOutput": 3061
+          "bytesInOutput": 3065
         },
         "src/support-client.mjs": {
           "bytesInOutput": 3653
@@ -51619,7 +51710,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 22038
+          "bytesInOutput": 22039
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12078
@@ -51640,7 +51731,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 69198
+          "bytesInOutput": 69580
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -52059,6 +52150,12 @@
         "src/keyspaces-schema.mjs": {
           "bytesInOutput": 1808
         },
+        "src/identitycenter-assignments.jsx": {
+          "bytesInOutput": 6955
+        },
+        "src/identitycenter-assignments.mjs": {
+          "bytesInOutput": 3920
+        },
         "src/sagemaker-studio.jsx": {
           "bytesInOutput": 3908
         },
@@ -52243,10 +52340,10 @@
           "bytesInOutput": 1811
         },
         "src/acm-certificate.jsx": {
-          "bytesInOutput": 4717
+          "bytesInOutput": 7039
         },
         "src/acm-certificate.mjs": {
-          "bytesInOutput": 1714
+          "bytesInOutput": 2854
         },
         "src/appflow-runs.jsx": {
           "bytesInOutput": 2661
@@ -52402,7 +52499,7 @@
           "bytesInOutput": 14853
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8545
+          "bytesInOutput": 8546
         },
         "src/simpledb.jsx": {
           "bytesInOutput": 18922
@@ -52417,7 +52514,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4299543
+      "bytes": 4314268
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

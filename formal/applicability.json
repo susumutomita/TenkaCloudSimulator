@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "5ca9a673dcaf668e64bbbd8882c4cd71b07f9a26",
+  "base_sha": "c675d6f82d3f333952bf9500a2b565236a542f79",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "c0b10d7924f3d0175ac9b606aff4b9fa05e6adcca07bc940b83b08217ad7b761",
+      "sha256": "48a1e7cb8aea6483d1addba6c5a5479e72dd7ddb49900e2638a06482eca403f5",
       "disposition": "documentation",
       "reason": "#206: Says that Resource Explorer search includes the native stores.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "293387f658fa43860f2bb634816b6ef44412ea4fbd2b0e6df8ed4471205aa20a",
+      "sha256": "aa277ba0e4529f55860c0030cbeb3b807c687b85f999aa4999bd728229f4651d",
       "disposition": "documentation",
       "reason": "#206: Regenerated service table with the new Resource Explorer Bounds.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c12bb203c32024502f1bfb1ac0734ac29b95521662f33aa692e496e0c7faff16",
+      "sha256": "5ab6bbabb349fcf39a3e5277768142405486cab33c6c5457200a0524d059c3ac",
       "disposition": "documentation",
       "reason": "#206: One Japanese paragraph on reading native stores in Resource Explorer search.",
       "models": []
@@ -70,14 +70,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "15693aa30d6f7f5d7a3280253d350282152dea2eae5232071f8981d25d2ec935",
+      "sha256": "b274e9aea32eca97e34a617b265d07513d2b2169ea0dd3615930af19361b5c28",
       "disposition": "formal-infrastructure",
       "reason": "#206: Registers ResourceExplorerNativeInventory with its properties, limits, scope and mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "01db09d8953b9b5506b2839d2175ed434f9ab9b972b0fa8b98d6bfb925e4ff1e",
+      "sha256": "a833532cb0d31e1a299e2dd2d659d681bf364fa910f27d25c4087d83c924a385",
       "disposition": "modeled",
       "reason": "#206: Adds the ResourceExplorerInventory hook to Config; no behaviour change for other services.",
       "models": [
@@ -3091,7 +3091,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "b8a9fc476eef45928d0be6d155be38fd70976c65737b050805258d0377a6f70c",
+      "sha256": "5e2af2311c7a01415dc672fa2921d3a3fdeae2d5174b7b7ba56338e1196e9e7f",
       "disposition": "modeled",
       "reason": "#206: Rebuilt console bundle with the new example query of the search panel.",
       "models": [
@@ -4543,14 +4543,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d27313572a14dc5bf9cda711b5bec2fda95d10a42c46846adc80bba16ae668f4",
+      "sha256": "e8f6fb2bf78a726046aefb1fc57bf82fd12083a35b21dacad0f0562bf73a49f5",
       "disposition": "formal-infrastructure",
       "reason": "#206: Adds the base invariants, required mutants and source scope of ResourceExplorerNativeInventory; no other model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b0b9ff555f69ee21735faa9cea239aa23899c5ad31bca3984ebe8a9a98abf4d3",
+      "sha256": "5d2f514e6877fa3af6dcaf40c15e2f1966f94e8dd8e9452fb55eee185d337f9b",
       "disposition": "formal-infrastructure",
       "reason": "#206: Adds ResourceExplorerNativeInventory to the expected registry ids.",
       "models": []
@@ -4601,7 +4601,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "3148b9e175ba21a81536d969cc55a5531d411d246655bce510940f5bee8635be",
+      "sha256": "a3f1fd3f362c0fc973b2798f4e57d3791da66e6548b4ff072436471d01d0c2dd",
       "disposition": "modeled",
       "reason": "#206: Rebuilt bundle digests.",
       "models": [
@@ -5324,7 +5324,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b8a8fd8483f8a3d770913f093c108d6ad90de028fcef490225a1d997b77e06a3",
+      "sha256": "3e13517412cb57869900aeea0caa1129fd0312c81a7571eb3b626d2119101351",
       "disposition": "modeled",
       "reason": "#206: Rebuilt bundle inputs.",
       "models": [
