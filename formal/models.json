@@ -74319,7 +74319,7 @@
         "NoFailedRecord",
         "OnlyLiveConfigs"
       ],
-      "limits": "Checks that a recorded publication delivers to exactly the configurations naming its topic at that instant, that a failed publication records nothing, that no delivery exists without its message and that a deleted configuration keeps none. It does not model the 100-delivery page, the operator endpoint, authorization, Regions or the SQL of the SNS and catalog stores; the Go tests in internal/aws, internal/aws/catalog and internal/server cover those and do not prove refinement of this model.",
+      "limits": "Checks that a recorded publication delivers to exactly the configurations naming its topic at that instant, that a failed publication records nothing, that every delivery comes from a recorded publication and that a deleted configuration keeps none. It does not model topic deletion (a delivery keeps its own copy), the 100-delivery and 64 MiB bounds, the operator endpoint, authorization, Regions or the SQL of the SNS and catalog stores; the Go tests in internal/aws, internal/aws/catalog and internal/server cover those and do not prove refinement of this model.",
       "source_scope": [
         "internal/aws/catalog/chatbot_sink.go",
         "internal/aws/catalog/chatbot_sink_test.go",

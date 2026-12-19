@@ -119,6 +119,11 @@ func TestChatbotConfigurationsReceiveLocalSNSNotifications(t *testing.T) {
 	if list, _ := c.sink("ops", 200); strings.Join(messages(list), "|") != "west disk|cpu high" {
 		t.Fatalf("a removed topic still delivers: %v", list)
 	}
+	// Deleting the topic deletes its SNS messages; what was received stays.
+	c.sns(url.Values{"Action": {"DeleteTopic"}, "TopicArn": {quiet}}, 200)
+	if list, _ := c.sink("other", 200); strings.Join(messages(list), "|") != "other room" || list[0]["topicArn"] != quiet {
+		t.Fatalf("after the topic was deleted: %v", list)
+	}
 	// The notifications survive a restart.
 	if err := closeState(); err != nil {
 		t.Fatal(err)

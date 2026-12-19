@@ -487,6 +487,9 @@ func snsPublishTx(tx *sql.Tx, topic SNSTopic, id, message, subject string) (int,
 	// topic receive the message in this transaction; nothing is posted to a
 	// chat client.
 	if err = catalog.ChatbotDeliver(context.Background(), tx, topic.ARN, id); err != nil {
+		if errors.Is(err, catalog.ErrChatbotSinkFull) {
+			return 0, ssmFailure{"LimitExceededException", "Simulator chat notification byte limit reached."}
+		}
 		return 0, err
 	}
 	if _, err = snsRequireTopic(tx, topic.ARN); err != nil {
