@@ -39595,6 +39595,87 @@
       ],
       "format": "esm"
     },
+    "src/omics-references.mjs": {
+      "bytes": 5015,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/omics-references.jsx": {
+      "bytes": 12576,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/omics-references.mjs",
+          "kind": "import-statement",
+          "original": "./omics-references.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/backup-recovery.mjs": {
       "bytes": 9011,
       "imports": [],
@@ -49690,7 +49771,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 122095,
+      "bytes": 122518,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49866,6 +49947,11 @@
           "path": "src/gameliftstreams-groups.jsx",
           "kind": "import-statement",
           "original": "./gameliftstreams-groups.jsx"
+        },
+        {
+          "path": "src/omics-references.jsx",
+          "kind": "import-statement",
+          "original": "./omics-references.jsx"
         },
         {
           "path": "src/backup-recovery.jsx",
@@ -55422,7 +55508,7 @@
           "bytesInOutput": 234
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19823
+          "bytesInOutput": 19824
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7192
@@ -55455,7 +55541,7 @@
           "bytesInOutput": 3579
         },
         "src/ec2-vpc-native-subnets.jsx": {
-          "bytesInOutput": 10018
+          "bytesInOutput": 10019
         },
         "src/ec2-ipv4-route-prefix.mjs": {
           "bytesInOutput": 711
@@ -55467,13 +55553,13 @@
           "bytesInOutput": 4487
         },
         "src/ec2-native-subnets.mjs": {
-          "bytesInOutput": 8489
+          "bytesInOutput": 8505
         },
         "src/ec2-vpc-dns-settings.jsx": {
           "bytesInOutput": 9372
         },
         "src/ec2-vpc-dns-attributes.mjs": {
-          "bytesInOutput": 4182
+          "bytesInOutput": 4186
         },
         "src/ec2-vpc-resource-map.jsx": {
           "bytesInOutput": 8281
@@ -56052,7 +56138,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 78346
+          "bytesInOutput": 78664
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -56218,6 +56304,12 @@
         },
         "src/gameliftstreams-groups.mjs": {
           "bytesInOutput": 2143
+        },
+        "src/omics-references.jsx": {
+          "bytesInOutput": 8989
+        },
+        "src/omics-references.mjs": {
+          "bytesInOutput": 2487
         },
         "src/backup-recovery.jsx": {
           "bytesInOutput": 12964
@@ -57150,7 +57242,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4890729
+      "bytes": 4902545
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

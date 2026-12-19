@@ -3079,6 +3079,7 @@ class FormalGateTests(unittest.TestCase):
             'IVSChannelStreamKeys',
             'MediaLiveSchedule',
             'HealthImagingImports',
+            'OmicsReferenceImport',
         })
 
         for model in registry['models']:

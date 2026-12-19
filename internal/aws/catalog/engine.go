@@ -193,6 +193,9 @@ type Config struct {
 	// WorkSpaces Secure Browser network settings write in the native EC2 store,
 	// inside the writing transaction.
 	SecureBrowserNetwork func(context.Context, *sql.Tx, SecureBrowserNetwork) error
+	// OmicsObject reads one bounded local S3 object with the permissions of a
+	// HealthOmics import role inside the caller's transaction.
+	OmicsObject func(context.Context, *sql.Tx, OmicsObjectRequest) ([]byte, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -736,6 +739,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == tnbModel {
 			if err := e.tnbInit(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == omicsModel {
+			if _, err := db.Exec(omicsSchema); err != nil {
 				return nil, err
 			}
 		}

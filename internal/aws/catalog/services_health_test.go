@@ -500,9 +500,8 @@ func TestOmicsStoresLifecycle(t *testing.T) {
 
 func TestOmicsLimitsAndUnboundOperations(t *testing.T) {
 	h := healthHarness(t)
-	for i := 0; i < 5; i++ {
-		expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 200, "")
-	}
+	// The user guide allows a single reference store in each account and Region.
+	expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 200, "")
 	expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 402, "ServiceQuotaExceededException")
 	expect(t, h.rest("omics", "GET", "/runGroup/123", nil), 404, "ResourceNotFoundException")
 	expect(t, h.rest("omics", "GET", "/runGroup/abc", nil), 400, "ValidationException")

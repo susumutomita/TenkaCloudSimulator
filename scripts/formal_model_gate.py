@@ -14844,3 +14844,49 @@ REQUIRED_SOURCE_SCOPES['HealthImagingImports'] = {
     'formal/HealthImagingImports.tla',
     'formal/HealthImagingImports.cfg',
 }
+
+
+# HealthOmics reference imports: stores, import jobs, references, quotas and deletion.
+BASE_MODELS.add('OmicsReferenceImport')
+BASE_INVARIANTS['OmicsReferenceImport'] = {
+    'TypeOK',
+    'StoreQuota',
+    'ReferenceQuota',
+    'ReferencesInLiveStore',
+    'BytesMatchReferences',
+    'OnlyGoodFilesStored',
+    'JobsInLiveStore',
+    'JobStatusTruth',
+}
+REQUIRED_MUTANTS['OmicsReferenceImport'] = {
+    'CreateSecondStore',
+    'IgnoreReferenceQuota',
+    'DeleteStoreWithReferences',
+    'ImportIntoMissingStore',
+    'DeleteReferenceKeepsBytes',
+    'StoreBadFile',
+    'DeleteStoreKeepsJobs',
+    'ReportCompletedAlways',
+}
+REQUIRED_SOURCE_SCOPES['OmicsReferenceImport'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/omics.json',
+    'internal/aws/catalog/omics_references.go',
+    'internal/aws/catalog/omics_references_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/omics_bridge.go',
+    'internal/aws/omics_bridge_test.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/omics.json',
+    'test/e2e/omics_references.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/omics-references.jsx',
+    'tools/console/src/omics-references.mjs',
+    'tools/console/test/omics-references.test.mjs',
+}

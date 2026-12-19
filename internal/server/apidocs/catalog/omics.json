@@ -1,6 +1,282 @@
 {
  "components": {
   "schemas": {
+   "FileInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "contentLength": {
+      "maximum": 5497558138880,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "partSize": {
+      "maximum": 5368709120,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "s3Access": {
+      "$ref": "#/components/schemas/ReadSetS3Access"
+     },
+     "totalParts": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ImportReferenceFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAfter": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBefore": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "SUBMITTED",
+       "IN_PROGRESS",
+       "CANCELLING",
+       "CANCELLED",
+       "FAILED",
+       "COMPLETED",
+       "COMPLETED_WITH_FAILURES"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportReferenceJobItem": {
+    "additionalProperties": false,
+    "properties": {
+     "completionTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 10,
+      "type": "string"
+     },
+     "referenceStoreId": {
+      "maxLength": 36,
+      "minLength": 10,
+      "type": "string"
+     },
+     "roleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "SUBMITTED",
+       "IN_PROGRESS",
+       "CANCELLING",
+       "CANCELLED",
+       "FAILED",
+       "COMPLETED",
+       "COMPLETED_WITH_FAILURES"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "referenceStoreId",
+     "roleArn",
+     "status",
+     "creationTime"
+    ],
+    "type": "object"
+   },
+   "ImportReferenceSourceItem": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 3,
+      "type": "string"
+     },
+     "referenceId": {
+      "maxLength": 36,
+      "minLength": 10,
+      "type": "string"
+     },
+     "sourceFile": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "FINISHED",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "maxLength": 127,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "type": "object"
+   },
+   "ReadSetS3Access": {
+    "additionalProperties": false,
+    "properties": {
+     "s3Uri": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReferenceFiles": {
+    "additionalProperties": false,
+    "properties": {
+     "index": {
+      "$ref": "#/components/schemas/FileInformation"
+     },
+     "source": {
+      "$ref": "#/components/schemas/FileInformation"
+     }
+    },
+    "type": "object"
+   },
+   "ReferenceFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAfter": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBefore": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "md5": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReferenceListItem": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 127,
+      "minLength": 1,
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 10,
+      "type": "string"
+     },
+     "md5": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 3,
+      "type": "string"
+     },
+     "referenceStoreId": {
+      "maxLength": 36,
+      "minLength": 10,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "DELETING",
+       "DELETED"
+      ],
+      "type": "string"
+     },
+     "updateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "arn",
+     "referenceStoreId",
+     "md5",
+     "creationTime",
+     "updateTime"
+    ],
+    "type": "object"
+   },
    "ReferenceStoreDetail": {
     "additionalProperties": false,
     "properties": {
@@ -333,11 +609,42 @@
      "type"
     ],
     "type": "object"
+   },
+   "StartReferenceImportJobSourceItem": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 3,
+      "type": "string"
+     },
+     "sourceFile": {
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "sourceFile",
+     "name"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Omics API (2022-11-28). Every other official operation returns HTTP 501 UnknownOperationException. Run groups, run caches, sequence stores and reference stores are stored configuration records: no workflow runs, no run task, cache entry, read set, reference genome or S3 access point exists, nothing is imported, exported, activated or uploaded, and every other official operation returns UnknownOperationException with HTTP 501. A sequence store stays CREATING and holds no sequence data; run caches are ACTIVE records whose S3 location is stored without being read or written. Workflows and workflow versions are not implemented: their definitions are ZIP archives or repository references whose content the official output only returns as presigned URLs, which the simulator does not hold. Annotation stores, variant stores and their versions are not implemented: a store needs a reference genome that only an import job can create. Shares, S3 access policies, multipart read set uploads and every start, cancel and job operation are not implemented either. Identifiers are numeric as the official patterns require (10 digits). When the request carries its idempotency token (requestId, clientToken) the identifier is derived from the token and operation, so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. Resource counts per Region (25 run groups, 25 run caches, 15 sequence stores, 5 reference stores) are local limits. s3AccessConfig of a sequence store is refused because it would create an S3 access point. sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted, as documented) are stored without contacting KMS or S3, and S3 locations (cacheS3Location, fallbackLocation) must be s3://bucket with an optional prefix, which the official pattern states but RE2 cannot enforce. ListSequenceStores filters by name and status and ListReferenceStores by name, with the created and updated time bounds refused. Deleting a store or a run group deletes the record without a read set, reference or run check because none can exist.",
+  "description": "Bounded simulator subset of the official Amazon Omics API (2022-11-28). Every other official operation returns HTTP 501 UnknownOperationException. Reference genomes are imported for real from the simulator's own S3 store: StartReferenceImportJob reads each source file with the import role, which must be a local IAM role of this account that trusts omics.amazonaws.com and whose policies allow s3:GetObject on the object in a bucket of the request's Region. Each plain FASTA file (an extension the user guide lists, LF line endings, unique sequence names, sequence letters only, equal line lengths within a sequence, at most 8 MiB and 10,000 sequences: simulator bounds) becomes an ACTIVE reference with the MD5 of the file and a computed FASTA index (.fai); compressed (bgzip or gzip) files and files that fail these checks fail their source with a status message. The job finishes inside the request that starts it, so Start already answers COMPLETED, COMPLETED_WITH_FAILURES or FAILED and SUBMITTED, IN_PROGRESS and CANCELLING are never observed. GetReference returns the stored bytes of the SOURCE file or the computed INDEX file in parts of 104,857,600 bytes (the part size the user guide shows), so every file has one part; a part number beyond the file or an unsatisfiable range (a-b, a- or -n, the forms the model's Range pattern admits) answers RangeNotSatisfiableException. GetReferenceMetadata, ListReferences (filters name and md5), GetReferenceImportJob and ListReferenceImportJobs (filter status) read the stored records; the createdAfter and createdBefore filters are refused. DeleteReference removes the reference and its bytes, and DeleteReferenceStore is refused with ConflictException while the store holds references, as the user guide states; deleting a store also deletes its import job records. StartReferenceImportJob checks omics:StartReferenceImportJob on the reference store, iam:PassRole on the role and, when a source carries tags, omics:TagResource on the reference store, the dependent actions the service authorization reference lists; the tagged create operations of run groups, run caches and stores check omics:TagResource as well. Its clientToken returns the same job for the same request for 24 hours and is refused with ValidationException when reused with other parameters. Documented quotas are enforced per Region: one reference store (the user guide), 20 sequence stores and 50 references per reference store (Service quotas and endpoints for AWS HealthOmics); a full store refuses a new job with ServiceQuotaExceededException and a job that would pass the quota fails its remaining sources. Stores created by an earlier release beyond these quotas stay readable and deletable. Run groups, run caches and sequence stores are stored configuration records: no workflow runs, no run task or cache entry exists, and a sequence store stays CREATING and holds no read sets. Workflows and runs are not implemented because they need a WDL, Nextflow or CWL engine; read sets, their import, export, activation and multipart upload, sequence store S3 access, shares and S3 access policies are not implemented either. Variant stores and annotation stores have not been open to new customers since November 7, 2025 (Document history for the HealthOmics User Guide), so they are not offered. Every operation that is not bound returns UnknownOperationException with HTTP 501. Identifiers are numeric as the official patterns require (10 digits). Run group, run cache and sequence store creates derive the identifier from their idempotency token (requestId, clientToken), so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. s3AccessConfig of a sequence store is refused because it would create an S3 access point; sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted) are stored without contacting KMS or S3, and S3 locations must be s3://bucket with an optional prefix. ListSequenceStores filters by name and status and ListReferenceStores by name, with the time bounds refused. Tags can't contain control characters, and import jobs, which have no ARN in AWS, are not tagging targets. ListReferences and ListReferenceImportJobs return at most 100 items per page by default, a simulator choice within the model's 1 to 100. The sources read and every simulator decision are listed in docs/aws-omics.md.",
   "title": "AWS HealthOmics (simulator catalog)",
   "version": "2022-11-28"
  },
@@ -349,10 +656,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -465,10 +774,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -518,10 +829,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -598,16 +911,760 @@
     ]
    }
   },
+  "/referencestore/{referenceStoreId}/importjob": {
+   "post": {
+    "operationId": "omicsStartReferenceImportJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "omics",
+       "enum": [
+        "omics"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "referenceStoreId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 127,
+          "minLength": 1,
+          "type": "string"
+         },
+         "roleArn": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         },
+         "sources": {
+          "items": {
+           "$ref": "#/components/schemas/StartReferenceImportJobSourceItem"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "roleArn",
+         "sources"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "creationTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "id": {
+           "maxLength": 36,
+           "minLength": 10,
+           "type": "string"
+          },
+          "referenceStoreId": {
+           "maxLength": 36,
+           "minLength": 10,
+           "type": "string"
+          },
+          "roleArn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "SUBMITTED",
+            "IN_PROGRESS",
+            "CANCELLING",
+            "CANCELLED",
+            "FAILED",
+            "COMPLETED",
+            "COMPLETED_WITH_FAILURES"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartReferenceImportJob",
+    "tags": [
+     "AWS HealthOmics"
+    ]
+   }
+  },
+  "/referencestore/{referenceStoreId}/importjob/{id}": {
+   "get": {
+    "operationId": "omicsGetReferenceImportJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "omics",
+       "enum": [
+        "omics"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "referenceStoreId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "completionTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "creationTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "id": {
+           "maxLength": 36,
+           "minLength": 10,
+           "type": "string"
+          },
+          "referenceStoreId": {
+           "maxLength": 36,
+           "minLength": 10,
+           "type": "string"
+          },
+          "roleArn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "sources": {
+           "items": {
+            "$ref": "#/components/schemas/ImportReferenceSourceItem"
+           },
+           "type": "array"
+          },
+          "status": {
+           "enum": [
+            "SUBMITTED",
+            "IN_PROGRESS",
+            "CANCELLING",
+            "CANCELLED",
+            "FAILED",
+            "COMPLETED",
+            "COMPLETED_WITH_FAILURES"
+           ],
+           "type": "string"
+          },
+          "statusMessage": {
+           "maxLength": 127,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetReferenceImportJob",
+    "tags": [
+     "AWS HealthOmics"
+    ]
+   }
+  },
+  "/referencestore/{referenceStoreId}/importjobs": {
+   "post": {
+    "operationId": "omicsListReferenceImportJobs",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "omics",
+       "enum": [
+        "omics"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 6144,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "referenceStoreId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filter": {
+          "$ref": "#/components/schemas/ImportReferenceFilter"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "importJobs": {
+           "items": {
+            "$ref": "#/components/schemas/ImportReferenceJobItem"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 6144,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListReferenceImportJobs",
+    "tags": [
+     "AWS HealthOmics"
+    ]
+   }
+  },
+  "/referencestore/{referenceStoreId}/reference/{id}": {
+   "delete": {
+    "operationId": "omicsDeleteReference",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "omics",
+       "enum": [
+        "omics"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "referenceStoreId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteReference",
+    "tags": [
+     "AWS HealthOmics"
+    ]
+   },
+   "get": {
+    "operationId": "omicsGetReference",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "omics",
+       "enum": [
+        "omics"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "file",
+      "schema": {
+       "enum": [
+        "SOURCE",
+        "INDEX"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "partNumber",
+      "schema": {
+       "maximum": 10000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Range",
+      "schema": {
+       "maxLength": 127,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "referenceStoreId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetReference",
+    "tags": [
+     "AWS HealthOmics"
+    ]
+   }
+  },
+  "/referencestore/{referenceStoreId}/reference/{id}/metadata": {
+   "get": {
+    "operationId": "omicsGetReferenceMetadata",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "omics",
+       "enum": [
+        "omics"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "referenceStoreId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 127,
+           "minLength": 1,
+           "type": "string"
+          },
+          "creationJobId": {
+           "maxLength": 127,
+           "minLength": 1,
+           "type": "string"
+          },
+          "creationTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "creationType": {
+           "enum": [
+            "IMPORT"
+           ],
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "files": {
+           "$ref": "#/components/schemas/ReferenceFiles"
+          },
+          "id": {
+           "maxLength": 36,
+           "minLength": 10,
+           "type": "string"
+          },
+          "md5": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "name": {
+           "maxLength": 255,
+           "minLength": 3,
+           "type": "string"
+          },
+          "referenceStoreId": {
+           "maxLength": 36,
+           "minLength": 10,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "ACTIVE",
+            "DELETING",
+            "DELETED"
+           ],
+           "type": "string"
+          },
+          "updateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetReferenceMetadata",
+    "tags": [
+     "AWS HealthOmics"
+    ]
+   }
+  },
+  "/referencestore/{referenceStoreId}/references": {
+   "post": {
+    "operationId": "omicsListReferences",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "omics",
+       "enum": [
+        "omics"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 6144,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "referenceStoreId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filter": {
+          "$ref": "#/components/schemas/ReferenceFilter"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 6144,
+           "minLength": 1,
+           "type": "string"
+          },
+          "references": {
+           "items": {
+            "$ref": "#/components/schemas/ReferenceListItem"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListReferences",
+    "tags": [
+     "AWS HealthOmics"
+    ]
+   }
+  },
   "/referencestores": {
    "post": {
     "operationId": "omicsListReferenceStores",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -693,10 +1750,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -766,10 +1825,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -895,10 +1956,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -940,10 +2003,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1056,10 +2121,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1133,10 +2200,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1215,10 +2284,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1331,10 +2402,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1376,10 +2449,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1480,10 +2555,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1563,10 +2640,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1742,10 +2821,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1795,10 +2876,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -1925,10 +3008,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -2099,10 +3184,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -2188,10 +3275,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -2255,10 +3344,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -2317,10 +3408,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "omics",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "omics",
        "enum": [
         "omics"
        ],
@@ -2399,7 +3492,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Omics API (2022-11-28). Every other official operation returns HTTP 501 UnknownOperationException. Run groups, run caches, sequence stores and reference stores are stored configuration records: no workflow runs, no run task, cache entry, read set, reference genome or S3 access point exists, nothing is imported, exported, activated or uploaded, and every other official operation returns UnknownOperationException with HTTP 501. A sequence store stays CREATING and holds no sequence data; run caches are ACTIVE records whose S3 location is stored without being read or written. Workflows and workflow versions are not implemented: their definitions are ZIP archives or repository references whose content the official output only returns as presigned URLs, which the simulator does not hold. Annotation stores, variant stores and their versions are not implemented: a store needs a reference genome that only an import job can create. Shares, S3 access policies, multipart read set uploads and every start, cancel and job operation are not implemented either. Identifiers are numeric as the official patterns require (10 digits). When the request carries its idempotency token (requestId, clientToken) the identifier is derived from the token and operation, so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. Resource counts per Region (25 run groups, 25 run caches, 15 sequence stores, 5 reference stores) are local limits. s3AccessConfig of a sequence store is refused because it would create an S3 access point. sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted, as documented) are stored without contacting KMS or S3, and S3 locations (cacheS3Location, fallbackLocation) must be s3://bucket with an optional prefix, which the official pattern states but RE2 cannot enforce. ListSequenceStores filters by name and status and ListReferenceStores by name, with the created and updated time bounds refused. Deleting a store or a run group deletes the record without a read set, reference or run check because none can exist.",
+   "description": "Bounded simulator subset of the official Amazon Omics API (2022-11-28). Every other official operation returns HTTP 501 UnknownOperationException. Reference genomes are imported for real from the simulator's own S3 store: StartReferenceImportJob reads each source file with the import role, which must be a local IAM role of this account that trusts omics.amazonaws.com and whose policies allow s3:GetObject on the object in a bucket of the request's Region. Each plain FASTA file (an extension the user guide lists, LF line endings, unique sequence names, sequence letters only, equal line lengths within a sequence, at most 8 MiB and 10,000 sequences: simulator bounds) becomes an ACTIVE reference with the MD5 of the file and a computed FASTA index (.fai); compressed (bgzip or gzip) files and files that fail these checks fail their source with a status message. The job finishes inside the request that starts it, so Start already answers COMPLETED, COMPLETED_WITH_FAILURES or FAILED and SUBMITTED, IN_PROGRESS and CANCELLING are never observed. GetReference returns the stored bytes of the SOURCE file or the computed INDEX file in parts of 104,857,600 bytes (the part size the user guide shows), so every file has one part; a part number beyond the file or an unsatisfiable range (a-b, a- or -n, the forms the model's Range pattern admits) answers RangeNotSatisfiableException. GetReferenceMetadata, ListReferences (filters name and md5), GetReferenceImportJob and ListReferenceImportJobs (filter status) read the stored records; the createdAfter and createdBefore filters are refused. DeleteReference removes the reference and its bytes, and DeleteReferenceStore is refused with ConflictException while the store holds references, as the user guide states; deleting a store also deletes its import job records. StartReferenceImportJob checks omics:StartReferenceImportJob on the reference store, iam:PassRole on the role and, when a source carries tags, omics:TagResource on the reference store, the dependent actions the service authorization reference lists; the tagged create operations of run groups, run caches and stores check omics:TagResource as well. Its clientToken returns the same job for the same request for 24 hours and is refused with ValidationException when reused with other parameters. Documented quotas are enforced per Region: one reference store (the user guide), 20 sequence stores and 50 references per reference store (Service quotas and endpoints for AWS HealthOmics); a full store refuses a new job with ServiceQuotaExceededException and a job that would pass the quota fails its remaining sources. Stores created by an earlier release beyond these quotas stay readable and deletable. Run groups, run caches and sequence stores are stored configuration records: no workflow runs, no run task or cache entry exists, and a sequence store stays CREATING and holds no read sets. Workflows and runs are not implemented because they need a WDL, Nextflow or CWL engine; read sets, their import, export, activation and multipart upload, sequence store S3 access, shares and S3 access policies are not implemented either. Variant stores and annotation stores have not been open to new customers since November 7, 2025 (Document history for the HealthOmics User Guide), so they are not offered. Every operation that is not bound returns UnknownOperationException with HTTP 501. Identifiers are numeric as the official patterns require (10 digits). Run group, run cache and sequence store creates derive the identifier from their idempotency token (requestId, clientToken), so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. s3AccessConfig of a sequence store is refused because it would create an S3 access point; sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted) are stored without contacting KMS or S3, and S3 locations must be s3://bucket with an optional prefix. ListSequenceStores filters by name and status and ListReferenceStores by name, with the time bounds refused. Tags can't contain control characters, and import jobs, which have no ARN in AWS, are not tagging targets. ListReferences and ListReferenceImportJobs return at most 100 items per page by default, a simulator choice within the model's 1 to 100. The sources read and every simulator decision are listed in docs/aws-omics.md.",
    "name": "AWS HealthOmics"
   }
  ],
