@@ -76,6 +76,8 @@ type Config struct {
 	// GameLiftStreamsContent finds a GameLift Streams application's
 	// executable in the local S3 store inside the create transaction.
 	GameLiftStreamsContent GameLiftStreamsContent
+	// MedicalImagingS3 is the trusted local S3 and IAM bridge for HealthImaging import jobs.
+	MedicalImagingS3 *MedicalImagingObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -147,6 +149,10 @@ type Config struct {
 	// ValidatePCS checks the subnets, security groups and instance profile of a
 	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
 	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
+	// M2Network resolves the subnets and security groups of an AWS Mainframe
+	// Modernization runtime environment in the native EC2 store, inside the
+	// creating transaction, and returns their VPC.
+	M2Network func(ctx context.Context, tx *sql.Tx, region string, subnets, groups []string) (string, error)
 	// DataPipelineRole resolves a local native IAM role that trusts
 	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
 	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
@@ -191,6 +197,9 @@ type Config struct {
 	// WorkSpaces Secure Browser network settings write in the native EC2 store,
 	// inside the writing transaction.
 	SecureBrowserNetwork func(context.Context, *sql.Tx, SecureBrowserNetwork) error
+	// OmicsObject reads one bounded local S3 object with the permissions of a
+	// HealthOmics import role inside the caller's transaction.
+	OmicsObject func(context.Context, *sql.Tx, OmicsObjectRequest) ([]byte, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -585,6 +594,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "m2" {
+			if _, err := db.Exec(m2Schema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -697,6 +711,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "iotsitewise" {
+			if _, err := db.Exec(siteWiseSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "mq" {
 			if _, err := db.Exec(mqSchema); err != nil {
 				return nil, err
@@ -737,6 +756,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == omicsModel {
+			if _, err := db.Exec(omicsSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -772,8 +796,18 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == miModel {
+			if _, err := db.Exec(miSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == evsModel {
 			if _, err := db.Exec(evsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == wsiModel {
+			if _, err := db.Exec(wsiSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -874,6 +908,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["rds"] || seen["rds-data"] {
 		if _, err := db.Exec(auroraSQLSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["medialive"] {
+		if _, err := db.Exec(medialiveScheduleSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1395,6 +1434,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
+			if b.spec.Model == miModel && !miRegions[region] {
+				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
+			}
 			return region, nil
 		}
 	}
@@ -1403,7 +1445,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == chimeMeetingsModel || b.spec.Model == chimeMessagingModel || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == chimeMeetingsModel || b.spec.Model == chimeMessagingModel || b.spec.Model == "medialive" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // denial is the code and status an identity policy refusal of op is answered
@@ -1661,6 +1703,10 @@ func (b *binding) status(code, kind string) int {
 	// internal failure answers the internal family.
 	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
 		return http.StatusBadRequest
+	}
+	// The WorkSpaces Instances API reference gives each exception its status.
+	if status, ok := wsiStatus[code]; ok && b.spec.Model == wsiModel {
+		return status
 	}
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest

@@ -3075,6 +3075,13 @@ class FormalGateTests(unittest.TestCase):
             'GameLiftStreamsAssociations',
             'MediaConnectFlows',
             'MediaPackageOrigins',
+            'WorkspacesInstancesLifecycle',
+            'IVSChannelStreamKeys',
+            'MediaLiveSchedule',
+            'HealthImagingImports',
+            'OmicsReferenceImport',
+            'M2ApplicationVersions',
+            'SiteWiseAssets',
             'ChimeSDKSessions',
         })
 
