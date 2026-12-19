@@ -45517,6 +45517,57 @@
       ],
       "format": "esm"
     },
+    "src/workspaces-native.mjs": {
+      "bytes": 6133,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/workspaces-native.jsx": {
+      "bytes": 5922,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/workspaces-native.mjs",
+          "kind": "import-statement",
+          "original": "./workspaces-native.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15522,
       "imports": [
@@ -48301,7 +48352,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 115718,
+      "bytes": 115923,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49002,6 +49053,16 @@
           "path": "src/connect-tasks.mjs",
           "kind": "import-statement",
           "original": "./connect-tasks.mjs"
+        },
+        {
+          "path": "src/workspaces-native.jsx",
+          "kind": "import-statement",
+          "original": "./workspaces-native.jsx"
+        },
+        {
+          "path": "src/workspaces-native.mjs",
+          "kind": "import-statement",
+          "original": "./workspaces-native.mjs"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -53863,7 +53924,7 @@
           "bytesInOutput": 234
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19816
+          "bytesInOutput": 19817
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7192
@@ -53992,13 +54053,13 @@
           "bytesInOutput": 27282
         },
         "src/ec2-vpc-internet-gateways.jsx": {
-          "bytesInOutput": 10603
+          "bytesInOutput": 10604
         },
         "src/ec2-vpc-delete-review.jsx": {
           "bytesInOutput": 9743
         },
         "src/elb.mjs": {
-          "bytesInOutput": 4308
+          "bytesInOutput": 4316
         },
         "src/ec2-vpc-delete.mjs": {
           "bytesInOutput": 7188
@@ -54493,7 +54554,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 75106
+          "bytesInOutput": 75176
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55143,6 +55204,12 @@
         "src/connect-tasks.mjs": {
           "bytesInOutput": 5279
         },
+        "src/workspaces-native.jsx": {
+          "bytesInOutput": 4906
+        },
+        "src/workspaces-native.mjs": {
+          "bytesInOutput": 3321
+        },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12370
         },
@@ -55477,7 +55544,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4681119
+      "bytes": 4689426
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

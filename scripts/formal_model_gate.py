@@ -13913,3 +13913,46 @@ REQUIRED_SOURCE_SCOPES['AuroraClusterData'] = {
     'formal/AuroraClusterData.tla',
     'formal/AuroraClusterData.cfg',
 }
+
+# Amazon WorkSpaces directories and WorkSpaces: quota, deregistration, AutoStop actions, denials, termination and Region isolation.
+BASE_MODELS.add('WorkSpacesLifecycle')
+BASE_INVARIANTS['WorkSpacesLifecycle'] = {
+    'TypeOK',
+    'QuotaRespected',
+    'NoOrphans',
+    'AutoStopOnly',
+    'DeniedChangesNothing',
+    'TerminatedIsFinal',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['WorkSpacesLifecycle'] = {
+    'SkipWorkSpacesQuota',
+    'DeregisterWithLiveWorkSpaces',
+    'StopAlwaysOnWorkSpace',
+    'AcceptImplicitDeny',
+    'IgnoreExplicitDeny',
+    'RestartTerminatedWorkSpace',
+    'UseDirectoryAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['WorkSpacesLifecycle'] = {
+    'internal/aws/catalog/workspaces_native.go',
+    'internal/aws/catalog/workspaces_directory.go',
+    'internal/aws/catalog/workspaces_bundle.go',
+    'internal/aws/catalog/workspaces_lifecycle.go',
+    'internal/aws/catalog/workspaces_native_test.go',
+    'internal/aws/workspaces_references.go',
+    'internal/aws/workspaces_references_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/models/workspaces.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/workspaces.json',
+    'test/e2e/workspaces_lifecycle.py',
+    'tools/console/src/workspaces-native.jsx',
+    'tools/console/src/workspaces-native.mjs',
+    'tools/console/test/workspaces-native.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/aws/catalog/openapi_test.go',
+}

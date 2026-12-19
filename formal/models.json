@@ -70159,6 +70159,123 @@
           "expect_invariant": "TypeOK"
         }
       ]
+    },
+    {
+      "id": "WorkSpacesLifecycle",
+      "model": "formal/WorkSpacesLifecycle.tla",
+      "config": "formal/WorkSpacesLifecycle.cfg",
+      "bounds": "One directory, two WorkSpaces identifiers, a quota of one live WorkSpace, two running modes, a home and a peer Region, three IAM decisions per request and settle steps for the engine clock.",
+      "properties": [
+        "TypeOK",
+        "QuotaRespected",
+        "NoOrphans",
+        "AutoStopOnly",
+        "DeniedChangesNothing",
+        "TerminatedIsFinal",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks the documented WorkSpaces quota, deregistration only without live WorkSpaces, start and stop only for AutoStop WorkSpaces, that a denied request changes nothing, that termination is final and that a peer Region cannot use this Region's directory. It abstracts the HTTP wire, SQLite, images, bundles, paging and the console, which the Go tests and the boto3 script exercise; it is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/workspaces_native.go",
+        "internal/aws/catalog/workspaces_directory.go",
+        "internal/aws/catalog/workspaces_bundle.go",
+        "internal/aws/catalog/workspaces_lifecycle.go",
+        "internal/aws/catalog/workspaces_native_test.go",
+        "internal/aws/workspaces_references.go",
+        "internal/aws/workspaces_references_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/models/workspaces.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/workspaces.json",
+        "test/e2e/workspaces_lifecycle.py",
+        "tools/console/src/workspaces-native.jsx",
+        "tools/console/src/workspaces-native.mjs",
+        "tools/console/test/workspaces-native.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/aws/catalog/openapi_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "SkipWorkSpacesQuota",
+          "edits": [
+            {
+              "old": "/\\ LiveCount < Quota",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaRespected"
+        },
+        {
+          "id": "DeregisterWithLiveWorkSpaces",
+          "edits": [
+            {
+              "old": "/\\ \\A w \\in WS : ~Live(w)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "StopAlwaysOnWorkSpace",
+          "edits": [
+            {
+              "old": "Allowed(d) /\\ mode[w] = \"AUTO_STOP\" /\\ ws[w] = \"available\"",
+              "new": "Allowed(d) /\\ ws[w] = \"available\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AutoStopOnly"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "Allowed(d) == d = \"allow\"",
+              "new": "Allowed(d) == d # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "Allowed(d) == d = \"allow\"",
+              "new": "Allowed(d) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "RestartTerminatedWorkSpace",
+          "edits": [
+            {
+              "old": "ws[w] = \"stopped\" THEN",
+              "new": "ws[w] \\in {\"stopped\", \"terminated\"} THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminatedIsFinal"
+        },
+        {
+          "id": "UseDirectoryAcrossRegions",
+          "edits": [
+            {
+              "old": "/\\ r = \"home\" /\\",
+              "new": "/\\ TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

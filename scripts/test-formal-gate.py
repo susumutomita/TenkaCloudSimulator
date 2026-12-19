@@ -3059,6 +3059,7 @@ class FormalGateTests(unittest.TestCase):
             'CloudWANPolicyAttachments',
             'GameLiftAnywhereHosting',
             'AuroraClusterData',
+            'WorkSpacesLifecycle',
         })
 
         for model in registry['models']:

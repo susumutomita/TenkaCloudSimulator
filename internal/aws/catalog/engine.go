@@ -180,6 +180,10 @@ type Config struct {
 	// GameLift Servers can read a build zip file in the local S3 store with
 	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
 	GameLiftBuildObject func(context.Context, *sql.Tx, GameLiftBuildObjectRequest) error
+	// WorkSpacesReferences reads the native IAM role workspaces_DefaultRole
+	// and the EC2 subnets of a WorkSpaces directory registration inside the
+	// writing transaction.
+	WorkSpacesReferences WorkSpacesReferences
 }
 
 // binding joins one reviewed specification with its official model.
@@ -556,6 +560,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "workspaces" {
+			if err := e.initWorkSpaces(); err != nil {
 				return nil, err
 			}
 		}
@@ -1624,7 +1633,7 @@ func accessDeniedIsBadRequest(model string) bool {
 	switch model {
 	// The IAM Identity Center API reference documents AccessDeniedException
 	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, "kendra", fraudService, "keyspaces", fwModel, ssoModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
 		return true
 	}
 	return false
