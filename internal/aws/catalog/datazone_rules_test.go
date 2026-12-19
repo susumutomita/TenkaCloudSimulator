@@ -647,3 +647,35 @@ func dzSeed(t *testing.T, h *harness) *dzWorld {
 	)
 	return w
 }
+
+// The served reference must route an unsigned Scalar "Send": DataZone paths
+// (/v2/domains/...) are shared REST paths, and without the required
+// X-Simulator-Service default the request reached the S3 path-style router.
+func TestDataZoneServedReferenceRoutesUnsignedRequests(t *testing.T) {
+	h := newHarness(t, dataZone)
+	paths := h.engine.OpenAPI()["datazone"]["paths"].(map[string]any)
+	checked := 0
+	for path, entry := range paths {
+		for method, raw := range entry.(map[string]any) {
+			params, _ := raw.(map[string]any)["parameters"].([]any)
+			found := false
+			for _, p := range params {
+				p := p.(map[string]any)
+				if p["name"] != "X-Simulator-Service" {
+					continue
+				}
+				found = true
+				if p["required"] != true || p["example"] != "datazone" || p["schema"].(map[string]any)["default"] != "datazone" {
+					t.Fatalf("%s %s does not route an unsigned request: %v", method, path, p)
+				}
+			}
+			if !found {
+				t.Fatalf("%s %s has no routing header", method, path)
+			}
+			checked++
+		}
+	}
+	if checked < 33 {
+		t.Fatalf("only %d operations in the reference", checked)
+	}
+}

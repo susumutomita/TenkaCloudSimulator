@@ -12484,6 +12484,7 @@ REQUIRED_MUTANTS['DataZoneSubscriptions'] = {
     'IgnoreDecision',
 }
 REQUIRED_SOURCE_SCOPES['DataZoneSubscriptions'] = {
+    'internal/aws/catalog/openapi.go',
     'test/e2e/aws_catalog_fixtures.py',
     'formal/DataZoneSubscriptions.cfg',
     'formal/DataZoneSubscriptions.tla',
