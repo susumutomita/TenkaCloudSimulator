@@ -1,102 +1,102 @@
 {
   "version": 1,
-  "base_sha": "db4651e96b696cd8e88c395d2771055e0c5ec1cb",
+  "base_sha": "d222824163b34464371e75f476a3bdb8d822099c",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c3e8343d9f7cd4010efbe089004afc88acd5f86e4dae59e02be60532b91a5f56",
+      "sha256": "c5fd702aa37ae32b271e53a4387bb840c2d69cf62f2769e95f9fb36f216bd639",
       "disposition": "formal-infrastructure",
-      "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
+      "reason": "Appends the Storage Gateway console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "e8ae9dc4ce48e810543668bbee448710dbfd7f560e7fce356c7409e4f0bd455b",
+      "sha256": "26f69f70ce970d96cf8c71583a49b3674b8f9e87c0f6629c4c83375e9dc16c61",
       "disposition": "documentation",
-      "reason": "#179: Documents Amazon Personalize dataset import jobs, Popularity-Count solutions and versions, campaigns and GetRecommendations, their limits and refusals, or regenerates the catalog service table from the updated Bounds.",
+      "reason": "Adds one line linking the AWS Storage Gateway document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "bf36afd14adc24c0d636bbcd1e57fe682a5146012d5a160bbedb6262bfc99e16",
+      "sha256": "ef592f63b1c15fa5cc7fa7ffba1e64b16adc9e08beba3c54cf605e018aceddc1",
       "disposition": "documentation",
-      "reason": "#179: Documents Amazon Personalize dataset import jobs, Popularity-Count solutions and versions, campaigns and GetRecommendations, their limits and refusals, or regenerates the catalog service table from the updated Bounds.",
+      "reason": "Regenerated catalog service table with the Storage Gateway operations and bounds.",
       "models": []
     },
     {
-      "path": "docs/aws-personalize.md",
-      "sha256": "4d2bde829fa1302d4060c2f21cacdf4c48781d455945d7a38654230e54f71b93",
+      "path": "docs/aws-storagegateway.md",
+      "sha256": "752afc9e5e5795045eff5c93135855e4adbc04c06cef6c6530d1ca3d24dff497",
       "disposition": "documentation",
-      "reason": "#179: Documents Amazon Personalize dataset import jobs, Popularity-Count solutions and versions, campaigns and GetRecommendations, their limits and refusals, or regenerates the catalog service table from the updated Bounds.",
+      "reason": "Documents the Storage Gateway local appliance, operations, limits, errors, authorization and what is not delivered for #279.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "89ed1638bd1b85f2703572f23c95d083e355b78b3ee4813626b55904f4397ea5",
+      "sha256": "a1386020fa80245d6635357d566853eb05a904e883c68cf024f998ef5128d878",
       "disposition": "documentation",
-      "reason": "#179: Documents Amazon Personalize dataset import jobs, Popularity-Count solutions and versions, campaigns and GetRecommendations, their limits and refusals, or regenerates the catalog service table from the updated Bounds.",
+      "reason": "Adds one Japanese paragraph on the Storage Gateway local appliance.",
       "models": []
     },
     {
-      "path": "formal/PersonalizePopularity.cfg",
-      "sha256": "b90cecb950a92faaab2b94ecb57fbbb63fea6486d4ed4bf530100b74ba53baed",
+      "path": "formal/StorageGatewayAppliance.cfg",
+      "sha256": "5beaa47041fbc13b7d13473de345fab4b1d02d4a7423b2adc45d444690537fbd",
       "disposition": "modeled",
-      "reason": "#179: The finite model and its configuration for the Amazon Personalize import, training, campaign and recommendation workflow.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "formal/PersonalizePopularity.tla",
-      "sha256": "fe97924036159d33577807caad697b7591f52c127f5116d18b6f766524fa7fa8",
+      "path": "formal/StorageGatewayAppliance.tla",
+      "sha256": "313edb7a4169554062c0fcebbc06b2baf9ab8f9fa73ed8a1928b5b77954f4f7b",
       "disposition": "modeled",
-      "reason": "#179: The finite model and its configuration for the Amazon Personalize import, training, campaign and recommendation workflow.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "c6372d28c3da39e2b5276ce97880dd172b47b3d8e85d1e4f5643ae42a36ebc4c",
+      "sha256": "895047f289f7d05d13ce7599fb2b46e63f22d428112ad917e1ee53bf5f92b44b",
       "disposition": "formal-infrastructure",
-      "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
+      "reason": "Registers the StorageGatewayAppliance model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "67acd910c17085cd812af575cbe2168ccbeb06b59722dbce79fd85381e4eea7b",
+      "sha256": "0aec48a5e99f911b9782b8b178a785044356612d3416060f13e7c6a044555c5b",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, CodeStarBranchNotificationDelivery, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, PCSQueueAssociations, StandaloneAccountProfile, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, MQBrokerLifecycle, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, LightsailRecords, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1173,52 +1173,28 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/personalize-runtime.json",
-      "sha256": "fc05541ac1dfcaf19f9da5c97b228a1db4c777d6e41daf0745c034579fee2b5c",
+      "path": "internal/aws/catalog/models/storagegateway.json",
+      "sha256": "df7dc32929939ce3b6dfa6dd518db456b95887e96517ccd914cdad2feb9f0487",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
-      "models": [
-        {
-          "id": "PersonalizePopularity",
-          "properties": [
-            "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
-          ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/personalize.json",
-      "sha256": "8f90e2e10c46902d451c7545f95daf30015e3ce1360d69adf7de56d5a6614533",
-      "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle also scopes, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1240,76 +1216,108 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/personalize.go",
-      "sha256": "5b793e3625d5544ec4b093c64d72afb95b6d5ec161dd63124eeb74684f58e27e",
+      "path": "internal/aws/catalog/securityir.go",
+      "sha256": "5ba8c58c5d3d336aa6f3af1b4260a17f2bfa98bc1e7419a37e228183be50438a",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "SecurityIRCases",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/personalize_test.go",
-      "sha256": "39f9dc28adf929a42f5bdc820d9a0b5af863f38c9f0a899731b825f6edbb88c4",
-      "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
-      "models": [
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
         {
-          "id": "PersonalizePopularity",
+          "id": "OutpostsSiteInventory",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        },
+        {
+          "id": "EntityResolutionMatching",
+          "properties": [
+            "TypeOK",
+            "SameKeySameGroup",
+            "IsolatedStaysAlone",
+            "GroupIsEarliest",
+            "RefusalFrame",
+            "ResubmitFrame",
+            "RecordCap",
+            "NoDanglingSchema",
+            "DeleteClears",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "DataExchangeAssets",
+          "properties": [
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
+          ],
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "d2417914306f9906badf66558970e2844bbbb47015e916fd5f5e0e26c670491e",
+      "sha256": "9bc2415e6d050c624f0285fd8987bc77d045e229940c8feeb5707fa3943958c7",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, SESLocalDomainProof, Cloud9Memberships, BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, RePostAccessBoundary, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, AppRunnerServiceLifecycle, SageMakerStudio, ImageBuilderLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2196,28 +2204,28 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/semantics.go",
-      "sha256": "6623ea2730a07ab3cd1cfa8fcdc5aaadebfc0bc60f93655cbf4e1ed412ff5e40",
+      "path": "internal/aws/catalog/services_data.go",
+      "sha256": "080ad52e44084c21aa4132b7b814adefdf49a1303bba1e3a27063cd0843071c7",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, ECSTaskRevisionLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, PCSQueueAssociations, StandaloneAccountProfile, FirehoseS3Delivery, KinesisStreamRecords, ConductorPricingMembership, ConductorGroupBilling, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, VerifiedPermissionsDecision, ACMCertificates, ResourceExplorerSearch, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, MWAAEnvironmentRules, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, MarketplaceChangeSets, DataSyncExecutions also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2239,225 +2247,6 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "ECSTaskRevisionLifecycle",
-          "properties": [
-            "CommitRequiresAdmission",
-            "HistoryImmutable",
-            "RevisionIdentity",
-            "CleanupExact",
-            "TypeOK"
-          ],
-          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
-        },
-        {
-          "id": "SARPolicyAuthorizationTarget",
-          "properties": [
-            "TypeOK",
-            "ResolvedParentTarget",
-            "NoUnpermittedEffects",
-            "PermittedBehavior",
-            "ReadPreservesStoredPolicy"
-          ],
-          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
-        },
-        {
-          "id": "RDSPrivatePostgresTopology",
-          "properties": [
-            "TypeOK",
-            "LocalStartupRequired",
-            "AuthorityBeforeNative",
-            "LegacyConfigurationPreserved",
-            "OwnedTopologyBeforeWrite",
-            "AtomicRefusal",
-            "ConfigurationOnly"
-          ],
-          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
-        },
-        {
-          "id": "RDSOwnedGenerationFence",
-          "properties": [
-            "TypeOK",
-            "LaunchNeedsCommittedAuthority",
-            "AttachNeedsCurrent",
-            "FencedGenerationCannotChange",
-            "UncertainCleanupRemainsFenced",
-            "NoPublishedEndpoint",
-            "InvalidModifyKeepsOwner"
-          ],
-          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
-        },
-        {
-          "id": "ServiceQuotaDiscovery",
-          "properties": [
-            "TypeOK",
-            "ReadPreservesFrame",
-            "ReadProjectionCorrect",
-            "PeerPreserved",
-            "RestartPreservesFrame"
-          ],
-          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
-        },
-        {
-          "id": "ServiceQuotaRequests",
-          "properties": [
-            "TypeOK",
-            "Admissions",
-            "CommitFrame",
-            "StoredFields",
-            "Capacity",
-            "Visibility",
-            "Lookup",
-            "PageScope",
-            "PrivateStage",
-            "ContenderFrame",
-            "RestartFrame"
-          ],
-          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
-        },
-        {
-          "id": "CodeCommitGitReferences",
-          "properties": [
-            "TypeOK",
-            "AtomicVisibility",
-            "PeerFrame",
-            "LegacyMetadataPreserved",
-            "CASExpectedParent",
-            "DefaultBranchCorrect",
-            "ForkIsolation",
-            "HistoryRetained",
-            "LifetimeIsolation",
-            "ReferenceIntegrity",
-            "ReadExact"
-          ],
-          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
-        },
-        {
-          "id": "SESLocalDomainProof",
-          "properties": [
-            "TypeOK",
-            "ReadCurrentProof",
-            "Rights",
-            "RefusalFrame",
-            "ReadRestartFrame",
-            "PeerIdentityFrame",
-            "FreshGeneration",
-            "DeleteFrame",
-            "AbortVisible",
-            "PhysicalZoneCapture",
-            "DNSWriteFrame"
-          ],
-          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
-        },
-        {
-          "id": "SESLocalMailbox",
-          "properties": [
-            "TypeOK",
-            "Publication",
-            "ContentBinding",
-            "UnpublishedFrame",
-            "Admission",
-            "NoFalseAck",
-            "Capacity",
-            "Deletion",
-            "ReadProjection"
-          ],
-          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
-        },
-        {
-          "id": "KinesisVideoRetention",
-          "properties": [
-            "TypeOK",
-            "ReplyKind",
-            "FragmentNumber",
-            "FragmentTimecode",
-            "RefusedFrame",
-            "RetentionVersion",
-            "ReturnedMedia",
-            "RetainedRows",
-            "PeerRows"
-          ],
-          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
-        },
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "TypeOK",
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
-        },
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
-          ],
-          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
-        },
-        {
-          "id": "CURReportDelivery",
-          "properties": [
-            "TypeOK",
-            "AuthorizedDelivery",
-            "RefusalPreservesFrame",
-            "NoForeignAdoption",
-            "PublishedFilesAgree",
-            "Reproducible",
-            "DeleteRetainsFiles",
-            "PeerAndWorkloadPreserved",
-            "RestartKeepsDelivery",
-            "ReadLatestDefinition"
-          ],
-          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
-        },
-        {
-          "id": "BudgetUsageThreshold",
-          "properties": [
-            "Admitted",
-            "ActualSpend",
-            "StrictBoundary",
-            "DeliveryOnce",
-            "SentUntilRollover",
-            "PendingOnly",
-            "NoIAMChange",
-            "MonthReset",
-            "OnlyObservedRead",
-            "AtomicRefusal",
-            "DeleteCleanup",
-            "NewGeneration",
-            "PeerIsolated",
-            "RestartPreserves",
-            "TypeOK"
-          ],
-          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
-        },
-        {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
-          ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
           "id": "TimestreamRecordLifecycle",
           "properties": [
             "TypeOK",
@@ -2468,49 +2257,6 @@
             "RetiredSnapshot"
           ],
           "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "TypeOK",
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        },
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "TypeOK",
-            "DeletionGuard",
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "RejectedUnchanged"
-          ],
-          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
-        },
-        {
-          "id": "StandaloneAccountProfile",
-          "properties": [
-            "TypeOK",
-            "CreationHistory",
-            "FailedWriteFrame",
-            "NameOnly",
-            "CompleteReplacement",
-            "OneAlternate",
-            "LocalRead",
-            "PrivateRead",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
         },
         {
           "id": "FirehoseS3Delivery",
@@ -2530,86 +2276,6 @@
           "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
         },
         {
-          "id": "KinesisStreamRecords",
-          "properties": [
-            "TypeOK",
-            "BatchAgreement",
-            "IteratorAgreement",
-            "RestartKeepsPosition",
-            "RetentionAgreement",
-            "ScopedRecordView"
-          ],
-          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
-        },
-        {
-          "id": "ConductorPricingMembership",
-          "properties": [
-            "TypeOK",
-            "StagedInvisible",
-            "PeerOwned",
-            "Admission",
-            "ReverseCoherent",
-            "CountsCoherent",
-            "CreateReceipt",
-            "ReplayReply"
-          ],
-          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
-        },
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "TypeOK",
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        },
-        {
-          "id": "WellArchitectedMilestones",
-          "properties": [
-            "TypeOK",
-            "DeniedAtomic",
-            "PeerFrame",
-            "NoForeignRead",
-            "PublishedBeforeAttach",
-            "LiveSelection",
-            "FirstSnapshot",
-            "DistinctMilestones",
-            "CleanReassociation",
-            "Cleanup",
-            "PositiveOperations"
-          ],
-          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
-        },
-        {
-          "id": "XRayTraceStore",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "FullFrame",
-            "StoredDocument",
-            "RegionFrame",
-            "SegmentCap",
-            "TraceCap",
-            "NoExpiredRead",
-            "PrivateRead",
-            "RegionRead",
-            "DefaultRule",
-            "RuleCap"
-          ],
-          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
-        },
-        {
           "id": "GlacierArchiveJobs",
           "properties": [
             "TypeOK",
@@ -2626,25 +2292,6 @@
           "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
         },
         {
-          "id": "PrivateCALifecycle",
-          "properties": [
-            "TypeOK",
-            "ActiveIssuer",
-            "RootSelfIssue",
-            "ProvenRequester",
-            "UniqueSerials",
-            "ActiveOwnsCertificate",
-            "RevokedStays",
-            "RevokedWereIssued",
-            "RevokeFrame",
-            "DeleteRemovesKey",
-            "DeleteOnlyInactive",
-            "LegacyNeverSigns",
-            "RefusalFrame"
-          ],
-          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
-        },
-        {
           "id": "DSQLClusterPeering",
           "properties": [
             "TypeOK",
@@ -2658,131 +2305,6 @@
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         },
         {
-          "id": "SecurityIRCases",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "QuotaBound",
-            "CreateNeedsActiveMembership",
-            "ClosedIsFinal",
-            "DocumentedTransitions",
-            "CloseIsClosed",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        },
-        {
-          "id": "VerifiedPermissionsDecision",
-          "properties": [
-            "TypeOK",
-            "RefusedStoresNothing",
-            "ForbidOverridesPermit",
-            "AllowNeedsSatisfiedPermit",
-            "DefaultDeny",
-            "DeterminingPoliciesSatisfied",
-            "ErrorsNeverDetermine",
-            "ErrorsReported",
-            "ForbidsDetermine"
-          ],
-          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
-        },
-        {
-          "id": "ACMCertificates",
-          "properties": [
-            "TypeOK",
-            "KeyIffIssued",
-            "PrivateNeedsActiveAuthority",
-            "PublicNeverIssued",
-            "ImportChecked",
-            "GetOnlyIssued",
-            "ExportOnlyPrivate",
-            "DeleteRemovesKey",
-            "RefusalFrame"
-          ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
-        },
-        {
-          "id": "ResourceExplorerSearch",
-          "properties": [
-            "TypeOK",
-            "Stored",
-            "RegionIsolation",
-            "IndexedRegionsOnly",
-            "FilterHonoured",
-            "Complete",
-            "NoIndexNoAnswer",
-            "NoDisclosure",
-            "UnsupportedRefused",
-            "DefaultNeedsView",
-            "SingleAggregator"
-          ],
-          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
-        },
-        {
-          "id": "ServerlessRepoVersions",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "AtomicCreate",
-            "NoDuplicates",
-            "BoundedVersions",
-            "NoOrphans",
-            "LatestIsNewest"
-          ],
-          "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "EventBridgeRouting",
-          "properties": [
-            "TypeOK",
-            "TargetCap",
-            "NoOrphanTargets",
-            "QueueHoldsDelivered",
-            "RecordsCoverAttempts",
-            "FailedNeverDelivered",
-            "OnlyEnabledRoutes",
-            "OnlyMatchingRoutes"
-          ],
-          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
-        },
-        {
-          "id": "PCSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "OneCreating",
-            "ChildNeedsCluster",
-            "CapRespected",
-            "AdmittedIntoActive",
-            "UpdatedSettled",
-            "RefusedFrame"
-          ],
-          "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
-        },
-        {
-          "id": "OutpostsSiteInventory",
-          "properties": [
-            "TypeOK",
-            "OutpostNeedsSite",
-            "FailedWriteFrame",
-            "ReadMatchesStored",
-            "PagesCoverOnce",
-            "RegionFrame"
-          ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
-        },
-        {
           "id": "MQBrokerLifecycle",
           "properties": [
             "TypeOK",
@@ -2794,232 +2316,6 @@
             "ConfigurationInUse"
           ],
           "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
-        },
-        {
-          "id": "MWAAEnvironmentRules",
-          "properties": [
-            "TypeOK",
-            "CapacityOrdered",
-            "ClassSchedulers",
-            "FailedWriteFrame",
-            "RegionIsolation",
-            "RegionLimit",
-            "StatusStaysCreating",
-            "DeleteRemoves",
-            "VersionFamilyStable"
-          ],
-          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
-        },
-        {
-          "id": "AppRunnerServiceLifecycle",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "DeleteIsFinal",
-            "DocumentedTransitions",
-            "WindowRespected",
-            "ConfigInUseProtected",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
-        },
-        {
-          "id": "CloudSearchIndex",
-          "properties": [
-            "TypeOK",
-            "DeployOnlyByIndex",
-            "RefusedUploadChangesNothing",
-            "AdmittedUpload",
-            "SearchSeesDeployedOnly",
-            "StaleEndpointRefused",
-            "RecreatedDomainEmpty"
-          ],
-          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
-        },
-        {
-          "id": "EntityResolutionMatching",
-          "properties": [
-            "TypeOK",
-            "SameKeySameGroup",
-            "IsolatedStaysAlone",
-            "GroupIsEarliest",
-            "RefusalFrame",
-            "ResubmitFrame",
-            "RecordCap",
-            "NoDanglingSchema",
-            "DeleteClears",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
-        },
-        {
-          "id": "AppFabricResources",
-          "properties": [
-            "TypeOK",
-            "ParentsExist",
-            "DestinationsHaveIngestion",
-            "NoDanglingAuthorizationDelete",
-            "AuthorizationNeverConnected",
-            "IngestionStaysDisabled",
-            "DestinationQuota",
-            "CredentialsNotStored"
-          ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "DataExchangeAssets",
-          "properties": [
-            "TypeOK",
-            "FailedJobStoresNothing",
-            "CompletedAddsOne",
-            "SnapshotKeepsBytes",
-            "FinalizedReadOnly",
-            "ExportAtomic",
-            "ExportCopiesAsset",
-            "DeniedExportWritesNothing"
-          ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
-        },
-        {
-          "id": "B2BITransformerJob",
-          "properties": [
-            "TypeOK",
-            "AcceptedOnlyIfPermitted",
-            "RefusedStartFrame",
-            "FailedJobNoOutput",
-            "OutputFromInput",
-            "ReadScope",
-            "Retention"
-          ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
-        },
-        {
-          "id": "SavingsPlanPurchase",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogOfferings",
-            "TokenOnce",
-            "DeletedBeforeStart",
-            "ReturnWindow",
-            "ReturnLimit",
-            "StoredStateOnlyByRequests"
-          ],
-          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ManagedFlinkApplications",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "PeerFrame",
-            "StaleNeverCommits",
-            "CreateStartsAtOne",
-            "UpdateAdvancesByOne",
-            "DeleteNeedsMatchingStamp",
-            "DeleteRemovesVersions",
-            "VersionsContiguous"
-          ],
-          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
-        },
-        {
-          "id": "BeanstalkEnvironmentDeployments",
-          "properties": [
-            "TypeOK",
-            "NeverHealthy",
-            "FailedUpdateKeepsVersion",
-            "RefusedFrame",
-            "OnlyReadyChanges",
-            "OnlyLegitimateChanges",
-            "FailureNotEarly",
-            "TerminatedUnlisted",
-            "FailureAtWindowEnd",
-            "RegionIsolation",
-            "StatusChangesAtWindowEnd",
-            "OnlyStartAndOutcomeEvents"
-          ],
-          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request and that an accepted request records only its start event and that one outcome event, that the status leaves Launching, Updating or Terminating exactly when that outcome event becomes due, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
-        },
-        {
-          "id": "ManagedBlockchainFabric",
-          "properties": [
-            "TypeOK",
-            "NodeLimit",
-            "NoOrphans",
-            "FailedWriteFrame",
-            "CascadeDelete",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
-        },
-        {
-          "id": "LightsailRecords",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "NameExclusive",
-            "DiskLimitHolds",
-            "StaticLimitHolds",
-            "AddressUnique",
-            "RegionFrame",
-            "KindFrame"
-          ],
-          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
-        },
-        {
-          "id": "DataPipelineCopyRun",
-          "properties": [
-            "TypeOK",
-            "InvalidNeverActivates",
-            "PassRoleRequired",
-            "NoEarlyCopy",
-            "UnsuccessfulLeavesOutput",
-            "CanceledNeverCopies",
-            "FinishedCopiesOnce",
-            "RoleGate",
-            "ExecutedOnlyWhenDue"
-          ],
-          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
-        },
-        {
-          "id": "ResourceShareInvitations",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "InvitationMatchesAssociation",
-            "ForeignInvitationUnanswered",
-            "AnswerOnce",
-            "PendingQuota"
-          ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
-        },
-        {
-          "id": "AWSLicenseManagerAssociations",
-          "properties": [
-            "TypeOK",
-            "FailedUpdateFrame",
-            "NoOrphanAssociation",
-            "SameRegion",
-            "CountableInstances",
-            "PerResourceQuota",
-            "HardLimitAdmission",
-            "DisabledServesNoInstance",
-            "DurableRestart"
-          ],
-          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
-        },
-        {
-          "id": "UserNotificationsDelivery",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "MatchOnly",
-            "RegionalRead",
-            "RetainedRead",
-            "CompleteRead",
-            "Cascade",
-            "RuleQuota"
-          ],
-          "limits": "The finite model checks that a CodeCommit change notifies exactly the live non-aggregating configurations with a matching CodeCommit rule in the Region of the change, that reads return exactly the retained notifications of the requested Region, that deletion removes rules and notifications, the per-configuration rule quota and that refused writes change nothing. It abstracts the HTTP wire, SQLite, IAM, event patterns, channels, paging, the per-Region notification cap and other quotas, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
           "id": "BackupRecoveryPoints",
@@ -3038,484 +2334,172 @@
           "limits": "The finite model checks that a recovery point keeps the copy taken at backup time, that a restore writes that copy into a new table or changes nothing, that deleting a recovery point never touches a table, that a read at or after DeleteAt reports nothing, that a vault with a retained recovery point is never deleted, that denied and refused requests change nothing, and that a request in one Region leaves the other Region unchanged. It abstracts the HTTP wire, SQLite, plans, selections, jobs, paging, idempotency, tags, record limits and cold storage, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
-          "id": "LaunchWizardDeployments",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "ActiveQuotaPerRegion",
-            "OnlyValidSpecifications",
-            "OnlyAuthorizedWrites",
-            "DryRunStoresNothing",
-            "NeverProvisioned",
-            "CleanupRemovesEvents",
-            "RegionIsolation"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "MarketplaceChangeSets",
-          "properties": [
-            "TypeOK",
-            "LockExclusive",
-            "OpenQuota",
-            "OnlySucceededApplied",
-            "CancelledBeforeDue",
-            "SettledAtDue",
-            "TerminalStable"
-          ],
-          "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code."
-        },
-        {
-          "id": "DataSyncExecutions",
-          "properties": [
-            "TypeOK",
-            "OneLaunching",
-            "WritesOnlyFromSuccess",
-            "SuccessWrote",
-            "RunsAfterDelay",
-            "QueueBounded",
-            "FifoLaunch",
-            "QueueingDisabledNeverQueued"
-          ],
-          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "PersonalizePopularity",
-          "properties": [
-            "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
-          ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services.go",
-      "sha256": "88a15fac73b7d8ebdef0338aeb50d7bf8d32064134b2ad68886b411e80621b38",
+      "path": "internal/aws/catalog/storagegateway.go",
+      "sha256": "91f588b5580e7bbcb7ab90c2ccab89e9be42ed717fe8700ddf57b81ba71f77cd",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, MigrationHubTracking, TimestreamRecordLifecycle, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, ApplicationScalingWorker, ARCSafetyRules, SavingsPlanPurchase, ManagedFlinkApplications, SimpleWorkflowExecution, DataPipelineCopyRun, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
-          ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
-          "id": "TimestreamRecordLifecycle",
-          "properties": [
-            "TypeOK",
-            "VersionAgreement",
-            "CommittedCount",
-            "PeerFrame",
-            "ScopedSnapshot",
-            "RetiredSnapshot"
-          ],
-          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
-        },
-        {
-          "id": "CloudControlParameterRequest",
-          "properties": [
-            "TypeOK",
-            "Admission",
-            "DurableToken",
-            "PendingInvisible",
-            "RecoveryFrame",
-            "PeerIsolation",
-            "NativeEffect",
-            "TerminalResult",
-            "IdempotentReply",
-            "ReadBoundary",
-            "ProgressBoundary",
-            "WriteOnlyDescription"
-          ],
-          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "TypeOK",
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "TypeOK",
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "ApplicationScalingWorker",
-          "properties": [
-            "TypeOK",
-            "Authority",
-            "ExclusiveOwner",
-            "ClockDoesNotExecute",
-            "ReadKeepsWork",
-            "RestartKeepsWork",
-            "RefusalPreservesStore",
-            "ExpiredScheduleRecorded",
-            "ExactWorkerTarget",
-            "OnlyWorkerAtDue",
-            "SelectedWorkIsDue",
-            "PendingOnly",
-            "ScheduledPublication",
-            "MetricPublication",
-            "ActivityMatches",
-            "PeerAndDimension",
-            "DeregisterKeepsTable"
-          ],
-          "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        },
-        {
-          "id": "SavingsPlanPurchase",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogOfferings",
-            "TokenOnce",
-            "DeletedBeforeStart",
-            "ReturnWindow",
-            "ReturnLimit",
-            "StoredStateOnlyByRequests"
-          ],
-          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ManagedFlinkApplications",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "PeerFrame",
-            "StaleNeverCommits",
-            "CreateStartsAtOne",
-            "UpdateAdvancesByOne",
-            "DeleteNeedsMatchingStamp",
-            "DeleteRemovesVersions",
-            "VersionsContiguous"
-          ],
-          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
-        },
-        {
-          "id": "SimpleWorkflowExecution",
-          "properties": [
-            "TypeOK",
-            "OneOpenPerWorkflowId",
-            "ClosedHasNoOpenTasks",
-            "HeldEventNeedsOpenDecision",
-            "NoEventLostToClose",
-            "ActivityTokenSingleUse"
-          ],
-          "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        },
-        {
-          "id": "DataPipelineCopyRun",
-          "properties": [
-            "TypeOK",
-            "InvalidNeverActivates",
-            "PassRoleRequired",
-            "NoEarlyCopy",
-            "UnsuccessfulLeavesOutput",
-            "CanceledNeverCopies",
-            "FinishedCopiesOnce",
-            "RoleGate",
-            "ExecutedOnlyWhenDue"
-          ],
-          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
-        },
-        {
-          "id": "LaunchWizardDeployments",
-          "properties": [
-            "TypeOK",
-            "ActiveQuotaPerRegion",
-            "OnlyValidSpecifications",
-            "OnlyAuthorizedWrites",
-            "DryRunStoresNothing",
-            "NeverProvisioned",
-            "CleanupRemovesEvents",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ControlTowerEnabledControls",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogControls",
-            "OnlyLiveUnits",
-            "OnePerPair",
-            "RegionIsolation",
-            "EnabledLimit",
-            "OperationRetention"
-          ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "HealthEventVisibility",
-          "properties": [
-            "TypeOK",
-            "VisibleOnlyToAffected",
-            "EntitiesOfOwnAccount",
-            "StatusFollowsClock",
-            "RetentionBound",
-            "DeniedDisclosesNothing"
-          ],
-          "limits": "The finite model checks that a read discloses an ACCOUNT_SPECIFIC event only to an affected account, an entity only to its own account and only under a disclosed event, a status derived from the clock at the time of the read, no closed event after its retention period, and nothing at all when the read is denied. It abstracts the HTTP wire, the file format and its validation, filters, sorting, pagination tokens, IAM resource names, locales and Regions, which native Go tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "MarketplaceChangeSets",
-          "properties": [
-            "TypeOK",
-            "LockExclusive",
-            "OpenQuota",
-            "OnlySucceededApplied",
-            "CancelledBeforeDue",
-            "SettledAtDue",
-            "TerminalStable"
-          ],
-          "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code."
-        },
-        {
-          "id": "TrustedAdvisorAuthoredState",
-          "properties": [
-            "TypeOK",
-            "DocumentedTransitions",
-            "PriorityOnlyLifecycle",
-            "StandardOnlyExclusion",
-            "BatchLimit",
-            "RefusalFrame",
-            "StatusFromIncluded",
-            "StaleStageHidden",
-            "NoPruneWithoutFile"
-          ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "DataSyncExecutions",
-          "properties": [
-            "TypeOK",
-            "OneLaunching",
-            "WritesOnlyFromSuccess",
-            "SuccessWrote",
-            "RunsAfterDelay",
-            "QueueBounded",
-            "FifoLaunch",
-            "QueueingDisabledNeverQueued"
-          ],
-          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "ComprehendMedicalJobs",
-          "properties": [
-            "TypeOK",
-            "OnlyFailedJobs",
-            "RefusedStartFrame",
-            "AuthorizedStart",
-            "OfferedRegionsOnly",
-            "TokenUnique",
-            "JobLimit",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
-        },
-        {
-          "id": "PersonalizePopularity",
-          "properties": [
-            "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
-          ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_ml2.go",
-      "sha256": "586e9e0b51696004b9f6ef25bcdfd7c3095404c9961d87cddf927cddcb7cd39a",
+      "path": "internal/aws/catalog/storagegateway_faults_test.go",
+      "sha256": "9280c7903626b794fe75824be5aa5cc138f0476410c3b21028ddaba20bb27371",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle also scopes, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "PersonalizePopularity",
-          "properties": [
-            "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
-          ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_ml2_test.go",
-      "sha256": "4fe97cb510dc5aeaf3c64e3fc71234c59aff0413d656ee7aee66a9f142c41177",
+      "path": "internal/aws/catalog/storagegateway_media.go",
+      "sha256": "66d41989e6c761a03cbfe2125b27c75f1a09c10a9cb3f51fd32949f0de398345",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/personalize_s3.go",
-      "sha256": "7a9234f8b364603d5d8e748cad5afa4f26d63a8e39561a0cc81332d74a7d4b92",
+      "path": "internal/aws/catalog/storagegateway_media_test.go",
+      "sha256": "564f786b7f6184a5edba43a198e6f13341a18687322c74acd0b9e6e39a0dee7c",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "internal/aws/personalize_s3_test.go",
-      "sha256": "90095e181f59ef8bf9eeb03ce52475d681fdac41216c3bf7f4f6a40a128e1200",
+      "path": "internal/aws/catalog/storagegateway_review_test.go",
+      "sha256": "9e4d41186cf72870cc431da4a377042a964fc5dfb0eb95b9574c7efe319c996a",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/storagegateway_test.go",
+      "sha256": "db6f05cc3e6ac0e605f0b0285dda467695144d19ad009c66ce08885caf706ad7",
+      "disposition": "modeled",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
+      "models": [
+        {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "905d73939bcddc8997dde236f5e50ea29c3b48e91823a6eb0e001ad708f02270",
+      "sha256": "a17ffa6a54ed875f9db668a16d2c96e63806dd25c4fa7d8f6c38a46826304006",
       "disposition": "modeled",
-      "reason": "#179: A shared file in the scope of BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, OrganizationsMembership, OrganizationsSCP, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, AppFabricResources; the Personalize change adds its own lines and leaves their behavior unchanged.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -3773,24 +2757,17 @@
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/personalize-runtime.json",
-      "sha256": "8d5ee40d2651306573ff218530ac5877a2f8e7a8d67b7886a2b25a539b43f3c9",
+      "path": "internal/server/apidocs/catalog/storagegateway.json",
+      "sha256": "0e8de3363390992e44a6947e7efd4308b2c9a710f9dd477106b42a31b1825df4",
       "disposition": "presentation",
-      "reason": "#179: The regenerated API reference for the personalize and personalize-runtime models.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/personalize.json",
-      "sha256": "f6b5ace270eb8ecc3b7e1e791075b97face6d86a4093bba71d127849d0a73464",
-      "disposition": "presentation",
-      "reason": "#179: The regenerated API reference for the personalize and personalize-runtime models.",
+      "reason": "Generated local Scalar reference for the Storage Gateway bound operations.",
       "models": []
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "842c78a33c6172edfdf589e23758d4fb2667387a49c80a51680f1520888d3199",
+      "sha256": "948c9d32bcb27e794f36aea5b970d6d0268e764022d740299dfb0a7e086c2514",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that SQSLifecycle, ProjectAuthority, KMSProtocolAdmission, CloudWatchLogsLifecycle, SecretsVersionLifecycle, DynamoDBAdmission, IAMManagedPolicies, SakuraStartupAdmission, LandingAccessAdmission, CatalogResourceLifecycle, SNSLifecycle, SNSAdmission, S3MultipartState, ConsoleHandoff, WAFRequestEvaluation, IAMInstanceProfiles, LambdaLogTailDisclosure, SNSQueueFanout, Route53AtomicBatch, SSMDocumentState, CanonicalVMComposition, ParticipantSessionLifecycle, AppEngineTraffic, ELBTargetLifecycle, BedrockRuntimeAdmission, AutoScalingPlanTargets, EC2SecurityGroupConsoleEpoch, EC2ReadDiscovery, VpcOriginReferenceLifecycle, EC2VPCOwnership, CloudDNSConsoleScope, AzureQueueOwnerAccess, SimpleDBConsoleEpoch, RDSPrivatePostgresTopology, RDSOwnedOperatorComposition, CognitoUserPoolMetadata, SimpleDBSelectPage, EC2RouteTableConsoleEpoch, EC2NativeSubnetLifecycle, EC2NativeVPCChildren, EC2DetachedNetworkConsole, CognitoFederationNativeAdmission, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2InstanceStackConsole, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, LocalSSOSyntheticLifecycle, ScalingPlanConsole, SupportCaseLifecycle, CloudFrontLocalCache, ALBNativePlacement, ALBConsoleWorkflow, CodeStarBranchNotificationDelivery, NotificationRuleConsole, CloudWatchMetricTransaction, CloudWatchAlarmEvaluation, SESLocalDomainProof, SESLocalMailbox, CognitoPasswordFamilies, CognitoParticipantConsole, CFNWAFBinding, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, CloudControlParameterRequest, ECRTagMutabilitySetting, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, ApplicationScalingWorker, RegionalLicenseManager, RegionalLicenseView, GCPErrorReporting, DSQLClusterPeering, DlmScheduleEvaluation, ShieldProtectionGroups, EventBridgeRouting, PCSClusterLifecycle, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, GlueVisualJobRun, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "SQSLifecycle",
@@ -5227,28 +4204,76 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/storagegateway_activation.go",
+      "sha256": "4cbbce8bfab7eca9994177030fce6fcf8343079fb08ddb6719aad047925bce17",
+      "disposition": "modeled",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
+      "models": [
+        {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/storagegateway_activation_test.go",
+      "sha256": "9dd3436ed8d71ec63e3433cd3df8efd478202b1a2efa91216205601f40502310",
+      "disposition": "modeled",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
+      "models": [
+        {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "497420a41edced89a62e34bd22db00321247924c44de452875180ee57cd88053",
+      "sha256": "1b402d293baba8388eca929d1a8dc7ce86e7355832a86f485d77f28ad5388cca",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -6695,56 +5720,42 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "dd57ab2b100ed29e6ba7ddd1f36b2100bd75cfd3d7a3a0c0eb3b67d1fe0afff7",
+      "sha256": "6b85215c51264702a95a0956dc36b7a7965384fa51748ef875585049f7fc1d60",
       "disposition": "formal-infrastructure",
-      "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
+      "reason": "Registers StorageGatewayAppliance invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "c3380b7f81b75c57424522a3a6ca65f254642b1bb679479aa3cfd97f2b8aee04",
+      "sha256": "cba1631f7517c1d08c58c0e8cdda661d03ecce3e02a8c524e81c32568226c1eb",
       "disposition": "formal-infrastructure",
-      "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
-      "models": []
-    },
-    {
-      "path": "test/console/aws-navigation-regression.test.mjs",
-      "sha256": "2fff21b3fd609ec0151e79caf3286bf5ec24c3c9e70e08a9ecc64caddc2956a7",
-      "disposition": "test-support",
-      "reason": "#179: Records an issue-backed reference-only navigation disposition for the new personalize-runtime model (GetRecommendations has no resource of its own) and lets the navigation self-tests keep tracked entries beside their own negative controls.",
-      "models": []
-    },
-    {
-      "path": "test/console/fixtures/aws-navigation-debt.json",
-      "sha256": "f0f1a3e7a07aca465a31f0b1286b6f0c8283898fa9948bd5b44e6c681bd4bc25",
-      "disposition": "test-support",
-      "reason": "#179: Records an issue-backed reference-only navigation disposition for the new personalize-runtime model (GetRecommendations has no resource of its own) and lets the navigation self-tests keep tracked entries beside their own negative controls.",
+      "reason": "Adds StorageGatewayAppliance to the expected registry ids.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "f53ef54bab0a32a64693110d5f605e179e8e01810647d1f96ba667c100c5e7a3",
+      "sha256": "7915b2b393d740ed3d65eb4ac63b9a5b7a4c884400e3026bca3762011012d761",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that MigrationHubTracking, OrganizationsMembership, XRayTraceStore, GlacierArchiveJobs, CodeArtifactPackages, ShieldProtectionGroups, ACMCertificates, EventBridgeRouting, SavingsPlanPurchase, ManagedBlockchainFabric, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "MigrationHubTracking",
@@ -6949,100 +5960,76 @@
           "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/personalize-runtime.json",
-      "sha256": "7076b25d6c8b4a499c6ba82a66c39612de5be5dc4ba928e70fefad0a6b35a08c",
+      "path": "test/e2e/catalog_fixtures/storagegateway.json",
+      "sha256": "c9b83dfa0b01427ff1c9c09ac142fcbf5f347fc3fa49be59b53670342e985a57",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/personalize.json",
-      "sha256": "951651b5fff74f262451d46ffc70b0a6171ee825e0909141949c39206d061ce3",
+      "path": "test/e2e/storagegateway_appliance.py",
+      "sha256": "353ed4f2c30d6657017a473f5786f541ce8c9f514128d61593091ea0dd7e1aea",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/personalize_popularity.py",
-      "sha256": "bd1e82db1d4f0441d2a230908c216d76c37a6917166cf4380c03dca0b4daaa1b",
-      "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
-      "models": [
-        {
-          "id": "PersonalizePopularity",
-          "properties": [
-            "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
-          ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f7f0647703887790113d038783a00ef5164af2c34a64c11be115e6d6976c0990",
+      "sha256": "d18177e111160b6a7d9db6e2212c84012e291286e8019829d164a17d9562ac67",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -7760,28 +6747,28 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "0f4ef13ad2e20afc15047e497643414ea5240db78d96a70aa154fb831fa1fa18",
+      "sha256": "02ecfa80c515592ea48243edc11b019fcf6a4a6ecffb2e6ef539f9dc8de43490",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -8499,28 +7486,28 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "cc4158eb19d03f0d928106f08d54645b5788d3087d04f9199ce7e528ad1ad11b",
+      "sha256": "65c76bc6c4e41f232e2da44d7d4efa1fad88e608fd66f3476cce10f5e103de00",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogConsoleEpoch, ServiceQuotaRequestConsole, CodeCommitConsoleIntent, KinesisVideoConsole, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, WellArchitectedReviewView, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -9324,92 +8311,92 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "tools/console/src/personalize.jsx",
-      "sha256": "4a88f66d7290a6c69c1e03b5790c5cec393f05b981840b73deb3bb154f293e62",
+      "path": "tools/console/src/storagegateway.jsx",
+      "sha256": "7063c6c91fd38e06fc502f5016bd0112d7ef0cc644d57741513c032d8bb1d172",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "tools/console/src/personalize.mjs",
-      "sha256": "4c49d08e5bb55b8c888de5dedcdf4f2e2c336e919bcb770ad166b80499ea1d6a",
+      "path": "tools/console/src/storagegateway.mjs",
+      "sha256": "04a319ff69d01bc65851f263fac5e89227eabfd18bc68ab8d7171a2dd21a303f",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     },
     {
-      "path": "tools/console/test/personalize.test.mjs",
-      "sha256": "9243217ea0e34418fd7788bf1c2d9af5822eea060c83b3b2d4afdb50dfac9b9e",
+      "path": "tools/console/test/storagegateway.test.mjs",
+      "sha256": "368d39a680eca8c219f2f588b2609ba6c7983669029d348541afb4bb56f3d2ea",
       "disposition": "modeled",
-      "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
         {
-          "id": "PersonalizePopularity",
+          "id": "StorageGatewayAppliance",
           "properties": [
             "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         }
       ]
     }
