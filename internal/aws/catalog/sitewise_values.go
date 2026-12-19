@@ -443,14 +443,17 @@ func swGetHistory(q *request) (map[string]any, error) {
 		})
 		// The cursor is an index into the selection; one past its end (the
 		// selection shrank since the token was issued) yields an empty page.
-		start := min(int(after), len(selected))
+		// Comparing in int64 keeps the cursor from being narrowed.
 		items := []any{}
-		for i := start; i < len(selected); i++ {
+		for i, point := range selected {
+			if int64(i) < after {
+				continue
+			}
 			if len(items) == limit {
 				out["nextToken"] = pageToken(q.op.Name, q.region, scope, int64(i))
 				break
 			}
-			items = append(items, selected[i].view())
+			items = append(items, point.view())
 		}
 		out["assetPropertyValueHistory"] = items
 		return nil
