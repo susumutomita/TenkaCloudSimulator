@@ -3063,6 +3063,7 @@ class FormalGateTests(unittest.TestCase):
             'TNBPackageOnboarding',
             'WorkMailMailboxes',
             'BeanstalkConfigurationTemplates',
+            'NetworkFirewallFirewalls',
         })
 
         for model in registry['models']:

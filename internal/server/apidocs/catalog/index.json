@@ -975,7 +975,7 @@
  {
   "model": "network-firewall",
   "official": 79,
-  "operations": 18,
+  "operations": 29,
   "protocol": "json",
   "title": "AWS Network Firewall"
  },
