@@ -38936,6 +38936,87 @@
       ],
       "format": "esm"
     },
+    "src/location-tracking.mjs": {
+      "bytes": 5353,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/location-tracking.jsx": {
+      "bytes": 19619,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/radio-group/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/radio-group"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/location-tracking.mjs",
+          "kind": "import-statement",
+          "original": "./location-tracking.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/backup-recovery.mjs": {
       "bytes": 9011,
       "imports": [],
@@ -46783,7 +46864,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 109742,
+      "bytes": 110252,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46899,6 +46980,11 @@
           "path": "src/amp-workspace.jsx",
           "kind": "import-statement",
           "original": "./amp-workspace.jsx"
+        },
+        {
+          "path": "src/location-tracking.jsx",
+          "kind": "import-statement",
+          "original": "./location-tracking.jsx"
         },
         {
           "path": "src/backup-recovery.jsx",
@@ -51196,7 +51282,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62786
+          "bytesInOutput": 62788
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -52492,7 +52578,7 @@
           "bytesInOutput": 8407
         },
         "src/apigateway.jsx": {
-          "bytesInOutput": 20958
+          "bytesInOutput": 20960
         },
         "node_modules/@cloudscape-design/components/toggle/index.js": {
           "bytesInOutput": 226
@@ -52510,13 +52596,13 @@
           "bytesInOutput": 624
         },
         "src/apigateway-deployment.jsx": {
-          "bytesInOutput": 1790
+          "bytesInOutput": 1792
         },
         "src/apigateway-deployment.mjs": {
-          "bytesInOutput": 1253
+          "bytesInOutput": 1255
         },
         "src/wafv2.jsx": {
-          "bytesInOutput": 22487
+          "bytesInOutput": 22488
         },
         "src/s3-settings.jsx": {
           "bytesInOutput": 9073
@@ -52531,7 +52617,7 @@
           "bytesInOutput": 2757
         },
         "node_modules/@cloudscape-design/components/attribute-editor/additional-info.js": {
-          "bytesInOutput": 182
+          "bytesInOutput": 185
         },
         "node_modules/@cloudscape-design/components/attribute-editor/styles.scoped.css": {
           "bytesInOutput": 0
@@ -52825,7 +52911,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 71777
+          "bytesInOutput": 72179
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -52937,6 +53023,12 @@
         },
         "src/amp-workspace.mjs": {
           "bytesInOutput": 3203
+        },
+        "src/location-tracking.jsx": {
+          "bytesInOutput": 14834
+        },
+        "src/location-tracking.mjs": {
+          "bytesInOutput": 2658
         },
         "src/backup-recovery.jsx": {
           "bytesInOutput": 12964
@@ -53683,7 +53775,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4471362
+      "bytes": 4489268
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

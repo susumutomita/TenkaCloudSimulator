@@ -3041,6 +3041,7 @@ class FormalGateTests(unittest.TestCase):
             'DocDBClusterLifecycle',
             'CleanRoomsProtectedQuery',
             'NeptuneGraphLifecycle',
+            'LocationGeofenceEvents',
         })
 
         for model in registry['models']:
