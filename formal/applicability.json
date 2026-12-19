@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
+  "base_sha": "d222824163b34464371e75f476a3bdb8d822099c",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "36718b91dd0faa7de71d5051565c1a846c1c0146b8acbd0b70aa3fe72140633c",
+      "sha256": "fdaf5df1fef553de5a86c5fd5c9542082d0e6afcd46c7c4d17df5e79dd30ccaa",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Network Firewall console unit test to the existing native catalog panel step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "729c6decd24b477ae10cb212e2395b5c80bb75631efa2a19fee987719f1c378b",
+      "sha256": "67d375d3af69428116a13e9b9db57305fe5dbbf076c2d2c5f53d769b0de54d33",
       "disposition": "documentation",
       "reason": "Adds one line for AWS Network Firewall firewalls and their limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "fa9b6b52448b47a11609f5bbc393ffa42d4a46508a24f1fc8ec67d6ee3edf588",
+      "sha256": "e18b8cb387a42aed301cacdfc5e9d5ab3e896f5a702100f5620c2f523118368e",
       "disposition": "documentation",
       "reason": "Regenerated catalog table with the new Network Firewall bounds and bound operations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ec9bf584545d737dc74035e01ebc0137c2b20ab4b1c7cd5443ea6f92528ad5d7",
+      "sha256": "3d006b288e6b5683709da4b0f619e24495b7b86f8f87250779f7c0a1fcd61b4a",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on local Network Firewall firewalls and the missing traffic enforcement.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "745338bf9a2822fdfb1109b822ca6278f05c403b435ca44d49138d6751a501fa",
+      "sha256": "d45d5a6945b696c5ea31c99f840df52af7a505978e00891bf20841e023f8186d",
       "disposition": "formal-infrastructure",
       "reason": "Registers the NetworkFirewallFirewalls model with its properties, limits, source scope and mutants; other entries are unchanged.",
       "models": []
@@ -137,7 +137,7 @@
     },
     {
       "path": "internal/aws/catalog/network_firewall.go",
-      "sha256": "5393c40c98519eb7a8b695dcd3ed42390d19cf9339c9272acfc716f25147f8d5",
+      "sha256": "3c3402d6ae6a2ff484f51ca0abf00dd589e28ef380fd60f14a1c8bf5ff9a7c37",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -185,7 +185,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "16eb40f8b96efc08bc04773d916518a48721ba55cdd7aeedbfd5c9ca8adf22c5",
+      "sha256": "0e2ffddc578373adc655a1fe44d6d8c15d2f57e8f38bc1dbe0cf20bf9447c1f7",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -1160,7 +1160,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "ac2efa24fa21409ea1f9338232366f804add9454e22ad4b3dd28b5c8f5c9ce42",
+      "sha256": "281b6ca40304859bffd186b3b6cb52489f8182797e6c9bf2d610944c7f32f1f1",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -1428,7 +1428,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "70a8e01b3fa01cfbd3f904d11ccd822574ba6adec3fa625132d36c046b6416a1",
+      "sha256": "dbb46e34d091479664112b815e2f7ecf648a62315e32514272af7a81827ee096",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -2880,14 +2880,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "30397189fa13c6b6031ab6b81535e42b5cb63d0e077cf43916c38349de2abb46",
+      "sha256": "2534318fd9fb1e2c0eed06cf509b7cf951d71e664e0a8e149e8eb131fc00d78a",
       "disposition": "formal-infrastructure",
       "reason": "Pins the NetworkFirewallFirewalls invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "182ef9133ebaa409fc2925512019b3eebf0d9afd00b232d71bf8a3c589079b4c",
+      "sha256": "73ae48181f997d83049bba850aeaa8a9084cedfab46d4d93aa67d4882bfdc30b",
       "disposition": "formal-infrastructure",
       "reason": "Adds NetworkFirewallFirewalls to the expected registry ids.",
       "models": []
@@ -2942,7 +2942,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "cd6f56875e8c4777c4b5e1b12860f5d90251cff0dce8924b2485e3005fdc4a98",
+      "sha256": "bebfa93abdd68e9dbc63c22cb1b69cbbd7e5cf1fec584166b568bb3fab8fee1a",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -3665,7 +3665,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "6d0c294b02268208959f4a950a0c1af02a18fac258eb75c122c6013b7d70485a",
+      "sha256": "340d8dcf114dac70a93eddcb82c300a57e5f89f2510b892fe731bde883789320",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -4388,7 +4388,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3f063fc3ea4ebf706a51dd1f4f9b0978b2077e5661435b20cca5f68ed8ae6536",
+      "sha256": "54b9bf9e9c7cf6290f9b39050cbec2bb054ce59adfa055363f423197cf6eff8e",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [

@@ -339,11 +339,6 @@ func (q *request) nfListFirewalls() (map[string]any, error) {
 	return out, nil
 }
 
-func anyList(value any) []any {
-	items, _ := value.([]any)
-	return items
-}
-
 // nfMutate authorizes the firewall named by the request, then reads it, checks
 // the optional UpdateToken and applies change in one write transaction.
 func (q *request) nfMutate(change func(tx *sql.Tx, r *row) error) (row, error) {

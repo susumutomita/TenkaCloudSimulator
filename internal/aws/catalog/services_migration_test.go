@@ -287,7 +287,7 @@ func TestTransferServerIsAnOfflineRecord(t *testing.T) {
 
 func TestTransferUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, transferFamily)
-	for _, op := range []string{"StartServer", "StopServer", "StartFileTransfer", "TestConnection", "ImportCertificate", "ImportHostKey", "ImportSshPublicKey", "CreateUser", "ListUsers"} {
+	for _, op := range []string{"StartServer", "StopServer", "StartFileTransfer", "TestConnection", "ImportCertificate", "ImportHostKey", "ListHostKeys", "CreateAgreement", "CreateWebApp"} {
 		expect(t, h.json1("transfer", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

@@ -263,10 +263,12 @@ class WorkflowTests(unittest.TestCase):
         checks = workflow.split('\n  checks:\n', 1)[1].split('\n  go-static:\n', 1)[0]
         full = '        if: ' + self.FULL_RUN + '\n'
         acceptance = 'python3 scripts/factory_acceptance.py'
-        for run in (acceptance, 'make build cross-check'):
-            self.assertIn(full + '        run: ' + run + '\n', checks, run)
+        provision = full + '        run: go mod download\n'
+        accept = full + '        run: ' + acceptance + '\n'
+        self.assertIn(provision + '      - name: Run the registered factory acceptance suites\n' + accept, checks)
+        self.assertIn(full + '        run: make build cross-check\n', checks)
         # A step of the job is either unconditional or a full-run step; none is switched off.
-        self.assertEqual([line + '\n' for line in checks.splitlines() if 'if:' in line], [full] * 3)
+        self.assertEqual([line + '\n' for line in checks.splitlines() if 'if:' in line], [full] * 4)
         self.assertNotIn('shell:', checks)
         for step in checks.split('\n      - ')[1:]:
             if full in step + '\n':
