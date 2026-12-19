@@ -2,7 +2,7 @@
  "client": "qbusiness",
  "steps": [
   {"op": "create_application", "args": {"displayName": "fixture-app", "identityType": "ANONYMOUS", "description": "fixture application", "tags": [{"key": "team", "value": "a"}]}, "save": {"app": "applicationId", "app_arn": "applicationArn"}},
-  {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"displayName": "fixture-app", "identityType": "ANONYMOUS", "status": "CREATING"}},
+  {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"displayName": "fixture-app", "identityType": "ANONYMOUS", "status": "ACTIVE"}},
   {"op": "update_application", "args": {"applicationId": "${app}", "displayName": "fixture-app-2", "description": "renamed"}},
   {"op": "list_applications", "args": {}, "expect": {"applications#count": 1, "applications[0].displayName": "fixture-app-2"}},
   {"op": "create_index", "args": {"applicationId": "${app}", "displayName": "fixture-index", "capacityConfiguration": {"units": 1}}, "save": {"index": "indexId"}},
@@ -11,6 +11,10 @@
   {"op": "list_indices", "args": {"applicationId": "${app}"}, "expect": {"indices#count": 1}},
   {"op": "create_retriever", "args": {"applicationId": "${app}", "type": "NATIVE_INDEX", "displayName": "fixture-retriever", "configuration": {"nativeIndexConfiguration": {"indexId": "${index}"}}}, "save": {"retriever": "retrieverId"}},
   {"op": "get_retriever", "args": {"applicationId": "${app}", "retrieverId": "${retriever}"}, "expect": {"type": "NATIVE_INDEX", "status": "ACTIVE"}},
+  {"op": "batch_put_document", "args": {"applicationId": "${app}", "indexId": "${index}", "documents": [{"id": "fixture-doc", "title": "Fixture handbook", "contentType": "PLAIN_TEXT", "content": {"blob": "Hotel stays need approval."}, "attributes": [{"name": "_source_uri", "value": {"stringValue": "https://intranet.example.com/handbook"}}]}]}, "expect": {"failedDocuments#count": 0}},
+  {"op": "list_documents", "args": {"applicationId": "${app}", "indexId": "${index}"}, "expect": {"documentDetailList#count": 1, "documentDetailList[0].documentId": "fixture-doc", "documentDetailList[0].status": "INDEXED"}},
+  {"op": "search_relevant_content", "args": {"applicationId": "${app}", "queryText": "hotel", "contentSource": {"retriever": {"retrieverId": "${retriever}"}}}, "expect": {"relevantContent#count": 1, "relevantContent[0].documentId": "fixture-doc", "relevantContent[0].documentUri": "https://intranet.example.com/handbook"}},
+  {"op": "batch_put_document", "args": {"applicationId": "${app}", "indexId": "${index}", "documents": [{"id": "scan", "contentType": "PDF", "content": {"blob": "%PDF"}}]}, "error": "ValidationException", "status": 400},
   {"op": "update_retriever", "args": {"applicationId": "${app}", "retrieverId": "${retriever}", "displayName": "fixture-retriever-2"}},
   {"op": "list_retrievers", "args": {"applicationId": "${app}"}, "expect": {"retrievers#count": 1, "retrievers[0].displayName": "fixture-retriever-2"}},
   {"op": "tag_resource", "args": {"resourceARN": "${app_arn}", "tags": [{"key": "k", "value": "v"}]}},
@@ -23,9 +27,11 @@
   {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_retriever", "args": {"applicationId": "${app}", "retrieverId": "${retriever}"}, "expect": {"displayName": "fixture-retriever-2"}}
+  {"op": "get_retriever", "args": {"applicationId": "${app}", "retrieverId": "${retriever}"}, "expect": {"displayName": "fixture-retriever-2"}},
+  {"op": "search_relevant_content", "args": {"applicationId": "${app}", "queryText": "approval", "contentSource": {"retriever": {"retrieverId": "${retriever}"}}}, "expect": {"relevantContent#count": 1, "relevantContent[0].content": "Hotel stays need approval."}}
  ],
  "cleanup": [
+  {"op": "batch_delete_document", "args": {"applicationId": "${app}", "indexId": "${index}", "documents": [{"documentId": "fixture-doc"}]}, "expect": {"failedDocuments#count": 0}},
   {"op": "delete_retriever", "args": {"applicationId": "${app}", "retrieverId": "${retriever}"}},
   {"op": "delete_index", "args": {"applicationId": "${app}", "indexId": "${index}"}},
   {"op": "delete_application", "args": {"applicationId": "${app}"}},

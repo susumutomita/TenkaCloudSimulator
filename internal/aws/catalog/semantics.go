@@ -20,9 +20,11 @@ import (
 )
 
 type request struct {
-	// erFailure is a storage error met while deriving an Entity Resolution member.
+	// erFailure is a storage error met while deriving an Entity Resolution or
+	// Elastic Beanstalk member.
 	erFailure        error
 	erGuarded        bool
+	odbGuarded       bool
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
@@ -61,13 +63,18 @@ type request struct {
 }
 
 func (q *request) execute() (map[string]any, error) {
-	if q.b.spec.Model == erModel && !q.erGuarded {
+	if (q.b.spec.Model == erModel || q.b.spec.Model == "elasticbeanstalk") && !q.erGuarded {
 		q.erGuarded = true
 		out, err := q.execute()
 		if err == nil && q.erFailure != nil {
 			return nil, q.erFailure
 		}
 		return out, err
+	}
+	if q.b.spec.Model == odbModel && !q.odbGuarded {
+		q.odbGuarded = true
+		out, err := q.execute()
+		return out, q.odbErrorFields(err)
 	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
@@ -126,6 +133,21 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "kendra" {
 		if err := q.kendraPassRole(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "sagemaker" && q.op.Name == "CreateFlowDefinition" {
+		// The service authorization reference lists iam:PassRole for the role
+		// Augmented AI assumes to write human loop output.
+		if role, _ := q.input["RoleArn"].(string); role != "" {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// The service authorization reference lists iam:PassRole for the Greengrass service role.
+	if q.b.spec.Model == ggModel && q.op.Name == "AssociateServiceRoleToAccount" {
+		if err := q.authorizeAction("iam:PassRole", dataText(q.input["roleArn"])); err != nil {
 			return nil, err
 		}
 	}
@@ -1194,6 +1216,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.auroraAuthorizeCreate(r); err != nil {
+		return nil, err
+	}
 	if res.TagOnCreate != "" && len(r.Tags) > 0 {
 		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, r.ARN); err != nil {
 			return nil, err
@@ -1201,6 +1226,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if r.Service == "grafana" {
 		if err := q.grafanaPassRole(r.Document["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(r.Document, "Authorization.SecretsRoleArn")); err != nil {
 			return nil, err
 		}
 	}
@@ -1284,11 +1314,22 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.glsApplicationContent(tx, &r); err != nil {
+		return nil, err
+	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
 	}
 	if err := q.docdbCreating(tx, r); err != nil {
 		return nil, err
+	}
+	if err := q.auroraCreating(tx, r); err != nil {
+		return nil, err
+	}
+	if r.Service == sbModel && r.Kind == "networkSettings" {
+		if err := q.sbNetworkReferences(tx, r.Document); err != nil {
+			return nil, err
+		}
 	}
 	if videoTime != 0 {
 		result, err := tx.ExecContext(q.ctx, "UPDATE aws_kinesisvideo_creation_clock SET last_ms=? WHERE singleton=1 AND last_ms<?", videoTime, videoTime)
@@ -1560,6 +1601,11 @@ func (q *request) update() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(q.input, "Authorization.SecretsRoleArn")); err != nil {
+			return nil, err
+		}
+	}
 	r, err = q.prepareUpdateDocument(r, parent)
 	if err != nil {
 		return nil, err
@@ -1584,6 +1630,9 @@ func (q *request) update() (map[string]any, error) {
 			return err
 		}
 		if err := q.docdbUpdating(tx, r); err != nil {
+			return err
+		}
+		if err := q.auroraUpdating(tx, r); err != nil {
 			return err
 		}
 		if r.Seq == 0 {
@@ -1664,6 +1713,21 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == sbModel && (r.Kind == "userSettings" || r.Kind == "networkSettings") {
+			replay, current, err := q.sbUpdateToken(tx, r)
+			if err != nil {
+				return err
+			}
+			if replay {
+				r = current
+				return nil
+			}
+			if r.Kind == "networkSettings" && q.sbNetworkChanged() {
+				if err := q.sbNetworkReferences(tx, r.Document); err != nil {
+					return err
+				}
+			}
+		}
 		if r.Service == "appflow" && q.op.Name == "UpdateFlow" {
 			replay, current, err := q.appFlowUpdateToken(tx, r)
 			if err != nil {
@@ -1693,7 +1757,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "appconfig" || q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "servicecatalog" || q.b.spec.Model == "macie2" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
+	if q.b.spec.Model == "appconfig" || q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "servicecatalog" || q.b.spec.Model == "macie2" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.b.spec.Model == sbModel || q.b.spec.Model == mgnModel || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1714,7 +1778,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "appconfig", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "servicecatalog", "macie2", mpcModel, "datapipeline", flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
+	case "kafka", "appconfig", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "servicecatalog", "macie2", mpcModel, "datapipeline", rsdModel, flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel, sbModel, mgnModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1843,6 +1907,11 @@ func (q *request) remove() (map[string]any, error) {
 		if r.Service == reModel && r.Kind == "view" {
 			// A view that is gone cannot stay the Region's default view.
 			if _, err := tx.Exec("DELETE FROM aws_resource_explorer_defaults WHERE view_arn=?", r.ARN); err != nil {
+				return err
+			}
+		}
+		if r.Service == sbModel && r.Kind == "portal" {
+			if err := q.sbPortalDeleting(tx, r); err != nil {
 				return err
 			}
 		}
@@ -2163,8 +2232,17 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "lexv2-models" && res.Kind == "botLocale" {
 		q.lexLocaleView(r, doc)
 	}
+	if q.b.spec.Model == "rds" {
+		q.auroraView(res, r, doc)
+	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
+	}
+	if q.b.spec.Model == "redshift" && res.Kind == "cluster" {
+		doc["ClusterStatus"] = redshiftClusterStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "elasticbeanstalk" && res.Kind == "application" {
+		doc["ConfigurationTemplates"] = q.beanstalkTemplateNames(r)
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
@@ -2314,6 +2392,9 @@ func (q *request) tagged() (row, error) {
 		}
 	}
 	if q.b.spec.Model == "fis" && fisRetired(found, q.now()) {
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if q.b.spec.Model == "ecs" && !ecsVisible(found, q.now()) {
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
