@@ -9,16 +9,27 @@
   {"op": "untag_resource", "args": {"resourceArn": "${limit}", "tagKeys": ["extra"]}},
   {"op": "create_spending_limit", "args": {"deviceArn": "arn:aws:braket:::device/quantum-simulator/amazon/sv1", "spendingLimit": "1"}, "error": "ValidationException"},
   {"op": "create_spending_limit", "args": {"deviceArn": "device", "spendingLimit": "1", "timePeriod": {"startAt": 1700000000, "endAt": 1800000000}}, "error": "ValidationException"},
-  {"op": "delete_spending_limit", "args": {"spendingLimitArn": "arn:aws:braket:us-east-1:000000000000:spending-limit/00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "delete_spending_limit", "args": {"spendingLimitArn": "arn:aws:braket:us-east-1:000000000000:spending-limit/00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_device", "args": {"deviceArn": "arn:aws:braket:::device/quantum-simulator/amazon/sv1"}, "expect": {"deviceName": "SV1", "deviceType": "SIMULATOR", "deviceStatus": "ONLINE"}},
+  {"op": "search_devices", "args": {"filters": []}, "expect": {"devices#count": 1, "devices[0].deviceArn": "arn:aws:braket:::device/quantum-simulator/amazon/sv1"}},
+  {"op": "create_quantum_task", "args": {"deviceArn": "arn:aws:braket:::device/quantum-simulator/amazon/sv1", "shots": 10, "outputS3Bucket": "amazon-braket-fixture", "outputS3KeyPrefix": "fixture", "action": "{\"braketSchemaHeader\": {\"name\": \"braket.ir.openqasm.program\", \"version\": \"1\"}, \"source\": \"OPENQASM 3; qubit[2] q; bit[2] b; h q[0]; cnot q[0], q[1]; b = measure q;\"}", "tags": {"team": "a"}}, "save": {"task": "quantumTaskArn"}},
+  {"op": "get_quantum_task", "args": {"quantumTaskArn": "${task}"}, "expect": {"status": "COMPLETED", "shots": 10, "numSuccessfulShots": 10, "outputS3Bucket": "amazon-braket-fixture"}},
+  {"op": "search_quantum_tasks", "args": {"filters": [{"name": "status", "operator": "EQUAL", "values": ["COMPLETED"]}]}, "expect": {"quantumTasks#count": 1, "quantumTasks[0].quantumTaskArn": "${task}"}},
+  {"op": "cancel_quantum_task", "args": {"quantumTaskArn": "${task}"}, "error": "ConflictException", "status": 409},
+  {"op": "create_quantum_task", "args": {"deviceArn": "arn:aws:braket:::device/quantum-simulator/amazon/sv1", "shots": 0, "outputS3Bucket": "amazon-braket-fixture", "outputS3KeyPrefix": "fixture", "action": "{\"braketSchemaHeader\": {\"name\": \"braket.ir.openqasm.program\", \"version\": \"1\"}, \"source\": \"OPENQASM 3; qubit[2] q; bit[2] b; h q[0]; cnot q[0], q[1]; b = measure q;\"}"}, "error": "ValidationException", "status": 400},
+  {"op": "get_device", "args": {"deviceArn": "arn:aws:braket:::device/quantum-simulator/amazon/dm1"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "search_spending_limits", "args": {}, "expect": {"spendingLimits#count": 0}}
+  {"op": "search_spending_limits", "args": {}, "expect": {"spendingLimits#count": 0}},
+  {"op": "search_quantum_tasks", "args": {"filters": []}, "expect": {"quantumTasks#count": 0}}
  ],
  "after_restart": [
-  {"op": "search_spending_limits", "args": {}, "expect": {"spendingLimits[0].spendingLimit": "40"}}
+  {"op": "search_spending_limits", "args": {}, "expect": {"spendingLimits[0].spendingLimit": "40"}},
+  {"op": "get_quantum_task", "args": {"quantumTaskArn": "${task}"}, "expect": {"status": "COMPLETED"}}
  ],
  "cleanup": [
   {"op": "delete_spending_limit", "args": {"spendingLimitArn": "${limit}"}},
   {"op": "search_spending_limits", "args": {}, "expect": {"spendingLimits#count": 0}}
- ]
+ ],
+ "not_exercised": {"CancelQuantumTask": "A quantum task of the local SV1 backend is COMPLETED when CreateQuantumTask returns, so cancellation always answers ConflictException."}
 }
