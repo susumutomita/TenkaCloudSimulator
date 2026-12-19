@@ -112,6 +112,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == personalizeModel {
+		if err := q.personalizeDependents(); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err
@@ -495,6 +500,11 @@ func (q *request) authorize(resource string) error {
 	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
+	if q.b.spec.Model == "fis" {
+		if err := q.fisAuthorizeActions(); err != nil {
+			return err
+		}
+	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
@@ -503,6 +513,9 @@ func (q *request) authorize(resource string) error {
 	}
 	if q.b.spec.Model == erModel && (q.op.Name == "CreateMatchingWorkflow" || q.op.Name == "UpdateMatchingWorkflow") {
 		return q.authorizeAction("iam:PassRole", erText(q.input["roleArn"]))
+	}
+	if q.b.spec.Model == "fis" {
+		return q.fisPassRole()
 	}
 	return nil
 }
@@ -2242,6 +2255,9 @@ func (q *request) tagged() (row, error) {
 		if !live {
 			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 		}
+	}
+	if q.b.spec.Model == "fis" && fisRetired(found, q.now()) {
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
 		var gone bool
