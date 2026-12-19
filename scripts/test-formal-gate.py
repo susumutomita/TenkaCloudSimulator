@@ -3031,6 +3031,7 @@ class FormalGateTests(unittest.TestCase):
             'ManagedBlockchainProposals',
             'ConfigRecording',
             'FISExperimentFault',
+            'ComprehendClassification',
         })
 
         for model in registry['models']:

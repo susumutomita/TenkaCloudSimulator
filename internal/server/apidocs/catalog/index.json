@@ -324,7 +324,7 @@
  {
   "model": "comprehend",
   "official": 85,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "Amazon Comprehend"
  },

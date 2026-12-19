@@ -151,6 +151,10 @@ type Config struct {
 	// EFS mount target inside the caller's transaction. Refusals are
 	// *EFSNetworkProblem.
 	EFSNetwork func(context.Context, *sql.Tx, EFSNetworkRequest) (EFSSubnet, error)
+	// ComprehendS3 reads or writes local S3 objects for Amazon Comprehend
+	// training and analysis with the request's data access role, inside the
+	// caller's transaction. Refusals are *ComprehendS3Error.
+	ComprehendS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -394,6 +398,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "glue" {
 			if _, err := db.Exec(glueJobRunSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == comprehendModel {
+			if _, err := db.Exec(comprehendSchema); err != nil {
 				return nil, err
 			}
 		}

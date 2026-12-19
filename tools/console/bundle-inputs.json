@@ -43086,6 +43086,67 @@
       ],
       "format": "esm"
     },
+    "src/comprehend-classification.mjs": {
+      "bytes": 2706,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/comprehend-classification.jsx": {
+      "bytes": 6247,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/comprehend-classification.mjs",
+          "kind": "import-statement",
+          "original": "./comprehend-classification.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/flink-applications.mjs": {
       "bytes": 6812,
       "imports": [],
@@ -46007,7 +46068,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 106538,
+      "bytes": 106829,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46463,6 +46524,11 @@
           "path": "src/codebuild-builds.mjs",
           "kind": "import-statement",
           "original": "./codebuild-builds.mjs"
+        },
+        {
+          "path": "src/comprehend-classification.jsx",
+          "kind": "import-statement",
+          "original": "./comprehend-classification.jsx"
         },
         {
           "path": "src/flink-applications.jsx",
@@ -51836,7 +51902,7 @@
           "bytesInOutput": 553
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 23486
+          "bytesInOutput": 23487
         },
         "src/azure-arm-nsg-rules.jsx": {
           "bytesInOutput": 2959
@@ -51860,7 +51926,7 @@
           "bytesInOutput": 2224
         },
         "src/azure-arm-servicebus-queue-settings.mjs": {
-          "bytesInOutput": 946
+          "bytesInOutput": 948
         },
         "src/azure-arm.css": {
           "bytesInOutput": 0
@@ -51974,7 +52040,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 70010
+          "bytesInOutput": 70192
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -52426,6 +52492,12 @@
         "src/codebuild-builds.mjs": {
           "bytesInOutput": 2459
         },
+        "src/comprehend-classification.jsx": {
+          "bytesInOutput": 4882
+        },
+        "src/comprehend-classification.mjs": {
+          "bytesInOutput": 1418
+        },
         "src/flink-applications.jsx": {
           "bytesInOutput": 7342
         },
@@ -52772,7 +52844,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4353457
+      "bytes": 4359942
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
