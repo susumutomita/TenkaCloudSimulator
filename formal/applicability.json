@@ -96,7 +96,7 @@
     },
     {
       "path": "internal/aws/catalog/clouddirectory.go",
-      "sha256": "09cf5164a14eb3f4705ecd4f4b7f48ed2400acc1bb22b6a9f16c2236ca326b0f",
+      "sha256": "ba7189fdf54733dcc77e2a7887f3eda549481c4a752aed6b280700026bbf7dc3",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257): directories created from published schemas, typed facets, objects with typed attributes and named parent-child links with graph reads by path or identifier, native handlers over their own tables, tests, fixture, SDK script, console panel and generated files. CloudDirectoryGraph checks the node and leaf link rules, the bounded path depth, that only live objects are linked, that the graph changes only in an enabled directory, that deletion needs a disabled directory and empties it, and that a refused request changes nothing; facets, attributes, schemas, pagination, Regions, the wire and SQLite are covered by the Go tests, the console unit test and the SDK fixture.",
       "models": [
