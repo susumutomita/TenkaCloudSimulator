@@ -558,7 +558,9 @@ func lakeFormationRegister(input map[string]any) error {
 	return nil
 }
 
-// quickSight serves folders and namespaces as stored records.
+// quickSight serves folders and namespaces as stored records, and data
+// sources, datasets, SPICE ingestions, groups, analyses, dashboards and
+// dashboard sharing natively (quicksight_data.go and quicksight_assets.go).
 var quickSight = &Service{
 	Model: "quicksight", Title: "Amazon Quick Sight", IAMPrefix: "quicksight", Issues: []int{76},
 	AccountMembers: []string{"AwsAccountId"},
@@ -586,13 +588,43 @@ var quickSight = &Service{
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDataSources", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDataSets", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateIngestion", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeIngestion", Kind: Native, Handle: quickSightNative},
+		{Name: "ListIngestions", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "ListGroups", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeAnalysisDefinition", Kind: Native, Handle: quickSightNative, Action: "DescribeAnalysis"},
+		{Name: "ListAnalyses", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "RestoreAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboardDefinition", Kind: Native, Handle: quickSightNative, Action: "DescribeDashboard"},
+		{Name: "ListDashboards", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDashboardVersions", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboardPublishedVersion", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboardPermissions", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboardPermissions", Kind: Native, Handle: quickSightNative},
+		{Name: "SearchDashboards", Kind: Native, Handle: quickSightNative},
 	},
-	Bounds: []string{
-		"Folders and namespaces are stored records: there is no Quick Sight account subscription, user, group, data source, data set, analysis, dashboard, template, theme, topic or embedded session, and no data is read. Every other official operation, including folder membership and permissions, returns UnknownOperationException with HTTP 501.",
-		"A folder is a flat container with a name: An omitted or empty ParentFolderArn means the root and a nonempty parent is refused, so FolderPath is never reported. Permissions are refused because nothing evaluates them. FolderType defaults to SHARED and SharingModel to ACCOUNT; explicit supported enum values are stored as metadata only. UpdateFolder changes only the name. The FolderId is the identity and must be new; a duplicate fails with ConflictException where AWS answers ResourceExistsException, as it does for a duplicate namespace.",
-		"A namespace is CREATED at once, with CapacityRegion set to the Region, and has no members. The account's default namespace is not pre-created, so DescribeNamespace default fails with ResourceNotFoundException and ListNamespaces shows only namespaces that were created. Deleting a namespace removes it without checking for users or groups, because none can exist.",
-		"AwsAccountId must be the simulator account. Responses carry Status and RequestId as the official shapes require. Tags are stored from the create operations and by TagResource on the ARN. The limits of 100 folders and 100 namespaces per Region are local.",
-	},
+	Bounds: quickSightBounds,
 }
 
 // quickSightFolder refuses folder nesting and permissions the stored model

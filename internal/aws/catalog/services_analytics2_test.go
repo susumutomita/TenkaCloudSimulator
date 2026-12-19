@@ -668,5 +668,5 @@ func TestQuickSightStoresFoldersAndNamespaces(t *testing.T) {
 	expect(t, h.rest("quicksight", "GET", base+"/namespaces/default", nil), 404, "ResourceNotFoundException")
 	expect(t, h.rest("quicksight", "DELETE", base+"/namespaces/finance", nil), 200, "")
 	expect(t, h.rest("quicksight", "DELETE", base+"/namespaces/finance", nil), 404, "ResourceNotFoundException")
-	expect(t, h.rest("quicksight", "POST", base+"/data-sources", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("quicksight", "POST", base+"/templates/t1", map[string]any{"Name": "t"}), 501, "UnknownOperationException")
 }

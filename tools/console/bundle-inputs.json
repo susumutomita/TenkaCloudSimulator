@@ -47423,6 +47423,57 @@
       ],
       "format": "esm"
     },
+    "src/quicksight-panel.mjs": {
+      "bytes": 5450,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/quicksight-panel.jsx": {
+      "bytes": 10034,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/quicksight-panel.mjs",
+          "kind": "import-statement",
+          "original": "./quicksight-panel.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15522,
       "imports": [
@@ -50207,7 +50258,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 124078,
+      "bytes": 124319,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -51128,6 +51179,16 @@
           "path": "src/workspaces-instances.mjs",
           "kind": "import-statement",
           "original": "./workspaces-instances.mjs"
+        },
+        {
+          "path": "src/quicksight-panel.jsx",
+          "kind": "import-statement",
+          "original": "./quicksight-panel.jsx"
+        },
+        {
+          "path": "src/quicksight-panel.mjs",
+          "kind": "import-statement",
+          "original": "./quicksight-panel.mjs"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -55968,7 +56029,7 @@
           "bytesInOutput": 27014
         },
         "node_modules/@lezer/python/dist/index.js": {
-          "bytesInOutput": 38166
+          "bytesInOutput": 38178
         },
         "node_modules/@codemirror/lang-python/dist/index.js": {
           "bytesInOutput": 7063
@@ -56619,7 +56680,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79448
+          "bytesInOutput": 79537
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -57425,6 +57486,12 @@
         "src/workspaces-instances.mjs": {
           "bytesInOutput": 2463
         },
+        "src/quicksight-panel.jsx": {
+          "bytesInOutput": 7390
+        },
+        "src/quicksight-panel.mjs": {
+          "bytesInOutput": 2585
+        },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12370
         },
@@ -57759,7 +57826,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4963716
+      "bytes": 4973792
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

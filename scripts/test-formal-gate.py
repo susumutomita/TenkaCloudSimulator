@@ -3085,6 +3085,7 @@ class FormalGateTests(unittest.TestCase):
             'SiteWiseAssets',
             'AgentCoreRuntimeLifecycle',
             'CloudDirectoryGraph',
+            'QuickSightSharing',
         })
 
         for model in registry['models']:
