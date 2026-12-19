@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "055e12c890f49cb04c2f7d9b9f302cb110a50cc6",
+  "base_sha": "5ca9a673dcaf668e64bbbd8882c4cd71b07f9a26",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "1edb35fd918da1382d66f10ea7f91c5d27c0809387a6e0dd2ac7a0c0a46b2c45",
+      "sha256": "bf96a9396edc4d5b192170a188a727ef0bf6cabb45d0ed25e3a27f036e60af2f",
       "disposition": "documentation",
       "reason": "#115: the ACM line adds renewal and revocation of exported private certificates and the 72-hour validation timeout.",
       "models": []
@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f0259d47c6946a21b6a818e895a228fe31440e8e50e9266de806243252c5760e",
+      "sha256": "5c60dc3989eb0bb22194a14351b05b4fc4d62e135f0ef80549e3ce5fe817f6ed",
       "disposition": "documentation",
       "reason": "#115: regenerated service table after the ACM Bounds changed.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "58e54189da004f1b2241e17458ee430eeec4f0017387db226c78c7fadfbcf1d2",
+      "sha256": "36f32b9c507c77b16b63ad1a4d036fe26abcbd2067b9f196afbb1acd7bdc0f03",
       "disposition": "documentation",
       "reason": "#115: the ACM paragraph describes renewal, revocation and the validation timeout.",
       "models": []
@@ -86,7 +86,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "fdc18aad4108be55879dc371dfe853d1670968783cc0d76619dd02a66c3b5f75",
+      "sha256": "0573e1d65ebbdc91cb324b0365674abb5f44c73be363e88b9df95728108015f8",
       "disposition": "formal-infrastructure",
       "reason": "#115: ACMCertificates gains four properties, five mutants, renewal and revocation in its bounds and limits; no other model changes.",
       "models": []
@@ -1089,7 +1089,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "9d709b40ad11b4ab90a70a2a13e699f360333b9ee4f0f702d2549d15a1b50afd",
+      "sha256": "78200f14c72ee9951c06327813a9525bc90f711d83dd7237727581701d55272f",
       "disposition": "modeled",
       "reason": "#115: the ACM output projection also computes RenewalEligibility on read; nothing else changes.",
       "models": [
@@ -2355,7 +2355,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "40959604152e0b7366757ec8f274e2708cab051e04ab3880e2587220507b7376",
+      "sha256": "3ed2b0db4a7ff4ada6de7909f9fd3523ebb1942db23ad6c5b78b59fd9ffdad8a",
       "disposition": "modeled",
       "reason": "#115: rebuilt console bundle with the ACM renew and revoke actions.",
       "models": [
@@ -3811,7 +3811,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "017b53875b4426f470606e7e540f677af9ef4b1c68c0224d8b7618a7d718a5e1",
+      "sha256": "228c29878369b847f025b66d38d7d320b0900db1ea2de3273d24fb33a9aeb7c0",
       "disposition": "formal-infrastructure",
       "reason": "#115: requires the four new ACMCertificates invariants and five mutants; nothing else changes.",
       "models": []
@@ -3879,7 +3879,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "eaddf19fc13101719f28e741321b3861005146f6e8d54f9a96fa3b510236be73",
+      "sha256": "06a2e752b93077471cbd4d9ae105843fc275d28b7524dc3d51aa506c12765f17",
       "disposition": "modeled",
       "reason": "#115: digests of the rebuilt console bundle.",
       "models": [
@@ -4606,7 +4606,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "4aaf39bdaa726ddce1accdf48696b5a590b03e8c25e49d0a8117aab8b9242e73",
+      "sha256": "32744c9b4145e74868cabbd9977e6e8934b309e9af90ba2755fbca5b00b7ca29",
       "disposition": "modeled",
       "reason": "#115: inputs of the rebuilt console bundle.",
       "models": [
