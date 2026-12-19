@@ -467,6 +467,11 @@ func TestSiteWiseHistoryRangesQualitiesAndPages(t *testing.T) {
 		t.Fatalf("%d pages %v", pages, all)
 	}
 	token := get(map[string]string{"maxResults": "2"})["nextToken"].(string)
+	// A token whose position lies past the current selection gives an empty last page.
+	far := pageToken("GetAssetPropertyValueHistory", "us-east-1", fmt.Sprintf("%v|%v|%v|%v|%v|%v|%v", fan, rpm, time.Time{}.UnixNano(), time.Time{}.UnixNano(), false, false, "")+"false", 1<<40)
+	if got := get(map[string]string{"maxResults": "2", "nextToken": far}); len(got["assetPropertyValueHistory"].([]any)) != 0 || got["nextToken"] != nil {
+		t.Fatalf("far token %v", got)
+	}
 	expect(t, l.call("GET", "/properties/history?"+swQuery(map[string]string{"assetId": fan, "propertyId": rpm, "maxResults": "2", "nextToken": token, "qualities": "BAD"}), nil), 400, "InvalidRequestException")
 }
 
