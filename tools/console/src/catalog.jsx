@@ -12,6 +12,8 @@ import ArtifactDocuments from './artifact-documents.jsx';
 import AuditManager from './auditmanager.jsx';
 import {auditManagerAvailable} from './auditmanager.mjs';
 import AthenaQueries from './athena-queries.jsx';
+import FISExperiments from './fis-experiments.jsx';
+import {FIS_OPERATIONS} from './fis-experiments.mjs';
 import B2BIJobs from './b2bi-jobs.jsx';
 import DataSyncTransfers from './datasync-transfers.jsx';
 import MacieJobs from './macie-jobs.jsx';
@@ -25,8 +27,11 @@ import HealthEvents from './health-events.jsx';
 import TrustedAdvisor from './trusted-advisor.jsx';
 import ComputeOptimizer from './compute-optimizer.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
-import {fabricOperations} from './managedblockchain-fabric.mjs';
+import ManagedBlockchainInvitations from './managedblockchain-invitations.jsx';
+import {fabricOperations, invitationOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
+import ConfigRecording from './config-recording.jsx';
+import {configPanel} from './config-recording.mjs';
 import LaunchWizard from './launch-wizard.jsx';
 import {lwPanel} from './launch-wizard.mjs';
 import MarketplaceCatalog from './marketplace-catalog.jsx';
@@ -83,6 +88,7 @@ import DetectiveMembers from './detective-members.jsx';
 import PaymentCryptography, {PaymentCryptographyData} from './payment-cryptography.jsx';
 import {PAYMENT_OPERATIONS} from './payment-cryptography.mjs';
 import KeyspacesSchema from './keyspaces-schema.jsx';
+import IdentityCenterAssignments from './identitycenter-assignments.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import CodeBuildBuilds from './codebuild-builds.jsx';
 import {codeBuildPanel} from './codebuild-builds.mjs';
@@ -1022,6 +1028,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {auditManagerAvailable(service) && <AuditManager key={region} region={region} request={request}/>}
    {service.model==='athena' && ['StartQueryExecution','GetQueryExecution','StopQueryExecution','GetQueryResults','ListQueryExecutions'].every(op=>service.operations.includes(op)) && <AthenaQueries key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='managedblockchain' && invitationOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainInvitations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
@@ -1029,6 +1036,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='keyspaces' && ['ListKeyspaces','ListTables','ListTypes','GetTable','GetType','UpdateTable','CreateKeyspace'].every(op=>service.operations.includes(op)) && <KeyspacesSchema key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='sso-admin' && ['ListInstances','ListPermissionSets','CreateAccountAssignment','DeleteAccountAssignment','ListAccountAssignments','ListAccountAssignmentCreationStatus','ListAccountAssignmentDeletionStatus'].every(op=>service.operations.includes(op)) && <IdentityCenterAssignments key={region} region={region} request={request}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
@@ -1060,6 +1068,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='elasticache' && elastiCacheOperations.every(op=>service.operations.includes(op)) && <ElastiCacheCaches key={region} region={region} request={request}/>}
    {service.model==='servicecatalog' && ['SearchProductsAsAdmin','ListProvisioningArtifacts','ScanProvisionedProducts','ProvisionProduct','TerminateProvisionedProduct'].every(op=>service.operations.includes(op)) && <ServiceCatalog key={region} region={region} request={request}/>}
    {codeBuildPanel(service) && <CodeBuildBuilds key={region} region={region} request={request} t={t}/>}
+   {service.model==='fis' && FIS_OPERATIONS.every(op=>service.operations.includes(op)) && <FISExperiments key={region} region={region} request={request} onPending={onSaving}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>
@@ -1067,6 +1076,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {alerts}
    {service.model==='route53-recovery-cluster'&&arcOperations.every(op=>service.operations.includes(op))&&
     <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?

@@ -13,8 +13,9 @@ import (
 )
 
 // Amazon Managed Blockchain control plane for Hyperledger Fabric: networks,
-// their first member and the peer nodes of that member. Everything lives in
-// three SQLite tables. No ledger, peer, ordering service or certificate
+// their members, the peer nodes of each member, and the proposals, votes and
+// invitations through which members join or leave (managedblockchain_proposal.go).
+// Everything lives in SQLite tables. No ledger, peer, ordering service or certificate
 // authority runs, so no transaction can exist; see docs/aws-managed-blockchain.md.
 const mbService = "managedblockchain"
 
@@ -148,6 +149,22 @@ func mbOperation(q *request) (map[string]any, error) {
 		out, err = q.mbDeleteMember()
 	case "CreateNode", "GetNode", "ListNodes", "UpdateNode", "DeleteNode":
 		out, err = q.mbNodeOperation()
+	case "CreateMember":
+		out, err = q.mbCreateMember()
+	case "CreateProposal":
+		out, err = q.mbCreateProposal()
+	case "GetProposal":
+		out, err = q.mbGetProposal()
+	case "ListProposals":
+		out, err = q.mbListProposals()
+	case "ListProposalVotes":
+		out, err = q.mbListProposalVotes()
+	case "VoteOnProposal":
+		out, err = q.mbVoteOnProposal()
+	case "ListInvitations":
+		out, err = q.mbListInvitations()
+	case "RejectInvitation":
+		out, err = q.mbRejectInvitation()
 	default:
 		err = errors.New("unbound Managed Blockchain operation")
 	}
@@ -265,6 +282,9 @@ func (q *request) mbCreateNetwork() (map[string]any, error) {
 	}
 	if key, _ := member["KmsKeyArn"].(string); key != "" {
 		return nil, invalid("Customer managed KMS keys are not supported: no data is encrypted at rest. Omit KmsKeyArn.")
+	}
+	if err := mbValidatePolicy(q.input["VotingPolicy"]); err != nil {
+		return nil, err
 	}
 	networkTags, err := q.mbTags("Tags")
 	if err != nil {

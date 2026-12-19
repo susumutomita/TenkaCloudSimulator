@@ -248,6 +248,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
+	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
 	catalogConfig.EFSNetwork = aws.EFSNetwork

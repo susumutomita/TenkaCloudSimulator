@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "31d445f26ed46d219b7e3bcd3295ee9769b32434",
+  "base_sha": "10569cb08f1e8edc0f4d00e7392e343d7847005f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c5179a7be41de9e855b46ef09378b17e209aea7d297b441e1027c80d9f565f89",
+      "sha256": "f89b1e5268525dee3a62deff211f2f9018c04e041b49a1901b0d064d727318f4",
       "disposition": "formal-infrastructure",
       "reason": "#166: Adds the Comprehend console unit test to the existing panel test step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "a3b0384f4cfa82753043ae95edc1784cea53d5fb9f6ddbf81d3159e40a4ce7a4",
+      "sha256": "923a1d48992c6192260027612f1dcf9771b46f3ac39f5837f232caef905d3df5",
       "disposition": "documentation",
       "reason": "#166: One README line for the Comprehend custom classification contract.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "ce9c97361547ec17f7d0e1638b3d03167229fa790fdad909628991ef6f502fa9",
+      "sha256": "366724a6d05bd5d1a6ed3216f6af75d288d7b596b5471d4b5ff63d5021a7b651",
       "disposition": "documentation",
       "reason": "#166: Regenerated service table with the new Comprehend operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "2f9542afa27c3208a9d25028195c5730a6fe02f8d1d6b302219a8c011ee87036",
+      "sha256": "eb239f2e7c9a8f2cac3f91708aea5401a1379659a866398038a5122aaf3d6d77",
       "disposition": "documentation",
       "reason": "#166: One design paragraph on the local Comprehend classifier and jobs.",
       "models": []
@@ -89,7 +89,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "85cd00e092c12b2e4a4cab0fd50c53d254f76a3d96d99a1df5d5d9fdff1a095e",
+      "sha256": "fcbdb34546239947e436847e22e6a089557dd47a92f5cc59a819219d7e2fdaa2",
       "disposition": "formal-infrastructure",
       "reason": "#166: Registers the ComprehendClassification model, its properties, limits, scope and mutants.",
       "models": []
@@ -171,7 +171,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "a649ecabe1c15f442ea663617c3d058dfbc71824dba2d5a34de280c0e29a4a04",
+      "sha256": "1237204c67a48f6235673328d9fc038f486776fcde5c940ffeab0260469233d0",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
@@ -1314,7 +1314,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "87eaa961daa2c91c36ad6eedbc039a80b4691ca51df07d9599c9b09b54d32975",
+      "sha256": "93f6ec37f21ef218eb6e88430d9c3f9c391755247859d2e091805688fa6605dc",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
@@ -2364,7 +2364,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "c98a1b9bf8892f38028973e509640928a5c6aea698a11fe6396cd53ba0446f11",
+      "sha256": "2eb39de8710dd6d39ee3ffd87cbb466b6691cb1230b3e1f586608659a159badd",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
@@ -2625,7 +2625,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "7927b5f449053ae2a4d18886e9e075d23b6a1db2b543bd8f89d56726af7d2704",
+      "sha256": "ebbb34969c92827e3bebea7c5ffeef2059d3cdc34ea2ef1843d9122096f836ee",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
@@ -4084,7 +4084,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "9e555a4b7bc3c4efaa03755e754f461761e45f0e84598cdad62638ca3a3eaf36",
+      "sha256": "e5ac3ec3d2ef087a153aa19688a67a70dec9a4267852eec45d94e0b503547968",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
@@ -5536,14 +5536,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "a88104a8b11ed802ae8a3586dad22df485535c03a58946e09c818f3aa936fffc",
+      "sha256": "7984c15db547a5de674851f2f0835ce9eeee86cfce16f14793c6877265e5b301",
       "disposition": "formal-infrastructure",
       "reason": "#166: Requires the ComprehendClassification invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "1c5946f15e447af8c2b0ab770deb7bbda01f4ce147fc891569c9fb1af880ec47",
+      "sha256": "874a4a16b30a76e8e59cef6ec2d6e46bbf01a44767e64029ab940bd7137e1223",
       "disposition": "formal-infrastructure",
       "reason": "#166: Adds ComprehendClassification to the registry id set.",
       "models": []
@@ -5827,7 +5827,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "aa6f2fe61160c38645123df7a4e887e688a80fd0ba8029e13a56d8e593d6ab1e",
+      "sha256": "9ad452eccd7414d98c563cee464097ee714c998f70646000f7663e4aadab5fcd",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
@@ -6550,7 +6550,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e5d70d5c77a58411cda2488bcafcf4c642b4d65c97dc9c89e2d13e73f1fd29f2",
+      "sha256": "e257684c0ac7b1eab1be4e560e1f22ed1291a53f5dafdeb8c82fae0cc239c927",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
@@ -7273,7 +7273,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3e853dad99439d60cf09329d8b4ac9e8a39492f0b988feba283c0c84159413b0",
+      "sha256": "d60727e0e212079c03a0b56b497ccfcfe39c4da9dd01eb63c56967bc8726a581",
       "disposition": "modeled",
       "reason": "#166: Comprehend document classifiers and classification jobs; a shared file also in the scope of the bound models.",
       "models": [
