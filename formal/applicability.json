@@ -1,96 +1,138 @@
 {
   "version": 1,
-  "base_sha": "41039a3497e1ef28316e3fe0a08e75e5b6a3fafc",
+  "base_sha": "79d5d258cc0951fb0ab634f5cfee5f5cd0b0d7aa",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "e42d1eb31607274a10980f85179f62a62f01b3ee8ada9fd4beebee890b8c60c2",
+      "sha256": "539bc78e8f659fe7d16b56e142f07970dbc81fd890560c70a1924a77d48d8193",
       "disposition": "formal-infrastructure",
-      "reason": "#160: Adds the IoT Wireless console panel test to the existing native catalog panel step.",
+      "reason": "#149: appends tools/console/test/devicefarm-pools.test.mjs to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "6d2254cb8342fb5b6b37295febd1ce4eecb7a16775965644a921bf8a4cd3f6e3",
+      "sha256": "adeb3ab5782c6c660920f6a7e5caa6820e4a6f8cc53e327b7ab358dea446db11",
       "disposition": "documentation",
-      "reason": "#160: One line for AWS IoT Wireless provisioning and the routed test uplink.",
+      "reason": "#149: one bullet for AWS Device Farm device pools linking docs/aws-devicefarm.md.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "81974f68483d2c6f18b55d7d9f45b7bc0465d2cd3fc4ae26fa2bab511d5eba0d",
+      "sha256": "30936e2da89a129d139bffe7a4e989612cc28cbfd8a749b72e3215edb15e943e",
       "disposition": "documentation",
-      "reason": "#160: Regenerated service table with the new IoT Wireless operations and bounds.",
+      "reason": "#149: regenerated service table with the new Device Farm operations and Bounds.",
       "models": []
     },
     {
-      "path": "docs/aws-iot-wireless.md",
-      "sha256": "1a0b553e3b1a73b235a8a17d152f7e7335b769abf7663f2b4bc0ff340b1f9e93",
+      "path": "docs/aws-devicefarm.md",
+      "sha256": "7d03e1b8d1d2e2342fbbc397c1cdee409f26f0e3b0e71cb57fbc6259cf87a63a",
       "disposition": "documentation",
-      "reason": "#160: Documents operations, refusals, limits, authorization and the hand-run e2e script.",
+      "reason": "#149: public contract of Device Farm projects and device pools, the us-west-2 binding, limits, simulator choices and the refused upload and run operations.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8081be7fde832a98e9414b3f46e2bb3e43ad2c19c09db6ef26c7661750c86e48",
+      "sha256": "ad0fd0206cfc82fb435eb5e1956722530bb35f9e8c63f1951632475b4ed20a6c",
       "disposition": "documentation",
-      "reason": "#160: Design note on the IoT Wireless uplink record and what is not simulated.",
+      "reason": "#149: one Japanese paragraph on the Device Farm device pool subset and what stays refused.",
       "models": []
     },
     {
-      "path": "formal/IoTWirelessUplinkRouting.cfg",
-      "sha256": "c795bed7da83c93dcb3f7281c6ab06db48f57163f9feffb3ec5d41a8980aa163",
+      "path": "formal/DeviceFarmDevicePools.cfg",
+      "sha256": "8a1ae5ee6c30483746e28409451948cbbd73c5530141fe4a052e471505b2bd66",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
+      "reason": "#149: configuration of the device pool model: two projects, three pools, a limit of two, and every registered property.",
       "models": [
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "DeviceFarmDevicePools",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "formal/IoTWirelessUplinkRouting.tla",
-      "sha256": "5beb15e624076806702ee5bd57e7829c7d0668fe1de064a323a549d4a8479767",
+      "path": "formal/DeviceFarmDevicePools.tla",
+      "sha256": "8e06b2eed129a65259be31816d1aabe7f73403d8c482bf82af3aaf5a94f8f06d",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
+      "reason": "#149: finite model of projects and device pools: cascade on project deletion, the per-project limit, and refused requests (denied, another Region, both maximum members) changing nothing.",
       "models": [
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "DeviceFarmDevicePools",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "51b02ad53e79bb7ddd29e61d886e1b66d326422fa5824d7c1fb3e876834b004d",
+      "sha256": "2d71c9d6c38135f916460080a587d452beca1038716d5bec9a994ace10e5a979",
       "disposition": "formal-infrastructure",
-      "reason": "#160: Registers IoTWirelessUplinkRouting with its properties, limits, scope and mutants.",
+      "reason": "#149: registers DeviceFarmDevicePools with its properties, limits, source scope and seven mutants; no other model changes.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "78b8c7ef34b436e1f2eb850988ae9bf940f2868fb91869b9df85bb846756654e",
+      "path": "internal/aws/catalog/devicefarm_pool.go",
+      "sha256": "719a0528083cceb8e0eee5ceb7543e8a4125fedc35cdb3a5ae73ea153a4dd127",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, CodeStarBranchNotificationDelivery, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, PCSQueueAssociations, StandaloneAccountProfile, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, MQBrokerLifecycle, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, LightsailRecords, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs, IoTWirelessUplinkRouting.",
+      "reason": "#149: native device pool handlers: ARN-only lookups, rule operator validation, control characters refused, per-project limit counted in the write transaction, paging tokens bound to project and type.",
+      "models": [
+        {
+          "id": "DeviceFarmDevicePools",
+          "properties": [
+            "TypeOK",
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
+          ],
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/devicefarm_pool_test.go",
+      "sha256": "924ec0ba4930ab445f847c26afda4422df9b9e612d88c1f68ef4636d58021759",
+      "disposition": "modeled",
+      "reason": "#149: wire, validation, Region binding, allow/deny/explicit deny, paging, limit, cascade, restart, previous rows, concurrency and storage fault tests.",
+      "models": [
+        {
+          "id": "DeviceFarmDevicePools",
+          "properties": [
+            "TypeOK",
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
+          ],
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "61c294d6e15841b294908aa571387cbf0c88276f2261c4ea2ddcb26e8f395a0a",
+      "disposition": "modeled",
+      "reason": "#149: refuses Device Farm requests signed for a Region other than us-west-2 before authorization.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1167,67 +1209,25 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "DeviceFarmDevicePools",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/iotwireless.go",
-      "sha256": "f00ae117e9ffdd3ebe3694d7fd94914f7b432def3ed5771c5017e41f53e80cd1",
+      "path": "internal/aws/catalog/models/devicefarm.json",
+      "sha256": "a90c13339e633f5f1dd7d5bf9dbc74a04179311508a3211ec54689ad1ff66016",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
-      "models": [
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/iotwireless_test.go",
-      "sha256": "a2dbf3716bb011ed98bb014a3206f2daaba8ae790d4a71e7bbe1cfe06fe471cf",
-      "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
-      "models": [
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/iotwireless.json",
-      "sha256": "526268f3282180bf2cdaa9e6e7416ca3b4b768b57bd871b54fd6604d41a315b8",
-      "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, IoTWirelessUplinkRouting.",
+      "reason": "#149: regenerated official shapes for the newly bound device pool operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1249,175 +1249,25 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "DeviceFarmDevicePools",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/openapi.go",
-      "sha256": "dc32e728fa954fcfc3184ccd9eb7caf80bea46b5823085f64294cb4a11f218b7",
-      "disposition": "modeled",
-      "reason": "#160: Requires the X-Simulator-Service routing header in the served IoT Wireless reference; part of the declared scope of CatalogResourceLifecycle, Cloud9Memberships, BedrockFoundationCatalog, CloudMapHTTPRegistry, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, WellArchitectedMilestones, GlobalAcceleratorListeners, AWSLicenseManagerAssociations.",
-      "models": [
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "TypeOK",
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "TypeOK",
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
-        },
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
-          ],
-          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "TypeOK",
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "TypeOK",
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "TypeOK",
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "KinesisStreamRecords",
-          "properties": [
-            "TypeOK",
-            "BatchAgreement",
-            "IteratorAgreement",
-            "RestartKeepsPosition",
-            "RetentionAgreement",
-            "ScopedRecordView"
-          ],
-          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
-        },
-        {
-          "id": "WellArchitectedMilestones",
-          "properties": [
-            "TypeOK",
-            "DeniedAtomic",
-            "PeerFrame",
-            "NoForeignRead",
-            "PublishedBeforeAttach",
-            "LiveSelection",
-            "FirstSnapshot",
-            "DistinctMilestones",
-            "CleanReassociation",
-            "Cleanup",
-            "PositiveOperations"
-          ],
-          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
-        },
-        {
-          "id": "GlobalAcceleratorListeners",
-          "properties": [
-            "TypeOK",
-            "ListenerParent",
-            "GroupParent",
-            "OneGroupPerRegion",
-            "UniquePorts",
-            "EndpointQuota",
-            "OverridesOutsideListeners",
-            "FailedWriteFrame"
-          ],
-          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
-        },
-        {
-          "id": "AWSLicenseManagerAssociations",
-          "properties": [
-            "TypeOK",
-            "FailedUpdateFrame",
-            "NoOrphanAssociation",
-            "SameRegion",
-            "CountableInstances",
-            "PerResourceQuota",
-            "HardLimitAdmission",
-            "DisabledServesNoInstance",
-            "DurableRestart"
-          ],
-          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "257bc43e2c09dd634eb6abaac17caf55db5e9c6d42469645c40b50250f32d914",
+      "sha256": "b7309f3e1eb5d5b9d73c049cf5d9c58008f964800de30b3b32af3859cfeeee87",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, SESLocalDomainProof, Cloud9Memberships, BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, RePostAccessBoundary, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, AppRunnerServiceLifecycle, SageMakerStudio, ImageBuilderLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs, IoTWirelessUplinkRouting.",
+      "reason": "#149: regenerated selection with the five device pool operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2304,25 +2154,25 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "DeviceFarmDevicePools",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "3148c2e54005464be4332909a1c1e1d183087bc25387d197f2e684db6ec03813",
+      "path": "internal/aws/catalog/services_network.go",
+      "sha256": "f0d194f0d1ed5bedda248f5cbe5c88964675715bf9b34f41e4c528d81e683d74",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, IoTWirelessUplinkRouting.",
+      "reason": "#149: binds the device pool operations, adds the devicePool resource under projects, ARN-only project lookups with cascade, and new Bounds.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2344,25 +2194,108 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "CloudMapHTTPRegistry",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "ARCSafetyRules",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AtomicApply",
+            "AssertionGuard",
+            "GateGuard",
+            "WaitGuard"
+          ],
+          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+        },
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "DeviceFarmDevicePools",
+          "properties": [
+            "TypeOK",
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
+          ],
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "58df9f4d4a16713f0ae1973f513d7d4b39a7ae6a8a49ba1ac7582c6e7bcb8fe4",
+      "path": "internal/aws/catalog/services_network_test.go",
+      "sha256": "b2c261f37c442633f2c51acea224fa7da6ef33411236a8fcc6876f5f544b4fc0",
       "disposition": "modeled",
-      "reason": "#160: part of the declared scope of BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, OrganizationsMembership, OrganizationsSCP, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, AppFabricResources.",
+      "reason": "#149: the existing Device Farm bounds test now signs for us-west-2, the only Device Farm Region.",
+      "models": [
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "DeviceFarmDevicePools",
+          "properties": [
+            "TypeOK",
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
+          ],
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/devicefarm.json",
+      "sha256": "c45527df41a61563280fd907196d7003e9bd841e44c4e102f9e7be19d95a4e40",
+      "disposition": "presentation",
+      "reason": "#149: regenerated API reference for the newly bound device pool operations.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "eac07b3bf3842b8452dece05b34effb3e7ecb413a88ae50685d1d6acfcb44fd1",
+      "disposition": "modeled",
+      "reason": "#149: regenerated API reference index.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2620,17 +2553,10 @@
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/iotwireless.json",
-      "sha256": "50b8329445b1713c7a90c9942241be73a972b169c92f53461c22ed4a80402742",
-      "disposition": "presentation",
-      "reason": "#160: Regenerated IoT Wireless API reference from the bound official operations.",
-      "models": []
-    },
-    {
       "path": "internal/server/web/app.js",
-      "sha256": "6b034764e9948b552d2906b6c8b801e11d94c8bf1260eb59434de439939238e9",
+      "sha256": "ca3663e0147867fed0859cecac5f7c292aaaa9d331aedaa54ae283d38dc9f292",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
+      "reason": "#149: regenerated console bundle with the Device Farm device pool panel.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -4075,83 +4001,105 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d48433c816ff3491569edaee01838812fb61e7fec8e1f1da009a6c431882e641",
+      "sha256": "b35ead7b907bfb07aad4b7917142be947745e2aba68e5cc903589b7be728b2a3",
       "disposition": "formal-infrastructure",
-      "reason": "#160: Requires the IoTWirelessUplinkRouting invariants, mutants and source scope.",
+      "reason": "#149: appends the base invariants, required mutants and source scope of DeviceFarmDevicePools.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "64c26cecc8ffd5f7b537151cb787abfe36ec6cffdaaf54b102f76bc090fb48bb",
+      "sha256": "00a64c55dde47c693d0b114ce924065187cb48b2ebe9ab394e2ef8b671ad082a",
       "disposition": "formal-infrastructure",
-      "reason": "#160: Adds IoTWirelessUplinkRouting to the expected registry ids.",
+      "reason": "#149: adds DeviceFarmDevicePools to the expected registry ids.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/iotwireless.json",
-      "sha256": "f63d806428930de0547c5dd93ae7439ec8d9375eeae1eca02c626d626941d90f",
+      "path": "test/e2e/aws_catalog.py",
+      "sha256": "222d014f205797578bdb3ff97cf1c88ae2501f5a88cfef8279926b039eaf7bf3",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
+      "reason": "#149: the e2e helper signs Device Farm clients for us-west-2.",
       "models": [
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "GlobalAcceleratorListeners",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "DeviceFarmDevicePools",
+          "properties": [
+            "TypeOK",
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
+          ],
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "test/e2e/iotwireless_uplink.py",
-      "sha256": "fb320d3eedf36693a5fa58282ab8f21e8167e983b43cf405257bdcee513ca306",
+      "path": "test/e2e/catalog_fixtures/devicefarm.json",
+      "sha256": "16756614d8fbc2a883edcb85ea86cf8ee8bd45cf00e016bf3f3c104317c92f22",
       "disposition": "modeled",
-      "reason": "#160: Drives the IoT Wireless workflow checked by IoTWirelessUplinkRouting with boto3 and the console against the built binary, including a restart; run by hand.",
+      "reason": "#149: fixture creates, reads, lists, updates and deletes a device pool and checks refusals and restart.",
       "models": [
         {
-          "id": "IoTWirelessUplinkRouting",
+          "id": "DeviceFarmDevicePools",
           "properties": [
             "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
           ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/devicefarm_pools.py",
+      "sha256": "b0f9ccd4fa5cbd8b5be18c2735e57f5954a4673267d8957f44159b17d07f40e9",
+      "disposition": "modeled",
+      "reason": "#149: boto3 workflow with two teams, paging, refusals, restart and project cleanup, run by hand.",
+      "models": [
+        {
+          "id": "DeviceFarmDevicePools",
+          "properties": [
+            "TypeOK",
+            "PoolsHaveLiveProject",
+            "PoolLimit",
+            "DeniedChangesNothing",
+            "OtherRegionChangesNothing",
+            "BothMaxMembersChangeNothing",
+            "RemovedPoolHasNoCap"
+          ],
+          "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "58a30fef1ae83151fb9046746e197c143985b8c0994f83593924678aa1555703",
+      "sha256": "732e76d7582118d30bac2faf075b71abd20a7bafef1c26c273e7680e77ede59e",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
+      "reason": "#149: regenerated bundle digests.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -4867,27 +4815,14 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "cecf1200722bdc10d6ac3518f24e2f436ae7b87cac78276dcdfd55089fe8226a",
+      "sha256": "62f40acec4011e82f353f489cc16bda8bbe69a01f7fdb7aa06e783eca2be628c",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
+      "reason": "#149: regenerated bundle inputs including the device pool panel sources.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5603,27 +5538,14 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d4f975668eb491819424b3f76f8d1e8e87fc1a611eeff5d2b19cf904976f662f",
+      "sha256": "771666ee7a220a2700a2fedac8fd85c4ecb4f6bd068f9e578e94438d45d03e67",
       "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogConsoleEpoch, ServiceQuotaRequestConsole, CodeCommitConsoleIntent, KinesisVideoConsole, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, WellArchitectedReviewView, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
+      "reason": "#149: registers the Device Farm panel and sends every generic Device Farm request to us-west-2.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -6425,84 +6347,29 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
         }
       ]
     },
     {
-      "path": "tools/console/src/iotwireless-devices.jsx",
-      "sha256": "1126269aef2450aa60111199298a642a8716a94baed4e20c8c436f974455b331",
-      "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
-      "models": [
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
-        }
-      ]
+      "path": "tools/console/src/devicefarm-pools.jsx",
+      "sha256": "d8876cb2ccb36c5bbd59ef37225eb9b2706c781bb8e145872d9e5f4c8a0460a0",
+      "disposition": "presentation",
+      "reason": "#149: console panel listing projects and device pools with nextToken, creating and deleting pools, per-list errors and aborted stale loads.",
+      "models": []
     },
     {
-      "path": "tools/console/src/iotwireless-devices.mjs",
-      "sha256": "ac260113a0e3862fd28c5a1bb3302b5f308ec4c70cf25d6f592359dc15ea050d",
-      "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
-      "models": [
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
-        }
-      ]
+      "path": "tools/console/src/devicefarm-pools.mjs",
+      "sha256": "516297a478a240c4bdedb00c83a34ff94da58fcae8b76ece9b699a870f519616",
+      "disposition": "presentation",
+      "reason": "#149: pure helpers of the device pool panel.",
+      "models": []
     },
     {
-      "path": "tools/console/test/iotwireless-devices.test.mjs",
-      "sha256": "c28d51b0546752bc0f749773d50ba05dd091b5bec34896327fd8eb6bd00e6b88",
-      "disposition": "modeled",
-      "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
-      "models": [
-        {
-          "id": "IoTWirelessUplinkRouting",
-          "properties": [
-            "TypeOK",
-            "LiveReferences",
-            "UplinkOwnedByDevice",
-            "RoutedToBinding",
-            "RefusalFrame",
-            "AuthorizedChange",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
-        }
-      ]
+      "path": "tools/console/test/devicefarm-pools.test.mjs",
+      "sha256": "771245083160b39655c5612655d03e429dc8ecac5297548366df7f5bd6b2a3f9",
+      "disposition": "presentation",
+      "reason": "#149: unit tests of the panel helpers, paging, per-list errors, stale answers and the us-west-2 request Region.",
+      "models": []
     }
   ]
 }

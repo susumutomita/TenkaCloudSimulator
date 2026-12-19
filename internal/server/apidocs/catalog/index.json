@@ -422,7 +422,7 @@
  {
   "model": "devicefarm",
   "official": 77,
-  "operations": 23,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Device Farm"
  },

@@ -42456,6 +42456,92 @@
       ],
       "format": "esm"
     },
+    "src/devicefarm-pools.mjs": {
+      "bytes": 6078,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/devicefarm-pools.jsx": {
+      "bytes": 8119,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/column-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/column-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/devicefarm-pools.mjs",
+          "kind": "import-statement",
+          "original": "./devicefarm-pools.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/mediatailor-playback.mjs": {
       "bytes": 5658,
       "imports": [],
@@ -47773,7 +47859,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 113633,
+      "bytes": 114060,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48194,6 +48280,16 @@
           "path": "src/global-accelerator.jsx",
           "kind": "import-statement",
           "original": "./global-accelerator.jsx"
+        },
+        {
+          "path": "src/devicefarm-pools.jsx",
+          "kind": "import-statement",
+          "original": "./devicefarm-pools.jsx"
+        },
+        {
+          "path": "src/devicefarm-pools.mjs",
+          "kind": "import-statement",
+          "original": "./devicefarm-pools.mjs"
         },
         {
           "path": "src/global-accelerator.mjs",
@@ -53452,19 +53548,19 @@
           "bytesInOutput": 22675
         },
         "node_modules/@cloudscape-design/components/wizard/index.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/wizard/analytics.js": {
-          "bytesInOutput": 504
+          "bytesInOutput": 506
         },
         "node_modules/@cloudscape-design/components/wizard/internal.js": {
           "bytesInOutput": 3608
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-form.js": {
-          "bytesInOutput": 2758
+          "bytesInOutput": 2759
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-actions.js": {
-          "bytesInOutput": 1670
+          "bytesInOutput": 1671
         },
         "node_modules/@cloudscape-design/components/wizard/analytics-metadata/utils.js": {
           "bytesInOutput": 132
@@ -53905,7 +54001,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 74056
+          "bytesInOutput": 74244
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -54302,6 +54398,12 @@
         },
         "src/global-accelerator.mjs": {
           "bytesInOutput": 3698
+        },
+        "src/devicefarm-pools.jsx": {
+          "bytesInOutput": 5734
+        },
+        "src/devicefarm-pools.mjs": {
+          "bytesInOutput": 3137
         },
         "src/mediatailor-playback.jsx": {
           "bytesInOutput": 5154
@@ -54847,7 +54949,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4601015
+      "bytes": 4610079
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -3052,6 +3052,7 @@ class FormalGateTests(unittest.TestCase):
             'KendraIndexDocuments',
             'LexDialogLifecycle',
             'IoTWirelessUplinkRouting',
+            'DeviceFarmDevicePools',
         })
 
         for model in registry['models']:

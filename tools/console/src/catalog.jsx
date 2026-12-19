@@ -85,6 +85,8 @@ import XRayTraces from './xray-traces.jsx';
 import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
 import GlobalAcceleratorListeners from './global-accelerator.jsx';
+import DeviceFarmPools from './devicefarm-pools.jsx';
+import {dfOperations, dfRegion} from './devicefarm-pools.mjs';
 import {gaOperations, gaRegion} from './global-accelerator.mjs';
 import MediaTailorPlayback from './mediatailor-playback.jsx';
 import {mtOperations} from './mediatailor-playback.mjs';
@@ -237,6 +239,8 @@ import Toggle from '@cloudscape-design/components/toggle';
 export function buildCatalogRequest(service,op,input,region){
  // Global Accelerator serves its whole API from us-west-2 only.
  if(service.model==='globalaccelerator')region=gaRegion;
+ // Device Farm serves its whole API from us-west-2 only.
+ if(service.model==='devicefarm')region=dfRegion;
  // Query: a form POST to / named by the signing scope, as botocore sends it.
  if(service.protocol==='query')return {path:'/',options:{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=utf-8','X-Simulator-Service':service.signingName,'X-Simulator-Region':region},body:queryBody(service,op,input)}};
  if(service.protocol==='json'){const body={};for(const member of op.members)if(member.name in input)body[member.locationName||member.name]=member.shape?toWire(service.inputShapes,member.shape,input[member.name]):input[member.name];
@@ -1103,6 +1107,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='mediatailor' && mtOperations.every(op=>service.operations.includes(op)) && <MediaTailorPlayback key={region} region={region} request={request}/>}
    {service.model==='fms' && ['GetAdminAccount','ListPolicies','PutPolicy','ListComplianceStatus','GetComplianceDetail'].every(op=>service.operations.includes(op)) && <FirewallManager key={region} region={region} account={service.account} request={request} onSaving={onSaving}/>}
    {service.model==='securityhub' && ['DescribeHub','GetFindings','BatchUpdateFindings','ListMembers','DescribeStandards'].every(op=>service.operations.includes(op)) && <SecurityHubFindings key={region} region={region} request={request}/>}
+   {service.model==='devicefarm' && dfOperations.every(op=>service.operations.includes(op)) && <DeviceFarmPools key="devicefarm" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {service.model==='memorydb' && ['DescribeClusters','DescribeACLs','DeleteCluster'].every(op=>service.operations.includes(op)) && <MemoryDBClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {connectPanel(service) && <ConnectTasks key={region} region={region} request={request} t={t}/>}

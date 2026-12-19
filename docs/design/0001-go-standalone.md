@@ -206,6 +206,8 @@ AWS IoT Device Management は、iot モデルのモノと静的モノグルー�
 
 Amazon Connect は、インスタンスと配下のレコードに加えて、Flow language のフローとタスクコンタクトを扱う。フローは共有カタログ行に保存し、PUBLISHED（Status 省略時を含む）と UpdateContactFlowContent では内容を検証してから公開する。実行できるアクションは UpdateContactAttributes、Compare、UpdateContactTargetQueue、TransferContactToQueue、DisconnectParticipant に限り、遷移が戻るフローは拒否する。StartTaskContact はフロー ARN と新しいコンタクト ARN の認可後、1 つの書込トランザクション内でフローを 1 回だけ実行し、キューの MaxContacts に空きがあればタスクをキューに入れ、それ以外は CONTACT_FLOW_DISCONNECT で終了させる。コンタクトは専用テーブルにインスタンス ARN への外部キー付きで保存し、StopContact は API、7 日後の読み取り時には EXPIRED として終了を評価する（バックグラウンド処理はない）。24 か月を過ぎたコンタクトは見えなくなり、次の開始時に削除する。電話、チャット、エージェント、ルーティングは持たない。[仕様](../aws-connect.md)
 
+[AWS Device Farm](../aws-devicefarm.md) は、AWS と同じく us-west-2 で署名された要求だけを受け付け（他リージョンは ArgumentException で拒否する）、プロジェクトとデバイスプールをチームの SQLite にカタログ行として保存する。デバイスプールは自身の ARN だけで参照し、ルールは属性ごとに公式モデルが記載する演算子だけを受け付ける。DeleteProject はプールとそのタグも同じトランザクションで削除する。デバイスフリート、署名付きアップロード URL、パッケージ処理を持たないため、ルールは評価せず、アップロードと実行（ScheduleRun など）は HTTP 501 を返す。
+
 Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
 
 [AWS Security Hub](../aws-security-hub.md) は、Security Hub CSPM のハブ、3 つの標準とそのコントロールの有効・無効、メンバー記録、既定 product ARN のカスタム finding を Region ごとにチームの SQLite に保存する。BatchImportFindings は公式の ASFF 形状と文書化された規則で検証し、UpdatedAt が新しい場合だけ更新し、顧客が BatchUpdateFindings で変更した属性を上書きしない。finding は ACTIVE で 90 日、ARCHIVED で 30 日後に読み取り時の時計で失効する。セキュリティチェックの実行、他アカウントへの招待、EventBridge への送信、V2 操作は行わず、未対応の操作は 501 を返す。
