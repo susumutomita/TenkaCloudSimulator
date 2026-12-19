@@ -17241,7 +17241,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon QuickSight API (2018-04-01). Every other official operation returns HTTP 501 UnknownOperationException. Folders and namespaces are stored records of the generic catalog. Data sources, datasets, SPICE ingestions, groups, analyses, dashboards with versions, and dashboard permissions are native (docs/aws-quicksight.md). There is no Quick Sight account subscription, user, template, theme, topic, embedding, refresh schedule, folder membership or rendering engine: every other official operation, including CancelIngestion, the analysis and dataset permission operations and every user operation, returns UnknownOperationException with HTTP 501. No row is created at start-up. A data source must have Type S3 and DataSourceParameters with S3Parameters.ManifestFileLocation only; every other type and parameter, S3Parameters.RoleArn, Credentials, Permissions, VpcConnectionProperties, SslProperties, Tags and FolderArns are refused with InvalidParameterValueException. Creating or updating a data source does not read the manifest. DataSourceId and DataSetId must be 1 to 128 (datasets: 96, as the model documents) characters without a slash or control character. A dataset has ImportMode SPICE and exactly one S3Source physical table of 1 to 2,000 STRING InputColumns (the model: for files that aren't JSON only STRING is supported; the user guide: 2,000 columns and 127-character column names). LogicalTableMap and every other optional member (ColumnGroups, FieldFolders, Permissions, row and column level security, Tags, DatasetParameters, FolderArns, PerformanceConfiguration, UseAs, DataPrepConfiguration, SemanticModelConfiguration) are refused, as are DIRECT_QUERY, the XLSX, JSON, CLF and ELF formats, a single-quote qualifier and CustomCellAddressRange. CreateDataSet and UpdateDataSet are authorized on the data source ARN (and UpdateDataSet also on the dataset ARN) with quicksight:PassDataSource on the data source, and the data source must exist in this Region (ResourceNotFoundException). OutputColumns equal the input columns; LogicalTableMap and ConsumedSpiceCapacityInBytes are not returned. An ingestion runs inside the request: CreateDataSet (INITIAL_INGESTION), UpdateDataSet (EDIT) and CreateIngestion (FULL_REFRESH only; INCREMENTAL_REFRESH is refused) read the manifest and every file it lists from the native S3 store of the same Region, evaluate the caller's own s3:GetObject on each object read (AWS reads with the Quick Sight service role; this is the simulator's choice), and record COMPLETED or FAILED at once with IngestionTimeInSeconds 0 and RequestSource MANUAL. The manifest is the documented JSON with fileLocations URIs (s3://bucket/key only; URIPrefixes are refused) and globalUploadSettings (format CSV or TSV, delimiter, textqualifier double quote, containsHeader, with the documented defaults CSV, comma, double quote and true); the dataset's UploadSettings take precedence (the simulator's choice). Values are matched to the columns by position; a header row and the rows before StartFromRow are skipped; a row with another number of fields or a field over 2,047 characters is dropped and counted in RowsDropped. Errors are FAILED ingestions with ErrorInfo: DATA_SOURCE_NOT_FOUND, S3_MANIFEST_ERROR, S3_FILE_INACCESSIBLE (missing, another Region or too large), PERMISSION_DENIED, DATA_SET_SIZE_LIMIT_EXCEEDED, CUSTOMER_ERROR (text that is not UTF-8, has NUL or is not valid delimited text; the mapping is the simulator's) and INGESTION_SUPERSEDED (the dataset or data source changed while the files were read). A FAILED ingestion keeps the dataset's previous row count. Simulator limits: a 64 KiB manifest, 16 files of at most 1 MiB, 4 MiB per ingestion. CreateIngestion counts the documented 32 manual refreshes per dataset in a rolling 24 hours on the engine clock (LimitExceededException); the newest 100 ingestions of a dataset are kept. A dataset write whose data source changed while it was read answers ConflictException. Rows are counted, not stored, so no query or visual can read them. Groups exist only in the default namespace, in each Region separately (AWS keeps them in the identity Region), with at most the documented 10,000 per namespace; another namespace is refused with InvalidParameterValueException. PrincipalId is not returned. Deleting a group removes its dashboard permissions in the same transaction (the simulator's choice). An analysis or dashboard needs a Definition: SourceEntity, Parameters, ThemeArn, Tags, FolderArns, analysis Permissions, LinkSharingConfiguration and LinkEntities are refused. Each declared dataset must exist in this Region (ResourceNotFoundException) and is authorized with quicksight:PassDataSet; every object of the definition that carries a DataSetIdentifier must name a declared identifier, and its ColumnName a column of that dataset or a calculated field of it (InvalidParameterValueException; AWS reports some of these as asset errors instead). Expressions, visuals and layouts are stored and returned as sent, never evaluated or rendered. ValidationStrategy is accepted and changes nothing. Status is CREATION_SUCCESSFUL or UPDATE_SUCCESSFUL at once. DescribeAnalysisDefinition and DescribeDashboardDefinition are authorized as quicksight:DescribeAnalysis and quicksight:DescribeDashboard. DeleteAnalysis schedules the deletion after RecoveryWindowInDays (7 to 30, default 30) and returns DeletionTime; ForceDeleteWithoutRecovery deletes at once and cannot be combined with a window. A scheduled analysis reads as DELETED in DescribeAnalysis and ListAnalyses until the window ends on the engine clock, then is gone and removed by the next analysis write; RestoreAnalysis restores it (InvalidParameterValueException when it is not scheduled, RestoreToFolders true is refused), and UpdateAnalysis or a second scheduled delete answer ConflictException. A dashboard is created with version 1 published. UpdateDashboard adds the next version without publishing it; UpdateDashboardPublishedVersion publishes a stored version. DescribeDashboard and DescribeDashboardDefinition read VersionNumber, AliasName $LATEST or $PUBLISHED, or by default the published version; any other alias is ResourceNotFoundException. DeleteDashboard with VersionNumber removes that version, except the published one (ConflictException); version numbers are never reused. Simulator limits: 100 data sources, 100 datasets, 100 analyses and 100 dashboards per Region and 100 versions per dashboard (LimitExceededException). Dashboard permissions are grants of quicksight: actions to groups of the default namespace in this Region; user, namespace and IAM principals are refused (no users exist), and a missing group is ResourceNotFoundException. GrantPermissions adds actions and RevokePermissions removes them; one principal cannot be in both; a principal keeps at most 20 actions and a dashboard at most 64 principals (the model's list maximums). Which action combinations AWS accepts is not documented on a page the simulator could read, so any quicksight: action is stored. SearchDashboards takes exactly one filter: DASHBOARD_NAME matches a case-sensitive substring; the ownership filters need StringEquals and a group ARN, a group is an owner when it holds quicksight:UpdateDashboardPermissions (the simulator's definition) and a viewer when it holds any action, and the indirect filters equal the direct ones because groups have no members and folders carry no permissions. QUICKSIGHT_USER is refused. AwsAccountId must be the simulator account. AccessDeniedException answers HTTP 401, as the model and the operation pages state (the Common Errors page lists 403). Lists page in creation order (versions in ascending number) with MaxResults 1 to 100 (default 100, the simulator's choice) and a NextToken bound to the operation, Region and list (InvalidNextTokenException). Responses carry Status and RequestId. Timestamps keep milliseconds. Tags of the generic folder and namespace rows work as before; the native resources keep no tags, so TagResource on their ARNs answers ResourceNotFoundException. The limits of 100 folders and 100 namespaces per Region are local; a folder is a flat container, permissions and a nonempty ParentFolderArn are refused, a duplicate FolderId or namespace fails with ConflictException where AWS answers ResourceExistsException, a namespace is CREATED at once with CapacityRegion set to the Region, and the default namespace is not a stored namespace.",
+  "description": "Bounded simulator subset of the official Amazon QuickSight API (2018-04-01). Every other official operation returns HTTP 501 UnknownOperationException. Folders and namespaces are stored records of the generic catalog. Data sources, datasets, SPICE ingestions, groups, analyses, dashboards with versions, and dashboard permissions are native (docs/aws-quicksight.md). There is no Quick Sight account subscription, user, template, theme, topic, embedding, refresh schedule, folder membership or rendering engine: every other official operation, including CancelIngestion, the analysis and dataset permission operations and every user operation, returns UnknownOperationException with HTTP 501. No row is created at start-up. A data source must have Type S3 and DataSourceParameters with S3Parameters.ManifestFileLocation only; every other type and parameter, S3Parameters.RoleArn, Credentials, Permissions, VpcConnectionProperties, SslProperties, Tags and FolderArns are refused with InvalidParameterValueException. Creating or updating a data source does not read the manifest. DataSourceId and DataSetId must be 1 to 128 (datasets: 96, as the model documents) characters without a slash or control character. A dataset has ImportMode SPICE and exactly one S3Source physical table of 1 to 2,000 STRING InputColumns (the model: for files that aren't JSON only STRING is supported; the user guide: 2,000 columns and 127-character column names). LogicalTableMap and every other optional member (ColumnGroups, FieldFolders, Permissions, row and column level security, Tags, DatasetParameters, FolderArns, PerformanceConfiguration, UseAs, DataPrepConfiguration, SemanticModelConfiguration) are refused, as are DIRECT_QUERY, the XLSX, JSON, CLF and ELF formats, a single-quote qualifier and CustomCellAddressRange. CreateDataSet and UpdateDataSet are authorized on the data source ARN (and UpdateDataSet also on the dataset ARN) with quicksight:PassDataSource on the data source, and the data source must exist in this Region (ResourceNotFoundException). OutputColumns equal the input columns; LogicalTableMap and ConsumedSpiceCapacityInBytes are not returned. An ingestion runs inside the request: CreateDataSet (INITIAL_INGESTION), UpdateDataSet (EDIT) and CreateIngestion (FULL_REFRESH only; INCREMENTAL_REFRESH is refused) evaluate the caller's own s3:GetObject on the manifest before reading it and on every object it lists before reading any of them (AWS reads with the Quick Sight service role; this is the simulator's choice; a denied object is PERMISSION_DENIED whether or not it exists, and is not named), read them from the native S3 store of the same Region, and record COMPLETED or FAILED at once with IngestionTimeInSeconds 0 and RequestSource MANUAL. The manifest is the documented JSON with fileLocations URIs (s3://bucket/key only; URIPrefixes are refused) and globalUploadSettings (format CSV or TSV, delimiter, textqualifier double quote, containsHeader, with the documented defaults CSV, comma, double quote and true); the dataset's UploadSettings take precedence (the simulator's choice). Values are matched to the columns by position; a header row and the rows before StartFromRow are skipped; a row with another number of fields or a field over 2,047 characters is dropped and counted in RowsDropped. Errors are FAILED ingestions with ErrorInfo: DATA_SOURCE_NOT_FOUND, S3_MANIFEST_ERROR, S3_FILE_INACCESSIBLE (missing, another Region or too large), PERMISSION_DENIED, DATA_SET_SIZE_LIMIT_EXCEEDED, CUSTOMER_ERROR (text that is not UTF-8, has NUL or is not valid delimited text; the mapping is the simulator's) and INGESTION_SUPERSEDED (the dataset, the data source or the manifest changed while the files were authorized or read). A FAILED ingestion keeps the dataset's previous row count. Simulator limits: a 64 KiB manifest, 16 files of at most 1 MiB, 4 MiB per ingestion. CreateIngestion counts the documented 32 manual refreshes per dataset in a rolling 24 hours on the engine clock (LimitExceededException); the newest 100 ingestions of a dataset are kept. A dataset write whose data source changed after its files were read answers ConflictException. Rows are counted, not stored, so no query or visual can read them. Groups exist only in the default namespace, in each Region separately (AWS keeps them in the identity Region), with at most the documented 10,000 per namespace; another namespace is refused with InvalidParameterValueException. PrincipalId is not returned. Deleting a group removes its dashboard permissions in the same transaction (the simulator's choice). An analysis or dashboard needs a Definition: SourceEntity, Parameters, ThemeArn, Tags, FolderArns, analysis Permissions, LinkSharingConfiguration and LinkEntities are refused. Each declared dataset must exist in this Region (ResourceNotFoundException) and is authorized with quicksight:PassDataSet; every object of the definition that carries a DataSetIdentifier must name a declared identifier, and its ColumnName a column of that dataset or a calculated field of it (InvalidParameterValueException; AWS reports some of these as asset errors instead). Expressions, visuals and layouts are stored and returned as sent, never evaluated or rendered. ValidationStrategy is accepted and changes nothing. Status is CREATION_SUCCESSFUL or UPDATE_SUCCESSFUL at once. DescribeAnalysisDefinition and DescribeDashboardDefinition are authorized as quicksight:DescribeAnalysis and quicksight:DescribeDashboard. ListAnalyses, ListDashboards, SearchDashboards and ListGroups are authorized on \"*\" although the reference lists the analysis, dashboard and group resource types for them; which ARN AWS evaluates for a list is unverified, so a policy scoped to dashboard/* does not allow them here. DeleteAnalysis schedules the deletion after RecoveryWindowInDays (7 to 30, default 30) and returns DeletionTime; ForceDeleteWithoutRecovery deletes at once and cannot be combined with a window. A scheduled analysis reads as DELETED in DescribeAnalysis and ListAnalyses until the window ends on the engine clock, then is gone and removed by the next analysis write; RestoreAnalysis restores it (InvalidParameterValueException when it is not scheduled, RestoreToFolders true is refused), and UpdateAnalysis or a second scheduled delete answer ConflictException. A dashboard is created with version 1 published. UpdateDashboard adds the next version without publishing it; UpdateDashboardPublishedVersion publishes a stored version. DescribeDashboard and DescribeDashboardDefinition read VersionNumber, AliasName $LATEST or $PUBLISHED, or by default the published version; any other alias is ResourceNotFoundException. DeleteDashboard with VersionNumber removes that version, except the published one (ConflictException); version numbers are never reused. Simulator limits: 100 data sources, 100 datasets, 100 analyses and 100 dashboards per Region and 100 versions per dashboard (LimitExceededException). Dashboard permissions are grants of quicksight: actions to groups of the default namespace in this Region; user, namespace and IAM principals are refused (no users exist), and a missing group is ResourceNotFoundException. GrantPermissions adds actions and RevokePermissions removes them; one principal cannot be in both; a principal keeps at most 20 actions and a dashboard at most 64 principals (the model's list maximums). Which action combinations AWS accepts is not documented on a page the simulator could read, so any quicksight: action is stored. SearchDashboards takes exactly one filter: DASHBOARD_NAME matches a case-sensitive substring; the ownership filters need StringEquals and a group ARN, a group is an owner when it holds quicksight:UpdateDashboardPermissions (the simulator's definition) and a viewer when it holds any action, and the indirect filters equal the direct ones because groups have no members and folders carry no permissions. QUICKSIGHT_USER is refused. AwsAccountId must be the simulator account. AccessDeniedException answers HTTP 401, as the model and the operation pages state (the Common Errors page lists 403). Lists page in creation order (versions in ascending number) with MaxResults 1 to 100 (default 100, the simulator's choice) and a NextToken bound to the operation, Region and list (InvalidNextTokenException). Responses carry Status and RequestId. Timestamps keep milliseconds. Tags of the generic folder and namespace rows work as before; the native resources keep no tags, so TagResource on their ARNs answers ResourceNotFoundException. The limits of 100 folders and 100 namespaces per Region are local; a folder is a flat container, permissions and a nonempty ParentFolderArn are refused, a duplicate FolderId or namespace fails with ConflictException where AWS answers ResourceExistsException, a namespace is CREATED at once with CapacityRegion set to the Region, and the default namespace is not a stored namespace.",
   "title": "Amazon Quick Sight (simulator catalog)",
   "version": "2018-04-01"
  },
@@ -17253,10 +17253,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -17352,11 +17354,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateNamespace",
@@ -17371,10 +17376,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -17437,11 +17444,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListAnalyses",
@@ -17456,10 +17466,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -17537,11 +17549,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DeleteAnalysis",
@@ -17554,10 +17569,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -17607,11 +17624,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeAnalysis",
@@ -17624,10 +17644,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -17751,11 +17773,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateAnalysis",
@@ -17768,10 +17793,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -17872,11 +17899,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UpdateAnalysis",
@@ -17891,10 +17921,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -17976,11 +18008,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeAnalysisDefinition",
@@ -17995,10 +18030,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18061,11 +18098,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListDashboards",
@@ -18080,10 +18120,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18146,11 +18188,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DeleteDashboard",
@@ -18163,10 +18208,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18233,11 +18280,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeDashboard",
@@ -18250,10 +18300,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18400,11 +18452,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateDashboard",
@@ -18417,10 +18472,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18535,11 +18592,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UpdateDashboard",
@@ -18554,10 +18614,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18659,11 +18721,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeDashboardDefinition",
@@ -18678,10 +18743,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18746,11 +18813,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeDashboardPermissions",
@@ -18763,10 +18833,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18870,11 +18942,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UpdateDashboardPermissions",
@@ -18889,10 +18964,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -18965,11 +19042,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListDashboardVersions",
@@ -18984,10 +19064,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19051,11 +19133,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UpdateDashboardPublishedVersion",
@@ -19070,10 +19155,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19135,11 +19222,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListDataSets",
@@ -19152,10 +19242,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19328,11 +19420,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateDataSet",
@@ -19347,10 +19442,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19401,11 +19498,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DeleteDataSet",
@@ -19418,10 +19518,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19469,11 +19571,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeDataSet",
@@ -19486,10 +19591,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19637,11 +19744,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UpdateDataSet",
@@ -19656,10 +19766,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19729,11 +19841,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListIngestions",
@@ -19748,10 +19863,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19809,11 +19926,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeIngestion",
@@ -19826,10 +19946,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -19921,11 +20043,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateIngestion",
@@ -19940,10 +20065,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20005,11 +20132,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListDataSources",
@@ -20022,10 +20152,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20181,11 +20313,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateDataSource",
@@ -20200,10 +20335,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20254,11 +20391,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DeleteDataSource",
@@ -20271,10 +20411,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20322,11 +20464,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeDataSource",
@@ -20339,10 +20484,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20436,11 +20583,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UpdateDataSource",
@@ -20455,10 +20605,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20521,11 +20673,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListFolders",
@@ -20540,10 +20695,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20598,11 +20755,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DeleteFolder",
@@ -20615,10 +20775,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20668,11 +20830,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeFolder",
@@ -20685,10 +20850,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20792,11 +20959,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateFolder",
@@ -20809,10 +20979,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20886,11 +21058,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UpdateFolder",
@@ -20905,10 +21080,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -20970,11 +21147,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListNamespaces",
@@ -20989,10 +21169,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21038,11 +21220,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DeleteNamespace",
@@ -21055,10 +21240,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21107,11 +21294,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeNamespace",
@@ -21126,10 +21316,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21200,11 +21392,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListGroups",
@@ -21217,10 +21412,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21292,11 +21489,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "CreateGroup",
@@ -21311,10 +21511,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21369,11 +21571,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DeleteGroup",
@@ -21386,10 +21591,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21447,11 +21654,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "DescribeGroup",
@@ -21466,10 +21676,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21538,11 +21750,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "RestoreAnalysis",
@@ -21557,10 +21772,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21637,11 +21854,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "SearchDashboards",
@@ -21656,10 +21876,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21708,11 +21930,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "UntagResource",
@@ -21725,10 +21950,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21771,11 +21998,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "ListTagsForResource",
@@ -21788,10 +22018,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "quicksight",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "quicksight",
        "enum": [
         "quicksight"
        ],
@@ -21848,11 +22080,14 @@
      "400": {
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
-     "403": {
+     "401": {
       "description": "AccessDeniedException."
      },
      "404": {
       "description": "Not found or no matching official route."
+     },
+     "409": {
+      "description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."
      }
     },
     "summary": "TagResource",
@@ -21870,7 +22105,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon QuickSight API (2018-04-01). Every other official operation returns HTTP 501 UnknownOperationException. Folders and namespaces are stored records of the generic catalog. Data sources, datasets, SPICE ingestions, groups, analyses, dashboards with versions, and dashboard permissions are native (docs/aws-quicksight.md). There is no Quick Sight account subscription, user, template, theme, topic, embedding, refresh schedule, folder membership or rendering engine: every other official operation, including CancelIngestion, the analysis and dataset permission operations and every user operation, returns UnknownOperationException with HTTP 501. No row is created at start-up. A data source must have Type S3 and DataSourceParameters with S3Parameters.ManifestFileLocation only; every other type and parameter, S3Parameters.RoleArn, Credentials, Permissions, VpcConnectionProperties, SslProperties, Tags and FolderArns are refused with InvalidParameterValueException. Creating or updating a data source does not read the manifest. DataSourceId and DataSetId must be 1 to 128 (datasets: 96, as the model documents) characters without a slash or control character. A dataset has ImportMode SPICE and exactly one S3Source physical table of 1 to 2,000 STRING InputColumns (the model: for files that aren't JSON only STRING is supported; the user guide: 2,000 columns and 127-character column names). LogicalTableMap and every other optional member (ColumnGroups, FieldFolders, Permissions, row and column level security, Tags, DatasetParameters, FolderArns, PerformanceConfiguration, UseAs, DataPrepConfiguration, SemanticModelConfiguration) are refused, as are DIRECT_QUERY, the XLSX, JSON, CLF and ELF formats, a single-quote qualifier and CustomCellAddressRange. CreateDataSet and UpdateDataSet are authorized on the data source ARN (and UpdateDataSet also on the dataset ARN) with quicksight:PassDataSource on the data source, and the data source must exist in this Region (ResourceNotFoundException). OutputColumns equal the input columns; LogicalTableMap and ConsumedSpiceCapacityInBytes are not returned. An ingestion runs inside the request: CreateDataSet (INITIAL_INGESTION), UpdateDataSet (EDIT) and CreateIngestion (FULL_REFRESH only; INCREMENTAL_REFRESH is refused) read the manifest and every file it lists from the native S3 store of the same Region, evaluate the caller's own s3:GetObject on each object read (AWS reads with the Quick Sight service role; this is the simulator's choice), and record COMPLETED or FAILED at once with IngestionTimeInSeconds 0 and RequestSource MANUAL. The manifest is the documented JSON with fileLocations URIs (s3://bucket/key only; URIPrefixes are refused) and globalUploadSettings (format CSV or TSV, delimiter, textqualifier double quote, containsHeader, with the documented defaults CSV, comma, double quote and true); the dataset's UploadSettings take precedence (the simulator's choice). Values are matched to the columns by position; a header row and the rows before StartFromRow are skipped; a row with another number of fields or a field over 2,047 characters is dropped and counted in RowsDropped. Errors are FAILED ingestions with ErrorInfo: DATA_SOURCE_NOT_FOUND, S3_MANIFEST_ERROR, S3_FILE_INACCESSIBLE (missing, another Region or too large), PERMISSION_DENIED, DATA_SET_SIZE_LIMIT_EXCEEDED, CUSTOMER_ERROR (text that is not UTF-8, has NUL or is not valid delimited text; the mapping is the simulator's) and INGESTION_SUPERSEDED (the dataset or data source changed while the files were read). A FAILED ingestion keeps the dataset's previous row count. Simulator limits: a 64 KiB manifest, 16 files of at most 1 MiB, 4 MiB per ingestion. CreateIngestion counts the documented 32 manual refreshes per dataset in a rolling 24 hours on the engine clock (LimitExceededException); the newest 100 ingestions of a dataset are kept. A dataset write whose data source changed while it was read answers ConflictException. Rows are counted, not stored, so no query or visual can read them. Groups exist only in the default namespace, in each Region separately (AWS keeps them in the identity Region), with at most the documented 10,000 per namespace; another namespace is refused with InvalidParameterValueException. PrincipalId is not returned. Deleting a group removes its dashboard permissions in the same transaction (the simulator's choice). An analysis or dashboard needs a Definition: SourceEntity, Parameters, ThemeArn, Tags, FolderArns, analysis Permissions, LinkSharingConfiguration and LinkEntities are refused. Each declared dataset must exist in this Region (ResourceNotFoundException) and is authorized with quicksight:PassDataSet; every object of the definition that carries a DataSetIdentifier must name a declared identifier, and its ColumnName a column of that dataset or a calculated field of it (InvalidParameterValueException; AWS reports some of these as asset errors instead). Expressions, visuals and layouts are stored and returned as sent, never evaluated or rendered. ValidationStrategy is accepted and changes nothing. Status is CREATION_SUCCESSFUL or UPDATE_SUCCESSFUL at once. DescribeAnalysisDefinition and DescribeDashboardDefinition are authorized as quicksight:DescribeAnalysis and quicksight:DescribeDashboard. DeleteAnalysis schedules the deletion after RecoveryWindowInDays (7 to 30, default 30) and returns DeletionTime; ForceDeleteWithoutRecovery deletes at once and cannot be combined with a window. A scheduled analysis reads as DELETED in DescribeAnalysis and ListAnalyses until the window ends on the engine clock, then is gone and removed by the next analysis write; RestoreAnalysis restores it (InvalidParameterValueException when it is not scheduled, RestoreToFolders true is refused), and UpdateAnalysis or a second scheduled delete answer ConflictException. A dashboard is created with version 1 published. UpdateDashboard adds the next version without publishing it; UpdateDashboardPublishedVersion publishes a stored version. DescribeDashboard and DescribeDashboardDefinition read VersionNumber, AliasName $LATEST or $PUBLISHED, or by default the published version; any other alias is ResourceNotFoundException. DeleteDashboard with VersionNumber removes that version, except the published one (ConflictException); version numbers are never reused. Simulator limits: 100 data sources, 100 datasets, 100 analyses and 100 dashboards per Region and 100 versions per dashboard (LimitExceededException). Dashboard permissions are grants of quicksight: actions to groups of the default namespace in this Region; user, namespace and IAM principals are refused (no users exist), and a missing group is ResourceNotFoundException. GrantPermissions adds actions and RevokePermissions removes them; one principal cannot be in both; a principal keeps at most 20 actions and a dashboard at most 64 principals (the model's list maximums). Which action combinations AWS accepts is not documented on a page the simulator could read, so any quicksight: action is stored. SearchDashboards takes exactly one filter: DASHBOARD_NAME matches a case-sensitive substring; the ownership filters need StringEquals and a group ARN, a group is an owner when it holds quicksight:UpdateDashboardPermissions (the simulator's definition) and a viewer when it holds any action, and the indirect filters equal the direct ones because groups have no members and folders carry no permissions. QUICKSIGHT_USER is refused. AwsAccountId must be the simulator account. AccessDeniedException answers HTTP 401, as the model and the operation pages state (the Common Errors page lists 403). Lists page in creation order (versions in ascending number) with MaxResults 1 to 100 (default 100, the simulator's choice) and a NextToken bound to the operation, Region and list (InvalidNextTokenException). Responses carry Status and RequestId. Timestamps keep milliseconds. Tags of the generic folder and namespace rows work as before; the native resources keep no tags, so TagResource on their ARNs answers ResourceNotFoundException. The limits of 100 folders and 100 namespaces per Region are local; a folder is a flat container, permissions and a nonempty ParentFolderArn are refused, a duplicate FolderId or namespace fails with ConflictException where AWS answers ResourceExistsException, a namespace is CREATED at once with CapacityRegion set to the Region, and the default namespace is not a stored namespace.",
+   "description": "Bounded simulator subset of the official Amazon QuickSight API (2018-04-01). Every other official operation returns HTTP 501 UnknownOperationException. Folders and namespaces are stored records of the generic catalog. Data sources, datasets, SPICE ingestions, groups, analyses, dashboards with versions, and dashboard permissions are native (docs/aws-quicksight.md). There is no Quick Sight account subscription, user, template, theme, topic, embedding, refresh schedule, folder membership or rendering engine: every other official operation, including CancelIngestion, the analysis and dataset permission operations and every user operation, returns UnknownOperationException with HTTP 501. No row is created at start-up. A data source must have Type S3 and DataSourceParameters with S3Parameters.ManifestFileLocation only; every other type and parameter, S3Parameters.RoleArn, Credentials, Permissions, VpcConnectionProperties, SslProperties, Tags and FolderArns are refused with InvalidParameterValueException. Creating or updating a data source does not read the manifest. DataSourceId and DataSetId must be 1 to 128 (datasets: 96, as the model documents) characters without a slash or control character. A dataset has ImportMode SPICE and exactly one S3Source physical table of 1 to 2,000 STRING InputColumns (the model: for files that aren't JSON only STRING is supported; the user guide: 2,000 columns and 127-character column names). LogicalTableMap and every other optional member (ColumnGroups, FieldFolders, Permissions, row and column level security, Tags, DatasetParameters, FolderArns, PerformanceConfiguration, UseAs, DataPrepConfiguration, SemanticModelConfiguration) are refused, as are DIRECT_QUERY, the XLSX, JSON, CLF and ELF formats, a single-quote qualifier and CustomCellAddressRange. CreateDataSet and UpdateDataSet are authorized on the data source ARN (and UpdateDataSet also on the dataset ARN) with quicksight:PassDataSource on the data source, and the data source must exist in this Region (ResourceNotFoundException). OutputColumns equal the input columns; LogicalTableMap and ConsumedSpiceCapacityInBytes are not returned. An ingestion runs inside the request: CreateDataSet (INITIAL_INGESTION), UpdateDataSet (EDIT) and CreateIngestion (FULL_REFRESH only; INCREMENTAL_REFRESH is refused) evaluate the caller's own s3:GetObject on the manifest before reading it and on every object it lists before reading any of them (AWS reads with the Quick Sight service role; this is the simulator's choice; a denied object is PERMISSION_DENIED whether or not it exists, and is not named), read them from the native S3 store of the same Region, and record COMPLETED or FAILED at once with IngestionTimeInSeconds 0 and RequestSource MANUAL. The manifest is the documented JSON with fileLocations URIs (s3://bucket/key only; URIPrefixes are refused) and globalUploadSettings (format CSV or TSV, delimiter, textqualifier double quote, containsHeader, with the documented defaults CSV, comma, double quote and true); the dataset's UploadSettings take precedence (the simulator's choice). Values are matched to the columns by position; a header row and the rows before StartFromRow are skipped; a row with another number of fields or a field over 2,047 characters is dropped and counted in RowsDropped. Errors are FAILED ingestions with ErrorInfo: DATA_SOURCE_NOT_FOUND, S3_MANIFEST_ERROR, S3_FILE_INACCESSIBLE (missing, another Region or too large), PERMISSION_DENIED, DATA_SET_SIZE_LIMIT_EXCEEDED, CUSTOMER_ERROR (text that is not UTF-8, has NUL or is not valid delimited text; the mapping is the simulator's) and INGESTION_SUPERSEDED (the dataset, the data source or the manifest changed while the files were authorized or read). A FAILED ingestion keeps the dataset's previous row count. Simulator limits: a 64 KiB manifest, 16 files of at most 1 MiB, 4 MiB per ingestion. CreateIngestion counts the documented 32 manual refreshes per dataset in a rolling 24 hours on the engine clock (LimitExceededException); the newest 100 ingestions of a dataset are kept. A dataset write whose data source changed after its files were read answers ConflictException. Rows are counted, not stored, so no query or visual can read them. Groups exist only in the default namespace, in each Region separately (AWS keeps them in the identity Region), with at most the documented 10,000 per namespace; another namespace is refused with InvalidParameterValueException. PrincipalId is not returned. Deleting a group removes its dashboard permissions in the same transaction (the simulator's choice). An analysis or dashboard needs a Definition: SourceEntity, Parameters, ThemeArn, Tags, FolderArns, analysis Permissions, LinkSharingConfiguration and LinkEntities are refused. Each declared dataset must exist in this Region (ResourceNotFoundException) and is authorized with quicksight:PassDataSet; every object of the definition that carries a DataSetIdentifier must name a declared identifier, and its ColumnName a column of that dataset or a calculated field of it (InvalidParameterValueException; AWS reports some of these as asset errors instead). Expressions, visuals and layouts are stored and returned as sent, never evaluated or rendered. ValidationStrategy is accepted and changes nothing. Status is CREATION_SUCCESSFUL or UPDATE_SUCCESSFUL at once. DescribeAnalysisDefinition and DescribeDashboardDefinition are authorized as quicksight:DescribeAnalysis and quicksight:DescribeDashboard. ListAnalyses, ListDashboards, SearchDashboards and ListGroups are authorized on \"*\" although the reference lists the analysis, dashboard and group resource types for them; which ARN AWS evaluates for a list is unverified, so a policy scoped to dashboard/* does not allow them here. DeleteAnalysis schedules the deletion after RecoveryWindowInDays (7 to 30, default 30) and returns DeletionTime; ForceDeleteWithoutRecovery deletes at once and cannot be combined with a window. A scheduled analysis reads as DELETED in DescribeAnalysis and ListAnalyses until the window ends on the engine clock, then is gone and removed by the next analysis write; RestoreAnalysis restores it (InvalidParameterValueException when it is not scheduled, RestoreToFolders true is refused), and UpdateAnalysis or a second scheduled delete answer ConflictException. A dashboard is created with version 1 published. UpdateDashboard adds the next version without publishing it; UpdateDashboardPublishedVersion publishes a stored version. DescribeDashboard and DescribeDashboardDefinition read VersionNumber, AliasName $LATEST or $PUBLISHED, or by default the published version; any other alias is ResourceNotFoundException. DeleteDashboard with VersionNumber removes that version, except the published one (ConflictException); version numbers are never reused. Simulator limits: 100 data sources, 100 datasets, 100 analyses and 100 dashboards per Region and 100 versions per dashboard (LimitExceededException). Dashboard permissions are grants of quicksight: actions to groups of the default namespace in this Region; user, namespace and IAM principals are refused (no users exist), and a missing group is ResourceNotFoundException. GrantPermissions adds actions and RevokePermissions removes them; one principal cannot be in both; a principal keeps at most 20 actions and a dashboard at most 64 principals (the model's list maximums). Which action combinations AWS accepts is not documented on a page the simulator could read, so any quicksight: action is stored. SearchDashboards takes exactly one filter: DASHBOARD_NAME matches a case-sensitive substring; the ownership filters need StringEquals and a group ARN, a group is an owner when it holds quicksight:UpdateDashboardPermissions (the simulator's definition) and a viewer when it holds any action, and the indirect filters equal the direct ones because groups have no members and folders carry no permissions. QUICKSIGHT_USER is refused. AwsAccountId must be the simulator account. AccessDeniedException answers HTTP 401, as the model and the operation pages state (the Common Errors page lists 403). Lists page in creation order (versions in ascending number) with MaxResults 1 to 100 (default 100, the simulator's choice) and a NextToken bound to the operation, Region and list (InvalidNextTokenException). Responses carry Status and RequestId. Timestamps keep milliseconds. Tags of the generic folder and namespace rows work as before; the native resources keep no tags, so TagResource on their ARNs answers ResourceNotFoundException. The limits of 100 folders and 100 namespaces per Region are local; a folder is a flat container, permissions and a nonempty ParentFolderArn are refused, a duplicate FolderId or namespace fails with ConflictException where AWS answers ResourceExistsException, a namespace is CREATED at once with CapacityRegion set to the Region, and the default namespace is not a stored namespace.",
    "name": "Amazon Quick Sight"
   }
  ],

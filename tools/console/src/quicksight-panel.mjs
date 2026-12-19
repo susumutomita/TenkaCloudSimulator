@@ -116,3 +116,12 @@ export function selectionLoader(load, apply) {
     stop() { controller?.abort(); current = null; controller = null; },
   };
 }
+
+// Loads each list on its own, so a list the caller may not read shows its own
+// error and the other lists still load.
+export async function loadSections(loaders) {
+  const names = Object.keys(loaders);
+  const settled = await Promise.allSettled(names.map(name => loaders[name]()));
+  return Object.fromEntries(names.map((name, i) => [name, settled[i].status === 'fulfilled'
+    ? {items: settled[i].value, error: null} : {items: null, error: settled[i].reason?.message ?? String(settled[i].reason)}]));
+}

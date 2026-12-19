@@ -180,6 +180,13 @@ func (b *binding) openAPI() map[string]any {
 			routeHeader["example"] = service
 			routeSchema["default"] = service
 		}
+		if b.spec.Model == "quicksight" {
+			// Quick Sight's /accounts/... paths are routed by the header for
+			// unsigned Send; without it the S3 router claims them.
+			routeHeader["required"] = true
+			routeHeader["example"] = service
+			routeSchema["default"] = service
+		}
 		if b.spec.Model == "chatbot" {
 			// Chatbot's REST paths are routed by the header for unsigned Send.
 			routeHeader["required"] = true
@@ -219,6 +226,14 @@ func (b *binding) openAPI() map[string]any {
 			}
 			if b.spec.Model == "medialive" {
 				mediaLiveResponses(op.Name, operation["responses"].(map[string]any))
+			}
+			if b.spec.Model == "quicksight" {
+				// Quick Sight answers AccessDeniedException with HTTP 401, the
+				// status of its modeled error shape, and conflicts with 409.
+				responses := operation["responses"].(map[string]any)
+				delete(responses, "403")
+				responses["401"] = map[string]any{"description": "AccessDeniedException."}
+				responses["409"] = map[string]any{"description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."}
 			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)

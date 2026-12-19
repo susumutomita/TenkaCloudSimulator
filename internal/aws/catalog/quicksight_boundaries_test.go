@@ -1,7 +1,11 @@
 package catalog
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -411,7 +415,7 @@ func TestQuickSightManualRefreshQuotaHoldsAcrossDays(t *testing.T) {
 	s := newQSTest(t)
 	s.seed()
 	for day := 0; day < 4; day++ {
-		for i := 0; i < qsIngestionsPerDay; i++ {
+		for i := 0; i < 32; i++ { // the documented quota, not the constant
 			expect(t, s.call("PUT", fmt.Sprintf("/data-sets/sales/ingestions/d%d-%d", day, i), map[string]any{"IngestionType": "FULL_REFRESH"}), 200, "")
 			s.now = s.now.Add(time.Minute)
 		}
@@ -744,10 +748,15 @@ func TestQuickSightChangesDuringAReadAreDetected(t *testing.T) {
 	// The dataset is replaced by another one with the same identifier.
 	s.hook = once(func() { exec("UPDATE aws_qs_data_sets SET seq=seq+1000") })
 	expect(t, s.call("PUT", "/data-sets/sales/ingestions/i3", map[string]any{}), 404, "ResourceNotFoundException")
-	// A dataset write whose data source changed is refused.
+	// A dataset write whose data source changes while it is authorized
+	// records a superseded ingestion.
 	s.hook = once(func() { exec("UPDATE aws_qs_data_sources SET gen=gen+1") })
+	edited := s.call("PUT", "/data-sets/sales", qsUpdateSetBody("sales", "orders", "region", "amount"))
+	expect(t, edited, 200, "")
+	if got := s.call("GET", "/data-sets/sales/ingestions/"+edited.body["IngestionId"].(string), nil).body["Ingestion"].(map[string]any); got["ErrorInfo"].(map[string]any)["Type"] != "INGESTION_SUPERSEDED" {
+		t.Fatalf("superseded edit %v", got)
+	}
 	before := s.dump()
-	expect(t, s.call("PUT", "/data-sets/sales", qsUpdateSetBody("sales", "orders", "region", "amount")), 409, "ConflictException")
 	s.hook = once(func() { exec("DELETE FROM aws_qs_data_sources") })
 	expect(t, s.call("POST", "/data-sets", qsSetBody("other", "orders", "region")), 404, "ResourceNotFoundException")
 	s.hook = nil
@@ -878,5 +887,109 @@ func TestQuickSightDamagedRowsAreReported(t *testing.T) {
 		if s.dump() != before {
 			t.Fatalf("%s changed state", c.path)
 		}
+	}
+}
+
+// A caller denied s3:GetObject learns neither the manifest's contents nor
+// whether the objects it names exist: the answer is PERMISSION_DENIED in each
+// case and names no object.
+func TestQuickSightDeniedReadsDiscloseNothing(t *testing.T) {
+	for _, c := range []struct {
+		name, deny string
+		setup      func(s *qsTest)
+	}{
+		{"manifest denied and present", "arn:aws:s3:::sales/manifest.json", func(*qsTest) {}},
+		{"manifest denied and missing", "arn:aws:s3:::sales/manifest.json", func(s *qsTest) {
+			if _, err := s.db.Exec("DELETE FROM objects WHERE key='manifest.json'"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"file denied and present", "arn:aws:s3:::sales/a.csv", func(*qsTest) {}},
+		{"file denied and missing", "arn:aws:s3:::secret/payroll-2026.csv", func(s *qsTest) {
+			s.put("sales", "manifest.json", qsManifestText("s3://sales/a.csv", "s3://secret/payroll-2026.csv"))
+		}},
+		{"everything denied and missing", "", func(s *qsTest) {
+			s.put("sales", "manifest.json", qsManifestText("s3://secret/payroll-2026.csv"))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newQSTest(t)
+			s.seed()
+			c.setup(s)
+			if c.deny == "" {
+				s.decide["s3:GetObject"] = "explicit-deny"
+			} else {
+				s.decide["s3:GetObject "+c.deny] = "explicit-deny"
+			}
+			expect(t, s.call("PUT", "/data-sets/sales/ingestions/i1", map[string]any{}), 200, "")
+			got := s.call("GET", "/data-sets/sales/ingestions/i1", nil)
+			info := got.body["Ingestion"].(map[string]any)["ErrorInfo"].(map[string]any)
+			if info["Type"] != "PERMISSION_DENIED" {
+				t.Fatalf("denied read answered %s", got.raw)
+			}
+			for _, leak := range []string{"payroll", "secret", "a.csv", "missing", "s3://"} {
+				if strings.Contains(info["Message"].(string), leak) {
+					t.Fatalf("message discloses %q: %s", leak, info["Message"])
+				}
+			}
+		})
+	}
+}
+
+// A manifest replaced after its files were authorized is not used.
+func TestQuickSightManifestChangedAfterAuthorizationIsSuperseded(t *testing.T) {
+	s := newQSTest(t)
+	s.seed()
+	done := false
+	s.hook = func(action, resource string) {
+		if action == "s3:GetObject" && resource == "arn:aws:s3:::sales/b.csv" && !done {
+			done = true
+			s.put("sales", "manifest.json", qsManifestText("s3://sales/a.csv"))
+		}
+	}
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/i1", map[string]any{}), 200, "")
+	got := s.call("GET", "/data-sets/sales/ingestions/i1", nil).body["Ingestion"].(map[string]any)
+	if got["ErrorInfo"].(map[string]any)["Type"] != "INGESTION_SUPERSEDED" {
+		t.Fatalf("changed manifest %v", got)
+	}
+}
+
+// A request cancelled by its client while it is being authorized or read
+// stores nothing: no dataset, ingestion or dashboard version is left behind.
+func TestQuickSightCancelledRequestsStoreNothing(t *testing.T) {
+	for _, c := range []struct {
+		name, method, path, action string
+		body                       any
+	}{
+		{"create data set", "POST", "/data-sets", "s3:GetObject", qsSetBody("other", "orders", "region", "amount")},
+		{"refresh", "PUT", "/data-sets/sales/ingestions/i1", "s3:GetObject", map[string]any{}},
+		{"update dashboard", "PUT", "/dashboards/d1", "quicksight:PassDataSet", map[string]any{"Name": "D", "Definition": qsDefinitionBody(map[string]string{"s": "sales"}, "")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newQSTest(t)
+			s.seed()
+			expect(t, s.call("POST", "/dashboards/d1", map[string]any{"Name": "D", "Definition": qsDefinitionBody(map[string]string{"s": "sales"}, "")}), 200, "")
+			before := s.dump()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			s.hook = func(action, _ string) {
+				if action == c.action {
+					cancel()
+				}
+			}
+			data, _ := json.Marshal(c.body)
+			req := httptest.NewRequest(c.method, qsBase+c.path, bytes.NewReader(data)).WithContext(ctx)
+			sign(req, "quicksight", "us-east-1")
+			r := s.do(req)
+			s.hook = nil
+			if r.status == 200 {
+				t.Fatalf("a cancelled request succeeded: %s", r.raw)
+			}
+			if after := s.dump(); after != before {
+				t.Fatalf("a cancelled request changed state:\n%s\n%s", before, after)
+			}
+			// The same request succeeds once it is not cancelled.
+			expect(t, s.call(c.method, c.path, c.body), 200, "")
+		})
 	}
 }
