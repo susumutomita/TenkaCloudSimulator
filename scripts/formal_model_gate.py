@@ -12391,6 +12391,42 @@ REQUIRED_SOURCE_SCOPES['FleetWiseVehicles'] = {
     'tools/console/test/fleetwise-campaigns.test.mjs',
 }
 
+BASE_MODELS.add('IdentityCenterAssignments')
+BASE_INVARIANTS['IdentityCenterAssignments'] = {
+    'TypeOK',
+    'RefusedWriteFrame',
+    'OutstandingBound',
+    'HiddenUntilCreated',
+    'DeleteAfterCreate',
+    'ListedUntilDeleted',
+    'NoAssignmentWithoutSet',
+}
+REQUIRED_MUTANTS['IdentityCenterAssignments'] = {
+    'UnboundedClock',
+    'CreateIgnoresDeny',
+    'CreateOverExistingAssignment',
+    'CreateInDeletedPermissionSet',
+    'DeleteIgnoresDeny',
+    'DeleteTwice',
+    'DeletePermissionSetIgnoresDeny',
+    'DropOutstandingLimit',
+    'ListBeforeCreationSucceeds',
+    'DeleteWhileCreating',
+    'UnlistBeforeDeletionSucceeds',
+    'DeletePermissionSetWithAssignments',
+}
+REQUIRED_SOURCE_SCOPES['IdentityCenterAssignments'] = {
+    'internal/aws/catalog/identitycenter_assignments.go',
+    'internal/aws/catalog/identitycenter_assignments_test.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/models/sso-admin.json',
+    'test/e2e/catalog_fixtures/sso-admin.json',
+    'test/e2e/identitycenter_assignments.py',
+    'formal/IdentityCenterAssignments.tla',
+    'formal/IdentityCenterAssignments.cfg',
+}
+
 
 # AWS IoT SiteWise asset models, assets, associations and ingestion: deletion guards, hierarchy, timestamp window, ACTIVE rules, atomic refusal and Region isolation.
 BASE_MODELS.add('SiteWiseAssets')
