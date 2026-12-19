@@ -1430,7 +1430,7 @@
  {
   "model": "workspaces-web",
   "official": 75,
-  "operations": 28,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "Amazon WorkSpaces Secure Browser"
  },

@@ -3964,6 +3964,8 @@
     "UpdateEnvironment"
   ],
   "workspaces-web": [
+    "AssociateNetworkSettings",
+    "AssociateUserSettings",
     "CreateBrowserSettings",
     "CreateIpAccessSettings",
     "CreateNetworkSettings",
@@ -3974,6 +3976,8 @@
     "DeleteNetworkSettings",
     "DeletePortal",
     "DeleteUserSettings",
+    "DisassociateNetworkSettings",
+    "DisassociateUserSettings",
     "GetBrowserSettings",
     "GetIpAccessSettings",
     "GetNetworkSettings",

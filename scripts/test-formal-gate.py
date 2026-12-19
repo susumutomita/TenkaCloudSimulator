@@ -3068,6 +3068,7 @@ class FormalGateTests(unittest.TestCase):
             'ECSTaskServiceLifecycle',
             'IoTCertificateAttachments',
             'AppStreamProvisioning',
+            'SecureBrowserAssociations',
         })
 
         for model in registry['models']:

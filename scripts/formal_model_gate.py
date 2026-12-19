@@ -14321,3 +14321,45 @@ REQUIRED_SOURCE_SCOPES['AppStreamProvisioning'] = {
     'test/e2e/catalog_fixtures/appstream.json',
     'test/e2e/appstream_fleets.py',
 }
+BASE_MODELS.add('SecureBrowserAssociations')
+BASE_INVARIANTS['SecureBrowserAssociations'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'RegionFrame',
+    'NoReplacement',
+    'SettingsInUseKept',
+    'DeleteReleases',
+    'SameRegion',
+    'BothSidesAgree',
+}
+REQUIRED_MUTANTS['SecureBrowserAssociations'] = {
+    'CommitDeniedAssociation',
+    'CommitFailedDisassociation',
+    'DisassociateOtherRegion',
+    'ReplaceSettings',
+    'DeleteSettingsInUse',
+    'DeletePortalKeepsSettings',
+    'AssociateAcrossRegions',
+    'OneSidedAssociation',
+    'OneSidedDisassociation',
+}
+REQUIRED_SOURCE_SCOPES['SecureBrowserAssociations'] = {
+    'formal/SecureBrowserAssociations.tla',
+    'formal/SecureBrowserAssociations.cfg',
+    'internal/aws/catalog/secure_browser.go',
+    'internal/aws/catalog/secure_browser_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/models/workspaces-web.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/secure_browser_network.go',
+    'internal/aws/secure_browser_network_test.go',
+    'test/e2e/catalog_fixtures/workspaces-web.json',
+    'test/e2e/workspaces_secure_browser.py',
+    'tools/console/src/secure-browser.jsx',
+    'tools/console/src/secure-browser.mjs',
+    'tools/console/test/secure-browser.test.mjs',
+    'tools/console/test/secure-browser-panel.test.mjs',
+}
