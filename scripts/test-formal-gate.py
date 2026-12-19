@@ -3032,6 +3032,7 @@ class FormalGateTests(unittest.TestCase):
             'ConfigRecording',
             'FISExperimentFault',
             'ComprehendClassification',
+            'SecurityLakeSubscribers',
         })
 
         for model in registry['models']:
