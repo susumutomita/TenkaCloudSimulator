@@ -336,7 +336,10 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				// A modeled Content-Type member describes a raw payload. Only
 				// the two inert media types a service handler returns are sent.
 				if strings.EqualFold(wire, "Content-Type") {
-					if value == "application/octet-stream" || value == "application/json" {
+					// TNB documents application/zip for a package and text/plain
+					// for a descriptor; neither is executed by a browser.
+					tnbMedia := model.Metadata.EndpointPrefix == "tnb" && (value == "application/zip" || value == "text/plain")
+					if value == "application/octet-stream" || value == "application/json" || tnbMedia {
 						media, typed = value.(string), true
 					}
 					continue
@@ -350,12 +353,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				if shape.Payload == name {
 					if data, ok := value.([]byte); ok {
 						raw, rawBlob = data, true
-					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type == "blob" {
-						// A blob payload is raw bytes on the wire; the engine carries it as base64 text.
-						if decoded, err := base64.StdEncoding.DecodeString(text); err == nil {
-							raw = decoded
-						}
-					} else if ok && model.shape(member.Shape).Type != "structure" {
+					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type != "structure" {
 						raw = []byte(text)
 					} else {
 						encoded, _ := json.Marshal(value)

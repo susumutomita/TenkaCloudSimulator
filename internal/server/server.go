@@ -226,6 +226,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataExchangeS3 = aws.LocalDataExchangeS3
 	catalogConfig.DataSyncS3 = aws.LocalDataSyncS3
 	catalogConfig.CodePipelineS3 = aws.LocalCodePipelineS3
+	catalogConfig.ForecastS3 = aws.LocalForecastS3
+	catalogConfig.GameLiftStreamsContent = aws.LocalGameLiftStreamsContent
 	if options.FirehoseS3Delivery {
 		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
 	}
@@ -247,12 +249,15 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
+	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
+	catalogConfig.SecureBrowserNetwork = aws.ValidateSecureBrowserNetwork
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
 	catalogConfig.EFSNetwork = aws.EFSNetwork
+	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()
@@ -260,9 +265,11 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EMR = aws.LocalEMR()
 	catalogConfig.DataPipelineRole = aws.DataPipelineRole
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
+	catalogConfig.GameLiftBuildObject = aws.LocalGameLiftBuildObject
 	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
 	catalogConfig.AuditManagerS3 = aws.LocalB2BIObjects()
 	catalogConfig.DMS = aws.LocalDMS()
+	catalogConfig.A2IOutput = aws.LocalA2IOutput
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.DevOpsGuru = options.DevOpsGuru
@@ -368,11 +375,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	mux.Handle("/_simulator/v1/ses/sink/", sesSinkInspection(catalogEngine))
 	mux.Handle(smsSinkPrefix, smsSinkInspection(catalogEngine))
+	mux.Handle(pushSinkPrefix, pushSinkInspection(catalogEngine))
 	mux.Handle("/_simulator/v1/events/", eventDeliveryInspection(catalogEngine))
 	mux.Handle("/_simulator/v1/location/", locationEventInspection(catalogEngine))
 	mux.Handle(budgetNoticesPath, budgetNotices(catalogEngine))
 	mux.Handle(dlmSchedulePath, dlmSchedules(catalogEngine))
 	mux.Handle(storageGatewayActivationPath, storageGatewayActivation(catalogEngine))
+	mux.Handle(a2iCompletionPath, a2iCompletion(catalogEngine))
 	mux.HandleFunc("/_simulator/", serveLanding)
 	mux.Handle("/_simulator/cloudfront/distributions/", gateway)
 	mux.Handle(cognitoidp.PasswordIssuerPath, gateway)
@@ -469,7 +478,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			return
 		}
 		ecrSettingsRequest := ecrSettings != nil && r.URL.Path == ecrTagMutabilityPath
-		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
+		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && r.URL.Path != a2iCompletionPath && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, pushSinkPrefix) && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
 			http.NotFound(w, r)
 			return
 		}

@@ -89,6 +89,38 @@
     },
     "type": "object"
    },
+   "CPU": {
+    "additionalProperties": false,
+    "properties": {
+     "cores": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "modelName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChangeServerLifeCycleStateSourceServerLifecycle": {
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "enum": [
+       "READY_FOR_TEST",
+       "READY_FOR_CUTOVER",
+       "CUTOVER"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "state"
+    ],
+    "type": "object"
+   },
    "Connector": {
     "additionalProperties": false,
     "properties": {
@@ -150,6 +182,435 @@
      "cloudWatchOutputEnabled",
      "s3OutputEnabled"
     ],
+    "type": "object"
+   },
+   "DataReplicationError": {
+    "additionalProperties": false,
+    "properties": {
+     "error": {
+      "enum": [
+       "AGENT_NOT_SEEN",
+       "SNAPSHOTS_FAILURE",
+       "NOT_CONVERGING",
+       "UNSTABLE_NETWORK",
+       "FAILED_TO_CREATE_SECURITY_GROUP",
+       "FAILED_TO_LAUNCH_REPLICATION_SERVER",
+       "FAILED_TO_BOOT_REPLICATION_SERVER",
+       "FAILED_TO_AUTHENTICATE_WITH_SERVICE",
+       "FAILED_TO_DOWNLOAD_REPLICATION_SOFTWARE",
+       "FAILED_TO_CREATE_STAGING_DISKS",
+       "FAILED_TO_ATTACH_STAGING_DISKS",
+       "FAILED_TO_PAIR_REPLICATION_SERVER_WITH_AGENT",
+       "FAILED_TO_CONNECT_AGENT_TO_REPLICATION_SERVER",
+       "FAILED_TO_START_DATA_TRANSFER",
+       "UNSUPPORTED_VM_CONFIGURATION",
+       "LAST_SNAPSHOT_JOB_FAILED"
+      ],
+      "type": "string"
+     },
+     "rawError": {
+      "maxLength": 65536,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataReplicationInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "dataReplicationError": {
+      "$ref": "#/components/schemas/DataReplicationError"
+     },
+     "dataReplicationInitiation": {
+      "$ref": "#/components/schemas/DataReplicationInitiation"
+     },
+     "dataReplicationState": {
+      "enum": [
+       "STOPPED",
+       "INITIATING",
+       "INITIAL_SYNC",
+       "BACKLOG",
+       "CREATING_SNAPSHOT",
+       "CONTINUOUS",
+       "PAUSED",
+       "RESCAN",
+       "STALLED",
+       "DISCONNECTED",
+       "PENDING_SNAPSHOT_SHIPPING",
+       "SHIPPING_SNAPSHOT"
+      ],
+      "type": "string"
+     },
+     "etaDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "lagDuration": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastSnapshotDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "replicatedDisks": {
+      "items": {
+       "$ref": "#/components/schemas/DataReplicationInfoReplicatedDisk"
+      },
+      "maxItems": 60,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DataReplicationInfoReplicatedDisk": {
+    "additionalProperties": false,
+    "properties": {
+     "backloggedStorageBytes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "deviceName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "replicatedStorageBytes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "rescannedStorageBytes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "totalStorageBytes": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DataReplicationInitiation": {
+    "additionalProperties": false,
+    "properties": {
+     "nextAttemptDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "startDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/DataReplicationInitiationStep"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DataReplicationInitiationStep": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "WAIT",
+       "CREATE_SECURITY_GROUP",
+       "LAUNCH_REPLICATION_SERVER",
+       "BOOT_REPLICATION_SERVER",
+       "AUTHENTICATE_WITH_SERVICE",
+       "DOWNLOAD_REPLICATION_SOFTWARE",
+       "CREATE_STAGING_DISKS",
+       "ATTACH_STAGING_DISKS",
+       "PAIR_REPLICATION_SERVER_WITH_AGENT",
+       "CONNECT_AGENT_TO_REPLICATION_SERVER",
+       "START_DATA_TRANSFER"
+      ],
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "SUCCEEDED",
+       "FAILED",
+       "SKIPPED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeSourceServersRequestFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationIDs": {
+      "items": {
+       "maxLength": 21,
+       "minLength": 21,
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "isArchived": {
+      "type": "boolean"
+     },
+     "lifeCycleStates": {
+      "items": {
+       "enum": [
+        "STOPPED",
+        "NOT_READY",
+        "READY_FOR_TEST",
+        "TESTING",
+        "READY_FOR_CUTOVER",
+        "CUTTING_OVER",
+        "CUTOVER",
+        "DISCONNECTED",
+        "DISCOVERED",
+        "PENDING_INSTALLATION"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "replicationTypes": {
+      "items": {
+       "enum": [
+        "AGENT_BASED",
+        "SNAPSHOT_SHIPPING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "sourceServerIDs": {
+      "items": {
+       "maxLength": 19,
+       "minLength": 19,
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Disk": {
+    "additionalProperties": false,
+    "properties": {
+     "bytes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "deviceName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IdentificationHints": {
+    "additionalProperties": false,
+    "properties": {
+     "awsInstanceID": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     },
+     "fqdn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "hostname": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "vmPath": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "vmWareUuid": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportErrorData": {
+    "additionalProperties": false,
+    "properties": {
+     "accountID": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "applicationID": {
+      "maxLength": 21,
+      "minLength": 21,
+      "type": "string"
+     },
+     "ec2LaunchTemplateID": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "rawError": {
+      "maxLength": 65536,
+      "minLength": 0,
+      "type": "string"
+     },
+     "rowNumber": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "sourceServerID": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "waveID": {
+      "maxLength": 22,
+      "minLength": 22,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportTask": {
+    "additionalProperties": false,
+    "properties": {
+     "creationDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "endDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "importID": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     },
+     "progressPercentage": {
+      "type": "number"
+     },
+     "s3BucketSource": {
+      "$ref": "#/components/schemas/S3BucketSource"
+     },
+     "status": {
+      "enum": [
+       "PENDING",
+       "STARTED",
+       "FAILED",
+       "SUCCEEDED"
+      ],
+      "type": "string"
+     },
+     "summary": {
+      "$ref": "#/components/schemas/ImportTaskSummary"
+     }
+    },
+    "type": "object"
+   },
+   "ImportTaskError": {
+    "additionalProperties": false,
+    "properties": {
+     "errorData": {
+      "$ref": "#/components/schemas/ImportErrorData"
+     },
+     "errorDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "errorType": {
+      "enum": [
+       "VALIDATION_ERROR",
+       "PROCESSING_ERROR"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportTaskSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "applications": {
+      "$ref": "#/components/schemas/ImportTaskSummaryApplications"
+     },
+     "servers": {
+      "$ref": "#/components/schemas/ImportTaskSummaryServers"
+     },
+     "waves": {
+      "$ref": "#/components/schemas/ImportTaskSummaryWaves"
+     }
+    },
+    "type": "object"
+   },
+   "ImportTaskSummaryApplications": {
+    "additionalProperties": false,
+    "properties": {
+     "createdCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "modifiedCount": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ImportTaskSummaryServers": {
+    "additionalProperties": false,
+    "properties": {
+     "createdCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "modifiedCount": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ImportTaskSummaryWaves": {
+    "additionalProperties": false,
+    "properties": {
+     "createdCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "modifiedCount": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
     "type": "object"
    },
    "LaunchConfigurationTemplate": {
@@ -269,11 +730,189 @@
     },
     "type": "object"
    },
+   "LaunchedInstance": {
+    "additionalProperties": false,
+    "properties": {
+     "ec2InstanceID": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     },
+     "firstBoot": {
+      "enum": [
+       "WAITING",
+       "SUCCEEDED",
+       "UNKNOWN",
+       "STOPPED"
+      ],
+      "type": "string"
+     },
+     "jobID": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Licensing": {
     "additionalProperties": false,
     "properties": {
      "osByol": {
       "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycle": {
+    "additionalProperties": false,
+    "properties": {
+     "addedToServiceDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "elapsedReplicationDuration": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "firstByteDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "lastCutover": {
+      "$ref": "#/components/schemas/LifeCycleLastCutover"
+     },
+     "lastSeenByServiceDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "lastTest": {
+      "$ref": "#/components/schemas/LifeCycleLastTest"
+     },
+     "state": {
+      "enum": [
+       "STOPPED",
+       "NOT_READY",
+       "READY_FOR_TEST",
+       "TESTING",
+       "READY_FOR_CUTOVER",
+       "CUTTING_OVER",
+       "CUTOVER",
+       "DISCONNECTED",
+       "DISCOVERED",
+       "PENDING_INSTALLATION"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastCutover": {
+    "additionalProperties": false,
+    "properties": {
+     "finalized": {
+      "$ref": "#/components/schemas/LifeCycleLastCutoverFinalized"
+     },
+     "initiated": {
+      "$ref": "#/components/schemas/LifeCycleLastCutoverInitiated"
+     },
+     "reverted": {
+      "$ref": "#/components/schemas/LifeCycleLastCutoverReverted"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastCutoverFinalized": {
+    "additionalProperties": false,
+    "properties": {
+     "apiCallDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastCutoverInitiated": {
+    "additionalProperties": false,
+    "properties": {
+     "apiCallDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "jobID": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastCutoverReverted": {
+    "additionalProperties": false,
+    "properties": {
+     "apiCallDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastTest": {
+    "additionalProperties": false,
+    "properties": {
+     "finalized": {
+      "$ref": "#/components/schemas/LifeCycleLastTestFinalized"
+     },
+     "initiated": {
+      "$ref": "#/components/schemas/LifeCycleLastTestInitiated"
+     },
+     "reverted": {
+      "$ref": "#/components/schemas/LifeCycleLastTestReverted"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastTestFinalized": {
+    "additionalProperties": false,
+    "properties": {
+     "apiCallDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastTestInitiated": {
+    "additionalProperties": false,
+    "properties": {
+     "apiCallDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "jobID": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LifeCycleLastTestReverted": {
+    "additionalProperties": false,
+    "properties": {
+     "apiCallDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
      }
     },
     "type": "object"
@@ -323,6 +962,22 @@
     },
     "type": "object"
    },
+   "ListImportsRequestFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "importIDs": {
+      "items": {
+       "maxLength": 24,
+       "minLength": 24,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ListWavesRequestFilters": {
     "additionalProperties": false,
     "properties": {
@@ -338,6 +993,39 @@
       "maxItems": 200,
       "minItems": 0,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "ips": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "isPrimary": {
+      "type": "boolean"
+     },
+     "macAddress": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OS": {
+    "additionalProperties": false,
+    "properties": {
+     "fullString": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
      }
     },
     "type": "object"
@@ -375,6 +1063,41 @@
       "maxItems": 10,
       "minItems": 0,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationConfigurationReplicatedDisk": {
+    "additionalProperties": false,
+    "properties": {
+     "deviceName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "iops": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "isBootDisk": {
+      "type": "boolean"
+     },
+     "stagingDiskType": {
+      "enum": [
+       "AUTO",
+       "GP2",
+       "IO1",
+       "SC1",
+       "ST1",
+       "STANDARD",
+       "GP3",
+       "IO2"
+      ],
+      "type": "string"
+     },
+     "throughput": {
+      "minimum": 0,
+      "type": "integer"
      }
     },
     "type": "object"
@@ -480,6 +1203,164 @@
     "required": [
      "replicationConfigurationTemplateID"
     ],
+    "type": "object"
+   },
+   "S3BucketSource": {
+    "additionalProperties": false,
+    "properties": {
+     "s3Bucket": {
+      "type": "string"
+     },
+     "s3BucketOwner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "s3Key": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "s3Bucket",
+     "s3Key"
+    ],
+    "type": "object"
+   },
+   "SourceProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "cpus": {
+      "items": {
+       "$ref": "#/components/schemas/CPU"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "type": "array"
+     },
+     "disks": {
+      "items": {
+       "$ref": "#/components/schemas/Disk"
+      },
+      "maxItems": 1000,
+      "minItems": 0,
+      "type": "array"
+     },
+     "identificationHints": {
+      "$ref": "#/components/schemas/IdentificationHints"
+     },
+     "lastUpdatedDateTime": {
+      "maxLength": 32,
+      "minLength": 19,
+      "type": "string"
+     },
+     "networkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "maxItems": 32,
+      "minItems": 0,
+      "type": "array"
+     },
+     "os": {
+      "$ref": "#/components/schemas/OS"
+     },
+     "ramBytes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "recommendedInstanceType": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SourceServer": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationID": {
+      "maxLength": 21,
+      "minLength": 21,
+      "type": "string"
+     },
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "connectorAction": {
+      "$ref": "#/components/schemas/SourceServerConnectorAction"
+     },
+     "dataReplicationInfo": {
+      "$ref": "#/components/schemas/DataReplicationInfo"
+     },
+     "fqdnForActionFramework": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "isArchived": {
+      "type": "boolean"
+     },
+     "launchedInstance": {
+      "$ref": "#/components/schemas/LaunchedInstance"
+     },
+     "lifeCycle": {
+      "$ref": "#/components/schemas/LifeCycle"
+     },
+     "replicationType": {
+      "enum": [
+       "AGENT_BASED",
+       "SNAPSHOT_SHIPPING"
+      ],
+      "type": "string"
+     },
+     "sourceProperties": {
+      "$ref": "#/components/schemas/SourceProperties"
+     },
+     "sourceServerID": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "userProvidedID": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "vcenterClientID": {
+      "maxLength": 21,
+      "minLength": 21,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SourceServerConnectorAction": {
+    "additionalProperties": false,
+    "properties": {
+     "connectorArn": {
+      "maxLength": 100,
+      "minLength": 27,
+      "type": "string"
+     },
+     "credentialsSecretArn": {
+      "maxLength": 100,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "SsmDocument": {
@@ -655,7 +1536,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Application Migration Service API (2020-02-26). Every other official operation returns HTTP 501 UnknownOperationException. Applications, waves, connectors and the launch and replication configuration templates are stored configuration: no source server, replication agent, staging area, replication server, job, test or cutover instance exists, nothing replicates, and StartReplication, StartTest, StartCutover, FinalizeCutover, TerminateTargetInstances, imports, exports, every source server, job, vCenter, action and post-launch operation, InitializeService and the other official operations return UnknownOperationException with HTTP 501. UninitializedAccountException is never returned because no service-linked role is needed. Applications, waves and connectors have no read operation, so they are read through their List operations. The filters member of the List operations is refused instead of being ignored, AssociateApplications and DisassociateApplications are not implemented so waveID and the aggregated status members are never reported, and names are not required to be unique. Archive and Unarchive only set isArchived. Template members that are not supplied are not defaulted, and no EC2 launch template exists, so ec2LaunchTemplateID is never reported. Subnet, security group, KMS key, S3 bucket, IAM and SSM references in templates and connectors are stored as given and never resolved. The ARN forms application/{id}, wave/{id}, connector/{id}, launch-configuration-template/{id} and replication-configuration-template/{id} are the simulator's reading of the authorization reference. At most 50 applications, 50 waves, 20 connectors and 20 templates of each kind exist per Region as local limits.",
+  "description": "Bounded simulator subset of the official Application Migration Service API (2020-02-26). Every other official operation returns HTTP 501 UnknownOperationException. Source servers come only from StartImport: it reads an inventory CSV of at most 256 KiB and 1000 data rows from the native S3 store of the request's Region after mgn:StartImport and s3:GetObject on the object are allowed, and creates or updates source servers, applications and waves row by row, each row in its own savepoint. The import finishes inside the request, so StartImport answers SUCCEEDED (or FAILED when every row failed) instead of PENDING. A row that names a column the simulator does not apply (platform, network interfaces, volumes, EC2 launch template members, post-launch actions, instance profile, instance type, placement, map tag key, storage type, FSx, internet protocol, Local Zone snapshots and storage defaults) fails with an import error; at most 200 errors are kept per import and 100 imports per Region. No AWS Replication Agent, vCenter client or connector runs, so imported source servers stay PENDING_INSTALLATION with no source properties, data replication information or launched instance. DisconnectFromService records DISCONNECTED, MarkAsArchived accepts only DISCONNECTED or CUTOVER servers, DeleteSourceServer deletes any stored server, and ChangeServerLifeCycleState refuses every server with ConflictException because none has replicated. StartReplication, StartTest, StartCutover, FinalizeCutover, TerminateTargetInstances, jobs, exports, actions, vCenter clients, InitializeService and the other official operations return UnknownOperationException with HTTP 501; UninitializedAccountException is never returned because no service-linked role is needed. Launch and replication configurations of a server are stored and returned as set by imports and Update calls; members never set are absent, no EC2 launch template exists so ec2LaunchTemplateID is never reported, postLaunchActions and replicatedDisks are refused, and subnet, security group, KMS key, IAM, SSM and Secrets Manager references are stored as given and never resolved. A source server belongs to at most one application and an application to at most one wave; associating a member of another container is refused with ConflictException instead of moving it, deleting an application with servers or a wave with applications is refused with ConflictException, archived applications and waves take no new members, and a connector named by a source server cannot be deleted (ValidationException, the only error DeleteConnector models). Max source servers per application (200), Max applications per wave (1000) and Max non-archived source servers (4000) come from the MGN service quota page. Applications and waves have no read operation, so they are read through their List operations, whose filters member is refused instead of being ignored; names are not required to be unique and an import finds an application or wave by its first matching name. Archive and Unarchive only set isArchived. Template members that are not supplied are not defaulted. Tag keys starting with aws: in any letter case are refused on creates, TagResource and imports. The ARN forms application/{id}, wave/{id}, connector/{id}, source-server/{id}, import/{id}, launch-configuration-template/{id} and replication-configuration-template/{id} follow the service authorization reference. At most 50 applications, 50 waves, 20 connectors and 20 templates of each kind exist per Region as local limits.",
   "title": "Application Migration Service (simulator catalog)",
   "version": "2020-02-26"
  },
@@ -667,10 +1548,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -788,10 +1671,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -898,16 +1783,323 @@
     ]
    }
   },
+  "/AssociateApplications": {
+   "post": {
+    "operationId": "mgnAssociateApplications",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "applicationIDs": {
+          "items": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         },
+         "waveID": {
+          "maxLength": 22,
+          "minLength": 22,
+          "type": "string"
+         }
+        },
+        "required": [
+         "applicationIDs",
+         "waveID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateApplications",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/AssociateSourceServers": {
+   "post": {
+    "operationId": "mgnAssociateSourceServers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "applicationID": {
+          "maxLength": 21,
+          "minLength": 21,
+          "type": "string"
+         },
+         "sourceServerIDs": {
+          "items": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "applicationID",
+         "sourceServerIDs"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateSourceServers",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/ChangeServerLifeCycleState": {
+   "post": {
+    "operationId": "mgnChangeServerLifeCycleState",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "lifeCycle": {
+          "$ref": "#/components/schemas/ChangeServerLifeCycleStateSourceServerLifecycle"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         }
+        },
+        "required": [
+         "lifeCycle",
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "applicationID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          },
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "connectorAction": {
+           "$ref": "#/components/schemas/SourceServerConnectorAction"
+          },
+          "dataReplicationInfo": {
+           "$ref": "#/components/schemas/DataReplicationInfo"
+          },
+          "fqdnForActionFramework": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "isArchived": {
+           "type": "boolean"
+          },
+          "launchedInstance": {
+           "$ref": "#/components/schemas/LaunchedInstance"
+          },
+          "lifeCycle": {
+           "$ref": "#/components/schemas/LifeCycle"
+          },
+          "replicationType": {
+           "enum": [
+            "AGENT_BASED",
+            "SNAPSHOT_SHIPPING"
+           ],
+           "type": "string"
+          },
+          "sourceProperties": {
+           "$ref": "#/components/schemas/SourceProperties"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "userProvidedID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "vcenterClientID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ChangeServerLifeCycleState",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/CreateApplication": {
    "post": {
     "operationId": "mgnCreateApplication",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1040,10 +2232,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1157,10 +2351,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1359,10 +2555,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1607,10 +2805,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1738,10 +2938,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1807,10 +3009,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1863,10 +3067,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1927,10 +3133,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -1985,16 +3193,89 @@
     ]
    }
   },
+  "/DeleteSourceServer": {
+   "post": {
+    "operationId": "mgnDeleteSourceServer",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSourceServer",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/DeleteWave": {
    "post": {
     "operationId": "mgnDeleteWave",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2060,10 +3341,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2150,10 +3433,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2232,16 +3517,700 @@
     ]
    }
   },
+  "/DescribeSourceServers": {
+   "post": {
+    "operationId": "mgnDescribeSourceServers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "filters": {
+          "$ref": "#/components/schemas/DescribeSourceServersRequestFilters"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/SourceServer"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSourceServers",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/DisassociateApplications": {
+   "post": {
+    "operationId": "mgnDisassociateApplications",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "applicationIDs": {
+          "items": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         },
+         "waveID": {
+          "maxLength": 22,
+          "minLength": 22,
+          "type": "string"
+         }
+        },
+        "required": [
+         "applicationIDs",
+         "waveID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateApplications",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/DisassociateSourceServers": {
+   "post": {
+    "operationId": "mgnDisassociateSourceServers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "applicationID": {
+          "maxLength": 21,
+          "minLength": 21,
+          "type": "string"
+         },
+         "sourceServerIDs": {
+          "items": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "applicationID",
+         "sourceServerIDs"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateSourceServers",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/DisconnectFromService": {
+   "post": {
+    "operationId": "mgnDisconnectFromService",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "applicationID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          },
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "connectorAction": {
+           "$ref": "#/components/schemas/SourceServerConnectorAction"
+          },
+          "dataReplicationInfo": {
+           "$ref": "#/components/schemas/DataReplicationInfo"
+          },
+          "fqdnForActionFramework": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "isArchived": {
+           "type": "boolean"
+          },
+          "launchedInstance": {
+           "$ref": "#/components/schemas/LaunchedInstance"
+          },
+          "lifeCycle": {
+           "$ref": "#/components/schemas/LifeCycle"
+          },
+          "replicationType": {
+           "enum": [
+            "AGENT_BASED",
+            "SNAPSHOT_SHIPPING"
+           ],
+           "type": "string"
+          },
+          "sourceProperties": {
+           "$ref": "#/components/schemas/SourceProperties"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "userProvidedID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "vcenterClientID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisconnectFromService",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/GetLaunchConfiguration": {
+   "post": {
+    "operationId": "mgnGetLaunchConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "bootMode": {
+           "enum": [
+            "LEGACY_BIOS",
+            "UEFI",
+            "USE_SOURCE"
+           ],
+           "type": "string"
+          },
+          "copyPrivateIp": {
+           "type": "boolean"
+          },
+          "copyTags": {
+           "type": "boolean"
+          },
+          "ec2LaunchTemplateID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "enableMapAutoTagging": {
+           "type": "boolean"
+          },
+          "launchDisposition": {
+           "enum": [
+            "STOPPED",
+            "STARTED"
+           ],
+           "type": "string"
+          },
+          "licensing": {
+           "$ref": "#/components/schemas/Licensing"
+          },
+          "mapAutoTaggingMpeID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "name": {
+           "maxLength": 128,
+           "minLength": 0,
+           "type": "string"
+          },
+          "postLaunchActions": {
+           "$ref": "#/components/schemas/PostLaunchActions"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "targetInstanceTypeRightSizingMethod": {
+           "enum": [
+            "NONE",
+            "BASIC"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetLaunchConfiguration",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/GetReplicationConfiguration": {
+   "post": {
+    "operationId": "mgnGetReplicationConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "associateDefaultSecurityGroup": {
+           "type": "boolean"
+          },
+          "bandwidthThrottling": {
+           "maximum": 10000,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "createPublicIP": {
+           "type": "boolean"
+          },
+          "dataPlaneRouting": {
+           "enum": [
+            "PRIVATE_IP",
+            "PUBLIC_IP"
+           ],
+           "type": "string"
+          },
+          "defaultLargeStagingDiskType": {
+           "enum": [
+            "GP2",
+            "ST1",
+            "GP3"
+           ],
+           "type": "string"
+          },
+          "ebsEncryption": {
+           "enum": [
+            "DEFAULT",
+            "CUSTOM"
+           ],
+           "type": "string"
+          },
+          "ebsEncryptionKeyArn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "name": {
+           "maxLength": 128,
+           "minLength": 0,
+           "type": "string"
+          },
+          "replicatedDisks": {
+           "items": {
+            "$ref": "#/components/schemas/ReplicationConfigurationReplicatedDisk"
+           },
+           "maxItems": 60,
+           "minItems": 0,
+           "type": "array"
+          },
+          "replicationServerInstanceType": {
+           "maxLength": 255,
+           "minLength": 0,
+           "type": "string"
+          },
+          "replicationServersSecurityGroupsIDs": {
+           "items": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxItems": 32,
+           "minItems": 0,
+           "type": "array"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "stagingAreaSubnetId": {
+           "maxLength": 255,
+           "minLength": 0,
+           "type": "string"
+          },
+          "stagingAreaTags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "useDedicatedReplicationServer": {
+           "type": "boolean"
+          },
+          "useFipsEndpoint": {
+           "type": "boolean"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetReplicationConfiguration",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/ListApplications": {
    "post": {
     "operationId": "mgnListApplications",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2324,10 +4293,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2399,16 +4370,189 @@
     ]
    }
   },
+  "/ListImportErrors": {
+   "post": {
+    "operationId": "mgnListImportErrors",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "importID": {
+          "maxLength": 24,
+          "minLength": 24,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "importID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/ImportTaskError"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListImportErrors",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/ListImports": {
+   "post": {
+    "operationId": "mgnListImports",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "$ref": "#/components/schemas/ListImportsRequestFilters"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/ImportTask"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListImports",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/ListWaves": {
    "post": {
     "operationId": "mgnListWaves",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2485,16 +4629,228 @@
     ]
    }
   },
+  "/MarkAsArchived": {
+   "post": {
+    "operationId": "mgnMarkAsArchived",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "applicationID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          },
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "connectorAction": {
+           "$ref": "#/components/schemas/SourceServerConnectorAction"
+          },
+          "dataReplicationInfo": {
+           "$ref": "#/components/schemas/DataReplicationInfo"
+          },
+          "fqdnForActionFramework": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "isArchived": {
+           "type": "boolean"
+          },
+          "launchedInstance": {
+           "$ref": "#/components/schemas/LaunchedInstance"
+          },
+          "lifeCycle": {
+           "$ref": "#/components/schemas/LifeCycle"
+          },
+          "replicationType": {
+           "enum": [
+            "AGENT_BASED",
+            "SNAPSHOT_SHIPPING"
+           ],
+           "type": "string"
+          },
+          "sourceProperties": {
+           "$ref": "#/components/schemas/SourceProperties"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "userProvidedID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "vcenterClientID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "MarkAsArchived",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
+  "/StartImport": {
+   "post": {
+    "operationId": "mgnStartImport",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 64,
+          "minLength": 0,
+          "type": "string"
+         },
+         "s3BucketSource": {
+          "$ref": "#/components/schemas/S3BucketSource"
+         }
+        },
+        "required": [
+         "s3BucketSource"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "importTask": {
+           "$ref": "#/components/schemas/ImportTask"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartImport",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/UnarchiveApplication": {
    "post": {
     "operationId": "mgnUnarchiveApplication",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2612,10 +4968,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2728,10 +5086,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2859,10 +5219,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -2959,16 +5321,194 @@
     ]
    }
   },
+  "/UpdateLaunchConfiguration": {
+   "post": {
+    "operationId": "mgnUpdateLaunchConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "bootMode": {
+          "enum": [
+           "LEGACY_BIOS",
+           "UEFI",
+           "USE_SOURCE"
+          ],
+          "type": "string"
+         },
+         "copyPrivateIp": {
+          "type": "boolean"
+         },
+         "copyTags": {
+          "type": "boolean"
+         },
+         "enableMapAutoTagging": {
+          "type": "boolean"
+         },
+         "launchDisposition": {
+          "enum": [
+           "STOPPED",
+           "STARTED"
+          ],
+          "type": "string"
+         },
+         "licensing": {
+          "$ref": "#/components/schemas/Licensing"
+         },
+         "mapAutoTaggingMpeID": {
+          "maxLength": 256,
+          "minLength": 0,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "postLaunchActions": {
+          "$ref": "#/components/schemas/PostLaunchActions"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         },
+         "targetInstanceTypeRightSizingMethod": {
+          "enum": [
+           "NONE",
+           "BASIC"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "bootMode": {
+           "enum": [
+            "LEGACY_BIOS",
+            "UEFI",
+            "USE_SOURCE"
+           ],
+           "type": "string"
+          },
+          "copyPrivateIp": {
+           "type": "boolean"
+          },
+          "copyTags": {
+           "type": "boolean"
+          },
+          "ec2LaunchTemplateID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "enableMapAutoTagging": {
+           "type": "boolean"
+          },
+          "launchDisposition": {
+           "enum": [
+            "STOPPED",
+            "STARTED"
+           ],
+           "type": "string"
+          },
+          "licensing": {
+           "$ref": "#/components/schemas/Licensing"
+          },
+          "mapAutoTaggingMpeID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "name": {
+           "maxLength": 128,
+           "minLength": 0,
+           "type": "string"
+          },
+          "postLaunchActions": {
+           "$ref": "#/components/schemas/PostLaunchActions"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "targetInstanceTypeRightSizingMethod": {
+           "enum": [
+            "NONE",
+            "BASIC"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateLaunchConfiguration",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/UpdateLaunchConfigurationTemplate": {
    "post": {
     "operationId": "mgnUpdateLaunchConfigurationTemplate",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -3159,16 +5699,269 @@
     ]
    }
   },
+  "/UpdateReplicationConfiguration": {
+   "post": {
+    "operationId": "mgnUpdateReplicationConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "associateDefaultSecurityGroup": {
+          "type": "boolean"
+         },
+         "bandwidthThrottling": {
+          "maximum": 10000,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "createPublicIP": {
+          "type": "boolean"
+         },
+         "dataPlaneRouting": {
+          "enum": [
+           "PRIVATE_IP",
+           "PUBLIC_IP"
+          ],
+          "type": "string"
+         },
+         "defaultLargeStagingDiskType": {
+          "enum": [
+           "GP2",
+           "ST1",
+           "GP3"
+          ],
+          "type": "string"
+         },
+         "ebsEncryption": {
+          "enum": [
+           "DEFAULT",
+           "CUSTOM"
+          ],
+          "type": "string"
+         },
+         "ebsEncryptionKeyArn": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "replicatedDisks": {
+          "items": {
+           "$ref": "#/components/schemas/ReplicationConfigurationReplicatedDisk"
+          },
+          "maxItems": 60,
+          "minItems": 0,
+          "type": "array"
+         },
+         "replicationServerInstanceType": {
+          "maxLength": 255,
+          "minLength": 0,
+          "type": "string"
+         },
+         "replicationServersSecurityGroupsIDs": {
+          "items": {
+           "maxLength": 255,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 0,
+          "type": "array"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         },
+         "stagingAreaSubnetId": {
+          "maxLength": 255,
+          "minLength": 0,
+          "type": "string"
+         },
+         "stagingAreaTags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "useDedicatedReplicationServer": {
+          "type": "boolean"
+         },
+         "useFipsEndpoint": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "associateDefaultSecurityGroup": {
+           "type": "boolean"
+          },
+          "bandwidthThrottling": {
+           "maximum": 10000,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "createPublicIP": {
+           "type": "boolean"
+          },
+          "dataPlaneRouting": {
+           "enum": [
+            "PRIVATE_IP",
+            "PUBLIC_IP"
+           ],
+           "type": "string"
+          },
+          "defaultLargeStagingDiskType": {
+           "enum": [
+            "GP2",
+            "ST1",
+            "GP3"
+           ],
+           "type": "string"
+          },
+          "ebsEncryption": {
+           "enum": [
+            "DEFAULT",
+            "CUSTOM"
+           ],
+           "type": "string"
+          },
+          "ebsEncryptionKeyArn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "name": {
+           "maxLength": 128,
+           "minLength": 0,
+           "type": "string"
+          },
+          "replicatedDisks": {
+           "items": {
+            "$ref": "#/components/schemas/ReplicationConfigurationReplicatedDisk"
+           },
+           "maxItems": 60,
+           "minItems": 0,
+           "type": "array"
+          },
+          "replicationServerInstanceType": {
+           "maxLength": 255,
+           "minLength": 0,
+           "type": "string"
+          },
+          "replicationServersSecurityGroupsIDs": {
+           "items": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxItems": 32,
+           "minItems": 0,
+           "type": "array"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "stagingAreaSubnetId": {
+           "maxLength": 255,
+           "minLength": 0,
+           "type": "string"
+          },
+          "stagingAreaTags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "useDedicatedReplicationServer": {
+           "type": "boolean"
+          },
+          "useFipsEndpoint": {
+           "type": "boolean"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateReplicationConfiguration",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/UpdateReplicationConfigurationTemplate": {
    "post": {
     "operationId": "mgnUpdateReplicationConfigurationTemplate",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -3397,16 +6190,158 @@
     ]
    }
   },
+  "/UpdateSourceServer": {
+   "post": {
+    "operationId": "mgnUpdateSourceServer",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mgn",
+       "enum": [
+        "mgn"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountID": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "connectorAction": {
+          "$ref": "#/components/schemas/SourceServerConnectorAction"
+         },
+         "sourceServerID": {
+          "maxLength": 19,
+          "minLength": 19,
+          "type": "string"
+         }
+        },
+        "required": [
+         "sourceServerID"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "applicationID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          },
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "connectorAction": {
+           "$ref": "#/components/schemas/SourceServerConnectorAction"
+          },
+          "dataReplicationInfo": {
+           "$ref": "#/components/schemas/DataReplicationInfo"
+          },
+          "fqdnForActionFramework": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "isArchived": {
+           "type": "boolean"
+          },
+          "launchedInstance": {
+           "$ref": "#/components/schemas/LaunchedInstance"
+          },
+          "lifeCycle": {
+           "$ref": "#/components/schemas/LifeCycle"
+          },
+          "replicationType": {
+           "enum": [
+            "AGENT_BASED",
+            "SNAPSHOT_SHIPPING"
+           ],
+           "type": "string"
+          },
+          "sourceProperties": {
+           "$ref": "#/components/schemas/SourceProperties"
+          },
+          "sourceServerID": {
+           "maxLength": 19,
+           "minLength": 19,
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "userProvidedID": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "vcenterClientID": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateSourceServer",
+    "tags": [
+     "Application Migration Service"
+    ]
+   }
+  },
   "/UpdateWave": {
    "post": {
     "operationId": "mgnUpdateWave",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -3529,10 +6464,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -3586,10 +6523,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -3650,10 +6589,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mgn",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mgn",
        "enum": [
         "mgn"
        ],
@@ -3724,7 +6665,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Application Migration Service API (2020-02-26). Every other official operation returns HTTP 501 UnknownOperationException. Applications, waves, connectors and the launch and replication configuration templates are stored configuration: no source server, replication agent, staging area, replication server, job, test or cutover instance exists, nothing replicates, and StartReplication, StartTest, StartCutover, FinalizeCutover, TerminateTargetInstances, imports, exports, every source server, job, vCenter, action and post-launch operation, InitializeService and the other official operations return UnknownOperationException with HTTP 501. UninitializedAccountException is never returned because no service-linked role is needed. Applications, waves and connectors have no read operation, so they are read through their List operations. The filters member of the List operations is refused instead of being ignored, AssociateApplications and DisassociateApplications are not implemented so waveID and the aggregated status members are never reported, and names are not required to be unique. Archive and Unarchive only set isArchived. Template members that are not supplied are not defaulted, and no EC2 launch template exists, so ec2LaunchTemplateID is never reported. Subnet, security group, KMS key, S3 bucket, IAM and SSM references in templates and connectors are stored as given and never resolved. The ARN forms application/{id}, wave/{id}, connector/{id}, launch-configuration-template/{id} and replication-configuration-template/{id} are the simulator's reading of the authorization reference. At most 50 applications, 50 waves, 20 connectors and 20 templates of each kind exist per Region as local limits.",
+   "description": "Bounded simulator subset of the official Application Migration Service API (2020-02-26). Every other official operation returns HTTP 501 UnknownOperationException. Source servers come only from StartImport: it reads an inventory CSV of at most 256 KiB and 1000 data rows from the native S3 store of the request's Region after mgn:StartImport and s3:GetObject on the object are allowed, and creates or updates source servers, applications and waves row by row, each row in its own savepoint. The import finishes inside the request, so StartImport answers SUCCEEDED (or FAILED when every row failed) instead of PENDING. A row that names a column the simulator does not apply (platform, network interfaces, volumes, EC2 launch template members, post-launch actions, instance profile, instance type, placement, map tag key, storage type, FSx, internet protocol, Local Zone snapshots and storage defaults) fails with an import error; at most 200 errors are kept per import and 100 imports per Region. No AWS Replication Agent, vCenter client or connector runs, so imported source servers stay PENDING_INSTALLATION with no source properties, data replication information or launched instance. DisconnectFromService records DISCONNECTED, MarkAsArchived accepts only DISCONNECTED or CUTOVER servers, DeleteSourceServer deletes any stored server, and ChangeServerLifeCycleState refuses every server with ConflictException because none has replicated. StartReplication, StartTest, StartCutover, FinalizeCutover, TerminateTargetInstances, jobs, exports, actions, vCenter clients, InitializeService and the other official operations return UnknownOperationException with HTTP 501; UninitializedAccountException is never returned because no service-linked role is needed. Launch and replication configurations of a server are stored and returned as set by imports and Update calls; members never set are absent, no EC2 launch template exists so ec2LaunchTemplateID is never reported, postLaunchActions and replicatedDisks are refused, and subnet, security group, KMS key, IAM, SSM and Secrets Manager references are stored as given and never resolved. A source server belongs to at most one application and an application to at most one wave; associating a member of another container is refused with ConflictException instead of moving it, deleting an application with servers or a wave with applications is refused with ConflictException, archived applications and waves take no new members, and a connector named by a source server cannot be deleted (ValidationException, the only error DeleteConnector models). Max source servers per application (200), Max applications per wave (1000) and Max non-archived source servers (4000) come from the MGN service quota page. Applications and waves have no read operation, so they are read through their List operations, whose filters member is refused instead of being ignored; names are not required to be unique and an import finds an application or wave by its first matching name. Archive and Unarchive only set isArchived. Template members that are not supplied are not defaulted. Tag keys starting with aws: in any letter case are refused on creates, TagResource and imports. The ARN forms application/{id}, wave/{id}, connector/{id}, source-server/{id}, import/{id}, launch-configuration-template/{id} and replication-configuration-template/{id} follow the service authorization reference. At most 50 applications, 50 waves, 20 connectors and 20 templates of each kind exist per Region as local limits.",
    "name": "Application Migration Service"
   }
  ],

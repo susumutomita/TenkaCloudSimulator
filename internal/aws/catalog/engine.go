@@ -71,6 +71,11 @@ type Config struct {
 	PersonalizeObject func(context.Context, *sql.Tx, PersonalizeObjectRequest) ([]byte, error)
 	// DataSyncS3 is the trusted local S3 and IAM bridge for DataSync executions.
 	DataSyncS3 *DataSyncObjects
+	// ForecastS3 is the trusted local IAM and S3 bridge for Forecast dataset imports.
+	ForecastS3 *ForecastObjects
+	// GameLiftStreamsContent finds a GameLift Streams application's
+	// executable in the local S3 store inside the create transaction.
+	GameLiftStreamsContent GameLiftStreamsContent
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -113,6 +118,8 @@ type Config struct {
 	Now               func() time.Time
 	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
 	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
+	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
+	AuroraSecret AuroraSecret
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
 	// KMS service inside the caller's transaction: its ARN, whether it exists in
 	// this account and Region, and whether it is enabled.
@@ -169,6 +176,21 @@ type Config struct {
 	// BraketResult writes one Amazon Braket quantum task result file into the
 	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
 	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
+	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
+	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
+	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
+	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
+	// GameLift Servers can read a build zip file in the local S3 store with
+	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
+	GameLiftBuildObject func(context.Context, *sql.Tx, GameLiftBuildObjectRequest) error
+	// WorkSpacesReferences reads the native IAM role workspaces_DefaultRole
+	// and the EC2 subnets of a WorkSpaces directory registration inside the
+	// writing transaction.
+	WorkSpacesReferences WorkSpacesReferences
+	// SecureBrowserNetwork checks the VPC, subnets and security groups of a
+	// WorkSpaces Secure Browser network settings write in the native EC2 store,
+	// inside the writing transaction.
+	SecureBrowserNetwork func(context.Context, *sql.Tx, SecureBrowserNetwork) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -200,6 +222,7 @@ type Engine struct {
 	waPageKey        [32]byte
 	bkPageKey        [32]byte
 	smPageKey        [32]byte
+	rsdPageKey       [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	lwCatalog        *LaunchWizardCatalog
@@ -287,6 +310,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == iwModel {
+			if _, err := db.Exec(iwSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
@@ -354,6 +382,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "lexv2-models" || spec.Model == "lexv2-runtime" {
+			if _, err := db.Exec(lexSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "cloud9" {
 			if _, err := db.Exec(cloud9MembershipSchema); err != nil {
 				return nil, err
@@ -386,6 +419,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == gaModel {
 			if _, err := db.Exec(gaSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == cwanModel {
+			if _, err := db.Exec(cwanSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -517,8 +555,48 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "forecast" {
+			if _, err := db.Exec(forecastImportSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "pinpoint" {
+			if _, err := db.Exec(pushSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == rsdModel {
+			if err := e.initRedshiftData(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "iot" {
+			if _, err := db.Exec(iotCertSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "appstream" {
+			if _, err := db.Exec(appStreamSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "qbusiness" {
+			if _, err := db.Exec(qbSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == ggModel {
+			if err := e.initGreengrass(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "workspaces" {
+			if err := e.initWorkSpaces(); err != nil {
 				return nil, err
 			}
 		}
@@ -649,6 +727,21 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "connect" {
+			if _, err := db.Exec(connectContactSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == glModel {
+			if _, err := db.Exec(gameLiftComputeSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == tnbModel {
+			if err := e.tnbInit(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -676,6 +769,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == evsModel {
 			if _, err := db.Exec(evsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == wsiModel {
+			if _, err := db.Exec(wsiSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -711,6 +809,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == ngModel {
 			if _, err := db.Exec(ngSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "kendra" {
+			if _, err := db.Exec(kendraSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -756,6 +859,21 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["dms"] {
 		if _, err := db.Exec(dmsSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen[a2iModel] {
+		if _, err := db.Exec(a2iSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["eks"] {
+		if _, err := db.Exec(eksSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["rds"] || seen["rds-data"] {
+		if _, err := db.Exec(auroraSQLSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -848,6 +966,9 @@ func bind(spec *Service) (*binding, error) {
 	}
 	if err == nil && spec.Model == "appsync" {
 		relaxAppSyncTemplatePattern(model)
+	}
+	if err == nil && spec.Model == "forecast" {
+		relaxForecastPatterns(model)
 	}
 	if err != nil {
 		return nil, err
@@ -1262,6 +1383,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == mpcModel && region != mpcRegion {
 				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
 			}
+			if b.spec.Model == dfModel && region != dfRegion {
+				return "", dfRegionError(region)
+			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
@@ -1273,7 +1397,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // denial is the code and status an identity policy refusal of op is answered
@@ -1312,6 +1436,12 @@ func (b *binding) denial(op *Op) (string, int) {
 	}
 	if b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
+	}
+	// The ECS API reference gives AccessDeniedException HTTP 400 on the
+	// operations that list it (RunTask, CreateService, UpdateService); the
+	// others answer the common error, HTTP 403.
+	if b.spec.Model == "ecs" && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
+		status = http.StatusBadRequest
 	}
 	if b.liveAnalyticsBadRequest(name) {
 		status = http.StatusBadRequest
@@ -1372,6 +1502,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
 		code, status = "InternalErrorException", http.StatusInternalServerError
+	}
+	// The MediaPackage API references answer a resource quota with HTTP 429:
+	// "Your account has exceeded the quota allotted for the resource".
+	if (b.spec.Model == mpModel || b.spec.Model == mpVODModel) && f.kind == "limit" && f.code == "" {
+		f.code = "TooManyRequestsException"
 	}
 	if official := b.model.Operations[name]; f.code != "" && official != nil {
 		for _, name := range official.Errors {
@@ -1521,6 +1656,10 @@ func (b *binding) status(code, kind string) int {
 	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
 		return http.StatusBadRequest
 	}
+	// The WorkSpaces Instances API reference gives each exception its status.
+	if status, ok := wsiStatus[code]; ok && b.spec.Model == wsiModel {
+		return status
+	}
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest
 	}
@@ -1551,7 +1690,7 @@ func accessDeniedIsBadRequest(model string) bool {
 	switch model {
 	// The IAM Identity Center API reference documents AccessDeniedException
 	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, fraudService, "keyspaces", fwModel, ssoModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
 		return true
 	}
 	return false

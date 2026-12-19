@@ -17,7 +17,7 @@ var mediaConnect = &Service{
 			Generate: map[string]any{"GatewayState": "ACTIVE", "GatewayMessages": []any{}}},
 		{Kind: "routerNetworkInterface", Shape: "RouterNetworkInterface", Summary: "ListedRouterNetworkInterface", ID: "alnum:12",
 			ARN:       "arn:{partition}:mediaconnect:{region}:{account}:routerNetworkInterface:{id}",
-			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20,
+			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20, TagOnCreate: "TagResource",
 			Generate: map[string]any{"State": "ACTIVE", "AssociatedOutputCount": 0, "AssociatedInputCount": 0, "RegionName": "$region",
 				"CreatedAt": "$now", "UpdatedAt": "$now"}},
 	},
@@ -26,23 +26,38 @@ var mediaConnect = &Service{
 		{Name: "DescribeGateway", Kind: Read, Resource: "gateway", Lookup: "GatewayArn"},
 		{Name: "ListGateways", Kind: List, Resource: "gateway"},
 		{Name: "DeleteGateway", Kind: Delete, Resource: "gateway", Lookup: "GatewayArn"},
-		{Name: "CreateRouterNetworkInterface", Kind: Create, Resource: "routerNetworkInterface", Check: mediaConnectNetworkInterface},
+		{Name: "CreateRouterNetworkInterface", Kind: Create, Resource: "routerNetworkInterface", Check: mediaConnectTaggedNetworkInterface},
 		{Name: "GetRouterNetworkInterface", Kind: Read, Resource: "routerNetworkInterface", Lookup: "Arn"},
 		{Name: "ListRouterNetworkInterfaces", Kind: List, Resource: "routerNetworkInterface"},
 		{Name: "UpdateRouterNetworkInterface", Kind: Update, Resource: "routerNetworkInterface", Lookup: "Arn", Touch: []string{"UpdatedAt"},
 			Fields: []string{"Name", "Configuration"}, Check: mediaConnectNetworkInterface},
 		{Name: "DeleteRouterNetworkInterface", Kind: Delete, Resource: "routerNetworkInterface", Lookup: "Arn"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: mcTagCheck("Tags")},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
-		{Name: "TagGlobalResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagGlobalResource", Kind: Tag, Lookup: "ResourceArn", Check: mcTagCheck("Tags")},
 		{Name: "UntagGlobalResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForGlobalResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateFlow", Kind: Native, Handle: mcCreateFlow},
+		{Name: "DescribeFlow", Kind: Native, Handle: mcDescribeFlow},
+		{Name: "ListFlows", Kind: Native, Handle: mcListFlows},
+		{Name: "UpdateFlow", Kind: Native, Handle: mcUpdateFlow},
+		{Name: "DeleteFlow", Kind: Native, Handle: mcDeleteFlow},
+		{Name: "AddFlowSources", Kind: Native, Handle: mcAddFlowSources},
+		{Name: "UpdateFlowSource", Kind: Native, Handle: mcUpdateFlowSource},
+		{Name: "RemoveFlowSource", Kind: Native, Handle: mcRemoveFlowSource},
+		{Name: "AddFlowOutputs", Kind: Native, Handle: mcAddFlowOutputs},
+		{Name: "UpdateFlowOutput", Kind: Native, Handle: mcUpdateFlowOutput},
+		{Name: "RemoveFlowOutput", Kind: Native, Handle: mcRemoveFlowOutput},
 	},
 	Bounds: []string{
-		"Gateways and router network interfaces are stored records: no flow, bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Flows, bridges, router inputs and router outputs, the Add*, Remove*, Grant*, Revoke* and Update*Entitlement/MediaStream/Source/Output operations, Start*, Stop*, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501.",
-		"A flow cannot be stored honestly because its required source carries an AWS-generated source ARN and ingest address, a bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored.",
-		"RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags. Limits per Region are simulator limits, not AWS quotas.",
+		"Flows, their sources and their outputs are stored configuration records (CreateFlow, DescribeFlow, ListFlows, UpdateFlow, DeleteFlow, AddFlowSources, UpdateFlowSource, RemoveFlowSource, AddFlowOutputs, UpdateFlowOutput, RemoveFlowOutput): no media is received, carried or delivered. A flow is created in STANDBY and stays there because StartFlow and StopFlow are not bound and answer UnknownOperationException with HTTP 501, so DeleteFlow never meets a running flow. No ingest IP, egress IP or listener address is assigned, and DescribeFlow reports no Messages. The flow's AvailabilityZone is the simulator's one zone per Region, <region>a, which is also the default.",
+		"CreateFlow needs exactly one of Source or Sources (one or two sources); entitlement sources, Entitlements, MediaStreams, VpcInterfaces, SourceMonitoringConfig, NdiConfig and FlowSize LARGE are refused with BadRequestException. Sources and outputs use zixi-push, zixi-pull, rtp, rtp-fec, rist, srt-listener, srt-caller or udp; cdi, st2110-jpegxs, ndi-speed-hq and fujitsu-qos are refused, as are Decryption, Encryption, EntitlementArn, MediaStream configurations, VPC interfaces, gateway bridge sources, NDI settings and RouterIntegrationState ENABLED. A Zixi source's IngestPort must be 2088; ports are 1 to 65535, latencies and bitrates are not negative, addresses are IPv4 and allow lists are IPv4 CIDR ranges. Other protocol-specific combinations are not validated.",
+		"Quotas: 20 flows per Region (the AWS default), 2 sources and 50 outputs per flow (documented, not adjustable); a refusal is BadRequestException with HTTP 400 because the 420 exceptions are not documented for quotas. A Zixi pull source cannot share a flow with a second source. Output names, and source names, are unique within a flow; OutputStatus defaults to ENABLED and is stored, but nothing is sent either way. RemoveFlowSource needs more than one source and refuses the source named as PrimarySource. SourceFailoverConfig and Maintenance (MaintenanceDay and a whole MaintenanceStartHour) are stored and nothing fails over or is maintained; MaintenanceScheduledDate is refused, and a first maintenance window needs both members. ListFlows returns 10 flows per page by default and reports Description as an empty string and SourceType OWNED.",
+		"Authorization uses the service authorization reference: each flow operation is authorized on the flow ARN, and a source or output operation also on the source or output ARN. CreateFlow also needs AddFlowSources and AddFlowOutputs for its sources and outputs and TagResource for each tagged flow, source or output; AddFlowSources and AddFlowOutputs need TagResource for tagged entries; DeleteFlow needs RemoveFlowSource and RemoveFlowOutput for each source and output it removes. iam:PassRole is never evaluated because every member that carries a role is refused. A denial answers ForbiddenException with HTTP 403, except ListFlows, which models no ForbiddenException and answers AccessDeniedException with HTTP 403.",
+		"Gateways and router network interfaces are stored records: no bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Bridges, router inputs and router outputs, entitlements, media streams, VPC interfaces, StartFlow, StopFlow, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501.",
+		"A bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored.",
+		"RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. A tagged CreateRouterNetworkInterface also needs mediaconnect:TagResource. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags of gateways, router network interfaces, flows, sources and outputs; tag keys starting with aws: in any letter case are refused. Limits per Region of gateways and router network interfaces are simulator limits, not AWS quotas.",
 	},
 }
 
@@ -75,6 +90,14 @@ func ipv4CIDR(value any) bool {
 	// To4 accepts IPv4-mapped IPv6 addresses, but their CIDR mask is 128-bit.
 	_, bits := network.Mask.Size()
 	return bits == net.IPv4len*8
+}
+
+// mediaConnectTaggedNetworkInterface also refuses reserved tag keys.
+func mediaConnectTaggedNetworkInterface(input map[string]any) error {
+	if err := mcTagCheck("Tags")(input); err != nil {
+		return err
+	}
+	return mediaConnectNetworkInterface(input)
 }
 
 // mediaConnectNetworkInterface derives the interface type from its configuration
@@ -235,7 +258,7 @@ var ivs = &Service{
 	Resources: []*Resource{
 		{Kind: "playbackRestrictionPolicy", Shape: "PlaybackRestrictionPolicy", Summary: "PlaybackRestrictionPolicySummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:playback-restriction-policy/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 100,
+			ARNMember: "arn", NameMember: "name", Limit: 3,
 			Generate: map[string]any{"enableStrictOriginEnforcement": false}},
 		{Kind: "recordingConfiguration", Shape: "RecordingConfiguration", Summary: "RecordingConfigurationSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:recording-configuration/{id}",
@@ -243,26 +266,49 @@ var ivs = &Service{
 			Generate: map[string]any{"state": "ACTIVE", "recordingReconnectWindowSeconds": 0}},
 	},
 	Ops: []Op{
-		{Name: "CreatePlaybackRestrictionPolicy", Kind: Create, Resource: "playbackRestrictionPolicy"},
+		{Name: "CreatePlaybackRestrictionPolicy", Kind: Create, Resource: "playbackRestrictionPolicy", Check: ivsReservedTags},
 		{Name: "GetPlaybackRestrictionPolicy", Kind: Read, Resource: "playbackRestrictionPolicy", Lookup: "arn"},
 		{Name: "ListPlaybackRestrictionPolicies", Kind: List, Resource: "playbackRestrictionPolicy"},
 		{Name: "UpdatePlaybackRestrictionPolicy", Kind: Update, Resource: "playbackRestrictionPolicy", Lookup: "arn",
 			Fields: []string{"allowedCountries", "allowedOrigins", "enableStrictOriginEnforcement", "name"}},
-		{Name: "DeletePlaybackRestrictionPolicy", Kind: Delete, Resource: "playbackRestrictionPolicy", Lookup: "arn"},
+		{Name: "DeletePlaybackRestrictionPolicy", Kind: Delete, Resource: "playbackRestrictionPolicy", Lookup: "arn", CheckInUse: ivsReferencedBy("playbackRestrictionPolicyArn")},
 		{Name: "CreateRecordingConfiguration", Kind: Create, Resource: "recordingConfiguration", Check: ivsRecording},
 		{Name: "GetRecordingConfiguration", Kind: Read, Resource: "recordingConfiguration", Lookup: "arn"},
 		{Name: "ListRecordingConfigurations", Kind: List, Resource: "recordingConfiguration"},
-		{Name: "DeleteRecordingConfiguration", Kind: Delete, Resource: "recordingConfiguration", Lookup: "arn"},
+		{Name: "DeleteRecordingConfiguration", Kind: Delete, Resource: "recordingConfiguration", Lookup: "arn", CheckInUse: ivsReferencedBy("recordingConfigurationArn")},
+		{Name: "CreateChannel", Kind: Native, Handle: ivsCreateChannel},
+		{Name: "GetChannel", Kind: Native, Handle: ivsGetChannel},
+		{Name: "BatchGetChannel", Kind: Native, Handle: ivsBatchGetChannel},
+		{Name: "ListChannels", Kind: Native, Handle: ivsListChannels},
+		{Name: "UpdateChannel", Kind: Native, Handle: ivsUpdateChannel},
+		{Name: "DeleteChannel", Kind: Native, Handle: ivsDeleteChannel},
+		{Name: "CreateStreamKey", Kind: Native, Handle: ivsCreateStreamKey},
+		{Name: "GetStreamKey", Kind: Native, Handle: ivsGetStreamKey},
+		{Name: "BatchGetStreamKey", Kind: Native, Handle: ivsBatchGetStreamKey},
+		{Name: "ListStreamKeys", Kind: Native, Handle: ivsListStreamKeys},
+		{Name: "DeleteStreamKey", Kind: Native, Handle: ivsDeleteStreamKey},
+		{Name: "GetStream", Kind: Native, Handle: ivsOffline},
+		{Name: "StopStream", Kind: Native, Handle: ivsOffline},
+		{Name: "PutMetadata", Kind: Native, Handle: ivsOffline},
+		{Name: "GetStreamSession", Kind: Native, Handle: ivsOffline},
+		{Name: "ListStreamSessions", Kind: Native, Handle: ivsOffline},
+		{Name: "ListStreams", Kind: Native, Handle: ivsListStreams},
 	},
 	Bounds: []string{
-		"Playback restriction policies and recording configurations are stored records: no channel, stream key, stream, stream session or recording exists, no ingest or playback endpoint is created, nothing is written to Amazon S3, and a recording configuration is ACTIVE at once. CreateChannel and the other channel and stream key operations are not bound because the official CreateChannel output carries a stream key, a secret the catalog never generates; ImportPlaybackKeyPair and the playback key pair operations are not bound because they store key material. GetStream, GetStreamSession, ListStreams, ListStreamSessions, StopStream, PutMetadata and the viewer session revocation operations return UnknownOperationException with HTTP 501.",
-		"A recording configuration needs an S3 destination; the bucket is stored by name and is not looked up or written to, and an in-use configuration is never refused deletion because no channel can reference it. Rendition and thumbnail settings are stored without producing renditions or thumbnails. Update operations replace the supplied members whole; limits per Region are simulator limits, not AWS quotas.",
+		"Channels and stream keys are native: CreateChannel, GetChannel, BatchGetChannel, ListChannels, UpdateChannel, DeleteChannel, CreateStreamKey, GetStreamKey, BatchGetStreamKey, ListStreamKeys and DeleteStreamKey keep them in SQLite. CreateChannel stores the channel and its one stream key atomically and returns the key with its value, a random secret of the simulator's own form sk_<region>_<36 letters and digits> (AWS documents no format). Defaults follow the CreateChannel reference: type STANDARD, latencyMode LOW, containerFormat TS, authorized and insecureIngest false, preset empty except HIGHER_BANDWIDTH_DELIVERY for ADVANCED_SD and ADVANCED_HD, recording and playback restriction ARNs empty. preset given for BASIC or STANDARD, multitrack input on a non-STANDARD channel, enabled multitrack input without policy and maximumResolution, or with a containerFormat other than FRAGMENTED_MP4 answer ValidationException. A named recording configuration or playback restriction policy must exist in the Region (ResourceNotFoundException); UpdateChannel replaces only the supplied members.",
+		"No ingest, transcoding or playback server exists. Channels report no ingestEndpoint, playbackUrl or srt endpoint rather than AWS hostnames, and no stream ever goes live: GetStream, StopStream and PutMetadata on an existing channel answer ChannelNotBroadcasting (HTTP 404), GetStreamSession answers ResourceNotFoundException, and ListStreams and ListStreamSessions return empty lists. PutMetadata refuses metadata over the documented 1 KB first. Channel names, tags and stream-key tags are stored; tag keys starting with aws: in any letter case and control characters are refused with ValidationException, here and on the generic creates.",
+		"Documented quotas from the IVS service quotas page: 5,000 channels per Region and 1 stream key per channel (ServiceQuotaExceededException, HTTP 402; delete the key to create another), 3 playback restriction policies and 20 recording configurations per Region. BatchGetChannel and BatchGetStreamKey take 1 to 50 ARNs and report unknown ones as ResourceNotFoundException entries in errors. ListChannels pages 1 to 100 (default 100) and refuses more than one filter with ConflictException, as documented; ListStreamKeys pages 1 to 50 (default 1). Tokens are bound to the operation, Region and filters. API call rate quotas are not enforced.",
+		"Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource.",
+		"Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. ImportPlaybackKeyPair and the playback key pair operations, BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole.",
 		"TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
 	},
 }
 
 // ivsRecording checks the S3 destination and custom rendition selection.
 func ivsRecording(input map[string]any) error {
+	if err := ivsReservedTags(input); err != nil {
+		return err
+	}
 	destination, _ := input["destinationConfiguration"].(map[string]any)
 	if _, ok := destination["s3"]; !ok {
 		return Failure("ValidationException", "destinationConfiguration must name an S3 bucket.")

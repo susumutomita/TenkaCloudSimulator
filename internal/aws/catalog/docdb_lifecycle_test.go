@@ -231,7 +231,7 @@ func TestDocDBInstancesBelongToADocDBCluster(t *testing.T) {
 	}
 	expectRefusal(t, instance("i1", "docdb", ""), 400, "InvalidParameterValue", "DBClusterIdentifier")
 	expectFault(t, instance("i1", "docdb", "nowhere"), 404, "DBClusterNotFoundFault")
-	h.docdb("CreateDBCluster", "DBClusterIdentifier", "aurora", "Engine", "aurora-mysql").result(t, "CreateDBCluster")
+	h.docdb("CreateDBCluster", "DBClusterIdentifier", "aurora", "Engine", "aurora-mysql", "MasterUsername", "admin").result(t, "CreateDBCluster")
 	expectRefusal(t, instance("i1", "docdb", "aurora"), 400, "InvalidParameterValue", "does not run the docdb engine")
 	h.docdbReady("docs")
 	expectRefusal(t, instance("i1", "aurora-mysql", "docs"), 400, "InvalidParameterValue", "only a docdb instance")
@@ -243,14 +243,12 @@ func TestDocDBInstancesBelongToADocDBCluster(t *testing.T) {
 	if n := h.rows("SELECT count(*) FROM aws_catalog_resources WHERE kind='dbInstance'"); n != docdbInstancesPerCluster+1 {
 		t.Fatalf("refused creates stored rows: %d", n)
 	}
-	// Aurora records keep their stored status: the lifecycle is DocumentDB's.
-	if h.docdbClusterStatus("aurora") != "creating" {
-		t.Fatal("aurora cluster changed")
-	}
+	// An Aurora cluster follows the Aurora lifecycle, not DocumentDB's: the
+	// DocumentDB stop and final-snapshot rules do not apply to it.
 	h.now = h.now.Add(docdbTransition())
 	expectFault(t, h.docdb("StopDBCluster", "DBClusterIdentifier", "aurora"), 400, "InvalidDBClusterStateFault")
-	expectFault(t, h.docdb("CreateDBClusterSnapshot", "DBClusterSnapshotIdentifier", "a", "DBClusterIdentifier", "aurora"), 400, "InvalidDBClusterStateFault")
 	expectRefusal(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "aurora", "FinalDBSnapshotIdentifier", "f"), 400, "InvalidParameterValue", "final snapshot only")
+	h.docdb("DeleteDBInstance", "DBInstanceIdentifier", "i1", "SkipFinalSnapshot", "true").result(t, "DeleteDBInstance")
 	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "aurora", "SkipFinalSnapshot", "true").result(t, "DeleteDBCluster")
 }
 
@@ -544,7 +542,7 @@ func TestDocDBWritesAreAtomicUnderStorageFaults(t *testing.T) {
 		{"instance", "CreateDBInstance", []string{"DBInstanceIdentifier", "docs-2", "DBInstanceClass", "db.r6g.large", "Engine", "docdb", "DBClusterIdentifier", "docs"}},
 		{"modify", "ModifyDBCluster", []string{"DBClusterIdentifier", "docs", "BackupRetentionPeriod", "4"}},
 		{"describe", "DescribeDBClusters", nil},
-		{"other engine", "CreateDBInstance", []string{"DBInstanceIdentifier", "aurora-1", "DBInstanceClass", "db.r6g.large", "Engine", "aurora-mysql", "DBClusterIdentifier", "elsewhere"}},
+		{"other engine", "CreateDBInstance", []string{"DBInstanceIdentifier", "neptune-1", "DBInstanceClass", "db.r6g.large", "Engine", "neptune", "DBClusterIdentifier", "elsewhere"}},
 		{"describe instance", "DescribeDBInstances", []string{"DBInstanceIdentifier", "docs-1"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

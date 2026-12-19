@@ -57,7 +57,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
-  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters')),
+  // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
+  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements')),
   // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
   product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
@@ -67,6 +68,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
   product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
   product('comprehend-medical', 'Amazon Comprehend Medical', 'machine-learning', model('comprehendmedical', 'ListEntitiesDetectionV2Jobs', 'catalog-panel')),
+  product('lex', 'Amazon Lex', 'machine-learning', model('lexv2-models', 'ListBots'), model('lexv2-runtime', 'RecognizeText', 'catalog-panel')),
+  product('augmented-ai', 'Amazon Augmented AI', 'machine-learning', model('sagemaker-a2i-runtime', 'ListHumanLoops', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
@@ -97,7 +100,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('dynamodb', 'Amazon DynamoDB', 'database', route('dynamodb')),
   product('elasticache', 'Amazon ElastiCache', 'database', model('elasticache', 'DescribeCacheClusters')),
-  product('rds', 'Amazon RDS', 'database', model('rds', 'DescribeDBInstances')),
+  product('rds', 'Amazon RDS', 'database', model('rds', 'DescribeDBInstances'),
+    model('rds-data', 'ExecuteStatement', 'catalog-bridge')),
   product('neptune-analytics', 'Amazon Neptune Analytics', 'database', model('neptune-graph', 'ListGraphs', 'catalog-panel')),
   // https://docs.aws.amazon.com/timestream/latest/developerguide/console_timestream.html
   product('timestream-liveanalytics', 'Amazon Timestream for LiveAnalytics', 'database', model('timestream-write', 'ListDatabases', 'named-catalog-landing'),
@@ -109,6 +113,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('workspaces-applications', 'Amazon WorkSpaces Applications', 'end-user-computing', model('appstream', 'DescribeAppBlocks')),
   product('workspaces-secure-browser', 'Amazon WorkSpaces Secure Browser', 'end-user-computing', model('workspaces-web', 'ListPortals')),
+  // WorkSpaces Core Managed Instances use the Amazon WorkSpaces Instances API
+  // (https://docs.aws.amazon.com/workspaces-core/).
+  product('workspaces-core', 'Amazon WorkSpaces Core', 'end-user-computing', model('workspaces-instances', 'ListWorkspaceInstances', 'catalog-panel')),
 
   product('amplify', 'AWS Amplify', 'frontend', route('amplify', amplifyAppsRead), model('amplify', 'ListApps')),
 

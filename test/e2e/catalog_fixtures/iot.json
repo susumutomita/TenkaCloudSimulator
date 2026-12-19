@@ -302,7 +302,148 @@
   {
    "op": "create_keys_and_certificate",
    "args": {
-    "setAsActive": false
+    "setAsActive": true
+   },
+   "save": {
+    "cert": "certificateArn",
+    "certid": "certificateId",
+    "pem": "certificatePem"
+   }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "certificateId": "${certid}"
+   },
+   "expect": {
+    "certificateDescription.status": "ACTIVE",
+    "certificateDescription.certificateMode": "DEFAULT",
+    "certificateDescription.certificateArn": "${cert}"
+   }
+  },
+  {
+   "op": "list_certificates",
+   "args": {},
+   "expect": {
+    "certificates#count": 1,
+    "certificates[0].certificateId": "${certid}"
+   }
+  },
+  {
+   "op": "attach_policy",
+   "args": {
+    "policyName": "sensor-publish",
+    "target": "${cert}"
+   }
+  },
+  {
+   "op": "list_attached_policies",
+   "args": {
+    "target": "${cert}"
+   },
+   "expect": {
+    "policies[0].policyName": "sensor-publish",
+    "policies#count": 1
+   }
+  },
+  {
+   "op": "list_targets_for_policy",
+   "args": {
+    "policyName": "sensor-publish"
+   },
+   "expect": {
+    "targets[0]": "${cert}"
+   }
+  },
+  {
+   "op": "attach_thing_principal",
+   "args": {
+    "thingName": "sensor-1",
+    "principal": "${cert}",
+    "thingPrincipalType": "EXCLUSIVE_THING"
+   }
+  },
+  {
+   "op": "list_thing_principals",
+   "args": {
+    "thingName": "sensor-1"
+   },
+   "expect": {
+    "principals[0]": "${cert}"
+   }
+  },
+  {
+   "op": "list_principal_things",
+   "args": {
+    "principal": "${cert}"
+   },
+   "expect": {
+    "things[0]": "sensor-1"
+   }
+  },
+  {
+   "op": "delete_policy",
+   "args": {
+    "policyName": "sensor-publish"
+   },
+   "error": "DeleteConflictException"
+  },
+  {
+   "op": "delete_certificate",
+   "args": {
+    "certificateId": "${certid}"
+   },
+   "error": "CertificateStateException"
+  },
+  {
+   "op": "detach_thing_principal",
+   "args": {
+    "thingName": "sensor-1",
+    "principal": "${cert}"
+   }
+  },
+  {
+   "op": "detach_policy",
+   "args": {
+    "policyName": "sensor-publish",
+    "target": "${cert}"
+   }
+  },
+  {
+   "op": "update_certificate",
+   "args": {
+    "certificateId": "${certid}",
+    "newStatus": "INACTIVE"
+   }
+  },
+  {
+   "op": "delete_certificate",
+   "args": {
+    "certificateId": "${certid}"
+   }
+  },
+  {
+   "op": "register_certificate_without_ca",
+   "args": {
+    "certificatePem": "${pem}",
+    "status": "ACTIVE"
+   },
+   "expect": {
+    "certificateId": "${certid}",
+    "certificateArn": "${cert}"
+   }
+  },
+  {
+   "op": "register_certificate_without_ca",
+   "args": {
+    "certificatePem": "${pem}"
+   },
+   "error": "ResourceAlreadyExistsException"
+  },
+  {
+   "op": "register_certificate",
+   "args": {
+    "certificatePem": "${pem}"
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -564,6 +705,13 @@
    "expect": {
     "jobs#count": 0
    }
+  },
+  {
+   "op": "list_certificates",
+   "args": {},
+   "expect": {
+    "certificates#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -614,6 +762,16 @@
    "expect": {
     "job.status": "CANCELED"
    }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "certificateId": "${certid}"
+   },
+   "expect": {
+    "certificateDescription.status": "ACTIVE",
+    "certificateDescription.certificateMode": "SNI_ONLY"
+   }
   }
  ],
  "cleanup": [
@@ -651,6 +809,19 @@
    "args": {},
    "expect": {
     "jobs#count": 0
+   }
+  },
+  {
+   "op": "update_certificate",
+   "args": {
+    "certificateId": "${certid}",
+    "newStatus": "INACTIVE"
+   }
+  },
+  {
+   "op": "delete_certificate",
+   "args": {
+    "certificateId": "${certid}"
    }
   },
   {
@@ -716,6 +887,13 @@
    "args": {},
    "expect": {
     "securityProfileIdentifiers#count": 0
+   }
+  },
+  {
+   "op": "list_certificates",
+   "args": {},
+   "expect": {
+    "certificates#count": 0
    }
   }
  ]
