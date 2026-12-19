@@ -1,78 +1,20 @@
 {
   "version": 1,
-  "base_sha": "bd6ccc610ff6ab33ba663d0b69e5cb43e252dc6a",
+  "base_sha": "eb1c8904d23a493a829c45a2c86c01f43a08bbe1",
   "changes": [
     {
-      "path": "formal/models.json",
-      "sha256": "6a46343d8689c8c1a8cf40fb4177e667ae312d207c5e0686324bdf080693ceb4",
-      "disposition": "formal-infrastructure",
-      "reason": "Adds codebuild-scalar-commands.patch to the DelegatedProviderLifecycle source scope, like the other provider patches; no property or mutant changes.",
-      "models": []
-    },
-    {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "caed69f01192bc6b2943076956b689b987e1038e48a7743e98d3a85f3febe3cb",
-      "disposition": "formal-infrastructure",
-      "reason": "Requires the new provider patch in the DelegatedProviderLifecycle source scope, matching formal/models.json.",
-      "models": []
-    },
-    {
-      "path": "tools/aws-emulator-provider/README.md",
-      "sha256": "32acbf4cdc1a22c074b1feceef1cfe9098f7e06746af6bdfa93d6e6eaf3b66c2",
+      "path": "internal/aws/catalog/acm_certificates_test.go",
+      "sha256": "1a66c5e4af0a9dc383fa24d801e61a4170b8104f23127696da9c77741d57899c",
       "disposition": "modeled",
-      "reason": "Documents that a generated scalar CodeBuild phase command runs as one shell block, with the bounded shell and service-role checks unchanged.",
+      "reason": "Runs RenewCertificate before RevokeCertificate in TestACMRenewAndRevokeAuthorizeBeforeLookup. The test iterated a map, so in about half of the runs the certificate was revoked first and the later renewal correctly answered ValidationException, failing the test. No implementation change.",
       "models": [
         {
-          "id": "DelegatedProviderLifecycle",
+          "id": "ACMCertificates",
           "properties": [
-            "ExactLayer"
+            "NoRenewAfterRevoke",
+            "RefusalFrame"
           ],
-          "limits": "Documentation of the patched provider layer; no modeled behavior changes."
-        }
-      ]
-    },
-    {
-      "path": "tools/aws-emulator-provider/check-stack.sh",
-      "sha256": "e8b79d18ebb1e682c9f1b0e06d40f9b1847f91babf8afc86af6a687328a8b594",
-      "disposition": "modeled",
-      "reason": "Adds a provider acceptance case: a scalar multiline buildspec exports a value in one build session, and a later failing line fails the build. The script becomes executable.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "ExactLayer"
-          ],
-          "limits": "Acceptance-only change against the isolated provider image; the model does not cover CodeBuild command semantics."
-        }
-      ]
-    },
-    {
-      "path": "tools/aws-emulator-provider/codebuild-scalar-commands.patch",
-      "sha256": "1abef3d44e19eaba92918d6815cff181e962fb021533d94e4246a53d2cc85b6a",
-      "disposition": "modeled",
-      "reason": "Patches the pinned provider's CodeBuild buildspec reader so a scalar (including multiline) phase command runs as one shell block instead of becoming an empty phase; list-form commands are read as before.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "ExactLayer"
-          ],
-          "limits": "The model checks that only the pinned, patched provider layer is mounted; it does not model buildspec parsing or shell execution, which the provider acceptance script exercises. It is not a proof of the patched Rust code."
-        }
-      ]
-    },
-    {
-      "path": "tools/aws-emulator-provider/prepare.py",
-      "sha256": "0ab56ec03147d2e89594313ce28e5236499b800c457e1460d956bc08817c8893",
-      "disposition": "modeled",
-      "reason": "Adds the hash-checked codebuild-scalar-commands patch to the patches applied to the pinned source export.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "ExactLayer"
-          ],
-          "limits": "The model checks that the mounted provider is the pinned layer; the patch list and its hash checks are exercised by the preparation tests, not the model."
+          "limits": "Test ordering only; the failing order was the modeled rule that a revoked certificate is not renewed. The model is not a proof of the Go code."
         }
       ]
     }
