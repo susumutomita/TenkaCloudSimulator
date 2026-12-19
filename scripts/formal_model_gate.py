@@ -12426,3 +12426,28 @@ REQUIRED_SOURCE_SCOPES['IdentityCenterAssignments'] = {
     'formal/IdentityCenterAssignments.tla',
     'formal/IdentityCenterAssignments.cfg',
 }
+
+BASE_MODELS.add('ResourceExplorerNativeInventory')
+BASE_INVARIANTS['ResourceExplorerNativeInventory'] = {
+    'TypeOK',
+    'Stored',
+    'RegionIsolation',
+    'NoRepeat',
+    'NoGap',
+}
+REQUIRED_MUTANTS['ResourceExplorerNativeInventory'] = {
+    'SkipNativeStores',
+    'NativeIgnoresRegion',
+    'NativeTokenLosesPosition',
+    'InventNativeResource',
+}
+REQUIRED_SOURCE_SCOPES['ResourceExplorerNativeInventory'] = {
+    'internal/aws/resource_explorer_inventory.go',
+    'internal/aws/resource_explorer_inventory_test.go',
+    'internal/aws/catalog/resource_explorer.go',
+    'internal/aws/catalog/resource_explorer_native_test.go',
+    'internal/server/resource_explorer_inventory_test.go',
+    'formal/ResourceExplorerNativeInventory.tla',
+    'formal/ResourceExplorerNativeInventory.cfg',
+    'test/e2e/resource_explorer_teams.py',
+}

@@ -40163,7 +40163,7 @@
       "format": "esm"
     },
     "src/resource-explorer-search.jsx": {
-      "bytes": 4547,
+      "bytes": 4539,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -51941,7 +51941,7 @@
           "bytesInOutput": 3059
         },
         "src/resource-explorer-search.jsx": {
-          "bytesInOutput": 3616
+          "bytesInOutput": 3608
         },
         "src/resource-explorer-search.mjs": {
           "bytesInOutput": 1357
@@ -52514,7 +52514,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4314276
+      "bytes": 4314268
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
