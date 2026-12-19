@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "10569cb08f1e8edc0f4d00e7392e343d7847005f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "597c841b0a042310ade469c4d6149381f6544f8ebffbd7f99b69d3e22a5ecc08",
+      "sha256": "2108940de15106a134d42eaa94ef60be792dae6a287b76546151352f62d145ee",
       "disposition": "formal-infrastructure",
       "reason": "Adds the IoT TwinMaker console unit test to the existing native catalog panel step; no gate changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "7eca1cdcecee981b36affab293ae2bd72554f4bc37626b9315e509d7dc893777",
+      "sha256": "0ff96b9766c743e3adaae737749b6f9cffb3659ee062f1b2109da49eb8bf3a4a",
       "disposition": "documentation",
       "reason": "One public-contract line for the IoT TwinMaker component types, entities and property values and their limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "390674f9ffc8808ba00bce1ce3d3659dda704a68f31f4ffe96e3024ddcd381e4",
+      "sha256": "a4cf1140cdac7930f79862318ba808e64f6a1af730415726dc3bf3ee11f7952c",
       "disposition": "documentation",
       "reason": "Regenerated service table from the reviewed IoT TwinMaker Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c88ca4fd13fa7a4f0622d9c666d649e1f944af22dd2944751dc6f2c2ac4919dc",
+      "sha256": "f1babe404d98f59080b48c88014c91d64aceeaa49fb2e8b875ef0480c693a9b3",
       "disposition": "documentation",
       "reason": "Japanese design paragraph for IoT TwinMaker, as the public contract change requires.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "628fe7dedd4f224cb01fc5b3f872e838495c719d8376b821c38f9743827d20f0",
+      "sha256": "bc13967b566ac0b6266ea1a766d61f04823b450472c042954fd60d66bb7eaf56",
       "disposition": "formal-infrastructure",
       "reason": "Registers TwinMakerEntityGraph with properties, limits, source scope and mutants.",
       "models": []
@@ -185,7 +185,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "c3dffe7da7f4528d5d646d55b0b9fd8d83415415ed85d47d19d9b866e13d1091",
+      "sha256": "d621703df8480fa36d718bdde97a09e287fd3d9a1b4eea59123d99db5b9c558a",
       "disposition": "modeled",
       "reason": "Regenerated bound-operation selection with the new IoT TwinMaker operations.",
       "models": [
@@ -1089,7 +1089,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "17b1e01c34fc8661e77758c46dd3ff5f5ee6038d92e3e9ff1b4e4cf7af07519b",
+      "sha256": "884bd5f068bd016f7d26f0fe93db152ecdc55c90719bb693028820a641e5e48d",
       "disposition": "modeled",
       "reason": "Binds the native operations and resources, sets the documented workspace quota, authorizes scenes on workspace and scene, and states the Bounds.",
       "models": [
@@ -1128,7 +1128,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "67bb0122da9b556e01e6d4a8cc5599c1786fb739a1f80d98e813acbb8ff4c3fb",
+      "sha256": "94be8b5ac4438e233b61f599365d15f89b06d7d5157709c36839c26a02439b12",
       "disposition": "modeled",
       "reason": "Regenerated API reference index digest.",
       "models": [
@@ -1396,14 +1396,14 @@
     },
     {
       "path": "internal/server/web/app.css",
-      "sha256": "22b7d0de76ff643e9815be049ce015562af63e3622aab5b768b766c09ab24768",
+      "sha256": "fa69b70e1346ce2a816949dbfc0cccbc802b1293b8769beaa7df772f1bf86980",
       "disposition": "presentation",
       "reason": "Rebuilt console stylesheet; the new panel uses the Cloudscape badge component.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "6253682a771266e595cbc825e4442f295bb0b407f69322a8292945cee3f0921a",
+      "sha256": "0e9b14fde24ac5427f8420641895c3e5d9b417f35f2b249d4d6bc9cbd1d3f1a0",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the IoT TwinMaker digital twin panel.",
       "models": [
@@ -2855,14 +2855,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "77a16eeaab1ff3a784bc36cc5311fee13c43ec8a43449223ec3f08b50dfc7489",
+      "sha256": "af95c13f73370f11b4e462bcaedc8997a8411eaf8ab9f86b1d2d1e0ff5864f54",
       "disposition": "formal-infrastructure",
       "reason": "Registers the new model, its invariants, mutants and source scope with the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e981380e85950757270bcb18a8cd3edfa62aaff51aa4be7f7eaf65c7fbcd199d",
+      "sha256": "9b048322fd7963d6dd96f24d703db535667a24cec876c1d7985bb5bf9c7b78c7",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new model id to the gate test registry assertion.",
       "models": []
@@ -2909,7 +2909,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d407f75259fd71c8c8ab7a36584bf3afc8995a8a707fbc437f6068084a10752a",
+      "sha256": "77617413740b19800c2ba0a88b1ec28bdd24a916925384b842dbf550e2979620",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests.",
       "models": [
@@ -3632,7 +3632,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "d5cc0cc36ae4425d781f5252624b56c48474a776e18099c96b22629fd70ceb48",
+      "sha256": "8338a2eedc2ac7a255cf03a130c4b49ed0ce8b4e9282af14a29d9be67851ffb6",
       "disposition": "modeled",
       "reason": "Rebuilt bundle input list including the new panel sources.",
       "models": [
@@ -4355,7 +4355,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "b1ae38f4c69d5a7c27e870ff513b5fcacfd3fd6eb72769d9160677a0af2bad2b",
+      "sha256": "9adfbf44db3f1db2f1d2603b48a5f822b414e272ff5961c97d8d4bd6680ca665",
       "disposition": "modeled",
       "reason": "Registers the IoT TwinMaker digital twin panel beside the generic tables.",
       "models": [
