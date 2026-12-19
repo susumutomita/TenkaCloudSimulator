@@ -1454,6 +1454,14 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
 			}
+			if b.spec.Model == thinClientModel && !thinClientRegions[region] {
+				// Older databases may contain environments in Regions without
+				// endpoints. Allow only reads and cleanup of those environments.
+				if (r.Method == http.MethodGet || r.Method == http.MethodDelete) && r.ContentLength == 0 && strings.HasPrefix(r.URL.Path, "/environments") {
+					return region, nil
+				}
+				return "", invalid("Amazon WorkSpaces Thin Client has no endpoint in %s.", region)
+			}
 			return region, nil
 		}
 	}

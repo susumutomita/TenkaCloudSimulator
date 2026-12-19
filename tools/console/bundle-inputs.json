@@ -45147,6 +45147,67 @@
       ],
       "format": "esm"
     },
+    "src/thinclient-environments.mjs": {
+      "bytes": 3622,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/thinclient-environments.jsx": {
+      "bytes": 4554,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/thinclient-environments.mjs",
+          "kind": "import-statement",
+          "original": "./thinclient-environments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/entity-resolution.mjs": {
       "bytes": 4554,
       "imports": [],
@@ -50334,7 +50395,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 124782,
+      "bytes": 125075,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -51035,6 +51096,16 @@
           "path": "src/medicalimaging-imagesets.mjs",
           "kind": "import-statement",
           "original": "./medicalimaging-imagesets.mjs"
+        },
+        {
+          "path": "src/thinclient-environments.jsx",
+          "kind": "import-statement",
+          "original": "./thinclient-environments.jsx"
+        },
+        {
+          "path": "src/thinclient-environments.mjs",
+          "kind": "import-statement",
+          "original": "./thinclient-environments.mjs"
         },
         {
           "path": "src/entity-resolution.jsx",
@@ -56112,7 +56183,7 @@
           "bytesInOutput": 214
         },
         "node_modules/@lezer/lr/dist/index.js": {
-          "bytesInOutput": 27018
+          "bytesInOutput": 27020
         },
         "node_modules/@lezer/python/dist/index.js": {
           "bytesInOutput": 38182
@@ -56766,7 +56837,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79790
+          "bytesInOutput": 79885
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -57377,6 +57448,12 @@
         "src/medicalimaging-imagesets.mjs": {
           "bytesInOutput": 2022
         },
+        "src/thinclient-environments.jsx": {
+          "bytesInOutput": 3193
+        },
+        "src/thinclient-environments.mjs": {
+          "bytesInOutput": 1867
+        },
         "src/entity-resolution.jsx": {
           "bytesInOutput": 8866
         },
@@ -57918,7 +57995,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4987955
+      "bytes": 4993112
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

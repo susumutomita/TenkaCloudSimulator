@@ -3087,6 +3087,7 @@ class FormalGateTests(unittest.TestCase):
             'CloudDirectoryGraph',
             'QuickSightSharing',
             'DeadlineTaskLifecycle',
+            'ThinClientEnvironments',
         })
 
         for model in registry['models']:
