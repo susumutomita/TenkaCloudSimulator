@@ -48,6 +48,7 @@ Not served (HTTP 501 `UnknownOperationException`): `ResetEnabledControl`, every 
 - AWS permits only Strongly recommended and Elective controls (plus the Region deny control); the catalog file has no guidance member, so this is not checked.
 - The concurrency quotas of the limitations page (100 control operations, 10 in progress) cannot be reached because every operation finishes at once. The 500 enabled controls per Region, 200 tags, 100 parameters, 32 KiB parameters and 10,000 operation records are simulator limits; AWS documents no such quotas.
 - Enabled control identifiers are 16 uppercase letters or digits (simulator choice).
+- A parameter `value` is a document. Its numbers are stored and returned exactly as written: `1.50` stays `1.50`, and digits beyond the precision of a double are kept. A number beyond the range of a double, such as `1e400`, answers `ValidationException`. This is a simulator rule for every document member of the catalog; whether AWS accepts such a number was not verified.
 
 ## IAM
 

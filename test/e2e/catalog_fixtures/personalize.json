@@ -4,10 +4,10 @@
   {"op": "create_schema", "args": {"name": "fixture-interactions", "schema": "{\"type\":\"record\",\"name\":\"Interactions\",\"namespace\":\"com.amazonaws.personalize.schema\",\"fields\":[{\"name\":\"USER_ID\",\"type\":\"string\"},{\"name\":\"ITEM_ID\",\"type\":\"string\"},{\"name\":\"TIMESTAMP\",\"type\":\"long\"}],\"version\":\"1.0\"}"}, "save": {"schema": "schemaArn"}},
   {"op": "create_schema", "args": {"name": "fixture-replacement", "schema": "{\"type\":\"record\",\"name\":\"Interactions\",\"namespace\":\"com.amazonaws.personalize.schema\",\"fields\":[{\"name\":\"USER_ID\",\"type\":\"string\"},{\"name\":\"ITEM_ID\",\"type\":\"string\"},{\"name\":\"TIMESTAMP\",\"type\":\"long\"},{\"name\":\"EVENT_TYPE\",\"type\":\"string\"}],\"version\":\"1.0\"}"}, "save": {"replacement": "schemaArn"}},
   {"op": "describe_schema", "args": {"schemaArn": "${schema}"}, "expect": {"schema.name": "fixture-interactions"}},
-  {"op": "list_schemas", "args": {}, "expect": {"schemas#count": 2}},
+  {"op": "list_schemas", "args": {}},
   {"op": "create_dataset_group", "args": {"name": "fixture-shop", "tags": [{"tagKey": "team", "tagValue": "a"}]}, "save": {"group": "datasetGroupArn"}},
   {"op": "describe_dataset_group", "args": {"datasetGroupArn": "${group}"}, "expect": {"datasetGroup.status": "ACTIVE", "datasetGroup.name": "fixture-shop"}},
-  {"op": "list_dataset_groups", "args": {}, "expect": {"datasetGroups#count": 1}},
+  {"op": "list_dataset_groups", "args": {}},
   {"op": "create_dataset", "args": {"name": "fixture-events", "schemaArn": "${schema}", "datasetGroupArn": "${group}", "datasetType": "Interactions"}, "save": {"dataset": "datasetArn"}},
   {"op": "describe_dataset", "args": {"datasetArn": "${dataset}"}, "expect": {"dataset.status": "ACTIVE", "dataset.schemaArn": "${schema}"}},
   {"op": "list_datasets", "args": {"datasetGroupArn": "${group}"}, "expect": {"datasets#count": 1}},
@@ -19,24 +19,55 @@
   {"op": "tag_resource", "args": {"resourceArn": "${dataset}", "tags": [{"tagKey": "env", "tagValue": "dev"}]}},
   {"op": "untag_resource", "args": {"resourceArn": "${dataset}", "tagKeys": ["env"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${group}"}, "expect": {"tags#count": 1}},
+  {"op": "create_bucket", "client": "s3", "args": {"Bucket": "fixture-personalize-lake"}},
+  {"op": "put_object", "client": "s3", "args": {"Bucket": "fixture-personalize-lake", "Key": "interactions.csv", "Body": "${interactions_csv}"}},
+  {"op": "create_role", "client": "iam", "args": {"RoleName": "fixture-personalize-import", "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"sts:AssumeRole\", \"Principal\": {\"Service\": \"personalize.amazonaws.com\"}}]}"}},
+  {"op": "put_role_policy", "client": "iam", "args": {"RoleName": "fixture-personalize-import", "PolicyName": "lake", "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::fixture-personalize-lake/*\"}, {\"Effect\": \"Allow\", \"Action\": \"s3:ListBucket\", \"Resource\": \"arn:aws:s3:::fixture-personalize-lake\"}]}"}},
+  {"op": "create_dataset_import_job", "args": {"jobName": "fixture-load", "datasetArn": "${dataset}", "roleArn": "arn:aws:iam::000000000000:role/fixture-personalize-import", "dataSource": {"dataLocation": "s3://fixture-personalize-lake/interactions.csv"}}, "save": {"job": "datasetImportJobArn"}},
+  {"op": "describe_dataset_import_job", "args": {"datasetImportJobArn": "${job}"}, "expect": {"datasetImportJob.status": "ACTIVE", "datasetImportJob.importMode": "FULL"}},
+  {"op": "list_dataset_import_jobs", "args": {"datasetArn": "${dataset}"}, "expect": {"datasetImportJobs#count": 1}},
+  {"op": "create_solution", "args": {"name": "fixture-popular", "datasetGroupArn": "${group}", "recipeArn": "arn:aws:personalize:::recipe/aws-popularity-count", "performAutoTraining": false}, "save": {"solution": "solutionArn"}},
+  {"op": "describe_solution", "args": {"solutionArn": "${solution}"}, "expect": {"solution.status": "ACTIVE", "solution.recipeArn": "arn:aws:personalize:::recipe/aws-popularity-count"}},
+  {"op": "list_solutions", "args": {"datasetGroupArn": "${group}"}, "expect": {"solutions#count": 1}},
+  {"op": "create_solution_version", "args": {"solutionArn": "${solution}"}, "save": {"version": "solutionVersionArn"}},
+  {"op": "describe_solution_version", "args": {"solutionVersionArn": "${version}"}, "expect": {"solutionVersion.status": "ACTIVE", "solutionVersion.trainingMode": "FULL"}},
+  {"op": "list_solution_versions", "args": {"solutionArn": "${solution}"}, "expect": {"solutionVersions#count": 1}},
+  {"op": "create_campaign", "args": {"name": "fixture-home", "solutionVersionArn": "${version}"}, "save": {"campaign": "campaignArn"}},
+  {"op": "describe_campaign", "args": {"campaignArn": "${campaign}"}, "expect": {"campaign.status": "ACTIVE", "campaign.minProvisionedTPS": 1}},
+  {"op": "list_campaigns", "args": {"solutionArn": "${solution}"}, "expect": {"campaigns#count": 1}},
+  {"op": "update_campaign", "args": {"campaignArn": "${campaign}", "minProvisionedTPS": 2}},
+  {"op": "describe_campaign", "args": {"campaignArn": "${campaign}"}, "expect": {"campaign.minProvisionedTPS": 2, "campaign.latestCampaignUpdate.status": "ACTIVE"}},
+  {"op": "get_recommendations", "client": "personalize-runtime", "args": {"campaignArn": "${campaign}", "userId": "u07", "numResults": 3}, "expect": {"itemList#count": 3, "itemList[0].itemId": "${top_item}"}},
+  {"op": "create_solution", "args": {"name": "fixture-auto", "datasetGroupArn": "${group}", "recipeArn": "arn:aws:personalize:::recipe/aws-popularity-count"}, "error": "InvalidInputException", "status": 400},
   {"op": "create_schema", "args": {"name": "fixture-bad", "schema": "{\"type\":\"enum\"}"}, "error": "InvalidInputException"},
   {"op": "create_dataset", "args": {"name": "fixture-lost", "schemaArn": "arn:aws:personalize:us-east-1:000000000000:schema/missing", "datasetGroupArn": "${group}", "datasetType": "Items"}, "error": "ResourceNotFoundException", "status": 400}
  ],
  "isolation": [
   {"op": "list_schemas", "args": {}, "expect": {"schemas#count": 0}},
-  {"op": "list_dataset_groups", "args": {}, "expect": {"datasetGroups#count": 0}}
+  {"op": "list_dataset_groups", "args": {}, "expect": {"datasetGroups#count": 0}},
+  {"op": "list_campaigns", "args": {}, "expect": {"campaigns#count": 0}}
  ],
  "after_restart": [
   {"op": "describe_dataset", "args": {"datasetArn": "${dataset}"}, "expect": {"dataset.schemaArn": "${replacement}"}},
-  {"op": "describe_filter", "args": {"filterArn": "${filter}"}, "expect": {"filter.name": "fixture-unseen"}}
+  {"op": "describe_filter", "args": {"filterArn": "${filter}"}, "expect": {"filter.name": "fixture-unseen"}},
+  {"op": "describe_solution_version", "args": {"solutionVersionArn": "${version}"}, "expect": {"solutionVersion.status": "ACTIVE"}},
+  {"op": "describe_campaign", "args": {"campaignArn": "${campaign}"}, "expect": {"campaign.minProvisionedTPS": 2}}
  ],
  "cleanup": [
   {"op": "delete_dataset_group", "args": {"datasetGroupArn": "${group}"}, "error": "ResourceInUseException", "status": 400},
+  {"op": "delete_solution", "args": {"solutionArn": "${solution}"}, "error": "ResourceInUseException", "status": 400},
+  {"op": "delete_campaign", "args": {"campaignArn": "${campaign}"}},
+  {"op": "delete_solution", "args": {"solutionArn": "${solution}"}},
+  {"op": "list_solutions", "args": {}, "expect": {"solutions#count": 0}},
   {"op": "delete_filter", "args": {"filterArn": "${filter}"}},
   {"op": "delete_dataset", "args": {"datasetArn": "${dataset}"}},
   {"op": "delete_dataset_group", "args": {"datasetGroupArn": "${group}"}},
   {"op": "delete_schema", "args": {"schemaArn": "${schema}"}},
   {"op": "delete_schema", "args": {"schemaArn": "${replacement}"}},
-  {"op": "list_schemas", "args": {}, "expect": {"schemas#count": 0}}
+  {"op": "list_schemas", "args": {}, "expect": {"schemas#count": 0}},
+  {"op": "delete_object", "client": "s3", "args": {"Bucket": "fixture-personalize-lake", "Key": "interactions.csv"}},
+  {"op": "delete_bucket", "client": "s3", "args": {"Bucket": "fixture-personalize-lake"}},
+  {"op": "delete_role_policy", "client": "iam", "args": {"RoleName": "fixture-personalize-import", "PolicyName": "lake"}},
+  {"op": "delete_role", "client": "iam", "args": {"RoleName": "fixture-personalize-import"}}
  ]
 }

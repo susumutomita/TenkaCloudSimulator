@@ -47,6 +47,29 @@ test('the local part refuses every line break the server refuses, not only CR an
   }
 });
 
+test('the local part refuses the ASCII control characters the server refuses, a tab among them', () => {
+  // detectiveEmail refuses U+0000 to U+001F and U+007F in the local part. The
+  // characters are built from their code points, so no escape is misread.
+  const label = code => 'U+' + code.toString(16).toUpperCase().padStart(4, '0');
+  const classes = {
+    'NUL': [0x00],
+    'tab': [0x09],
+    'the other C0 controls': Array.from({length: 0x20}, (_, code) => code).filter(code => ![0x00, 0x09, 0x0a, 0x0d].includes(code)),
+    'DEL': [0x7f],
+  };
+  for (const [name, codes] of Object.entries(classes)) {
+    for (const code of codes) {
+      assert.equal(validEmail('a' + String.fromCharCode(code) + 'b@example.test'), false, name + ' ' + label(code));
+    }
+  }
+  assert.equal(validEmail(String.fromCharCode(0) + '@example.test'), false, 'an address that is only a NUL');
+  // The neighbours of those ranges stay accepted, as the server accepts them:
+  // a space, a tilde and the C1 controls other than U+0085.
+  for (const code of [0x20, 0x7e, 0x80, 0x84, 0x86, 0x9f]) {
+    assert.equal(validEmail('a' + String.fromCharCode(code) + 'b@example.test'), true, label(code));
+  }
+});
+
 test('an empty body is an empty answer and a body that is not a JSON object is reported by status', () => {
   assert.deepEqual(readBody(''), {});
   assert.deepEqual(readBody(' \n'), {});
