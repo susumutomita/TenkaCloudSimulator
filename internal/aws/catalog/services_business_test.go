@@ -517,7 +517,7 @@ func TestChimeSDKModelsShareTheSigningNameAndTheTagRoutes(t *testing.T) {
 	}
 	expect(t, voice("GET", "/tags?arn="+bizEscapeARN(appARN), nil), 404, "NotFoundException")
 
-	for _, path := range []string{"/phone-numbers", "/sip-rules", "/voice-profile-domains", "/app-instance-users?app-instance-arn=" + bizEscapeARN(appARN)} {
+	for _, path := range []string{"/phone-numbers", "/sip-rules", "/voice-profile-domains", "/app-instance-bots?app-instance-arn=" + bizEscapeARN(appARN)} {
 		expect(t, voice("GET", path, nil), 501, "UnknownOperationException")
 	}
 	okay(t, voice("DELETE", "/sip-media-applications/"+sipID, nil))

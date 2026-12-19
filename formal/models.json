@@ -75002,6 +75002,157 @@
           "expect_invariant": "PeerRegionFrame"
         }
       ]
+    },
+    {
+      "id": "ChimeSDKSessions",
+      "model": "formal/ChimeSDKSessions.tla",
+      "config": "formal/ChimeSDKSessions.cfg",
+      "bounds": "One meeting whose attendee limit is 1 or 2, one channel in either mode, three app instance users that can be deleted and created again, one of which creates the channel, IAM allow or deny on every request, and every create, join, leave and delete interleaved.",
+      "properties": [
+        "TypeOK",
+        "AttendeeLimit",
+        "NoOrphanAttendees",
+        "NoOrphanMemberships",
+        "ModeratorIsLive",
+        "RestrictedInvites",
+        "RefusedRequestFrame"
+      ],
+      "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/chime_meetings.go",
+        "internal/aws/catalog/chime_messaging.go",
+        "internal/aws/catalog/chime_meetings_test.go",
+        "internal/aws/catalog/chime_messaging_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/chime-sdk-identity.json",
+        "internal/aws/catalog/models/chime-sdk-meetings.json",
+        "internal/aws/catalog/models/chime-sdk-messaging.json",
+        "test/e2e/catalog_fixtures/chime-sdk-identity.json",
+        "test/e2e/catalog_fixtures/chime-sdk-meetings.json",
+        "test/e2e/catalog_fixtures/chime-sdk-messaging.json",
+        "test/e2e/chime_sdk_sessions.py",
+        "tools/console/src/chime-sdk.jsx",
+        "tools/console/src/chime-sdk.mjs",
+        "tools/console/test/chime-sdk.test.mjs",
+        "formal/ChimeSDKSessions.tla",
+        "formal/ChimeSDKSessions.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "StoreUndocumentedAttendeeLimit",
+          "edits": [
+            {
+              "old": "\\E m \\in {1, 2} : CreateMeeting(m, allow)",
+              "new": "\\E m \\in {1, 3} : CreateMeeting(m, allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CommitDeniedRequest",
+          "edits": [
+            {
+              "old": "st' = IF allow /\\ rule THEN next ELSE st",
+              "new": "st' = IF rule THEN next ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestFrame"
+        },
+        {
+          "id": "IgnoreAttendeeLimit",
+          "edits": [
+            {
+              "old": "(u \\in st.att \\/ Cardinality(st.att) < st.max)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttendeeLimit"
+        },
+        {
+          "id": "KeepAttendeesOfDeletedMeeting",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.live = FALSE, !.att = {}]",
+              "new": "[st EXCEPT !.live = FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAttendees"
+        },
+        {
+          "id": "KeepMembershipsOfDeletedChannel",
+          "edits": [
+            {
+              "old": "!.chan = FALSE, !.members = {}, !.mod",
+              "new": "!.chan = FALSE, !.mod",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanMemberships"
+        },
+        {
+          "id": "KeepMembershipsOfDeletedUser",
+          "edits": [
+            {
+              "old": "!.users = st.users \\ {u}, !.members = st.members \\ {u},",
+              "new": "!.users = st.users \\ {u},",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanMemberships"
+        },
+        {
+          "id": "JoinDeletedUser",
+          "edits": [
+            {
+              "old": "u \\in st.users /\\ u \\notin st.members",
+              "new": "u \\notin st.members",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanMemberships"
+        },
+        {
+          "id": "MembersInviteToRestricted",
+          "edits": [
+            {
+              "old": "IsMod(b) \\/ (st.mode = \"UNRESTRICTED\" /\\ b \\in st.members)",
+              "new": "IsMod(b) \\/ b \\in st.members",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestrictedInvites"
+        },
+        {
+          "id": "KeepModeratorOfDeletedUser",
+          "edits": [
+            {
+              "old": "!.mod = IF st.mod = u THEN \"none\" ELSE st.mod]",
+              "new": "!.mod = st.mod]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModeratorIsLive"
+        },
+        {
+          "id": "KeepModeratorOfDeletedChannel",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.chan = FALSE, !.members = {}, !.mod = \"none\"]",
+              "new": "[st EXCEPT !.chan = FALSE, !.members = {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModeratorIsLive"
+        }
+      ]
     }
   ]
 }

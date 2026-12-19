@@ -176,6 +176,8 @@ import {schedulePanel} from './medialive-schedule.mjs';
 import AgentCoreRuntimes from './agentcore-runtimes.jsx';
 import {agentCorePanel} from './agentcore-runtimes.mjs';
 import {medicalPanel} from './comprehendmedical-jobs.mjs';
+import ChimeSDK from './chime-sdk.jsx';
+import {chimePanel} from './chime-sdk.mjs';
 import EVSEnvironments from './evs-environments.jsx';
 import MGNServers from './mgn.jsx';
 import {mgnPanel} from './mgn.mjs';
@@ -1272,7 +1274,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?
     <DataSyncTransfers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : medicalPanel(service) ?
-    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : wsiPanel(service) ?
+    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : chimePanel(service) ?
+    <ChimeSDK key={service.model+'-'+region} model={service.model} region={region} request={request} t={t}/> : wsiPanel(service) ?
     <WorkspacesInstances key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model==='eks' ? null : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}

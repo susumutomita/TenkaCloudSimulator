@@ -47083,6 +47083,77 @@
       ],
       "format": "esm"
     },
+    "src/chime-sdk.mjs": {
+      "bytes": 11949,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/chime-sdk.jsx": {
+      "bytes": 11695,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/chime-sdk.mjs",
+          "kind": "import-statement",
+          "original": "./chime-sdk.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/evs-environments.mjs": {
       "bytes": 6005,
       "imports": [],
@@ -50395,7 +50466,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 125075,
+      "bytes": 125292,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -51271,6 +51342,16 @@
           "path": "src/comprehendmedical-jobs.mjs",
           "kind": "import-statement",
           "original": "./comprehendmedical-jobs.mjs"
+        },
+        {
+          "path": "src/chime-sdk.jsx",
+          "kind": "import-statement",
+          "original": "./chime-sdk.jsx"
+        },
+        {
+          "path": "src/chime-sdk.mjs",
+          "kind": "import-statement",
+          "original": "./chime-sdk.mjs"
         },
         {
           "path": "src/evs-environments.jsx",
@@ -56177,13 +56258,13 @@
           "bytesInOutput": 35383
         },
         "node_modules/@codemirror/lint/dist/index.js": {
-          "bytesInOutput": 11251
+          "bytesInOutput": 11257
         },
         "node_modules/codemirror/dist/index.js": {
           "bytesInOutput": 214
         },
         "node_modules/@lezer/lr/dist/index.js": {
-          "bytesInOutput": 27020
+          "bytesInOutput": 27040
         },
         "node_modules/@lezer/python/dist/index.js": {
           "bytesInOutput": 38182
@@ -56837,7 +56918,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79885
+          "bytesInOutput": 79982
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -57613,6 +57694,12 @@
         "src/agentcore-runtimes.mjs": {
           "bytesInOutput": 2396
         },
+        "src/chime-sdk.jsx": {
+          "bytesInOutput": 10805
+        },
+        "src/chime-sdk.mjs": {
+          "bytesInOutput": 7531
+        },
         "src/evs-environments.jsx": {
           "bytesInOutput": 4176
         },
@@ -57995,7 +58082,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4993112
+      "bytes": 5011571
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

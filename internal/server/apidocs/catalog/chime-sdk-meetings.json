@@ -1,0 +1,1009 @@
+{
+ "components": {
+  "schemas": {
+   "Attendee": {
+    "additionalProperties": false,
+    "properties": {
+     "AttendeeId": {
+      "type": "string"
+     },
+     "Capabilities": {
+      "$ref": "#/components/schemas/AttendeeCapabilities"
+     },
+     "ExternalUserId": {
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+     },
+     "JoinToken": {
+      "maxLength": 2048,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AttendeeCapabilities": {
+    "additionalProperties": false,
+    "properties": {
+     "Audio": {
+      "enum": [
+       "SendReceive",
+       "Send",
+       "Receive",
+       "None"
+      ],
+      "type": "string"
+     },
+     "Content": {
+      "enum": [
+       "SendReceive",
+       "Send",
+       "Receive",
+       "None"
+      ],
+      "type": "string"
+     },
+     "Video": {
+      "enum": [
+       "SendReceive",
+       "Send",
+       "Receive",
+       "None"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Audio",
+     "Video",
+     "Content"
+    ],
+    "type": "object"
+   },
+   "AttendeeFeatures": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxCount": {
+      "maximum": 250,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "AttendeeIdItem": {
+    "additionalProperties": false,
+    "properties": {
+     "AttendeeId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AttendeeId"
+    ],
+    "type": "object"
+   },
+   "AudioFeatures": {
+    "additionalProperties": false,
+    "properties": {
+     "EchoReduction": {
+      "enum": [
+       "AVAILABLE",
+       "UNAVAILABLE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContentFeatures": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResolution": {
+      "enum": [
+       "None",
+       "FHD",
+       "UHD"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateAttendeeError": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ExternalUserId": {
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateAttendeeRequestItem": {
+    "additionalProperties": false,
+    "properties": {
+     "Capabilities": {
+      "$ref": "#/components/schemas/AttendeeCapabilities"
+     },
+     "ExternalUserId": {
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ExternalUserId"
+    ],
+    "type": "object"
+   },
+   "MediaPlacement": {
+    "additionalProperties": false,
+    "properties": {
+     "AudioFallbackUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "AudioHostUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "EventIngestionUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ScreenDataUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ScreenSharingUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ScreenViewingUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "SignalingUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "TurnControlUrl": {
+      "maxLength": 4096,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Meeting": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalMeetingId": {
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MediaPlacement": {
+      "$ref": "#/components/schemas/MediaPlacement"
+     },
+     "MediaRegion": {
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MeetingArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MeetingFeatures": {
+      "$ref": "#/components/schemas/MeetingFeaturesConfiguration"
+     },
+     "MeetingHostId": {
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MeetingId": {
+      "type": "string"
+     },
+     "PrimaryMeetingId": {
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+     },
+     "TenantIds": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 2,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "MeetingFeaturesConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Attendee": {
+      "$ref": "#/components/schemas/AttendeeFeatures"
+     },
+     "Audio": {
+      "$ref": "#/components/schemas/AudioFeatures"
+     },
+     "Content": {
+      "$ref": "#/components/schemas/ContentFeatures"
+     },
+     "Video": {
+      "$ref": "#/components/schemas/VideoFeatures"
+     }
+    },
+    "type": "object"
+   },
+   "NotificationsConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "LambdaFunctionArn": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SnsTopicArn": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SqsQueueArn": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "VideoFeatures": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResolution": {
+      "enum": [
+       "None",
+       "HD",
+       "FHD"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Chime SDK Meetings API (2021-07-15). Every other official operation returns HTTP 501 UnknownOperationException. Meetings and attendees are control-plane records only: no media server, WebRTC session, audio, video, content share or transcription exists. A meeting carries no MediaPlacement, and the JoinToken each attendee receives (48 random bytes, base64url) is accepted by nothing. StartMeetingTranscription and StopMeetingTranscription return UnknownOperationException with HTTP 501. A meeting ends only through DeleteMeeting, which removes its attendees and their join tokens; the automatic end of an idle meeting was not found on an official page that could be read, and no attendee can ever connect, so the simulator ends none. CreateMeeting and CreateMeetingWithAttendees refuse Tags (the shared Amazon Chime SDK tag routes are served by the voice model), NotificationsConfiguration (no event is delivered), PrimaryMeetingId (no replica media) and MediaPlacementNetworkType DualStack with BadRequestException. MediaRegion must be one of the 18 commercial values the CreateMeeting reference lists, and the control Region must have a meetings-chime endpoint on the endpoints page (eu-west-1 has none, so requests signed for it are refused). ExternalMeetingId, ExternalUserId and the reserved MeetingHostId (which shares their shape) follow the documented pattern and refuse the reserved aws: prefix; TenantIds follow the documented character class and may not repeat one character four times in a row. At most 250 meetings exist per Region (the documented concurrent meeting limit) and a meeting holds at most MeetingFeatures Attendee MaxCount attendees, 250 by default; with FHD video or UHD content the documented maximum is 25, so MaxCount above 25 is refused and the default is 25; further creates answer LimitExceededException and a batch that would exceed the limit writes nothing, so Errors is always empty. ExternalUserId is the documented idempotency token, compared case-insensitively: a repeated ExternalUserId returns the existing attendee unchanged. A repeated ClientRequestToken within 24 hours returns the meeting it created when the parameters match and BadRequestException otherwise (a simulator choice). Capabilities follow the documented corner cases: Video or Content must be None when the meeting's MaxResolution for it is None, and Content SendReceive or Receive needs Video SendReceive or Receive; a violation answers BadRequestException and changes nothing. An attendee created without Capabilities is returned without them: the documented defaults depend on cases the reference does not fully state, so none are invented. ListAttendees pages by creation order with a default page of 100 (a simulator choice inside the documented 1 to 100 range). An IAM denial answers the modeled ForbiddenException with HTTP 403; every action is evaluated on the meeting ARN arn:aws:chime:region:account:meeting/id, built from the requested ID before any read, except the creates, which the service authorization reference scopes to *.",
+  "title": "Amazon Chime SDK Meetings (simulator catalog)",
+  "version": "2021-07-15"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/meetings": {
+   "post": {
+    "operationId": "chime-sdk-meetingsCreateMeetingWithAttendees",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Attendees": {
+          "items": {
+           "$ref": "#/components/schemas/CreateAttendeeRequestItem"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+         },
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "ExternalMeetingId": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "MediaPlacementNetworkType": {
+          "enum": [
+           "Ipv4Only",
+           "DualStack"
+          ],
+          "type": "string"
+         },
+         "MediaRegion": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "MeetingFeatures": {
+          "$ref": "#/components/schemas/MeetingFeaturesConfiguration"
+         },
+         "MeetingHostId": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "NotificationsConfiguration": {
+          "$ref": "#/components/schemas/NotificationsConfiguration"
+         },
+         "PrimaryMeetingId": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "Tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         },
+         "TenantIds": {
+          "items": {
+           "maxLength": 256,
+           "minLength": 2,
+           "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "Attendees",
+         "ClientRequestToken",
+         "ExternalMeetingId",
+         "MediaRegion"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attendees": {
+           "items": {
+            "$ref": "#/components/schemas/Attendee"
+           },
+           "type": "array"
+          },
+          "Errors": {
+           "items": {
+            "$ref": "#/components/schemas/CreateAttendeeError"
+           },
+           "type": "array"
+          },
+          "Meeting": {
+           "$ref": "#/components/schemas/Meeting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMeetingWithAttendees",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  },
+  "/meetings/{MeetingId}": {
+   "delete": {
+    "operationId": "chime-sdk-meetingsDeleteMeeting",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteMeeting",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   },
+   "get": {
+    "operationId": "chime-sdk-meetingsGetMeeting",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Meeting": {
+           "$ref": "#/components/schemas/Meeting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetMeeting",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  },
+  "/meetings/{MeetingId}/attendees": {
+   "get": {
+    "operationId": "chime-sdk-meetingsListAttendees",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max-results",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "next-token",
+      "schema": {
+       "maxLength": 4096,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attendees": {
+           "items": {
+            "$ref": "#/components/schemas/Attendee"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 4096,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAttendees",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   },
+   "post": {
+    "operationId": "chime-sdk-meetingsCreateAttendee",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Capabilities": {
+          "$ref": "#/components/schemas/AttendeeCapabilities"
+         },
+         "ExternalUserId": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ExternalUserId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attendee": {
+           "$ref": "#/components/schemas/Attendee"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAttendee",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  },
+  "/meetings/{MeetingId}/attendees/capabilities": {
+   "put": {
+    "operationId": "chime-sdk-meetingsBatchUpdateAttendeeCapabilitiesExcept",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Capabilities": {
+          "$ref": "#/components/schemas/AttendeeCapabilities"
+         },
+         "ExcludedAttendeeIds": {
+          "items": {
+           "$ref": "#/components/schemas/AttendeeIdItem"
+          },
+          "maxItems": 250,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "Capabilities",
+         "ExcludedAttendeeIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchUpdateAttendeeCapabilitiesExcept",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  },
+  "/meetings/{MeetingId}/attendees/{AttendeeId}": {
+   "delete": {
+    "operationId": "chime-sdk-meetingsDeleteAttendee",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "AttendeeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAttendee",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   },
+   "get": {
+    "operationId": "chime-sdk-meetingsGetAttendee",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "AttendeeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attendee": {
+           "$ref": "#/components/schemas/Attendee"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAttendee",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  },
+  "/meetings/{MeetingId}/attendees/{AttendeeId}/capabilities": {
+   "put": {
+    "operationId": "chime-sdk-meetingsUpdateAttendeeCapabilities",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "AttendeeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Capabilities": {
+          "$ref": "#/components/schemas/AttendeeCapabilities"
+         }
+        },
+        "required": [
+         "Capabilities"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attendee": {
+           "$ref": "#/components/schemas/Attendee"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAttendeeCapabilities",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Chime SDK Meetings API (2021-07-15). Every other official operation returns HTTP 501 UnknownOperationException. Meetings and attendees are control-plane records only: no media server, WebRTC session, audio, video, content share or transcription exists. A meeting carries no MediaPlacement, and the JoinToken each attendee receives (48 random bytes, base64url) is accepted by nothing. StartMeetingTranscription and StopMeetingTranscription return UnknownOperationException with HTTP 501. A meeting ends only through DeleteMeeting, which removes its attendees and their join tokens; the automatic end of an idle meeting was not found on an official page that could be read, and no attendee can ever connect, so the simulator ends none. CreateMeeting and CreateMeetingWithAttendees refuse Tags (the shared Amazon Chime SDK tag routes are served by the voice model), NotificationsConfiguration (no event is delivered), PrimaryMeetingId (no replica media) and MediaPlacementNetworkType DualStack with BadRequestException. MediaRegion must be one of the 18 commercial values the CreateMeeting reference lists, and the control Region must have a meetings-chime endpoint on the endpoints page (eu-west-1 has none, so requests signed for it are refused). ExternalMeetingId, ExternalUserId and the reserved MeetingHostId (which shares their shape) follow the documented pattern and refuse the reserved aws: prefix; TenantIds follow the documented character class and may not repeat one character four times in a row. At most 250 meetings exist per Region (the documented concurrent meeting limit) and a meeting holds at most MeetingFeatures Attendee MaxCount attendees, 250 by default; with FHD video or UHD content the documented maximum is 25, so MaxCount above 25 is refused and the default is 25; further creates answer LimitExceededException and a batch that would exceed the limit writes nothing, so Errors is always empty. ExternalUserId is the documented idempotency token, compared case-insensitively: a repeated ExternalUserId returns the existing attendee unchanged. A repeated ClientRequestToken within 24 hours returns the meeting it created when the parameters match and BadRequestException otherwise (a simulator choice). Capabilities follow the documented corner cases: Video or Content must be None when the meeting's MaxResolution for it is None, and Content SendReceive or Receive needs Video SendReceive or Receive; a violation answers BadRequestException and changes nothing. An attendee created without Capabilities is returned without them: the documented defaults depend on cases the reference does not fully state, so none are invented. ListAttendees pages by creation order with a default page of 100 (a simulator choice inside the documented 1 to 100 range). An IAM denial answers the modeled ForbiddenException with HTTP 403; every action is evaluated on the meeting ARN arn:aws:chime:region:account:meeting/id, built from the requested ID before any read, except the creates, which the service authorization reference scopes to *.",
+   "name": "Amazon Chime SDK Meetings"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/chime-sdk-meetings/2021-07-15/service-2.json",
+  "sha256": "dbdbe10bc7ae5dd5a5d78ff0fa6dad20ea826a38ce2e4cbf77b7b7a8a4a5068e",
+  "license": "Apache-2.0"
+ }
+}

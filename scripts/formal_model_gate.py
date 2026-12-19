@@ -10812,6 +10812,53 @@ REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+BASE_MODELS.add('ChimeSDKSessions')
+BASE_INVARIANTS['ChimeSDKSessions'] = {
+    'TypeOK',
+    'AttendeeLimit',
+    'NoOrphanAttendees',
+    'NoOrphanMemberships',
+    'ModeratorIsLive',
+    'RestrictedInvites',
+    'RefusedRequestFrame',
+}
+REQUIRED_MUTANTS['ChimeSDKSessions'] = {
+    'StoreUndocumentedAttendeeLimit',
+    'CommitDeniedRequest',
+    'IgnoreAttendeeLimit',
+    'KeepAttendeesOfDeletedMeeting',
+    'KeepMembershipsOfDeletedChannel',
+    'KeepMembershipsOfDeletedUser',
+    'JoinDeletedUser',
+    'MembersInviteToRestricted',
+    'KeepModeratorOfDeletedUser',
+    'KeepModeratorOfDeletedChannel',
+}
+REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
+    'internal/aws/catalog/chime_meetings.go',
+    'internal/aws/catalog/chime_messaging.go',
+    'internal/aws/catalog/chime_meetings_test.go',
+    'internal/aws/catalog/chime_messaging_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/chime-sdk-identity.json',
+    'internal/aws/catalog/models/chime-sdk-meetings.json',
+    'internal/aws/catalog/models/chime-sdk-messaging.json',
+    'test/e2e/catalog_fixtures/chime-sdk-identity.json',
+    'test/e2e/catalog_fixtures/chime-sdk-meetings.json',
+    'test/e2e/catalog_fixtures/chime-sdk-messaging.json',
+    'test/e2e/chime_sdk_sessions.py',
+    'tools/console/src/chime-sdk.jsx',
+    'tools/console/src/chime-sdk.mjs',
+    'tools/console/test/chime-sdk.test.mjs',
+    'formal/ChimeSDKSessions.tla',
+    'formal/ChimeSDKSessions.cfg',
+}
 BASE_MODELS.add('SocialMessagingLink')
 BASE_INVARIANTS['SocialMessagingLink'] = {
     'TypeOK',

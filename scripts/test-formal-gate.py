@@ -3088,6 +3088,7 @@ class FormalGateTests(unittest.TestCase):
             'QuickSightSharing',
             'DeadlineTaskLifecycle',
             'ThinClientEnvironments',
+            'ChimeSDKSessions',
         })
 
         for model in registry['models']:
