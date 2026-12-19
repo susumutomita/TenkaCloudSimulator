@@ -93,7 +93,7 @@ An ingestion reads the data source, authorizes and reads the manifest (at most 6
 | CUSTOMER_ERROR | A file is not UTF-8, contains NUL or is not valid delimited text (the simulator's mapping). |
 | INGESTION_SUPERSEDED | The dataset, the data source or the manifest changed while the files were authorized or read. |
 
-A `FAILED` ingestion has no `RowInfo` and keeps the dataset's previous row count. `CreateIngestion` allows the documented 32 manual refreshes of a dataset in any 24 hours on the engine clock (Enterprise edition), then answers `LimitExceededException`; a duplicate `IngestionId` answers `ResourceExistsException`. The newest 100 ingestions of a dataset are kept. Deleting a dataset deletes its ingestions; deleting a data source leaves its datasets, whose next ingestion fails.
+A `FAILED` ingestion has no `RowInfo` and keeps the dataset's previous row count. `CreateIngestion` allows the documented 32 manual refreshes of a dataset in any 24 hours on the engine clock (Enterprise edition), then answers `LimitExceededException`; a duplicate `IngestionId` answers `ResourceExistsException`. The newest 100 ingestions of a dataset are kept; manual refreshes are counted from records of their own that are removed only after 24 hours, so pruning the history never frees quota (FULL_REFRESH ingestions stored by the previous release count too). A data source is identified by its stored row as well as its generation, so one deleted and created again under the same ARN while an ingestion runs supersedes that ingestion. Upload settings stored with a dataset, such as `StartFromRow`, apply to every later refresh. Deleting a dataset deletes its ingestions; deleting a data source leaves its datasets, whose next ingestion fails.
 
 ## Analyses and dashboards
 

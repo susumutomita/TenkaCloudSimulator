@@ -149,7 +149,7 @@ func (s *qsTest) group(name string) string {
 func (s *qsTest) dump() string {
 	s.t.Helper()
 	var out strings.Builder
-	for _, table := range []string{"aws_qs_data_sources", "aws_qs_data_sets", "aws_qs_ingestions", "aws_qs_groups", "aws_qs_analyses", "aws_qs_dashboards", "aws_qs_dashboard_versions", "aws_qs_dashboard_grants"} {
+	for _, table := range []string{"aws_qs_data_sources", "aws_qs_data_sets", "aws_qs_ingestions", "aws_qs_refreshes", "aws_qs_groups", "aws_qs_analyses", "aws_qs_dashboards", "aws_qs_dashboard_versions", "aws_qs_dashboard_grants"} {
 		rows, err := s.db.Query("SELECT * FROM " + table + " ORDER BY 1,2")
 		if err != nil {
 			s.t.Fatal(err)

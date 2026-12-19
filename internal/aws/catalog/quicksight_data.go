@@ -39,7 +39,10 @@ CREATE TABLE IF NOT EXISTS aws_qs_ingestions(
  data_set TEXT NOT NULL REFERENCES aws_qs_data_sets(arn) ON DELETE CASCADE, id TEXT NOT NULL,
  status TEXT NOT NULL CHECK(status IN ('COMPLETED','FAILED')), error_type TEXT, error_message TEXT,
  rows_ingested INTEGER, rows_dropped INTEGER, total_rows INTEGER, size_bytes INTEGER,
- request_type TEXT NOT NULL, created_ms INTEGER NOT NULL, seq INTEGER NOT NULL UNIQUE, PRIMARY KEY(data_set,id));`
+ request_type TEXT NOT NULL, created_ms INTEGER NOT NULL, seq INTEGER NOT NULL UNIQUE, PRIMARY KEY(data_set,id));
+CREATE TABLE IF NOT EXISTS aws_qs_refreshes(
+ data_set TEXT NOT NULL REFERENCES aws_qs_data_sets(arn) ON DELETE CASCADE, id TEXT NOT NULL,
+ created_ms INTEGER NOT NULL, PRIMARY KEY(data_set,id));`
 
 const (
 	// Documented quotas: the CreateIngestion API reference and the service
@@ -470,7 +473,8 @@ func (q *request) qsSourceARN(arn string) (string, error) {
 type qsRun struct {
 	status, errType, errMessage string
 	ingested, dropped, size     int64
-	sourceGen                   int64
+	// source identifies the data source row and its generation that were read.
+	source string
 }
 
 func qsFailed(errType, format string, args ...any) *qsRun {
@@ -504,9 +508,8 @@ type qsFile struct{ bucket, key string }
 // data source and the manifest are the ones that were authorized. A refusal of
 // the data is a FAILED run; only a storage fault is an error.
 func (q *request) qsIngest(t qsTable) (*qsRun, error) {
-	var bucket, key string
-	var gen int64
-	err := q.e.store.db.QueryRowContext(q.ctx, "SELECT bucket,key,gen FROM aws_qs_data_sources WHERE arn=? AND region=?", t.Source, q.region).Scan(&bucket, &key, &gen)
+	var bucket, key, gen string
+	err := q.e.store.db.QueryRowContext(q.ctx, "SELECT bucket,key,"+qsSourceVersion+" FROM aws_qs_data_sources WHERE arn=? AND region=?", t.Source, q.region).Scan(&bucket, &key, &gen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return qsFailed("DATA_SOURCE_NOT_FOUND", "Data source %s was not found.", t.Source), nil
 	}
@@ -532,8 +535,8 @@ func (q *request) qsIngest(t qsTable) (*qsRun, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	var current int64
-	err = tx.QueryRowContext(q.ctx, "SELECT gen FROM aws_qs_data_sources WHERE arn=? AND region=?", t.Source, q.region).Scan(&current)
+	var current string
+	err = tx.QueryRowContext(q.ctx, "SELECT "+qsSourceVersion+" FROM aws_qs_data_sources WHERE arn=? AND region=?", t.Source, q.region).Scan(&current)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -625,8 +628,8 @@ func qsParseManifest(m qsManifestData, t qsTable) (*qsRun, []qsFile, qsUpload) {
 }
 
 // qsReadFiles reads the authorized files and counts their rows.
-func (q *request) qsReadFiles(tx *sql.Tx, files []qsFile, settings qsUpload, columns int, gen int64) (*qsRun, error) {
-	run := &qsRun{status: "COMPLETED", sourceGen: gen}
+func (q *request) qsReadFiles(tx *sql.Tx, files []qsFile, settings qsUpload, columns int, source string) (*qsRun, error) {
+	run := &qsRun{status: "COMPLETED", source: source}
 	for _, f := range files {
 		data, err := q.qsObject(tx, f.bucket, f.key, qsMaxFile)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -703,8 +706,14 @@ func qsSettings(global, local map[string]any) (qsUpload, string) {
 	if h, ok := local["ContainsHeader"].(bool); ok {
 		u.header = h
 	}
-	if s, ok := local["StartFromRow"].(int64); ok {
+	switch s := local["StartFromRow"].(type) {
+	case int64:
 		u.start = s
+	case json.Number:
+		// A stored dataset decodes numbers as json.Number.
+		if n, err := s.Int64(); err == nil {
+			u.start = n
+		}
 	}
 	return u, ""
 }
@@ -776,7 +785,9 @@ func (q *request) qsLoadDataSet(db qsQuerier, arn string) (qsDataSetRow, error) 
 	if err != nil {
 		return d, err
 	}
-	if json.Unmarshal([]byte(physical), &d.Physical) != nil || json.Unmarshal([]byte(columns), &d.Columns) != nil || len(d.Columns) == 0 ||
+	reader := json.NewDecoder(strings.NewReader(physical))
+	reader.UseNumber()
+	if reader.Decode(&d.Physical) != nil || json.Unmarshal([]byte(columns), &d.Columns) != nil || len(d.Columns) == 0 ||
 		q.qsShaped("PhysicalTableMap", d.Physical) != nil {
 		return d, errors.New("stored Quick Sight dataset is damaged")
 	}
@@ -821,15 +832,15 @@ func (q *request) qsWriteDataSet() (map[string]any, error) {
 	columns, _ := json.Marshal(t.Columns)
 	now := q.now().UnixMilli()
 	err = q.commit(func(tx *sql.Tx) error {
-		var gen int64
-		err := tx.QueryRowContext(q.ctx, "SELECT gen FROM aws_qs_data_sources WHERE arn=? AND region=?", t.Source, q.region).Scan(&gen)
+		var gen string
+		err := tx.QueryRowContext(q.ctx, "SELECT "+qsSourceVersion+" FROM aws_qs_data_sources WHERE arn=? AND region=?", t.Source, q.region).Scan(&gen)
 		if errors.Is(err, sql.ErrNoRows) {
 			return qsNotFound("Data source %s was not found.", t.Source)
 		}
 		if err != nil {
 			return err
 		}
-		if run.status == "COMPLETED" && gen != run.sourceGen {
+		if run.status == "COMPLETED" && gen != run.source {
 			return qsConflict("The data source changed while the dataset was read; retry the request.")
 		}
 		if q.op.Name == "UpdateDataSet" {
@@ -1047,19 +1058,27 @@ func (q *request) qsIngestion() (map[string]any, error) {
 		if current.Seq != d.Seq {
 			return qsNotFound("Dataset %s was replaced while it was read.", set)
 		}
-		var gen sql.NullInt64
-		if err := tx.QueryRowContext(q.ctx, "SELECT gen FROM aws_qs_data_sources WHERE arn=? AND region=?", d.Source, q.region).Scan(&gen); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		var gen sql.NullString
+		if err := tx.QueryRowContext(q.ctx, "SELECT "+qsSourceVersion+" FROM aws_qs_data_sources WHERE arn=? AND region=?", d.Source, q.region).Scan(&gen); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		// CreateIngestion declares no ConflictException: a dataset or data
 		// source that changed while the files were read supersedes the run.
-		if run.status == "COMPLETED" && (current.Gen != d.Gen || !gen.Valid || gen.Int64 != run.sourceGen) {
+		if run.status == "COMPLETED" && (current.Gen != d.Gen || !gen.Valid || gen.String != run.source) {
 			run = qsFailed("INGESTION_SUPERSEDED", "The dataset or its data source changed while the files were read.")
 		}
 		var exists bool
 		var recent int
-		if err := tx.QueryRowContext(q.ctx, "SELECT coalesce(max(id=?),0), coalesce(sum(request_type='FULL_REFRESH' AND created_ms>?),0) FROM aws_qs_ingestions WHERE data_set=?",
-			id, now.Add(-24*time.Hour).UnixMilli(), setARN).Scan(&exists, &recent); err != nil {
+		since := now.Add(-24 * time.Hour).UnixMilli()
+		if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_qs_refreshes WHERE data_set=? AND created_ms<=?", setARN, since); err != nil {
+			return err
+		}
+		// The quota counts the refresh records, which history pruning never
+		// removes, and FULL_REFRESH ingestions stored before they existed.
+		if err := tx.QueryRowContext(q.ctx, `SELECT EXISTS(SELECT 1 FROM aws_qs_ingestions WHERE data_set=? AND id=?),
+			(SELECT count(*) FROM (SELECT id FROM aws_qs_refreshes WHERE data_set=? AND created_ms>?
+			 UNION SELECT id FROM aws_qs_ingestions WHERE data_set=? AND request_type='FULL_REFRESH' AND created_ms>?))`,
+			setARN, id, setARN, since, setARN, since).Scan(&exists, &recent); err != nil {
 			return err
 		}
 		if exists {
@@ -1067,6 +1086,9 @@ func (q *request) qsIngestion() (map[string]any, error) {
 		}
 		if recent >= qsIngestionsPerDay {
 			return qsLimit("A dataset can be refreshed manually %d times in a 24-hour period.", qsIngestionsPerDay)
+		}
+		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_qs_refreshes(data_set,id,created_ms) VALUES(?,?,?)", setARN, id, now.UnixMilli())); err != nil {
+			return err
 		}
 		return q.qsRecord(tx, setARN, id, "FULL_REFRESH", run, now.UnixMilli())
 	})
@@ -1101,11 +1123,16 @@ func qsScanIngestion(row qsScanner, set string) (map[string]any, int64, error) {
 }
 
 // quickSightBounds states what the simulator does and does not do.
+// qsSourceVersion selects the identity of a data source row and its
+// generation, so a source deleted and created again under the same ARN is
+// not taken for the one that was read.
+const qsSourceVersion = "seq||':'||gen"
+
 var quickSightBounds = []string{
 	"Folders and namespaces are stored records of the generic catalog. Data sources, datasets, SPICE ingestions, groups, analyses, dashboards with versions, and dashboard permissions are native (docs/aws-quicksight.md). There is no Quick Sight account subscription, user, template, theme, topic, embedding, refresh schedule, folder membership or rendering engine: every other official operation, including CancelIngestion, the analysis and dataset permission operations and every user operation, returns UnknownOperationException with HTTP 501. No row is created at start-up.",
 	"A data source must have Type S3 and DataSourceParameters with S3Parameters.ManifestFileLocation only; every other type and parameter, S3Parameters.RoleArn, Credentials, Permissions, VpcConnectionProperties, SslProperties, Tags and FolderArns are refused with InvalidParameterValueException. Creating or updating a data source does not read the manifest. DataSourceId and DataSetId must be 1 to 128 (datasets: 96, as the model documents) characters without a slash or control character.",
 	"A dataset has ImportMode SPICE and exactly one S3Source physical table of 1 to 2,000 STRING InputColumns (the model: for files that aren't JSON only STRING is supported; the user guide: 2,000 columns and 127-character column names). LogicalTableMap and every other optional member (ColumnGroups, FieldFolders, Permissions, row and column level security, Tags, DatasetParameters, FolderArns, PerformanceConfiguration, UseAs, DataPrepConfiguration, SemanticModelConfiguration) are refused, as are DIRECT_QUERY, the XLSX, JSON, CLF and ELF formats, a single-quote qualifier and CustomCellAddressRange. CreateDataSet and UpdateDataSet are authorized on the data source ARN (and UpdateDataSet also on the dataset ARN) with quicksight:PassDataSource on the data source, and the data source must exist in this Region (ResourceNotFoundException). OutputColumns equal the input columns; LogicalTableMap and ConsumedSpiceCapacityInBytes are not returned.",
-	"An ingestion runs inside the request: CreateDataSet (INITIAL_INGESTION), UpdateDataSet (EDIT) and CreateIngestion (FULL_REFRESH only; INCREMENTAL_REFRESH is refused) evaluate the caller's own s3:GetObject on the manifest before reading it and on every object it lists before reading any of them (AWS reads with the Quick Sight service role; this is the simulator's choice; a denied object is PERMISSION_DENIED whether or not it exists, and is not named), read them from the native S3 store of the same Region, and record COMPLETED or FAILED at once with IngestionTimeInSeconds 0 and RequestSource MANUAL. The manifest is the documented JSON with fileLocations URIs (s3://bucket/key only; URIPrefixes are refused) and globalUploadSettings (format CSV or TSV, delimiter, textqualifier double quote, containsHeader, with the documented defaults CSV, comma, double quote and true); the dataset's UploadSettings take precedence (the simulator's choice). Values are matched to the columns by position; a header row and the rows before StartFromRow are skipped; a row with another number of fields or a field over 2,047 characters is dropped and counted in RowsDropped. Errors are FAILED ingestions with ErrorInfo: DATA_SOURCE_NOT_FOUND, S3_MANIFEST_ERROR, S3_FILE_INACCESSIBLE (missing, another Region or too large), PERMISSION_DENIED, DATA_SET_SIZE_LIMIT_EXCEEDED, CUSTOMER_ERROR (text that is not UTF-8, has NUL or is not valid delimited text; the mapping is the simulator's) and INGESTION_SUPERSEDED (the dataset, the data source or the manifest changed while the files were authorized or read). A FAILED ingestion keeps the dataset's previous row count. Simulator limits: a 64 KiB manifest, 16 files of at most 1 MiB, 4 MiB per ingestion. CreateIngestion counts the documented 32 manual refreshes per dataset in a rolling 24 hours on the engine clock (LimitExceededException); the newest 100 ingestions of a dataset are kept. A dataset write whose data source changed after its files were read answers ConflictException. Rows are counted, not stored, so no query or visual can read them.",
+	"An ingestion runs inside the request: CreateDataSet (INITIAL_INGESTION), UpdateDataSet (EDIT) and CreateIngestion (FULL_REFRESH only; INCREMENTAL_REFRESH is refused) evaluate the caller's own s3:GetObject on the manifest before reading it and on every object it lists before reading any of them (AWS reads with the Quick Sight service role; this is the simulator's choice; a denied object is PERMISSION_DENIED whether or not it exists, and is not named), read them from the native S3 store of the same Region, and record COMPLETED or FAILED at once with IngestionTimeInSeconds 0 and RequestSource MANUAL. The manifest is the documented JSON with fileLocations URIs (s3://bucket/key only; URIPrefixes are refused) and globalUploadSettings (format CSV or TSV, delimiter, textqualifier double quote, containsHeader, with the documented defaults CSV, comma, double quote and true); the dataset's UploadSettings take precedence (the simulator's choice). Values are matched to the columns by position; a header row and the rows before StartFromRow are skipped; a row with another number of fields or a field over 2,047 characters is dropped and counted in RowsDropped. Errors are FAILED ingestions with ErrorInfo: DATA_SOURCE_NOT_FOUND, S3_MANIFEST_ERROR, S3_FILE_INACCESSIBLE (missing, another Region or too large), PERMISSION_DENIED, DATA_SET_SIZE_LIMIT_EXCEEDED, CUSTOMER_ERROR (text that is not UTF-8, has NUL or is not valid delimited text; the mapping is the simulator's) and INGESTION_SUPERSEDED (the dataset, the data source or the manifest changed while the files were authorized or read). A FAILED ingestion keeps the dataset's previous row count. Simulator limits: a 64 KiB manifest, 16 files of at most 1 MiB, 4 MiB per ingestion. CreateIngestion counts the documented 32 manual refreshes per dataset in a rolling 24 hours on the engine clock (LimitExceededException); the newest 100 ingestions of a dataset are kept, and the manual refreshes of the last 24 hours are counted from their own records, so pruning the history never frees quota. A dataset write whose data source changed after its files were read answers ConflictException. Rows are counted, not stored, so no query or visual can read them.",
 	"Groups exist only in the default namespace, in each Region separately (AWS keeps them in the identity Region), with at most the documented 10,000 per namespace; another namespace is refused with InvalidParameterValueException. PrincipalId is not returned. Deleting a group removes its dashboard permissions in the same transaction (the simulator's choice).",
 	"An analysis or dashboard needs a Definition: SourceEntity, Parameters, ThemeArn, Tags, FolderArns, analysis Permissions, LinkSharingConfiguration and LinkEntities are refused. Each declared dataset must exist in this Region (ResourceNotFoundException) and is authorized with quicksight:PassDataSet; every object of the definition that carries a DataSetIdentifier must name a declared identifier, and its ColumnName a column of that dataset or a calculated field of it (InvalidParameterValueException; AWS reports some of these as asset errors instead). Expressions, visuals and layouts are stored and returned as sent, never evaluated or rendered. ValidationStrategy is accepted and changes nothing. Status is CREATION_SUCCESSFUL or UPDATE_SUCCESSFUL at once. DescribeAnalysisDefinition and DescribeDashboardDefinition are authorized as quicksight:DescribeAnalysis and quicksight:DescribeDashboard. ListAnalyses, ListDashboards, SearchDashboards and ListGroups are authorized on \"*\" although the reference lists the analysis, dashboard and group resource types for them; which ARN AWS evaluates for a list is unverified, so a policy scoped to dashboard/* does not allow them here.",
 	"DeleteAnalysis schedules the deletion after RecoveryWindowInDays (7 to 30, default 30) and returns DeletionTime; ForceDeleteWithoutRecovery deletes at once and cannot be combined with a window. A scheduled analysis reads as DELETED in DescribeAnalysis and ListAnalyses until the window ends on the engine clock, then is gone and removed by the next analysis write; RestoreAnalysis restores it (InvalidParameterValueException when it is not scheduled, RestoreToFolders true is refused), and UpdateAnalysis or a second scheduled delete answer ConflictException.",

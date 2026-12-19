@@ -47632,7 +47632,7 @@
       "format": "esm"
     },
     "src/quicksight-panel.mjs": {
-      "bytes": 5958,
+      "bytes": 6292,
       "imports": [],
       "format": "esm"
     },
@@ -57746,7 +57746,7 @@
           "bytesInOutput": 7647
         },
         "src/quicksight-panel.mjs": {
-          "bytesInOutput": 2835
+          "bytesInOutput": 2946
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12370
@@ -58082,7 +58082,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5012078
+      "bytes": 5012189
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

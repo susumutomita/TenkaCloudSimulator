@@ -31,6 +31,13 @@ export function validId(value) {
   return identifier.test(String(value ?? ''));
 }
 
+// A dataset ID follows the unconstrained ResourceId shape; the simulator
+// refuses only a slash, a control character and more than 96 characters.
+export function validDataSetId(value) {
+  const text = String(value ?? '');
+  return text.length > 0 && [...text].length <= 96 && !text.includes('/') && !/\p{Cc}/u.test(text);
+}
+
 // One REST JSON call under /accounts/<account>.
 export async function qsCall(request, region, account, method, path, body, signal) {
   const init = {method, signal, redirect: 'error', headers: {'X-Simulator-Service': 'quicksight', 'X-Simulator-Region': region}};
@@ -73,7 +80,7 @@ export function ingestionResult(ingestion) {
 
 // A new manual refresh of a dataset.
 export async function refreshDataSet(request, region, account, dataSetId, signal, id = 'console-' + Date.now()) {
-  if (!validId(dataSetId)) throw Error('Invalid dataset ID.');
+  if (!validDataSetId(dataSetId)) throw Error('Invalid dataset ID.');
   return qsCall(request, region, account, 'PUT', ingestionsPath(dataSetId) + '/' + encodeURIComponent(id), {IngestionType: 'FULL_REFRESH'}, signal);
 }
 
