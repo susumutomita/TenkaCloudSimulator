@@ -168,7 +168,7 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == mtModel || b.spec.Model == "dataexchange" {
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == mtModel || b.spec.Model == "dataexchange" {
 			// Unsigned requests need the signing service on these shared REST paths.
 			routeHeader["required"] = true
 			routeHeader["example"] = service
@@ -271,6 +271,21 @@ func (b *binding) openAPI() map[string]any {
 			}
 			if official.Output != "" {
 				operation["responses"].(map[string]any)["200"] = map[string]any{"description": "Projected official output shape.", "content": b.outputContent(official.Output, schemas)}
+			}
+			// AWS FIS answers its modeled quota and conflict errors with their
+			// own HTTP statuses (402, 409); document each status the wire uses.
+			if b.spec.Model == "fis" {
+				responses := operation["responses"].(map[string]any)
+				for _, code := range official.Errors {
+					shape := m.Shapes[code]
+					if shape == nil || shape.Error == nil || shape.Error.HTTPStatus == 0 {
+						continue
+					}
+					status := strconv.Itoa(shape.Error.HTTPStatus)
+					if _, ok := responses[status]; !ok {
+						responses[status] = map[string]any{"description": code + "."}
+					}
+				}
 			}
 			entry[strings.ToLower(official.HTTP.Method)] = operation
 		}

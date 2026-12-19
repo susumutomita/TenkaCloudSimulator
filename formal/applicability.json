@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2a8bd7fc7cfaf552ca79a9dd1d485544e459cf11",
+  "base_sha": "6cdcb21941b350804ee6eddb65b8234d652c39b9",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "18f76c7c8ae779f6f550a7a70e173959fdf12bbcaca519573fe6388400189e05",
+      "sha256": "240bd1e2ebbd78cbb6496cecfde07492cdfc405abd4dae062ee14f0b287b5b1a",
       "disposition": "formal-infrastructure",
       "reason": "#124: appends the DocumentDB console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "8fc1802a1b88f8fb9e94023ffd61ec54c83eeb7bcf35d769689815235a8cdf87",
+      "sha256": "2d989932682e15138e52983cf979f7324f95326a0a878c16821ba403ab6cfe61",
       "disposition": "documentation",
       "reason": "#124: one line linking the Amazon DocumentDB control-plane document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "9556b2f786025518d8177bc9bf37f2818b4dfa1f357f66654ef0e016e91cc9f8",
+      "sha256": "5b4925bb3524c12f281f648bc8034b433122e3de950e6060cab578ccb1534163",
       "disposition": "documentation",
       "reason": "#124: regenerated service table for the edited Amazon RDS bounds (DocumentDB lifecycle and cluster snapshots).",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "983480b32f9306741b30308ea0f7b2980c1867d1efe742ca1fde440e13877331",
+      "sha256": "ce09148a5eb60443d37569e125868ff486dc6b1edac52b88f122f8cf60992027",
       "disposition": "documentation",
       "reason": "#124: one Japanese paragraph on the DocumentDB control-plane contract.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "369350c57e55da4e9c7e9fa11a26fe837c9d2bdeb866298e018f39a76a0acd6e",
+      "sha256": "34ac2d004b5380377d9cbf833140a8ff45a70f3d9dd8f4fc830c6a35bddc567e",
       "disposition": "formal-infrastructure",
       "reason": "#124: registers the DocDBClusterLifecycle model, its properties, limits, source scope and mutants; no other entry changes.",
       "models": []
@@ -209,7 +209,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "ec7a1aff412554ef9e0ae62800fdc579e55708bd4407305ccf8d10356f600be6",
+      "sha256": "653419c83e8f81fe6c11b09b0f791b478361b41bb173c432b4c4d9953cc25289",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
@@ -1117,7 +1117,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "6a21dbe90eeceede7c157e186c00c4e09bcb4f3ba1a6e54a3884641a55a9ef25",
+      "sha256": "68dcbc648c2e277326da755c23b816483bd4a37904890eeb0ee594a08ab896fb",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
@@ -2000,7 +2000,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data.go",
-      "sha256": "540811080b08bf901de26ef61f139ff2089c8f2a78b01f87961c74ecb743715c",
+      "sha256": "468024ff18f33644c1fa8db6e13ec61f905e0b6ef8773b184bbe1fc44a696fc1",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
@@ -2154,7 +2154,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "4004ccbcd59517cffd362a16d49d18805bd8ef107d608e1025b10be512f998a7",
+      "sha256": "9519214759294a15849812b7aee2a82d6ae73c2c5faf3638588dbc49f06f1872",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
@@ -2422,7 +2422,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "64e357dbb3e6b9f855e8fed922173f3d92f718294f319c381387a41f7a5e91b5",
+      "sha256": "1540b4611ca4db377d6ae05ee968748841765534ee588703190d507b443f09a9",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
@@ -3890,14 +3890,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5e22774ce8f7a85989492afecd3d94dc59db5d6d32c482ee82a43110540d1ffa",
+      "sha256": "7628e5e00170824c774431ec1ff503e21a027a48da5239e7b7d20fe2904d445d",
       "disposition": "formal-infrastructure",
       "reason": "#124: requires the DocDBClusterLifecycle base model, invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b3dfff817adce527bb55b8634992545ec30dc3d727c512dad828dd1e6cc74818",
+      "sha256": "293a30df84c4e3e372656bdd8a46db5c5538488f14be818b54b34d5adc98490a",
       "disposition": "formal-infrastructure",
       "reason": "#124: adds DocDBClusterLifecycle to the expected registry ids.",
       "models": []
@@ -3976,7 +3976,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b301f8f4b9484ca7c89a018981951e62ad4108e31a34e60cb4a0df4e3f5355b4",
+      "sha256": "8022546611818133a1884660077be3017829fe38669be83303c71b2c67f7ab6d",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
@@ -4715,7 +4715,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c83614549c9cb695242c4a4824bc540dd4687f316297fef79787c343b84ca2f9",
+      "sha256": "7d1797a16cf4b0a2cdd50de3f2faa5be6a28256f765b874dd33a016728746da4",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
@@ -5454,7 +5454,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d590c562f6f3660b7c45f86fee34357386bdd89f1f0cd77c77571f0cb9dbfe3a",
+      "sha256": "3f4a4898ad93d28295bfc8add0af33081f191ec3c2c44e7e47a00c23dea40e3a",
       "disposition": "modeled",
       "reason": "#124: implements, binds, tests, generates or presents the DocumentDB cluster, instance and cluster snapshot lifecycle checked by DocDBClusterLifecycle (clock-evaluated status, stop and start guards, automatic start, snapshot quota, final snapshot with the delete, authorization before change); the wire, SQLite, tags, pagination, older rows and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds DocumentDB hooks on rds records and leaves their behaviour unchanged.",
       "models": [
