@@ -52,6 +52,84 @@
     ],
     "type": "object"
    },
+   "DefaultApplication": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LocationConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AlwaysOnCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "LocationName": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OnDemandCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "LocationName"
+    ],
+    "type": "object"
+   },
+   "LocationState": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocatedCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "AlwaysOnCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "IdleCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "LocationName": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OnDemandCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "RequestedCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Status": {
+      "enum": [
+       "ACTIVATING",
+       "ACTIVE",
+       "ERROR",
+       "REMOVING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ReplicationStatus": {
     "additionalProperties": false,
     "properties": {
@@ -92,11 +170,82 @@
      "Version"
     ],
     "type": "object"
+   },
+   "StreamGroupSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DefaultApplication": {
+      "$ref": "#/components/schemas/DefaultApplication"
+     },
+     "Description": {
+      "maxLength": 80,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ExpiresAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Status": {
+      "enum": [
+       "ACTIVATING",
+       "UPDATING_LOCATIONS",
+       "ACTIVE",
+       "ACTIVE_WITH_ERRORS",
+       "ERROR",
+       "DELETING",
+       "EXPIRED"
+      ],
+      "type": "string"
+     },
+     "StreamClass": {
+      "enum": [
+       "gen4n_high",
+       "gen4n_ultra",
+       "gen4n_win2022",
+       "gen5n_high",
+       "gen5n_ultra",
+       "gen5n_win2022"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Arn"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon GameLift Streams API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Applications are configuration metadata that stay INITIALIZED: no content is copied from Amazon S3, replicated, processed or streamed, and nothing is written to ApplicationLogOutputUri. ApplicationSourceUri must be an Amazon S3 URI; runtime environments are stored without checking the supported versions. Stream groups, stream sessions, their connections, locations and file exports return UnknownOperationException with HTTP 501, so applications are never associated with a stream group.",
+  "description": "Bounded simulator subset of the official Amazon GameLift Streams API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. CreateApplication checks that the executable exists in a local S3 bucket of the same Region: the application is READY when it does and ERROR with StatusReason accessDenied when it does not. Nothing is copied, cached or replicated, bucket policies are not evaluated, the executable's content is not inspected, and nothing is written to ApplicationLogOutputUri. Applications stored by an earlier version stay INITIALIZED and can be deleted but not associated. Stream groups keep their locations, capacities and associations and are ACTIVE as soon as the creating request completes; they expire 365 days after creation. No compute is provisioned, so AllocatedCapacity and IdleCapacity are never reported and the per-location GPU quotas are not enforced. The primary location is the request's Region, which must be a streaming location; the four primary-location endpoints are not enforced. Stream sessions, their connections and file exports (StartStreamSession, GetStreamSession, ListStreamSessions, ListStreamSessionsByAccount, TerminateStreamSession, CreateStreamSessionConnection, ExportStreamSessionFiles) return UnknownOperationException with HTTP 501: the simulator streams no media and holds no WebRTC signaling. IAM condition keys (aws:RequestTag, aws:TagKeys, aws:ResourceTag) are not evaluated.",
   "title": "Amazon GameLift Streams (simulator catalog)",
   "version": "2018-05-10"
  },
@@ -732,6 +881,945 @@
     ]
    }
   },
+  "/streamgroups": {
+   "get": {
+    "operationId": "gameliftstreamsListStreamGroups",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Items": {
+           "items": {
+            "$ref": "#/components/schemas/StreamGroupSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListStreamGroups",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   },
+   "post": {
+    "operationId": "gameliftstreamsCreateStreamGroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientToken": {
+          "maxLength": 128,
+          "minLength": 32,
+          "type": "string"
+         },
+         "DefaultApplicationIdentifier": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Description": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+         },
+         "LocationConfigurations": {
+          "items": {
+           "$ref": "#/components/schemas/LocationConfiguration"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         },
+         "StreamClass": {
+          "enum": [
+           "gen4n_high",
+           "gen4n_ultra",
+           "gen4n_win2022",
+           "gen5n_high",
+           "gen5n_ultra",
+           "gen5n_win2022"
+          ],
+          "type": "string"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "Description",
+         "StreamClass"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "AssociatedApplications": {
+           "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "DefaultApplication": {
+           "$ref": "#/components/schemas/DefaultApplication"
+          },
+          "Description": {
+           "maxLength": 80,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ExpiresAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "Id": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          },
+          "LastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "LocationStates": {
+           "items": {
+            "$ref": "#/components/schemas/LocationState"
+           },
+           "type": "array"
+          },
+          "Status": {
+           "enum": [
+            "ACTIVATING",
+            "UPDATING_LOCATIONS",
+            "ACTIVE",
+            "ACTIVE_WITH_ERRORS",
+            "ERROR",
+            "DELETING",
+            "EXPIRED"
+           ],
+           "type": "string"
+          },
+          "StatusReason": {
+           "enum": [
+            "internalError",
+            "noAvailableInstances"
+           ],
+           "type": "string"
+          },
+          "StreamClass": {
+           "enum": [
+            "gen4n_high",
+            "gen4n_ultra",
+            "gen4n_win2022",
+            "gen5n_high",
+            "gen5n_ultra",
+            "gen5n_win2022"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateStreamGroup",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   }
+  },
+  "/streamgroups/{Identifier}": {
+   "delete": {
+    "operationId": "gameliftstreamsDeleteStreamGroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteStreamGroup",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   },
+   "get": {
+    "operationId": "gameliftstreamsGetStreamGroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "AssociatedApplications": {
+           "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "DefaultApplication": {
+           "$ref": "#/components/schemas/DefaultApplication"
+          },
+          "Description": {
+           "maxLength": 80,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ExpiresAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "Id": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          },
+          "LastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "LocationStates": {
+           "items": {
+            "$ref": "#/components/schemas/LocationState"
+           },
+           "type": "array"
+          },
+          "Status": {
+           "enum": [
+            "ACTIVATING",
+            "UPDATING_LOCATIONS",
+            "ACTIVE",
+            "ACTIVE_WITH_ERRORS",
+            "ERROR",
+            "DELETING",
+            "EXPIRED"
+           ],
+           "type": "string"
+          },
+          "StatusReason": {
+           "enum": [
+            "internalError",
+            "noAvailableInstances"
+           ],
+           "type": "string"
+          },
+          "StreamClass": {
+           "enum": [
+            "gen4n_high",
+            "gen4n_ultra",
+            "gen4n_win2022",
+            "gen5n_high",
+            "gen5n_ultra",
+            "gen5n_win2022"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetStreamGroup",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   },
+   "patch": {
+    "operationId": "gameliftstreamsUpdateStreamGroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "DefaultApplicationIdentifier": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Description": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+         },
+         "LocationConfigurations": {
+          "items": {
+           "$ref": "#/components/schemas/LocationConfiguration"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "AssociatedApplications": {
+           "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "DefaultApplication": {
+           "$ref": "#/components/schemas/DefaultApplication"
+          },
+          "Description": {
+           "maxLength": 80,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ExpiresAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "Id": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          },
+          "LastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "LocationStates": {
+           "items": {
+            "$ref": "#/components/schemas/LocationState"
+           },
+           "type": "array"
+          },
+          "Status": {
+           "enum": [
+            "ACTIVATING",
+            "UPDATING_LOCATIONS",
+            "ACTIVE",
+            "ACTIVE_WITH_ERRORS",
+            "ERROR",
+            "DELETING",
+            "EXPIRED"
+           ],
+           "type": "string"
+          },
+          "StatusReason": {
+           "enum": [
+            "internalError",
+            "noAvailableInstances"
+           ],
+           "type": "string"
+          },
+          "StreamClass": {
+           "enum": [
+            "gen4n_high",
+            "gen4n_ultra",
+            "gen4n_win2022",
+            "gen5n_high",
+            "gen5n_ultra",
+            "gen5n_win2022"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateStreamGroup",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   }
+  },
+  "/streamgroups/{Identifier}/associations": {
+   "post": {
+    "operationId": "gameliftstreamsAssociateApplications",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ApplicationIdentifiers": {
+          "items": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "ApplicationIdentifiers"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ApplicationArns": {
+           "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "Arn": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateApplications",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   }
+  },
+  "/streamgroups/{Identifier}/disassociations": {
+   "post": {
+    "operationId": "gameliftstreamsDisassociateApplications",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ApplicationIdentifiers": {
+          "items": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "ApplicationIdentifiers"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ApplicationArns": {
+           "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "Arn": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateApplications",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   }
+  },
+  "/streamgroups/{Identifier}/locations": {
+   "delete": {
+    "operationId": "gameliftstreamsRemoveStreamGroupLocations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "locations",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 100,
+       "minItems": 1,
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RemoveStreamGroupLocations",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   },
+   "post": {
+    "operationId": "gameliftstreamsAddStreamGroupLocations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "gameliftstreams"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "LocationConfigurations": {
+          "items": {
+           "$ref": "#/components/schemas/LocationConfiguration"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "LocationConfigurations"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Identifier": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Locations": {
+           "items": {
+            "$ref": "#/components/schemas/LocationState"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AddStreamGroupLocations",
+    "tags": [
+     "Amazon GameLift Streams"
+    ]
+   }
+  },
   "/tags/{ResourceArn}": {
    "delete": {
     "operationId": "gameliftstreamsUntagResource",
@@ -951,7 +2039,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon GameLift Streams API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Applications are configuration metadata that stay INITIALIZED: no content is copied from Amazon S3, replicated, processed or streamed, and nothing is written to ApplicationLogOutputUri. ApplicationSourceUri must be an Amazon S3 URI; runtime environments are stored without checking the supported versions. Stream groups, stream sessions, their connections, locations and file exports return UnknownOperationException with HTTP 501, so applications are never associated with a stream group.",
+   "description": "Bounded simulator subset of the official Amazon GameLift Streams API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. CreateApplication checks that the executable exists in a local S3 bucket of the same Region: the application is READY when it does and ERROR with StatusReason accessDenied when it does not. Nothing is copied, cached or replicated, bucket policies are not evaluated, the executable's content is not inspected, and nothing is written to ApplicationLogOutputUri. Applications stored by an earlier version stay INITIALIZED and can be deleted but not associated. Stream groups keep their locations, capacities and associations and are ACTIVE as soon as the creating request completes; they expire 365 days after creation. No compute is provisioned, so AllocatedCapacity and IdleCapacity are never reported and the per-location GPU quotas are not enforced. The primary location is the request's Region, which must be a streaming location; the four primary-location endpoints are not enforced. Stream sessions, their connections and file exports (StartStreamSession, GetStreamSession, ListStreamSessions, ListStreamSessionsByAccount, TerminateStreamSession, CreateStreamSessionConnection, ExportStreamSessionFiles) return UnknownOperationException with HTTP 501: the simulator streams no media and holds no WebRTC signaling. IAM condition keys (aws:RequestTag, aws:TagKeys, aws:ResourceTag) are not evaluated.",
    "name": "Amazon GameLift Streams"
   }
  ],

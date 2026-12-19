@@ -167,7 +167,7 @@ test('retiring a historical gap does not silently grandfather its reappearance',
   assert.throws(() => regressionProblems(nativeSelection, routes, {...debt, inherited}), /historical AWS navigation gap identities changed/);
   const {account, ...removed} = nativeSelection;
   assert.match(regressionProblems(removed, routes, debt).join('\n'), /Retire historical gap.+model:account/);
-  const retired = {...debt, retired: [modelKey('account')]};
+  const retired = {...debt, retired: [...debt.retired, modelKey('account')]};
   assert.ok(account.length > 0);
   assert.deepEqual(regressionProblems(removed, routes, retired), []);
   assert.match(regressionProblems(nativeSelection, routes, retired).join('\n'), /Unreviewed model:account/);
