@@ -3086,6 +3086,7 @@ class FormalGateTests(unittest.TestCase):
             'AgentCoreRuntimeLifecycle',
             'CloudDirectoryGraph',
             'QuickSightSharing',
+            'DeadlineTaskLifecycle',
         })
 
         for model in registry['models']:

@@ -74687,6 +74687,173 @@
           "expect_invariant": "NoStaleImport"
         }
       ]
+    },
+    {
+      "id": "DeadlineTaskLifecycle",
+      "model": "formal/DeadlineTaskLifecycle.tla",
+      "config": "formal/DeadlineTaskLifecycle.cfg",
+      "bounds": "One job with a step A of two tasks and a step B of one task that depends on A, the six target statuses of UpdateJob, UpdateStep and UpdateTask, the archive, and an independent authorization decision per call.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "AuthorizedChange",
+        "ArchivedFrozen",
+        "ArchiveSettled",
+        "CancelKeepsFinished",
+        "FailKeepsSucceeded",
+        "SuspendKeepsFinished",
+        "RequeueHoldsDependents",
+        "ReleasedWhenSatisfied",
+        "CanceledWhenDependencyFails"
+      ],
+      "limits": "The finite model checks that denied calls and changes to an archived job change no task, that every change is authorized, that an archived job is frozen and was archived only from FAILED, CANCELED, SUCCEEDED or SUSPENDED, that job and step cancel, fail and suspend keep the tasks the Modify a job page names, that a job requeue holds the dependent step PENDING, that a dependent step is released when its dependency succeeded and canceled when the dependency newly fails or is canceled. It abstracts the REST wire, SQLite, template parsing, parameters, quotas, retention, pagination, Regions, client tokens, farms, queues and fleets and the console, which the Go tests, the catalog fixture, the SDK script and the console tests exercise.",
+      "source_scope": [
+        "internal/aws/catalog/deadline_jobs.go",
+        "internal/aws/catalog/deadline_jobs_test.go",
+        "internal/aws/catalog/deadline_template.go",
+        "internal/aws/catalog/deadline_template_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/pcs_availability.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/deadline.json",
+        "test/e2e/catalog_fixtures/deadline.json",
+        "test/e2e/deadline_jobs.py",
+        "tools/console/src/deadline-jobs.jsx",
+        "tools/console/src/deadline-jobs.mjs",
+        "tools/console/test/deadline-jobs.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/openapi.go"
+      ],
+      "mutants": [
+        {
+          "id": "StoreUnknownStatus",
+          "edits": [
+            {
+              "old": "[] goal = \"SUCCEEDED\" -> \"SUCCEEDED\"",
+              "new": "[] goal = \"SUCCEEDED\" -> \"DONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ChangeOnRefusal",
+          "edits": [
+            {
+              "old": "  /\\ UNCHANGED <<tasks, lifecycle, frozen>> /\\ prev' = tasks /\\ target' = \"none\"",
+              "new": "  /\\ tasks' = [x \\in Tasks |-> \"READY\"] /\\ UNCHANGED <<lifecycle, frozen>> /\\ prev' = tasks /\\ target' = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SkipBulkAuthorization",
+          "edits": [
+            {
+              "old": "Apply(S, goal, result, allow) ==\n  IF ~allow THEN",
+              "new": "Apply(S, goal, result, allow) ==\n  IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "UpdateArchivedTask",
+          "edits": [
+            {
+              "old": "  ELSE IF lifecycle = \"ARCHIVED\" THEN Refuse(\"conflict\", allow)\n  ELSE /\\ tasks' = Propagate(tasks, [tasks EXCEPT",
+              "new": "  ELSE /\\ tasks' = Propagate(tasks, [tasks EXCEPT",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ArchivedFrozen"
+        },
+        {
+          "id": "ArchiveUnsettled",
+          "edits": [
+            {
+              "old": "lifecycle = \"ARCHIVED\" \\/ Agg(tasks, Tasks) \\notin {\"FAILED\", \"CANCELED\", \"SUCCEEDED\", \"SUSPENDED\"}",
+              "new": "lifecycle = \"ARCHIVED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ArchiveSettled"
+        },
+        {
+          "id": "CancelFinished",
+          "edits": [
+            {
+              "old": "[] goal = \"CANCELED\" -> IF status \\in {\"SUCCEEDED\", \"FAILED\"} THEN status ELSE \"CANCELED\"",
+              "new": "[] goal = \"CANCELED\" -> \"CANCELED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CancelKeepsFinished"
+        },
+        {
+          "id": "FailSucceeded",
+          "edits": [
+            {
+              "old": "[] goal = \"FAILED\" -> IF status = \"SUCCEEDED\" THEN status ELSE \"FAILED\"",
+              "new": "[] goal = \"FAILED\" -> \"FAILED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailKeepsSucceeded"
+        },
+        {
+          "id": "SuspendFinished",
+          "edits": [
+            {
+              "old": "[] OTHER -> IF status \\in {\"SUCCEEDED\", \"CANCELED\", \"FAILED\"} THEN status ELSE \"SUSPENDED\"",
+              "new": "[] OTHER -> \"SUSPENDED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuspendKeepsFinished"
+        },
+        {
+          "id": "RequeueWithoutHold",
+          "edits": [
+            {
+              "old": "held == IF goal \\in {\"READY\", \"PENDING\"} THEN Hold(set, S) ELSE set",
+              "new": "held == set",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RequeueHoldsDependents"
+        },
+        {
+          "id": "NeverRelease",
+          "edits": [
+            {
+              "old": "ELSE IF x \\in B /\\ ~dead /\\ Agg(t, A) = \"SUCCEEDED\" /\\ t[x] = \"PENDING\" THEN \"READY\"",
+              "new": "ELSE IF FALSE THEN \"READY\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReleasedWhenSatisfied"
+        },
+        {
+          "id": "NeverCancelConsumers",
+          "edits": [
+            {
+              "old": "LET dead == Agg(t, A) \\in {\"FAILED\", \"CANCELED\"} /\\ Agg(before, A) # Agg(t, A)",
+              "new": "LET dead == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanceledWhenDependencyFails"
+        }
+      ]
     }
   ]
 }

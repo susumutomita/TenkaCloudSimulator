@@ -1251,6 +1251,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == dlModel && (r.Kind == "queue" || r.Kind == "fleet") {
+		if err := q.grafanaPassRole(r.Document["roleArn"]); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1510,6 +1515,10 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
 		}
+		if r.Service == dlModel && res.Kind != "budget" {
+			f.message = fmt.Sprintf("The AWS Deadline Cloud quota allows at most %d %s resources per scope.", limit, res.Kind)
+			f.code, f.fields = "ServiceQuotaExceededException", map[string]any{"reason": "SERVICE_QUOTA_EXCEEDED_EXCEPTION", "resourceType": res.Kind, "serviceCode": "deadline"}
+		}
 		if r.Service == erModel {
 			f.code = "ExceedsLimitException"
 			f.fields = map[string]any{"quotaName": erQuotaName(res.Kind), "quotaValue": int64(limit)}
@@ -1635,6 +1644,11 @@ func (q *request) update() (map[string]any, error) {
 	}
 	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
 		if err := q.grafanaPassRole(q.input["IamRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == dlModel && (r.Kind == "queue" || r.Kind == "fleet") {
+		if err := q.grafanaPassRole(q.input["roleArn"]); err != nil {
 			return nil, err
 		}
 	}

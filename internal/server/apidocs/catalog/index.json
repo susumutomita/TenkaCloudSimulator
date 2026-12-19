@@ -408,7 +408,7 @@
  {
   "model": "deadline",
   "official": 113,
-  "operations": 33,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "AWS Deadline Cloud"
  },
