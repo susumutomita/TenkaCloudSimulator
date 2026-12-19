@@ -197,7 +197,174 @@
   },
   {
    "op": "create_build",
+   "args": {
+    "Name": "arena",
+    "OperatingSystem": "AMAZON_LINUX_2023"
+   },
+   "error": "InvalidRequestException"
+  },
+  {
+   "op": "create_build",
+   "args": {
+    "Name": "arena",
+    "Version": "1.0",
+    "OperatingSystem": "AMAZON_LINUX_2023",
+    "StorageLocation": {
+     "Bucket": "${buildBucket}",
+     "Key": "${buildKey}",
+     "RoleArn": "${buildRole}"
+    }
+   },
+   "save": {
+    "build": "Build.BuildId",
+    "buildArn": "Build.BuildArn"
+   },
+   "expect": {
+    "Build.Status": "READY",
+    "Build.SizeOnDisk": 0
+   }
+  },
+  {
+   "op": "describe_build",
+   "args": {
+    "BuildId": "${buildArn}"
+   },
+   "expect": {
+    "Build.Name": "arena"
+   }
+  },
+  {
+   "op": "list_builds",
+   "args": {
+    "Status": "READY"
+   },
+   "expect": {
+    "Builds#count": 1
+   }
+  },
+  {
+   "op": "update_build",
+   "args": {
+    "BuildId": "${build}",
+    "Version": "1.1"
+   },
+   "expect": {
+    "Build.Version": "1.1"
+   }
+  },
+  {
+   "op": "create_fleet",
+   "args": {
+    "Name": "lab",
+    "ComputeType": "ANYWHERE",
+    "Locations": [
+     {
+      "Location": "custom-home-lab"
+     }
+    ]
+   },
+   "save": {
+    "fleet": "FleetAttributes.FleetId"
+   },
+   "expect": {
+    "FleetAttributes.Status": "ACTIVE",
+    "LocationStates[0].Status": "ACTIVE"
+   }
+  },
+  {
+   "op": "create_fleet",
+   "args": {
+    "Name": "ec2",
+    "Locations": [
+     {
+      "Location": "custom-home-lab"
+     }
+    ]
+   },
+   "error": "InvalidRequestException"
+  },
+  {
+   "op": "describe_fleet_attributes",
+   "args": {
+    "FleetIds": [
+     "${fleet}"
+    ]
+   },
+   "expect": {
+    "FleetAttributes#count": 1,
+    "FleetAttributes[0].ComputeType": "ANYWHERE"
+   }
+  },
+  {
+   "op": "list_fleets",
    "args": {},
+   "expect": {
+    "FleetIds#count": 1
+   }
+  },
+  {
+   "op": "describe_fleet_location_attributes",
+   "args": {
+    "FleetId": "${fleet}"
+   },
+   "expect": {
+    "LocationAttributes[0].LocationState.Location": "custom-home-lab"
+   }
+  },
+  {
+   "op": "update_fleet_attributes",
+   "args": {
+    "FleetId": "${fleet}",
+    "Description": "home lab"
+   },
+   "expect": {
+    "FleetId": "${fleet}"
+   }
+  },
+  {
+   "op": "register_compute",
+   "args": {
+    "FleetId": "${fleet}",
+    "ComputeName": "box-1",
+    "IpAddress": "192.0.2.10",
+    "Location": "custom-home-lab"
+   },
+   "expect": {
+    "Compute.ComputeStatus": "Active"
+   }
+  },
+  {
+   "op": "describe_compute",
+   "args": {
+    "FleetId": "${fleet}",
+    "ComputeName": "box-1"
+   },
+   "expect": {
+    "Compute.IpAddress": "192.0.2.10"
+   }
+  },
+  {
+   "op": "list_compute",
+   "args": {
+    "FleetId": "${fleet}"
+   },
+   "expect": {
+    "ComputeList#count": 1
+   }
+  },
+  {
+   "op": "delete_location",
+   "args": {
+    "LocationName": "custom-home-lab"
+   },
+   "error": "InvalidRequestException"
+  },
+  {
+   "op": "create_game_session",
+   "args": {
+    "FleetId": "${fleet}",
+    "MaximumPlayerSessionCount": 2
+   },
    "error": "UnknownOperationException",
    "status": 501
   },
@@ -223,6 +390,20 @@
    "expect": {
     "Locations#count": 0
    }
+  },
+  {
+   "op": "list_builds",
+   "args": {},
+   "expect": {
+    "Builds#count": 0
+   }
+  },
+  {
+   "op": "list_fleets",
+   "args": {},
+   "expect": {
+    "FleetIds#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -245,6 +426,25 @@
    "expect": {
     "Alias.Description": "retired build"
    }
+  },
+  {
+   "op": "describe_compute",
+   "args": {
+    "FleetId": "${fleet}",
+    "ComputeName": "box-1"
+   },
+   "expect": {
+    "Compute.Location": "custom-home-lab"
+   }
+  },
+  {
+   "op": "describe_build",
+   "args": {
+    "BuildId": "${build}"
+   },
+   "expect": {
+    "Build.Version": "1.1"
+   }
   }
  ],
  "cleanup": [
@@ -252,6 +452,25 @@
    "op": "delete_alias",
    "args": {
     "AliasId": "${alias}"
+   }
+  },
+  {
+   "op": "deregister_compute",
+   "args": {
+    "FleetId": "${fleet}",
+    "ComputeName": "box-1"
+   }
+  },
+  {
+   "op": "delete_fleet",
+   "args": {
+    "FleetId": "${fleet}"
+   }
+  },
+  {
+   "op": "delete_build",
+   "args": {
+    "BuildId": "${build}"
    }
   },
   {
@@ -284,6 +503,13 @@
    "args": {},
    "expect": {
     "GameSessionQueues#count": 0
+   }
+  },
+  {
+   "op": "list_builds",
+   "args": {},
+   "expect": {
+    "Builds#count": 0
    }
   }
  ]
