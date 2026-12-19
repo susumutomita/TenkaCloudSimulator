@@ -126,6 +126,12 @@ type Config struct {
 	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
 	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
+
+	// ResourceExplorerInventory lists, inside the caller's read transaction,
+	// the resources held by native stores outside the catalog (S3, DynamoDB,
+	// IAM, EC2 network, Lambda and others) that Resource Explorer reports. Each
+	// type it returns must be one of ResourceExplorerNativeTypes.
+	ResourceExplorerInventory func(ctx context.Context, tx *sql.Tx) ([]InventoryResource, error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -150,6 +156,13 @@ type Config struct {
 	// EFS mount target inside the caller's transaction. Refusals are
 	// *EFSNetworkProblem.
 	EFSNetwork func(context.Context, *sql.Tx, EFSNetworkRequest) (EFSSubnet, error)
+	// ComprehendS3 reads or writes local S3 objects for Amazon Comprehend
+	// training and analysis with the request's data access role, inside the
+	// caller's transaction. Refusals are *ComprehendS3Error.
+	ComprehendS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// DMS is the trusted native IAM and S3 composition that runs a Database
+	// Migration Service full load between two local S3 endpoints.
+	DMS *DMSBridge
 }
 
 // binding joins one reviewed specification with its official model.
@@ -258,7 +271,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec != nil && spec.Model == "managedblockchain" {
-			if _, err := db.Exec(mbSchema); err != nil {
+			if _, err := db.Exec(mbSchema + mbProposalSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -279,6 +292,14 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "cloudsearch" {
 			if _, err := db.Exec(cloudSearchSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "opensearch" {
+			if _, err := db.Exec(openSearchSchema); err != nil {
+				return nil, err
+			}
+			if err := openSearchResume(db); err != nil {
 				return nil, err
 			}
 		}
@@ -396,6 +417,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == comprehendModel {
+			if _, err := db.Exec(comprehendSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "signer" {
 			if _, err := db.Exec(signerSchema); err != nil {
 				return nil, err
@@ -451,6 +477,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == fwModel {
 			if err := e.initFleetWise(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "fis" || spec.Model == "kinesis" {
+			if _, err := db.Exec(fisSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -626,6 +657,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == configModel {
+			if _, err := db.Exec(configSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "securitylake" {
+			if err := e.initSecurityLake(); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -664,6 +705,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 					return nil, fmt.Errorf("DevOps Guru insights file names Region %s, which the simulator does not serve", region)
 				}
 			}
+		}
+	}
+	if seen["dms"] {
+		if _, err := db.Exec(dmsSchema); err != nil {
+			return nil, err
 		}
 	}
 	if seen["dsql"] {
@@ -948,7 +994,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveMediaTailorPlayback(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveMediaTailorPlayback(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

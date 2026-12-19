@@ -3027,6 +3027,14 @@ class FormalGateTests(unittest.TestCase):
             'FleetWiseVehicles',
             'AppSyncResolverPath', 'AthenaQueryExecutions', 'AuditManagerAssessmentReport', 'CloudTrailEventHistory', 'CodeDeployDeployments', 'CodePipelineExecutions', 'DevOpsGuruInsights', 'EFSMountTargets', 'ElastiCacheSnapshotLifecycle', 'FraudDetectorVersions', 'KeyspacesTypeUse', 'MacieClassificationJob', 'MemoryDBClusterACL', 'SMSLocalSink', 'SecurityHubFindings', 'ServiceCatalogProvisioning', 'TransferServerPrincipals', 'VPCLatticeRequestPath',
             'IdentityCenterAssignments',
+            'ResourceExplorerNativeInventory',
+            'ManagedBlockchainProposals',
+            'ConfigRecording',
+            'FISExperimentFault',
+            'ComprehendClassification',
+            'SecurityLakeSubscribers',
+            'DMSFullLoadCheckpoint',
+            'OpenSearchDocumentStore',
             'PersonalizePopularity',
         })
 

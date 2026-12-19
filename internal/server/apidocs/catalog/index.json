@@ -324,7 +324,7 @@
  {
   "model": "comprehend",
   "official": 85,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "Amazon Comprehend"
  },
@@ -345,7 +345,7 @@
  {
   "model": "config",
   "official": 97,
-  "operations": 10,
+  "operations": 30,
   "protocol": "json",
   "title": "AWS Config"
  },
@@ -457,7 +457,7 @@
  {
   "model": "dms",
   "official": 119,
-  "operations": 20,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS Database Migration Service"
  },
@@ -569,7 +569,7 @@
  {
   "model": "fis",
   "official": 26,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Fault Injection Service"
  },
@@ -849,7 +849,7 @@
  {
   "model": "managedblockchain",
   "official": 27,
-  "operations": 19,
+  "operations": 27,
   "protocol": "rest-json",
   "title": "Amazon Managed Blockchain"
  },
@@ -989,7 +989,7 @@
  {
   "model": "opensearch",
   "official": 82,
-  "operations": 4,
+  "operations": 8,
   "protocol": "rest-json",
   "title": "Amazon OpenSearch Service"
  },
@@ -1192,7 +1192,7 @@
  {
   "model": "securitylake",
   "official": 31,
-  "operations": 4,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Security Lake"
  },
