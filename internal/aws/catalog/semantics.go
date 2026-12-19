@@ -24,6 +24,7 @@ type request struct {
 	// Elastic Beanstalk member.
 	erFailure        error
 	erGuarded        bool
+	odbGuarded       bool
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
@@ -69,6 +70,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, q.erFailure
 		}
 		return out, err
+	}
+	if q.b.spec.Model == odbModel && !q.odbGuarded {
+		q.odbGuarded = true
+		out, err := q.execute()
+		return out, q.odbErrorFields(err)
 	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {

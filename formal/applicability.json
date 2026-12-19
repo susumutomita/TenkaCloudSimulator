@@ -1,98 +1,98 @@
 {
   "version": 1,
-  "base_sha": "ec5b7b5d5dcd321a7c1fa50a30e089ebb32771c3",
+  "base_sha": "620169ae0811854b21227c64bc7719f5ab7f7879",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "222376f3c03c4d8bb29e270a71bfa95ed136ecc2ca4e31ec77448110bfec6be9",
+      "sha256": "3852d650b236d7f548f6b146cec277b1e825ea7310db377a74a7f02bec1ae97e",
       "disposition": "formal-infrastructure",
-      "reason": "#84: Adds tools/console/test/qbusiness-documents.test.mjs to the existing step that runs the native catalog service panel tests; no other workflow change.",
+      "reason": "#129: appends tools/console/test/odb-clusters.test.mjs to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "ee55881ed8b01f47381057b5998a992858ba12617090664885e49076dde41b2f",
+      "sha256": "1f67710ec3e40b112856acd07bb951a875d23a20730db9b9e7b3f3a4a5514ddc",
       "disposition": "documentation",
-      "reason": "#84: One line describing the Amazon Q Business document ingestion and retrieval that is served and the refused conversations.",
+      "reason": "#129: one bullet for Oracle Database@AWS linking docs/aws-oracle-database.md.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "fff6eaa3dc97494538aee96e0c05ede9c45b19142d0bd73ccf64b21a6525ee03",
+      "sha256": "c4c2e7b38576137f3c9ca775d5745113d5aa2f3c498daebe49ace94cc3e85b5b",
       "disposition": "documentation",
-      "reason": "#84: Regenerated service table carrying the new Amazon Q Business Bounds and bound operations.",
+      "reason": "#129: regenerated service table with the new ODB operations and Bounds.",
       "models": []
     },
     {
-      "path": "docs/aws-qbusiness.md",
-      "sha256": "6e69489b1bd1fb093e2109ead895c6bca8600a61eb45ee20430bd83a0c6ca710",
+      "path": "docs/aws-oracle-database.md",
+      "sha256": "da9d1b5106e31ed8dd8f81ea6922b5ce9b9f228cb4011022a9bd6a8963e77e81",
       "disposition": "documentation",
-      "reason": "#84: Documents the Amazon Q Business operations, ingestion and retrieval rules, limits, errors, IAM, upgrade behaviour and the reasons conversations are refused.",
+      "reason": "#129: public contract of the ODB network, Exadata infrastructure and VM cluster lifecycle, IAM, errors, limits, simulator choices and refused operations.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1cc2d1ff248462d143b799330253e2990940eb33f4cb0173c776c2c84aa08ffa",
+      "sha256": "ca002ac41c8845a8da26e67459955b0338e37b1b4500e2f98aae964e9491d1b7",
       "disposition": "documentation",
-      "reason": "#84: One Japanese paragraph on the Amazon Q Business document store, retrieval and refused conversations.",
+      "reason": "#129: one Japanese paragraph on the Oracle Database@AWS FAILED-only lifecycle.",
       "models": []
     },
     {
-      "path": "formal/QBusinessDocumentIndex.cfg",
-      "sha256": "9130c59a4f143d474a3416676efb32068913d358241ae40573d9a6b981214c8f",
+      "path": "formal/OdbClusterLifecycle.cfg",
+      "sha256": "da1d7fbd947efdbc92f8431b7dc01d1af58b0ee37ee872415e8e24a4d10eff51",
       "disposition": "modeled",
-      "reason": "#84: The configuration of QBusinessDocumentIndex: two Regions, three document IDs, one word, a limit of two, and its invariants.",
+      "reason": "#129: configuration of the ODB cluster model and every registered property.",
       "models": [
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "formal/QBusinessDocumentIndex.tla",
-      "sha256": "4936a6798ced6e28acd2570afafb3b28ebfd5e282b1030540d2f7b1760186615",
+      "path": "formal/OdbClusterLifecycle.tla",
+      "sha256": "34c0eb1dd08bedac1b6922698af0d3b75886832823f4c98849a22e57c070fefa",
       "disposition": "modeled",
-      "reason": "#84: The finite model of Amazon Q Business native indexes: whole-batch put and delete, the per-index limit, cascade on index deletion, Region isolation and source-backed search.",
+      "reason": "#129: finite model of networks, infrastructures and VM clusters: live parents, FAILED-only status, shared zone, host name uniqueness, client tokens, the limit and denial frames.",
       "models": [
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "a29b92474b68fafc19e9622349d0a9a90fa3caa456ca02ccda95c4e23e987944",
+      "sha256": "dbe44211a95f083080677ed78ca002c17892f305708282e55f61400b3e0b649f",
       "disposition": "formal-infrastructure",
-      "reason": "#84: Registers QBusinessDocumentIndex with its properties, limits, source scope and twelve mutants; no other model changes.",
+      "reason": "#129: registers OdbClusterLifecycle with its properties, limits, source scope and nine mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "f30044d32c8e60ce1e0d5dc47467b94bebd149e1b0bbe1a1b494f8d54e1154c4",
+      "sha256": "534439b9ab4e04f203f5823968c5f3462e57e122a94d094145c98f244af8fe3b",
       "disposition": "modeled",
-      "reason": "#84: Creates the Amazon Q Business document table when the service is bound; start-up stores no row and other services are unchanged.",
+      "reason": "#129: adds odb to the models whose API reference documents AccessDeniedException as HTTP 400.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1169,26 +1169,136 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "EVSEnvironments",
           "properties": [
             "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "SocialMessagingLink",
+          "properties": [
+            "TypeOK",
+            "TokenSingleUse",
+            "NumberLinkedOncePerRegion",
+            "WABAQuota",
+            "PendingBound",
+            "RegionBoundToken",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "FirewallManagerShieldPolicy",
+          "properties": [
+            "TypeOK",
+            "RefusedWriteFrame",
+            "NoInheritedPolicy",
+            "DisassociationClears",
+            "RemediationProtects",
+            "OnlyScopedRemediationProtects",
+            "ComplianceOnRead"
+          ],
+          "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "DetectiveMembership",
+          "properties": [
+            "TypeOK",
+            "MembersNeedGraph",
+            "QuotaHeld",
+            "InvitedIsInLedger",
+            "AdministratorIsNoMember",
+            "DeniedFrame",
+            "StorageFailureFrame",
+            "RegionFrame",
+            "RepeatedCreateFrame",
+            "KeptMember"
+          ],
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
+        },
+        {
+          "id": "OdbClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/qbusiness.json",
-      "sha256": "1f902d597fb4deb764bc6b58fc37f5de31396f394a93eca1951cab654e959245",
+      "path": "internal/aws/catalog/models/odb.json",
+      "sha256": "2137abc1a5580ef3e7821cd53aef298bd6743ca0b57cdff25497301358eb47ac",
       "disposition": "modeled",
-      "reason": "#84: Regenerated official shapes for the newly bound Amazon Q Business operations from the pinned botocore model.",
+      "reason": "#129: regenerated official shapes for the newly bound VM cluster operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1210,92 +1320,92 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/qbusiness_documents.go",
-      "sha256": "24815d5f87f778d892751925864d3619704a46638ca047338b120f7e7c34c8e9",
+      "path": "internal/aws/catalog/odb.go",
+      "sha256": "e3ae2e8798296ce1bb910cfbf822813be9f357e863b173dc8c6088ccb133c8dc",
       "disposition": "modeled",
-      "reason": "#84: Stores documents per index ARN, authorizes the application and index ARNs, refuses a whole invalid, denied or over-limit batch, deletes synchronously and lists in creation order, as QBusinessDocumentIndex models.",
+      "reason": "#129: native VM cluster and Autonomous VM cluster handlers, FAILED status, zone and host name rules, client tokens, dependent IAM actions, in-use delete checks and modeled error members.",
       "models": [
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/qbusiness_search.go",
-      "sha256": "a381800bace39965609b57a7a008f29d8f3c338480fa7af1c5c0bf342a4a1070",
+      "path": "internal/aws/catalog/odb_test.go",
+      "sha256": "b356dfb1468d26aee27ae7a183675be3a86f58c9636eee17b2c2a692795867eb",
       "disposition": "modeled",
-      "reason": "#84: Returns passages only from documents stored in the index the retriever names in this Region, as SourceBacked and RegionIsolation model; the ranking is abstracted.",
+      "reason": "#129: wire, refusal, IAM allow/deny/explicit deny, token, paging, Region, limit, in-use, restart, legacy row, concurrency and storage fault tests.",
       "models": [
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/qbusiness_test.go",
-      "sha256": "680fd7cc670481759ff910f69fdc284a7845ca9735cd85e96ba5d11aa525aaa1",
+      "path": "internal/aws/catalog/openapi_test.go",
+      "sha256": "78e8ccf1a768fca30729e83c4b093cbd8824f1378209530217031c0d571ba937",
       "disposition": "modeled",
-      "reason": "#84: Tests whole-batch refusal without writes, the limit, cascade, Region isolation, authorization before disclosure, restart and retrieval that the model checks.",
+      "reason": "#129: the expected list of models with a 400 denial now includes odb.",
       "models": [
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "4af81525805df2e7f5b4476feb6769f30f5d12afb600331554014d9516160c74",
+      "sha256": "34decc9efd0837d89ea4b39632e136f6862e77980a5d2eab9afd433a43b083ed",
       "disposition": "modeled",
-      "reason": "#84: Lets Amazon Q Business errors carry modeled members (resourceId, resourceType, reason); other services are unchanged.",
+      "reason": "#129: adds odb to the models whose modeled error members are written, with the same reason default as EVS.",
       "models": [
         {
           "id": "SecurityIRCases",
@@ -1354,26 +1464,26 @@
           "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "8eb9669c39329a43db60c5477a4fcad0155aeddf56dddade4f6a67126907ac2c",
+      "sha256": "463c740238ac56e981f8443ce3684449df5c8d9861bc2f39fff551ad6b0bced1",
       "disposition": "modeled",
-      "reason": "#84: Regenerated selection adding BatchPutDocument, BatchDeleteDocument, ListDocuments and SearchRelevantContent to qbusiness only.",
+      "reason": "#129: regenerated selection with the eight VM cluster operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2260,26 +2370,149 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "EVSEnvironments",
           "properties": [
             "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "SocialMessagingLink",
+          "properties": [
+            "TypeOK",
+            "TokenSingleUse",
+            "NumberLinkedOncePerRegion",
+            "WABAQuota",
+            "PendingBound",
+            "RegionBoundToken",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "FirewallManagerShieldPolicy",
+          "properties": [
+            "TypeOK",
+            "RefusedWriteFrame",
+            "NoInheritedPolicy",
+            "DisassociationClears",
+            "RemediationProtects",
+            "OnlyScopedRemediationProtects",
+            "ComplianceOnRead"
+          ],
+          "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "DetectiveMembership",
+          "properties": [
+            "TypeOK",
+            "MembersNeedGraph",
+            "QuotaHeld",
+            "InvitedIsInLedger",
+            "AdministratorIsNoMember",
+            "DeniedFrame",
+            "StorageFailureFrame",
+            "RegionFrame",
+            "RepeatedCreateFrame",
+            "KeptMember"
+          ],
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
+        },
+        {
+          "id": "OdbClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_business.go",
-      "sha256": "39356f8fc30a21771bc7785d71c4ce1ce84b9fb93a0c55068f713d23a065edf7",
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "f4addbdc9dbdd84cc82def930f1e1eaab27ef2a985921a301c75db031869a8e2",
       "disposition": "modeled",
-      "reason": "#84: Binds the Amazon Q Business document and search operations, authorizes index and retriever operations on the application ARN too, reports legacy CREATING rows as ACTIVE and states the Bounds.",
+      "reason": "#129: routes odb requests through odbErrorFields so refusals carry their modeled members; no other service changes.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2301,6 +2534,54 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
+          "id": "ECSTaskRevisionLifecycle",
+          "properties": [
+            "CommitRequiresAdmission",
+            "HistoryImmutable",
+            "RevisionIdentity",
+            "CleanupExact",
+            "TypeOK"
+          ],
+          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
+        },
+        {
+          "id": "SARPolicyAuthorizationTarget",
+          "properties": [
+            "TypeOK",
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
+          ],
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
+        },
+        {
+          "id": "RDSPrivatePostgresTopology",
+          "properties": [
+            "TypeOK",
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
+          ],
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
+        },
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "TypeOK",
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
+        },
+        {
           "id": "ServiceQuotaDiscovery",
           "properties": [
             "TypeOK",
@@ -2312,13 +2593,587 @@
           "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
         },
         {
-          "id": "RePostAccessBoundary",
+          "id": "ServiceQuotaRequests",
           "properties": [
             "TypeOK",
-            "OnlyAuthorizedWrite",
-            "RolesBelongToASpace"
+            "Admissions",
+            "CommitFrame",
+            "StoredFields",
+            "Capacity",
+            "Visibility",
+            "Lookup",
+            "PageScope",
+            "PrivateStage",
+            "ContenderFrame",
+            "RestartFrame"
           ],
-          "limits": "Checks that a role change is accepted only for an authorized, existing space and that roles go with their space. Accessor identifiers, role names, administrators, channels, Regions, limits, wire shapes, atomicity under storage faults, restart and the real IAM evaluator require the native and SDK tests."
+          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
+        },
+        {
+          "id": "CodeCommitGitReferences",
+          "properties": [
+            "TypeOK",
+            "AtomicVisibility",
+            "PeerFrame",
+            "LegacyMetadataPreserved",
+            "CASExpectedParent",
+            "DefaultBranchCorrect",
+            "ForkIsolation",
+            "HistoryRetained",
+            "LifetimeIsolation",
+            "ReferenceIntegrity",
+            "ReadExact"
+          ],
+          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
+        },
+        {
+          "id": "SESLocalDomainProof",
+          "properties": [
+            "TypeOK",
+            "ReadCurrentProof",
+            "Rights",
+            "RefusalFrame",
+            "ReadRestartFrame",
+            "PeerIdentityFrame",
+            "FreshGeneration",
+            "DeleteFrame",
+            "AbortVisible",
+            "PhysicalZoneCapture",
+            "DNSWriteFrame"
+          ],
+          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
+        },
+        {
+          "id": "SESLocalMailbox",
+          "properties": [
+            "TypeOK",
+            "Publication",
+            "ContentBinding",
+            "UnpublishedFrame",
+            "Admission",
+            "NoFalseAck",
+            "Capacity",
+            "Deletion",
+            "ReadProjection"
+          ],
+          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
+        },
+        {
+          "id": "KinesisVideoRetention",
+          "properties": [
+            "TypeOK",
+            "ReplyKind",
+            "FragmentNumber",
+            "FragmentTimecode",
+            "RefusedFrame",
+            "RetentionVersion",
+            "ReturnedMedia",
+            "RetainedRows",
+            "PeerRows"
+          ],
+          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "TypeOK",
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "TimestreamRecordLifecycle",
+          "properties": [
+            "TypeOK",
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
+          ],
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "TypeOK",
+            "DeletionGuard",
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "RejectedUnchanged"
+          ],
+          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "TypeOK",
+            "CreationHistory",
+            "FailedWriteFrame",
+            "NameOnly",
+            "CompleteReplacement",
+            "OneAlternate",
+            "LocalRead",
+            "PrivateRead",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "ConductorPricingMembership",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "Admission",
+            "ReverseCoherent",
+            "CountsCoherent",
+            "CreateReceipt",
+            "ReplayReply"
+          ],
+          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
+        },
+        {
+          "id": "ConductorGroupBilling",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "GroupAdmission",
+            "MembershipCoherent",
+            "ChargeAdmission",
+            "ReplayOutcome",
+            "DailyObservations",
+            "ReadOnly",
+            "ResultVisible",
+            "ExactBase",
+            "ExactPrice",
+            "ExactMargin"
+          ],
+          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ARCSafetyRules",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AtomicApply",
+            "AssertionGuard",
+            "GateGuard",
+            "WaitGuard"
+          ],
+          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+        },
+        {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        },
+        {
+          "id": "ServerlessRepoVersions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "AtomicCreate",
+            "NoDuplicates",
+            "BoundedVersions",
+            "NoOrphans",
+            "LatestIsNewest"
+          ],
+          "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "EventBridgeRouting",
+          "properties": [
+            "TypeOK",
+            "TargetCap",
+            "NoOrphanTargets",
+            "QueueHoldsDelivered",
+            "RecordsCoverAttempts",
+            "FailedNeverDelivered",
+            "OnlyEnabledRoutes",
+            "OnlyMatchingRoutes"
+          ],
+          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        },
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "TypeOK",
+            "WriteOnlyWhenRunning",
+            "RefusedWriteFrame",
+            "PendingAppliedAtReboot",
+            "NameReuseAfterDeletion",
+            "ReadMatchesClock",
+            "ConfigurationInUse"
+          ],
+          "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
+        },
+        {
+          "id": "MWAAEnvironmentRules",
+          "properties": [
+            "TypeOK",
+            "CapacityOrdered",
+            "ClassSchedulers",
+            "FailedWriteFrame",
+            "RegionIsolation",
+            "RegionLimit",
+            "StatusStaysCreating",
+            "DeleteRemoves",
+            "VersionFamilyStable"
+          ],
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+        },
+        {
+          "id": "AppRunnerServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "DeleteIsFinal",
+            "DocumentedTransitions",
+            "WindowRespected",
+            "ConfigInUseProtected",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+        },
+        {
+          "id": "CloudSearchIndex",
+          "properties": [
+            "TypeOK",
+            "DeployOnlyByIndex",
+            "RefusedUploadChangesNothing",
+            "AdmittedUpload",
+            "SearchSeesDeployedOnly",
+            "StaleEndpointRefused",
+            "RecreatedDomainEmpty"
+          ],
+          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
+        },
+        {
+          "id": "EntityResolutionMatching",
+          "properties": [
+            "TypeOK",
+            "SameKeySameGroup",
+            "IsolatedStaysAlone",
+            "GroupIsEarliest",
+            "RefusalFrame",
+            "ResubmitFrame",
+            "RecordCap",
+            "NoDanglingSchema",
+            "DeleteClears",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "AppFabricResources",
+          "properties": [
+            "TypeOK",
+            "ParentsExist",
+            "DestinationsHaveIngestion",
+            "NoDanglingAuthorizationDelete",
+            "AuthorizationNeverConnected",
+            "IngestionStaysDisabled",
+            "DestinationQuota",
+            "CredentialsNotStored"
+          ],
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "DataExchangeAssets",
+          "properties": [
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
+          ],
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         },
         {
           "id": "B2BITransformerJob",
@@ -2334,70 +3189,381 @@
           "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "SavingsPlanPurchase",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "OnlyCatalogOfferings",
+            "TokenOnce",
+            "DeletedBeforeStart",
+            "ReturnWindow",
+            "ReturnLimit",
+            "StoredStateOnlyByRequests"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ManagedFlinkApplications",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "PeerFrame",
+            "StaleNeverCommits",
+            "CreateStartsAtOne",
+            "UpdateAdvancesByOne",
+            "DeleteNeedsMatchingStamp",
+            "DeleteRemovesVersions",
+            "VersionsContiguous"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
+        },
+        {
+          "id": "BeanstalkEnvironmentDeployments",
+          "properties": [
+            "TypeOK",
+            "NeverHealthy",
+            "FailedUpdateKeepsVersion",
+            "RefusedFrame",
+            "OnlyReadyChanges",
+            "OnlyLegitimateChanges",
+            "FailureNotEarly",
+            "TerminatedUnlisted",
+            "FailureAtWindowEnd",
+            "RegionIsolation",
+            "StatusChangesAtWindowEnd",
+            "OnlyStartAndOutcomeEvents"
+          ],
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request and that an accepted request records only its start event and that one outcome event, that the status leaves Launching, Updating or Terminating exactly when that outcome event becomes due, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        },
+        {
+          "id": "ManagedBlockchainFabric",
+          "properties": [
+            "TypeOK",
+            "NodeLimit",
+            "NoOrphans",
+            "FailedWriteFrame",
+            "CascadeDelete",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
+          "id": "ResourceShareInvitations",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "InvitationMatchesAssociation",
+            "ForeignInvitationUnanswered",
+            "AnswerOnce",
+            "PendingQuota"
+          ],
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+        },
+        {
+          "id": "AWSLicenseManagerAssociations",
+          "properties": [
+            "TypeOK",
+            "FailedUpdateFrame",
+            "NoOrphanAssociation",
+            "SameRegion",
+            "CountableInstances",
+            "PerResourceQuota",
+            "HardLimitAdmission",
+            "DisabledServesNoInstance",
+            "DurableRestart"
+          ],
+          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
+        },
+        {
+          "id": "UserNotificationsDelivery",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "MatchOnly",
+            "RegionalRead",
+            "RetainedRead",
+            "CompleteRead",
+            "Cascade",
+            "RuleQuota"
+          ],
+          "limits": "The finite model checks that a CodeCommit change notifies exactly the live non-aggregating configurations with a matching CodeCommit rule in the Region of the change, that reads return exactly the retained notifications of the requested Region, that deletion removes rules and notifications, the per-configuration rule quota and that refused writes change nothing. It abstracts the HTTP wire, SQLite, IAM, event patterns, channels, paging, the per-Region notification cap and other quotas, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "BackupRecoveryPoints",
+          "properties": [
+            "TypeOK",
+            "SnapshotCopy",
+            "RestoreFromCopy",
+            "FailedRestoreFrame",
+            "DeleteKeepsTables",
+            "RetentionOnRead",
+            "VaultGuard",
+            "DeniedFrame",
+            "RefusedFrame",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that a recovery point keeps the copy taken at backup time, that a restore writes that copy into a new table or changes nothing, that deleting a recovery point never touches a table, that a read at or after DeleteAt reports nothing, that a vault with a retained recovery point is never deleted, that denied and refused requests change nothing, and that a request in one Region leaves the other Region unchanged. It abstracts the HTTP wire, SQLite, plans, selections, jobs, paging, idempotency, tags, record limits and cold storage, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "LaunchWizardDeployments",
+          "properties": [
+            "TypeOK",
+            "ActiveQuotaPerRegion",
+            "OnlyValidSpecifications",
+            "OnlyAuthorizedWrites",
+            "DryRunStoresNothing",
+            "NeverProvisioned",
+            "CleanupRemovesEvents",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "MarketplaceChangeSets",
+          "properties": [
+            "TypeOK",
+            "LockExclusive",
+            "OpenQuota",
+            "OnlySucceededApplied",
+            "CancelledBeforeDue",
+            "SettledAtDue",
+            "TerminalStable"
+          ],
+          "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code."
+        },
+        {
+          "id": "DataSyncExecutions",
+          "properties": [
+            "TypeOK",
+            "OneLaunching",
+            "WritesOnlyFromSuccess",
+            "SuccessWrote",
+            "RunsAfterDelay",
+            "QueueBounded",
+            "FifoLaunch",
+            "QueueingDisabledNeverQueued"
+          ],
+          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
+        },
+        {
+          "id": "OdbClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_business_test.go",
-      "sha256": "483b75a9864a6b08717cfad543a86c43a916830b7e4d923fe2c975341f6d688c",
+      "path": "internal/aws/catalog/services_data.go",
+      "sha256": "6d01058c8a8779ed25f3b1c1e665578623bcd26320a41d481ce025d00b3dd085",
       "disposition": "modeled",
-      "reason": "#84: Updates the Amazon Q Business lifecycle test to ACTIVE statuses and the 501 for conversations.",
+      "reason": "#129: binds the VM cluster operations, FAILED generation and legacy status projection, TagOnCreate, documented page size, subnet size and display name checks, in-use deletes and new Bounds.",
       "models": [
         {
-          "id": "RePostAccessBoundary",
+          "id": "CatalogResourceLifecycle",
           "properties": [
             "TypeOK",
-            "OnlyAuthorizedWrite",
-            "RolesBelongToASpace"
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
           ],
-          "limits": "Checks that a role change is accepted only for an authorized, existing space and that roles go with their space. Accessor identifiers, role names, administrators, channels, Regions, limits, wire shapes, atomicity under storage faults, restart and the real IAM evaluator require the native and SDK tests."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "B2BITransformerJob",
+          "id": "TimestreamRecordLifecycle",
           "properties": [
             "TypeOK",
-            "AcceptedOnlyIfPermitted",
-            "RefusedStartFrame",
-            "FailedJobNoOutput",
-            "OutputFromInput",
-            "ReadScope",
-            "Retention"
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "FirehoseS3Delivery",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "TypeOK",
+            "WriteOnlyWhenRunning",
+            "RefusedWriteFrame",
+            "PendingAppliedAtReboot",
+            "NameReuseAfterDeletion",
+            "ReadMatchesClock",
+            "ConfigurationInUse"
+          ],
+          "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
+        },
+        {
+          "id": "BackupRecoveryPoints",
+          "properties": [
+            "TypeOK",
+            "SnapshotCopy",
+            "RestoreFromCopy",
+            "FailedRestoreFrame",
+            "DeleteKeepsTables",
+            "RetentionOnRead",
+            "VaultGuard",
+            "DeniedFrame",
+            "RefusedFrame",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that a recovery point keeps the copy taken at backup time, that a restore writes that copy into a new table or changes nothing, that deleting a recovery point never touches a table, that a read at or after DeleteAt reports nothing, that a vault with a retained recovery point is never deleted, that denied and refused requests change nothing, and that a request in one Region leaves the other Region unchanged. It abstracts the HTTP wire, SQLite, plans, selections, jobs, paging, idempotency, tags, record limits and cold storage, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "OdbClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "2b6cf58ce595306867265b3ac5f13316c46c373da031f3f1022f95534efd0979",
+      "sha256": "76eb033f8c535d6ba361353764ba41c325a01bb55b880740b759b3337d5eb54c",
       "disposition": "modeled",
-      "reason": "#84: Regenerated API reference index for the newly bound Amazon Q Business operations; no model behaviour changes.",
+      "reason": "#129: regenerated API reference index.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2651,21 +3817,34 @@
             "CredentialsNotStored"
           ],
           "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/qbusiness.json",
-      "sha256": "8460ff6b782c32629cdfa2901464f3fb1cb457057b0d4d65dc65d5aa0bab83c7",
+      "path": "internal/server/apidocs/catalog/odb.json",
+      "sha256": "a591ea91004e0d14802038084a1dc7306a32ed6c51860700c554d5cb03def1f8",
       "disposition": "presentation",
-      "reason": "#84: Regenerated Amazon Q Business API reference for BatchPutDocument, BatchDeleteDocument, ListDocuments and SearchRelevantContent.",
+      "reason": "#129: regenerated API reference for the ODB operations, including the 400 denial.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "b2f094ad552c3f6a9ad6bd354e882cf90e963c67c4dbaccea94a964b81c9445f",
+      "sha256": "79c8a8d8f59d36c40016dd469237b257113493027c10cab5adba10d686177aa7",
       "disposition": "modeled",
-      "reason": "#84: Rebuilt console bundle including the Amazon Q Business documents panel.",
+      "reason": "#129: regenerated console bundle with the VM cluster panel.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -4112,84 +5291,137 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "EVSEnvironments",
           "properties": [
             "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2c469bd3a863b14f1556a38c46478bdabb734ede5fc1a6b89c97cf5424750d0b",
+      "sha256": "13e2c8cf677279883972966eb9e909d5e12f1c0c059a8c0c960761fe75f1b5a0",
       "disposition": "formal-infrastructure",
-      "reason": "#84: Requires the QBusinessDocumentIndex base model, invariants, mutants and source scope; no other gate change.",
+      "reason": "#129: appends the base invariants, required mutants and source scope of OdbClusterLifecycle.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "7a92407a80eb9c7b269331babb2ac99b4e020d98cf5d93f8e31ec6470ef2af5e",
+      "sha256": "43d225e0f58cf71704506e966a83ce6d169d2636e01a79d634a5bb736a92a4a6",
       "disposition": "formal-infrastructure",
-      "reason": "#84: Adds QBusinessDocumentIndex to the expected registry ids.",
+      "reason": "#129: adds OdbClusterLifecycle to the expected registry ids.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/qbusiness.json",
-      "sha256": "cb45bb3f8056eb182db49464c28965cd059e76777c8ecfdcebff9804790a61f1",
+      "path": "test/e2e/catalog_fixtures/odb.json",
+      "sha256": "6b8b10d6d98a4456c968ae2a01a1c64c9dcf0b8f30781a2f54b885c360b79db3",
       "disposition": "modeled",
-      "reason": "#84: Adds put, list, search, a refused PDF batch, a search after restart and a delete to the Amazon Q Business SDK fixture.",
+      "reason": "#129: fixture expects FAILED resources, adds VM cluster and Autonomous VM cluster steps, refusals, restart checks and the 400 denial.",
       "models": [
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
-      "path": "test/e2e/qbusiness_retrieval.py",
-      "sha256": "e710a71da4223e8ada0ba6c35a1e43c65c44b64ffa8c13aa7feff20b926f6aa7",
+      "path": "test/e2e/odb_clusters.py",
+      "sha256": "02919e05f23fc5b2b237570f2b7afcb381f60df74459f49e1cafeef25a0af8e9",
       "disposition": "modeled",
-      "reason": "#84: Drives the ingestion and retrieval workflow QBusinessDocumentIndex models for two teams with boto3, denial, restart and cleanup; run by hand.",
+      "reason": "#129: boto3 workflow with two teams, paging, refusals, restart and cleanup, run by hand.",
       "models": [
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "OdbClusterLifecycle",
           "properties": [
             "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "ClustersHaveLiveParents",
+            "NeverProvisioned",
+            "SameZone",
+            "HostUnique",
+            "TokenOnce",
+            "ClusterLimit",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "319deab12d88c6b1c267142cd5dad2e2fc7c01fbeb15164a25324724bdb0e46f",
+      "sha256": "596bf02e74748ff3a413519a6b93914a1fadc650d6586cb79bd54265f05ef515",
       "disposition": "modeled",
-      "reason": "#84: Rebuilt console bundle digest.",
+      "reason": "#129: regenerated bundle digests.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -4907,26 +6139,79 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "EVSEnvironments",
           "properties": [
             "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "d4db9e2e25a85a5bcb2b7857ea8ae27e4323a77601b692bf2c86b674e71ba63a",
+      "sha256": "21405eb20fdd9158e3b4f7d2de526423c5e754ddfca10e6be463f4c2c195ae42",
       "disposition": "modeled",
-      "reason": "#84: Rebuilt console bundle inputs including the Amazon Q Business panel sources.",
+      "reason": "#129: regenerated bundle inputs including the VM cluster panel sources.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5644,26 +6929,79 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "EVSEnvironments",
           "properties": [
             "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d6c58fa04c692c1ec3801f62ec5a8030ef2fc01745741dbd59de16fdf6f870fa",
+      "sha256": "625ff86730f4e2d211c50eb5477d9256fbf78a53447e97d50bfc8cb585bfbc24",
       "disposition": "modeled",
-      "reason": "#84: Shows the Amazon Q Business documents panel when the service binds its document and search operations; other panels are unchanged.",
+      "reason": "#129: registers the Oracle Database@AWS VM cluster panel.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -6467,86 +7805,94 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "QBusinessDocumentIndex",
+          "id": "EVSEnvironments",
           "properties": [
             "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/src/qbusiness-documents.jsx",
-      "sha256": "24f182d5c11f3d38a29c8d2574a5b1d618f9d355837ac600c865303d752919fa",
-      "disposition": "modeled",
-      "reason": "#84: Console panel that lists, puts and deletes documents and searches through the native operations the model covers.",
-      "models": [
-        {
-          "id": "QBusinessDocumentIndex",
-          "properties": [
-            "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
-          ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
-        }
-      ]
+      "path": "tools/console/src/odb-clusters.jsx",
+      "sha256": "5096d96d596d11581b559ddfef7bfbaf0358743c2d533abd8519f1063badfb24",
+      "disposition": "presentation",
+      "reason": "#129: console panel listing VM clusters and Autonomous VM clusters with nextToken, status and reason, with deletes and per-list errors.",
+      "models": []
     },
     {
-      "path": "tools/console/src/qbusiness-documents.mjs",
-      "sha256": "086e8bddfb3d8ffe26e8ebfbde9187ce8c9aa3e08839ff64fa3f0675e1640938",
-      "disposition": "modeled",
-      "reason": "#84: Console controller whose per-section generations drop responses for an earlier selection; it calls the modeled operations.",
-      "models": [
-        {
-          "id": "QBusinessDocumentIndex",
-          "properties": [
-            "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
-          ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
-        }
-      ]
+      "path": "tools/console/src/odb-clusters.mjs",
+      "sha256": "2173743c8a4fe16e3da22ccbf5fb42415dc4540e161bd93ced577558559aafe6",
+      "disposition": "presentation",
+      "reason": "#129: pure helpers of the VM cluster panel.",
+      "models": []
     },
     {
-      "path": "tools/console/test/qbusiness-documents.test.mjs",
-      "sha256": "815a8f28e492f784902f2317b33c9426ea940ab1d35f27d435ba69521f18f307",
-      "disposition": "modeled",
-      "reason": "#84: Console unit test of paging, write and search requests and of dropping late responses for an earlier selection.",
-      "models": [
-        {
-          "id": "QBusinessDocumentIndex",
-          "properties": [
-            "TypeOK",
-            "RegionIsolation",
-            "WithinLimit",
-            "CascadeDelete",
-            "RefusedBatchFrame",
-            "WholeBatch",
-            "RemovedBatch",
-            "SourceBacked"
-          ],
-          "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation."
-        }
-      ]
+      "path": "tools/console/test/odb-clusters.test.mjs",
+      "sha256": "35e0a27a3851b14b77b0e74a774ae2ddf02eceaf51507310747b7f5885a156f0",
+      "disposition": "presentation",
+      "reason": "#129: unit tests of the panel helpers: paging, empty bodies, per-list errors and late answers for another Region.",
+      "models": []
     }
   ]
 }

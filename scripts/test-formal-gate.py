@@ -3070,6 +3070,7 @@ class FormalGateTests(unittest.TestCase):
             'AppStreamProvisioning',
             'SecureBrowserAssociations',
             'QBusinessDocumentIndex',
+            'OdbClusterLifecycle',
         })
 
         for model in registry['models']:
