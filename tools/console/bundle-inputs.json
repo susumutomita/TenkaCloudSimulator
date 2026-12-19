@@ -40914,6 +40914,82 @@
       ],
       "format": "esm"
     },
+    "src/opensearch.mjs": {
+      "bytes": 3130,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/opensearch.jsx": {
+      "bytes": 10690,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/opensearch.mjs",
+          "kind": "import-statement",
+          "original": "./opensearch.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/dataexchange-assets.mjs": {
       "bytes": 5450,
       "imports": [],
@@ -46225,7 +46301,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 107482,
+      "bytes": 107755,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46506,6 +46582,11 @@
           "path": "src/cloudsearch-domain.jsx",
           "kind": "import-statement",
           "original": "./cloudsearch-domain.jsx"
+        },
+        {
+          "path": "src/opensearch.jsx",
+          "kind": "import-statement",
+          "original": "./opensearch.jsx"
         },
         {
           "path": "src/dataexchange-assets.jsx",
@@ -50588,7 +50669,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62789
+          "bytesInOutput": 62790
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -52061,7 +52142,7 @@
           "bytesInOutput": 0
         },
         "src/azure-blob.jsx": {
-          "bytesInOutput": 33518
+          "bytesInOutput": 33523
         },
         "src/azure-blob.css": {
           "bytesInOutput": 0
@@ -52217,7 +52298,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 70495
+          "bytesInOutput": 70688
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -52488,6 +52569,12 @@
         },
         "src/cloudsearch-domain.mjs": {
           "bytesInOutput": 1985
+        },
+        "src/opensearch.jsx": {
+          "bytesInOutput": 7954
+        },
+        "src/opensearch.mjs": {
+          "bytesInOutput": 1494
         },
         "src/dataexchange-assets.jsx": {
           "bytesInOutput": 7847
@@ -53033,7 +53120,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4392498
+      "bytes": 4402145
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
