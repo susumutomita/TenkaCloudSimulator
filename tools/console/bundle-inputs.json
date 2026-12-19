@@ -38089,6 +38089,87 @@
       ],
       "format": "esm"
     },
+    "src/fis-experiments.mjs": {
+      "bytes": 5357,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/fis-experiments.jsx": {
+      "bytes": 11049,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/fis-experiments.mjs",
+          "kind": "import-statement",
+          "original": "./fis-experiments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/b2bi-jobs.mjs": {
       "bytes": 2434,
       "imports": [],
@@ -46007,7 +46088,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 106600,
+      "bytes": 106883,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46078,6 +46159,16 @@
           "path": "src/athena-queries.jsx",
           "kind": "import-statement",
           "original": "./athena-queries.jsx"
+        },
+        {
+          "path": "src/fis-experiments.jsx",
+          "kind": "import-statement",
+          "original": "./fis-experiments.jsx"
+        },
+        {
+          "path": "src/fis-experiments.mjs",
+          "kind": "import-statement",
+          "original": "./fis-experiments.mjs"
         },
         {
           "path": "src/b2bi-jobs.jsx",
@@ -51831,7 +51922,7 @@
           "bytesInOutput": 553
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 23489
+          "bytesInOutput": 23491
         },
         "src/azure-arm-nsg-rules.jsx": {
           "bytesInOutput": 2959
@@ -51840,10 +51931,10 @@
           "bytesInOutput": 1845
         },
         "src/azure-arm-key-vault-network.jsx": {
-          "bytesInOutput": 1799
+          "bytesInOutput": 1800
         },
         "src/azure-arm-key-vault-network.mjs": {
-          "bytesInOutput": 742
+          "bytesInOutput": 744
         },
         "src/azure-arm-cosmos-regions.jsx": {
           "bytesInOutput": 2014
@@ -51969,7 +52060,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 70119
+          "bytesInOutput": 70249
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -52018,6 +52109,12 @@
         },
         "src/athena-queries.mjs": {
           "bytesInOutput": 4375
+        },
+        "src/fis-experiments.jsx": {
+          "bytesInOutput": 8137
+        },
+        "src/fis-experiments.mjs": {
+          "bytesInOutput": 2814
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4529
@@ -52767,7 +52864,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4359895
+      "bytes": 4370981
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
