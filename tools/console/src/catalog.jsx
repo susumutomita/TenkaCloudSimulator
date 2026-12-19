@@ -91,6 +91,8 @@ import {ecsOperations} from './ecs-workloads.mjs';
 import {appRunnerOperations} from './apprunner-services.mjs';
 import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
+import IoTCertificates from './iot-certificates.jsx';
+import {iotCertificateOperations} from './iot-certificates.mjs';
 import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
 import GlobalAcceleratorListeners from './global-accelerator.jsx';
@@ -1121,6 +1123,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {pushPanel(service) && <PushMessaging key={region} region={region} request={request} t={t}/>}
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
+   {service.model==='iot' && iotCertificateOperations.every(op=>service.operations.includes(op)) && <IoTCertificates key={region} region={region} request={request}/>}
    {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
    {service.model==='opensearch' && ['DescribeDomain','CreateIndex','GetIndex','UpdateIndex','DeleteIndex'].every(op=>service.operations.includes(op)) && <OpenSearchIndexes key={region} region={region} request={request}/>}
    {service.model==='eks' && eksPanelOperations.every(op=>service.operations.includes(op)) && <EKSClusters key={region} region={region} request={request}/>}

@@ -42659,6 +42659,92 @@
       ],
       "format": "esm"
     },
+    "src/iot-certificates.mjs": {
+      "bytes": 6352,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/iot-certificates.jsx": {
+      "bytes": 11533,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/iot-certificates.mjs",
+          "kind": "import-statement",
+          "original": "./iot-certificates.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/incident-manager.mjs": {
       "bytes": 5760,
       "imports": [],
@@ -48732,7 +48818,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 118004,
+      "bytes": 118290,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49183,6 +49269,16 @@
           "path": "src/xray-traces.jsx",
           "kind": "import-statement",
           "original": "./xray-traces.jsx"
+        },
+        {
+          "path": "src/iot-certificates.jsx",
+          "kind": "import-statement",
+          "original": "./iot-certificates.jsx"
+        },
+        {
+          "path": "src/iot-certificates.mjs",
+          "kind": "import-statement",
+          "original": "./iot-certificates.mjs"
         },
         {
           "path": "src/incident-manager.jsx",
@@ -54349,7 +54445,7 @@
           "bytesInOutput": 234
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19820
+          "bytesInOutput": 19823
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7192
@@ -54403,7 +54499,7 @@
           "bytesInOutput": 4162
         },
         "src/ec2-vpc-resource-map.jsx": {
-          "bytesInOutput": 8272
+          "bytesInOutput": 8277
         },
         "src/ec2-network-acls.mjs": {
           "bytesInOutput": 11843
@@ -54439,13 +54535,13 @@
           "bytesInOutput": 3218
         },
         "src/ec2-instance-metadata.jsx": {
-          "bytesInOutput": 1376
+          "bytesInOutput": 1377
         },
         "src/ec2-template-preview.jsx": {
-          "bytesInOutput": 5039
+          "bytesInOutput": 5041
         },
         "src/ec2-template-preview.mjs": {
-          "bytesInOutput": 4174
+          "bytesInOutput": 4180
         },
         "src/ec2-instance-stack-launch.jsx": {
           "bytesInOutput": 7237
@@ -54979,7 +55075,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 76344
+          "bytesInOutput": 76462
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55394,6 +55490,12 @@
         },
         "src/xray-traces.mjs": {
           "bytesInOutput": 2619
+        },
+        "src/iot-certificates.jsx": {
+          "bytesInOutput": 8301
+        },
+        "src/iot-certificates.mjs": {
+          "bytesInOutput": 3698
         },
         "src/incident-manager.jsx": {
           "bytesInOutput": 8299
@@ -55999,7 +56101,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4755771
+      "bytes": 4767905
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

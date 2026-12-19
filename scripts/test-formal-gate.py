@@ -3066,6 +3066,7 @@ class FormalGateTests(unittest.TestCase):
             'NetworkFirewallFirewalls',
             'MGNInventory',
             'ECSTaskServiceLifecycle',
+            'IoTCertificateAttachments',
         })
 
         for model in registry['models']:

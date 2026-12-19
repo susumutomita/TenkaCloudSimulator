@@ -158,6 +158,144 @@
     },
     "type": "object"
    },
+   "Certificate": {
+    "additionalProperties": false,
+    "properties": {
+     "certificateArn": {
+      "type": "string"
+     },
+     "certificateId": {
+      "maxLength": 64,
+      "minLength": 64,
+      "type": "string"
+     },
+     "certificateMode": {
+      "enum": [
+       "DEFAULT",
+       "SNI_ONLY"
+      ],
+      "type": "string"
+     },
+     "creationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE",
+       "REVOKED",
+       "PENDING_TRANSFER",
+       "REGISTER_INACTIVE",
+       "PENDING_ACTIVATION"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CertificateDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "caCertificateId": {
+      "maxLength": 64,
+      "minLength": 64,
+      "type": "string"
+     },
+     "certificateArn": {
+      "type": "string"
+     },
+     "certificateId": {
+      "maxLength": 64,
+      "minLength": 64,
+      "type": "string"
+     },
+     "certificateMode": {
+      "enum": [
+       "DEFAULT",
+       "SNI_ONLY"
+      ],
+      "type": "string"
+     },
+     "certificatePem": {
+      "maxLength": 65536,
+      "minLength": 1,
+      "type": "string"
+     },
+     "creationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "customerVersion": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "generationId": {
+      "type": "string"
+     },
+     "lastModifiedDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ownedBy": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "previousOwnedBy": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE",
+       "REVOKED",
+       "PENDING_TRANSFER",
+       "REGISTER_INACTIVE",
+       "PENDING_ACTIVATION"
+      ],
+      "type": "string"
+     },
+     "transferData": {
+      "$ref": "#/components/schemas/TransferData"
+     },
+     "validity": {
+      "$ref": "#/components/schemas/CertificateValidity"
+     }
+    },
+    "type": "object"
+   },
+   "CertificateValidity": {
+    "additionalProperties": false,
+    "properties": {
+     "notAfter": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "notBefore": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "ExponentialRolloutRate": {
     "additionalProperties": false,
     "properties": {
@@ -593,6 +731,20 @@
      },
      "thingGroupId": {
       "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KeyPair": {
+    "additionalProperties": false,
+    "properties": {
+     "PrivateKey": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "PublicKey": {
       "minLength": 1,
       "type": "string"
      }
@@ -1057,16 +1209,474 @@
      }
     },
     "type": "object"
+   },
+   "TransferData": {
+    "additionalProperties": false,
+    "properties": {
+     "acceptDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "rejectDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "rejectReason": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "transferDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "transferMessage": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS IoT API (2015-05-28). Every other official operation returns HTTP 501 UnknownOperationException. Things, thing types, policies, static thing groups and Device Defender security profiles are registry metadata: no certificate, principal, MQTT connection, device shadow, message, rule, audit, detection or alert exists and security profiles have no targets. CreateKeysAndCertificate, AttachPolicy, AttachSecurityProfile, CreateTopicRule, UpdateThingGroupsForThing, dynamic thing groups, job templates, AssociateTargetsWithJob and the other device and data APIs return UnknownOperationException with HTTP 501. AddThingToThingGroup and RemoveThingFromThingGroup name the thing and the static thing group by name or ARN (both, when sent, must name the same resource) and are authorized on both ARNs. A thing belongs to at most 10 thing groups (the documented AWS IoT Core quota; an 11th answers InvalidRequestException); adding a member again and removing a thing that is not a member succeed without change (a simulator choice). Membership binds the thing's and the group's ids, so deleting either ends it and a new thing or group of the same name starts without members. ListThingsInThingGroup and ListThingGroupsForThing list members in the order they were added; recursive is accepted because groups have no children. Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values. CreateJob stores a SNAPSHOT job with an inline document (up to 32768 characters; tabs and line breaks are allowed, other control characters are refused) and 1 to 100 targets (the documented Job Targets quota), each the ARN of a thing or a static thing group of this Region and account that exists, and creates one QUEUED execution (executionNumber 1, versionNumber 1) for each distinct thing named or in a named group at that moment. It is authorized as iot:CreateJob on the job ARN and on every target ARN. targetSelection CONTINUOUS, documentSource, presigned URLs, rollout, abort, timeout, retry and scheduling configurations, namespaces, job templates, document parameters, package versions and tags are refused with InvalidRequestException. A Region holds at most 100000 jobs (the documented active snapshot jobs quota, applied to every stored job), 10000 job executions and 32 MiB of job ids, targets, documents and texts (simulator choices); beyond them CreateJob answers LimitExceededException. A job is IN_PROGRESS until it is canceled, and COMPLETED, evaluated on read, once none of its executions is QUEUED or IN_PROGRESS (also when it has none); completedAt is the latest execution update. An execution whose thing was deleted reads as REMOVED and counts as terminal, with its last stored lastUpdatedAt. UpdateJob changes only description. CancelJob of an IN_PROGRESS job cancels its QUEUED executions, and with force also its IN_PROGRESS ones, setting forceCanceled to the force value; canceling a COMPLETED or CANCELED job answers InvalidRequestException (a simulator choice, the API reference names no error). DeleteJob removes the job and its executions at once, so DELETION_IN_PROGRESS is never reported; an IN_PROGRESS job needs force, else InvalidStateTransitionException. Jobs are kept until DeleteJob; the documented 730-day retention of inactive jobs is not applied. CancelJobExecution cancels a QUEUED execution, and an IN_PROGRESS one only with force (else InvalidStateTransitionException, also for a terminal execution); an expectedVersion that is not the current version answers VersionConflictException. DeleteJobExecution removes an execution, an IN_PROGRESS one only with force. executionNumber must be 1. statusDetails hold at most 10 pairs with values of at most 1024 characters (documented). No execution ever becomes TIMED_OUT, no notification is published and ListJobs, ListJobExecutionsForJob and ListJobExecutionsForThing list in creation order; namespaceId is refused. Versions of things, thing groups and security profiles stay 1, so expectedVersion must be 1. Creating an existing name fails with ResourceAlreadyExistsException even when the configuration is identical. Things store thingTypeName without checking that the type exists; billing groups, thing group parents, attribute merging and removeThingType are refused, and empty attribute values remove the attribute. Thing types cannot be deprecated (DeprecateThingType returns HTTP 501) and are deleted at once without checking things that use them. Policies hold only version 1, policy documents must be JSON objects with a Statement and at most 2048 characters excluding whitespace, and policies are never evaluated or attached. UpdateThingGroup replaces thingGroupProperties as a whole, and UpdateSecurityProfile delete flags are refused. Things cannot be tagged, as in the official API. ListThings attribute filters, ListThingGroups parent, prefix and recursive filters, ListSecurityProfiles dimension and metric filters, ListPolicies ascendingOrder and ListTagsForResource nextToken are refused. Deleting a missing thing succeeds, as documented, and so does deleting a missing thing group or security profile, whose official operations model no not-found error.",
+  "description": "Bounded simulator subset of the official AWS IoT API (2015-05-28). Every other official operation returns HTTP 501 UnknownOperationException. Things, thing types, policies, static thing groups and Device Defender security profiles are registry metadata: no MQTT connection, device shadow, message, rule, audit, detection or alert exists and security profiles have no targets. The simulator serves no AWS IoT data plane (iot-data Publish, retained messages, shadows) and no MQTT endpoint, so nothing can publish or subscribe. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, AttachSecurityProfile, CreateTopicRule, UpdateThingGroupsForThing, dynamic thing groups, job templates, AssociateTargetsWithJob and the other device and data APIs return UnknownOperationException with HTTP 501. AddThingToThingGroup and RemoveThingFromThingGroup name the thing and the static thing group by name or ARN (both, when sent, must name the same resource) and are authorized on both ARNs. A thing belongs to at most 10 thing groups (the documented AWS IoT Core quota; an 11th answers InvalidRequestException); adding a member again and removing a thing that is not a member succeed without change (a simulator choice). Membership binds the thing's and the group's ids, so deleting either ends it and a new thing or group of the same name starts without members. ListThingsInThingGroup and ListThingGroupsForThing list members in the order they were added; recursive is accepted because groups have no children. Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values. CreateJob stores a SNAPSHOT job with an inline document (up to 32768 characters; tabs and line breaks are allowed, other control characters are refused) and 1 to 100 targets (the documented Job Targets quota), each the ARN of a thing or a static thing group of this Region and account that exists, and creates one QUEUED execution (executionNumber 1, versionNumber 1) for each distinct thing named or in a named group at that moment. It is authorized as iot:CreateJob on the job ARN and on every target ARN. targetSelection CONTINUOUS, documentSource, presigned URLs, rollout, abort, timeout, retry and scheduling configurations, namespaces, job templates, document parameters, package versions and tags are refused with InvalidRequestException. A Region holds at most 100000 jobs (the documented active snapshot jobs quota, applied to every stored job), 10000 job executions and 32 MiB of job ids, targets, documents and texts (simulator choices); beyond them CreateJob answers LimitExceededException. A job is IN_PROGRESS until it is canceled, and COMPLETED, evaluated on read, once none of its executions is QUEUED or IN_PROGRESS (also when it has none); completedAt is the latest execution update. An execution whose thing was deleted reads as REMOVED and counts as terminal, with its last stored lastUpdatedAt. UpdateJob changes only description. CancelJob of an IN_PROGRESS job cancels its QUEUED executions, and with force also its IN_PROGRESS ones, setting forceCanceled to the force value; canceling a COMPLETED or CANCELED job answers InvalidRequestException (a simulator choice, the API reference names no error). DeleteJob removes the job and its executions at once, so DELETION_IN_PROGRESS is never reported; an IN_PROGRESS job needs force, else InvalidStateTransitionException. Jobs are kept until DeleteJob; the documented 730-day retention of inactive jobs is not applied. CancelJobExecution cancels a QUEUED execution, and an IN_PROGRESS one only with force (else InvalidStateTransitionException, also for a terminal execution); an expectedVersion that is not the current version answers VersionConflictException. DeleteJobExecution removes an execution, an IN_PROGRESS one only with force. executionNumber must be 1. statusDetails hold at most 10 pairs with values of at most 1024 characters (documented). No execution ever becomes TIMED_OUT, no notification is published and ListJobs, ListJobExecutionsForJob and ListJobExecutionsForThing list in creation order; namespaceId is refused. CreateKeysAndCertificate creates a 2048-bit RSA key pair and a self-signed X.509 client certificate (subject TenkaCloud Simulator IoT certificate, valid until 2049-12-31T23:59:59Z, a simulator choice) and returns the private key once; it is never stored. RegisterCertificateWithoutCA accepts exactly one PEM CERTIFICATE block with RSA keys of at least 2048 bits or ECC NIST P-256, P-384 or P-521 keys and the documented signature algorithms (others answer CertificateValidationException); status ACTIVE or INACTIVE, INACTIVE when omitted (a simulator choice), certificateMode SNI_ONLY. certificateId is the SHA-256 of the DER certificate; registering it again in the same Region answers ResourceAlreadyExistsException. A Region holds at most 10000 certificates and the team 32 MiB of certificate PEM (simulator choices; beyond them InvalidRequestException). Certificates are never checked for expiry and never authenticate a connection. UpdateCertificate sets ACTIVE, INACTIVE or REVOKED (PENDING_TRANSFER, PENDING_ACTIVATION and the deprecated REGISTER_INACTIVE answer InvalidRequestException); setting the current status changes nothing; a REVOKED certificate cannot change status (CertificateStateException, the error code is a simulator choice). DeleteCertificate refuses an ACTIVE certificate with CertificateStateException and a certificate attached to a thing, or to a policy without forceDelete, with DeleteConflictException; forceDelete detaches its policies. ListCertificates lists newest first unless isAscendingOrder is true, 25 per page by default (documented). AttachPolicy, DetachPolicy and ListAttachedPolicies take only certificate ARNs of this Region and account as target; thing groups and Amazon Cognito identities answer InvalidRequestException, and certificate ARNs of another Region or account answer ResourceNotFoundException (DetachPolicy succeeds without change). A certificate holds at most 10 policies (the documented quota; an 11th answers LimitExceededException); attaching an attached policy again and detaching one that is not attached succeed without change (simulator choices). DeletePolicy of an attached policy answers DeleteConflictException. Policies are stored, never evaluated. AttachThingPrincipal and DetachThingPrincipal take certificate ARNs only. thingPrincipalType defaults to NON_EXCLUSIVE_THING (a simulator choice) and attaching again replaces the type; a certificate attached exclusively to one thing cannot be attached to another, and a certificate attached to other things cannot be attached exclusively (InvalidRequestException). Detaching a principal that is not attached succeeds. A Region holds at most 10000 thing-principal attachments (a simulator choice). DeleteThing of a thing with principals answers InvalidRequestException (the API reference does not say; a simulator choice). ListThingPrincipals, ListPrincipalThings, ListAttachedPolicies and ListTargetsForPolicy list in attachment order, 25 per page by default (a simulator choice), with tokens bound to the operation, Region and target. An identity policy denial answers AccessDeniedException with HTTP 403, as for every AWS IoT operation of the simulator. Versions of things, thing groups and security profiles stay 1, so expectedVersion must be 1. Creating an existing name fails with ResourceAlreadyExistsException even when the configuration is identical. Things store thingTypeName without checking that the type exists; billing groups, thing group parents, attribute merging and removeThingType are refused, and empty attribute values remove the attribute. Thing types cannot be deprecated (DeprecateThingType returns HTTP 501) and are deleted at once without checking things that use them. Policies hold only version 1, policy documents must be JSON objects with a Statement and at most 2048 characters excluding whitespace, and CreatePolicy with tags is also authorized as iot:TagResource on the policy ARN. UpdateThingGroup replaces thingGroupProperties as a whole, and UpdateSecurityProfile delete flags are refused. Things cannot be tagged, as in the official API. ListThings attribute filters, ListThingGroups parent, prefix and recursive filters, ListSecurityProfiles dimension and metric filters, ListPolicies ascendingOrder and ListTagsForResource nextToken are refused. Deleting a missing thing succeeds, as documented, and so does deleting a missing thing group or security profile, whose official operations model no not-found error.",
   "title": "AWS IoT (simulator catalog)",
   "version": "2015-05-28"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/attached-policies/{target}": {
+   "post": {
+    "operationId": "iotListAttachedPolicies",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "marker",
+      "schema": {
+       "maxLength": 1024,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageSize",
+      "schema": {
+       "maximum": 250,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recursive",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "path",
+      "name": "target",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextMarker": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "policies": {
+           "items": {
+            "$ref": "#/components/schemas/Policy"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAttachedPolicies",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
+  "/certificate/register-no-ca": {
+   "post": {
+    "operationId": "iotRegisterCertificateWithoutCA",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "certificatePem": {
+          "maxLength": 65536,
+          "minLength": 1,
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "ACTIVE",
+           "INACTIVE",
+           "REVOKED",
+           "PENDING_TRANSFER",
+           "REGISTER_INACTIVE",
+           "PENDING_ACTIVATION"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "certificatePem"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "certificateArn": {
+           "type": "string"
+          },
+          "certificateId": {
+           "maxLength": 64,
+           "minLength": 64,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RegisterCertificateWithoutCA",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
+  "/certificates": {
+   "get": {
+    "operationId": "iotListCertificates",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "isAscendingOrder",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "marker",
+      "schema": {
+       "maxLength": 1024,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageSize",
+      "schema": {
+       "maximum": 250,
+       "minimum": 1,
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "certificates": {
+           "items": {
+            "$ref": "#/components/schemas/Certificate"
+           },
+           "type": "array"
+          },
+          "nextMarker": {
+           "maxLength": 1024,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListCertificates",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
+  "/certificates/{certificateId}": {
+   "delete": {
+    "operationId": "iotDeleteCertificate",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "certificateId",
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "minLength": 64,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "forceDelete",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteCertificate",
+    "tags": [
+     "AWS IoT"
+    ]
+   },
+   "get": {
+    "operationId": "iotDescribeCertificate",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "certificateId",
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "minLength": 64,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "certificateDescription": {
+           "$ref": "#/components/schemas/CertificateDescription"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeCertificate",
+    "tags": [
+     "AWS IoT"
+    ]
+   },
+   "put": {
+    "operationId": "iotUpdateCertificate",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "certificateId",
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "minLength": 64,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "newStatus",
+      "schema": {
+       "enum": [
+        "ACTIVE",
+        "INACTIVE",
+        "REVOKED",
+        "PENDING_TRANSFER",
+        "REGISTER_INACTIVE",
+        "PENDING_ACTIVATION"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateCertificate",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
   "/jobs": {
    "get": {
     "operationId": "iotListJobs",
@@ -1815,6 +2425,75 @@
     ]
    }
   },
+  "/keys-and-certificate": {
+   "post": {
+    "operationId": "iotCreateKeysAndCertificate",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "setAsActive",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "certificateArn": {
+           "type": "string"
+          },
+          "certificateId": {
+           "maxLength": 64,
+           "minLength": 64,
+           "type": "string"
+          },
+          "certificatePem": {
+           "maxLength": 65536,
+           "minLength": 1,
+           "type": "string"
+          },
+          "keyPair": {
+           "$ref": "#/components/schemas/KeyPair"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateKeysAndCertificate",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
   "/policies": {
    "get": {
     "operationId": "iotListPolicies",
@@ -2119,6 +2798,169 @@
      }
     },
     "summary": "CreatePolicy",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
+  "/policy-targets/{policyName}": {
+   "post": {
+    "operationId": "iotListTargetsForPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "marker",
+      "schema": {
+       "maxLength": 1024,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageSize",
+      "schema": {
+       "maximum": 250,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "policyName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextMarker": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "targets": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTargetsForPolicy",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
+  "/principals/things": {
+   "get": {
+    "operationId": "iotListPrincipalThings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 250,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amzn-principal",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "things": {
+           "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPrincipalThings",
     "tags": [
      "AWS IoT"
     ]
@@ -2801,6 +3643,132 @@
      }
     },
     "summary": "TagResource",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
+  "/target-policies/{policyName}": {
+   "post": {
+    "operationId": "iotDetachPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "policyName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DetachPolicy",
+    "tags": [
+     "AWS IoT"
+    ]
+   },
+   "put": {
+    "operationId": "iotAttachPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "policyName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AttachPolicy",
     "tags": [
      "AWS IoT"
     ]
@@ -4598,6 +5566,218 @@
     ]
    }
   },
+  "/things/{thingName}/principals": {
+   "delete": {
+    "operationId": "iotDetachThingPrincipal",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amzn-principal",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "thingName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DetachThingPrincipal",
+    "tags": [
+     "AWS IoT"
+    ]
+   },
+   "get": {
+    "operationId": "iotListThingPrincipals",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 250,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "thingName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "principals": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListThingPrincipals",
+    "tags": [
+     "AWS IoT"
+    ]
+   },
+   "put": {
+    "operationId": "iotAttachThingPrincipal",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iot"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amzn-principal",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "thingName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "thingPrincipalType",
+      "schema": {
+       "enum": [
+        "EXCLUSIVE_THING",
+        "NON_EXCLUSIVE_THING"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AttachThingPrincipal",
+    "tags": [
+     "AWS IoT"
+    ]
+   }
+  },
   "/things/{thingName}/thing-groups": {
    "get": {
     "operationId": "iotListThingGroupsForThing",
@@ -4759,7 +5939,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS IoT API (2015-05-28). Every other official operation returns HTTP 501 UnknownOperationException. Things, thing types, policies, static thing groups and Device Defender security profiles are registry metadata: no certificate, principal, MQTT connection, device shadow, message, rule, audit, detection or alert exists and security profiles have no targets. CreateKeysAndCertificate, AttachPolicy, AttachSecurityProfile, CreateTopicRule, UpdateThingGroupsForThing, dynamic thing groups, job templates, AssociateTargetsWithJob and the other device and data APIs return UnknownOperationException with HTTP 501. AddThingToThingGroup and RemoveThingFromThingGroup name the thing and the static thing group by name or ARN (both, when sent, must name the same resource) and are authorized on both ARNs. A thing belongs to at most 10 thing groups (the documented AWS IoT Core quota; an 11th answers InvalidRequestException); adding a member again and removing a thing that is not a member succeed without change (a simulator choice). Membership binds the thing's and the group's ids, so deleting either ends it and a new thing or group of the same name starts without members. ListThingsInThingGroup and ListThingGroupsForThing list members in the order they were added; recursive is accepted because groups have no children. Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values. CreateJob stores a SNAPSHOT job with an inline document (up to 32768 characters; tabs and line breaks are allowed, other control characters are refused) and 1 to 100 targets (the documented Job Targets quota), each the ARN of a thing or a static thing group of this Region and account that exists, and creates one QUEUED execution (executionNumber 1, versionNumber 1) for each distinct thing named or in a named group at that moment. It is authorized as iot:CreateJob on the job ARN and on every target ARN. targetSelection CONTINUOUS, documentSource, presigned URLs, rollout, abort, timeout, retry and scheduling configurations, namespaces, job templates, document parameters, package versions and tags are refused with InvalidRequestException. A Region holds at most 100000 jobs (the documented active snapshot jobs quota, applied to every stored job), 10000 job executions and 32 MiB of job ids, targets, documents and texts (simulator choices); beyond them CreateJob answers LimitExceededException. A job is IN_PROGRESS until it is canceled, and COMPLETED, evaluated on read, once none of its executions is QUEUED or IN_PROGRESS (also when it has none); completedAt is the latest execution update. An execution whose thing was deleted reads as REMOVED and counts as terminal, with its last stored lastUpdatedAt. UpdateJob changes only description. CancelJob of an IN_PROGRESS job cancels its QUEUED executions, and with force also its IN_PROGRESS ones, setting forceCanceled to the force value; canceling a COMPLETED or CANCELED job answers InvalidRequestException (a simulator choice, the API reference names no error). DeleteJob removes the job and its executions at once, so DELETION_IN_PROGRESS is never reported; an IN_PROGRESS job needs force, else InvalidStateTransitionException. Jobs are kept until DeleteJob; the documented 730-day retention of inactive jobs is not applied. CancelJobExecution cancels a QUEUED execution, and an IN_PROGRESS one only with force (else InvalidStateTransitionException, also for a terminal execution); an expectedVersion that is not the current version answers VersionConflictException. DeleteJobExecution removes an execution, an IN_PROGRESS one only with force. executionNumber must be 1. statusDetails hold at most 10 pairs with values of at most 1024 characters (documented). No execution ever becomes TIMED_OUT, no notification is published and ListJobs, ListJobExecutionsForJob and ListJobExecutionsForThing list in creation order; namespaceId is refused. Versions of things, thing groups and security profiles stay 1, so expectedVersion must be 1. Creating an existing name fails with ResourceAlreadyExistsException even when the configuration is identical. Things store thingTypeName without checking that the type exists; billing groups, thing group parents, attribute merging and removeThingType are refused, and empty attribute values remove the attribute. Thing types cannot be deprecated (DeprecateThingType returns HTTP 501) and are deleted at once without checking things that use them. Policies hold only version 1, policy documents must be JSON objects with a Statement and at most 2048 characters excluding whitespace, and policies are never evaluated or attached. UpdateThingGroup replaces thingGroupProperties as a whole, and UpdateSecurityProfile delete flags are refused. Things cannot be tagged, as in the official API. ListThings attribute filters, ListThingGroups parent, prefix and recursive filters, ListSecurityProfiles dimension and metric filters, ListPolicies ascendingOrder and ListTagsForResource nextToken are refused. Deleting a missing thing succeeds, as documented, and so does deleting a missing thing group or security profile, whose official operations model no not-found error.",
+   "description": "Bounded simulator subset of the official AWS IoT API (2015-05-28). Every other official operation returns HTTP 501 UnknownOperationException. Things, thing types, policies, static thing groups and Device Defender security profiles are registry metadata: no MQTT connection, device shadow, message, rule, audit, detection or alert exists and security profiles have no targets. The simulator serves no AWS IoT data plane (iot-data Publish, retained messages, shadows) and no MQTT endpoint, so nothing can publish or subscribe. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, AttachSecurityProfile, CreateTopicRule, UpdateThingGroupsForThing, dynamic thing groups, job templates, AssociateTargetsWithJob and the other device and data APIs return UnknownOperationException with HTTP 501. AddThingToThingGroup and RemoveThingFromThingGroup name the thing and the static thing group by name or ARN (both, when sent, must name the same resource) and are authorized on both ARNs. A thing belongs to at most 10 thing groups (the documented AWS IoT Core quota; an 11th answers InvalidRequestException); adding a member again and removing a thing that is not a member succeed without change (a simulator choice). Membership binds the thing's and the group's ids, so deleting either ends it and a new thing or group of the same name starts without members. ListThingsInThingGroup and ListThingGroupsForThing list members in the order they were added; recursive is accepted because groups have no children. Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values. CreateJob stores a SNAPSHOT job with an inline document (up to 32768 characters; tabs and line breaks are allowed, other control characters are refused) and 1 to 100 targets (the documented Job Targets quota), each the ARN of a thing or a static thing group of this Region and account that exists, and creates one QUEUED execution (executionNumber 1, versionNumber 1) for each distinct thing named or in a named group at that moment. It is authorized as iot:CreateJob on the job ARN and on every target ARN. targetSelection CONTINUOUS, documentSource, presigned URLs, rollout, abort, timeout, retry and scheduling configurations, namespaces, job templates, document parameters, package versions and tags are refused with InvalidRequestException. A Region holds at most 100000 jobs (the documented active snapshot jobs quota, applied to every stored job), 10000 job executions and 32 MiB of job ids, targets, documents and texts (simulator choices); beyond them CreateJob answers LimitExceededException. A job is IN_PROGRESS until it is canceled, and COMPLETED, evaluated on read, once none of its executions is QUEUED or IN_PROGRESS (also when it has none); completedAt is the latest execution update. An execution whose thing was deleted reads as REMOVED and counts as terminal, with its last stored lastUpdatedAt. UpdateJob changes only description. CancelJob of an IN_PROGRESS job cancels its QUEUED executions, and with force also its IN_PROGRESS ones, setting forceCanceled to the force value; canceling a COMPLETED or CANCELED job answers InvalidRequestException (a simulator choice, the API reference names no error). DeleteJob removes the job and its executions at once, so DELETION_IN_PROGRESS is never reported; an IN_PROGRESS job needs force, else InvalidStateTransitionException. Jobs are kept until DeleteJob; the documented 730-day retention of inactive jobs is not applied. CancelJobExecution cancels a QUEUED execution, and an IN_PROGRESS one only with force (else InvalidStateTransitionException, also for a terminal execution); an expectedVersion that is not the current version answers VersionConflictException. DeleteJobExecution removes an execution, an IN_PROGRESS one only with force. executionNumber must be 1. statusDetails hold at most 10 pairs with values of at most 1024 characters (documented). No execution ever becomes TIMED_OUT, no notification is published and ListJobs, ListJobExecutionsForJob and ListJobExecutionsForThing list in creation order; namespaceId is refused. CreateKeysAndCertificate creates a 2048-bit RSA key pair and a self-signed X.509 client certificate (subject TenkaCloud Simulator IoT certificate, valid until 2049-12-31T23:59:59Z, a simulator choice) and returns the private key once; it is never stored. RegisterCertificateWithoutCA accepts exactly one PEM CERTIFICATE block with RSA keys of at least 2048 bits or ECC NIST P-256, P-384 or P-521 keys and the documented signature algorithms (others answer CertificateValidationException); status ACTIVE or INACTIVE, INACTIVE when omitted (a simulator choice), certificateMode SNI_ONLY. certificateId is the SHA-256 of the DER certificate; registering it again in the same Region answers ResourceAlreadyExistsException. A Region holds at most 10000 certificates and the team 32 MiB of certificate PEM (simulator choices; beyond them InvalidRequestException). Certificates are never checked for expiry and never authenticate a connection. UpdateCertificate sets ACTIVE, INACTIVE or REVOKED (PENDING_TRANSFER, PENDING_ACTIVATION and the deprecated REGISTER_INACTIVE answer InvalidRequestException); setting the current status changes nothing; a REVOKED certificate cannot change status (CertificateStateException, the error code is a simulator choice). DeleteCertificate refuses an ACTIVE certificate with CertificateStateException and a certificate attached to a thing, or to a policy without forceDelete, with DeleteConflictException; forceDelete detaches its policies. ListCertificates lists newest first unless isAscendingOrder is true, 25 per page by default (documented). AttachPolicy, DetachPolicy and ListAttachedPolicies take only certificate ARNs of this Region and account as target; thing groups and Amazon Cognito identities answer InvalidRequestException, and certificate ARNs of another Region or account answer ResourceNotFoundException (DetachPolicy succeeds without change). A certificate holds at most 10 policies (the documented quota; an 11th answers LimitExceededException); attaching an attached policy again and detaching one that is not attached succeed without change (simulator choices). DeletePolicy of an attached policy answers DeleteConflictException. Policies are stored, never evaluated. AttachThingPrincipal and DetachThingPrincipal take certificate ARNs only. thingPrincipalType defaults to NON_EXCLUSIVE_THING (a simulator choice) and attaching again replaces the type; a certificate attached exclusively to one thing cannot be attached to another, and a certificate attached to other things cannot be attached exclusively (InvalidRequestException). Detaching a principal that is not attached succeeds. A Region holds at most 10000 thing-principal attachments (a simulator choice). DeleteThing of a thing with principals answers InvalidRequestException (the API reference does not say; a simulator choice). ListThingPrincipals, ListPrincipalThings, ListAttachedPolicies and ListTargetsForPolicy list in attachment order, 25 per page by default (a simulator choice), with tokens bound to the operation, Region and target. An identity policy denial answers AccessDeniedException with HTTP 403, as for every AWS IoT operation of the simulator. Versions of things, thing groups and security profiles stay 1, so expectedVersion must be 1. Creating an existing name fails with ResourceAlreadyExistsException even when the configuration is identical. Things store thingTypeName without checking that the type exists; billing groups, thing group parents, attribute merging and removeThingType are refused, and empty attribute values remove the attribute. Thing types cannot be deprecated (DeprecateThingType returns HTTP 501) and are deleted at once without checking things that use them. Policies hold only version 1, policy documents must be JSON objects with a Statement and at most 2048 characters excluding whitespace, and CreatePolicy with tags is also authorized as iot:TagResource on the policy ARN. UpdateThingGroup replaces thingGroupProperties as a whole, and UpdateSecurityProfile delete flags are refused. Things cannot be tagged, as in the official API. ListThings attribute filters, ListThingGroups parent, prefix and recursive filters, ListSecurityProfiles dimension and metric filters, ListPolicies ascendingOrder and ListTagsForResource nextToken are refused. Deleting a missing thing succeeds, as documented, and so does deleting a missing thing group or security profile, whose official operations model no not-found error.",
    "name": "AWS IoT"
   }
  ],

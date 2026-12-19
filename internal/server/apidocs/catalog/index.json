@@ -695,7 +695,7 @@
  {
   "model": "iot",
   "official": 272,
-  "operations": 43,
+  "operations": 57,
   "protocol": "rest-json",
   "title": "AWS IoT"
  },

@@ -71228,6 +71228,186 @@
           "expect_invariant": "PurgeOnlyExpired"
         }
       ]
+    },
+    {
+      "id": "IoTCertificateAttachments",
+      "model": "formal/IoTCertificateAttachments.tla",
+      "config": "formal/IoTCertificateAttachments.cfg",
+      "bounds": "One Region with one local certificate and one peer-Region certificate, two policies, two things, a policy quota of one (the documented quota is 10), three authorization decisions per request, every status including REVOKED, forceDelete and exclusive attachment.",
+      "properties": [
+        "TypeOK",
+        "RefusedChangesNothing",
+        "AttachmentsAreLive",
+        "RegionIsolation",
+        "PolicyLimit",
+        "ExclusiveThing",
+        "RevokedIsFinal",
+        "NoBusyDeletion"
+      ],
+      "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test.",
+      "source_scope": [
+        "internal/aws/catalog/iot_certificates.go",
+        "internal/aws/catalog/iot_certificates_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/iot.json",
+        "test/e2e/catalog_fixtures/iot.json",
+        "test/e2e/iot_certificates.py",
+        "tools/console/src/iot-certificates.jsx",
+        "tools/console/src/iot-certificates.mjs",
+        "tools/console/test/iot-certificates.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DetachPolicyAddsUnknownCertificate",
+          "edits": [
+            {
+              "old": "polAtt' = polAtt \\ {<<p,c>>}",
+              "new": "polAtt' = polAtt \\cup {<<p,\"c3\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "GrantImplicitDeny",
+          "edits": [
+            {
+              "old": "Granted(d) == d = \"allow\"",
+              "new": "Granted(d) == d # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "GrantExplicitDeny",
+          "edits": [
+            {
+              "old": "Granted(d) == d = \"allow\"",
+              "new": "Granted(d) == d # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "DeletePolicyInUse",
+          "edits": [
+            {
+              "old": "Commit(d, policy[p] /\\ (\\A c \\in Certs : <<p,c>> \\notin polAtt),",
+              "new": "Commit(d, policy[p],",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        },
+        {
+          "id": "DeleteThingWithPrincipals",
+          "edits": [
+            {
+              "old": "Commit(d, thing[t] /\\ (\\A c \\in Certs : <<t,c>> \\notin thingAtt),",
+              "new": "Commit(d, thing[t],",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        },
+        {
+          "id": "ForceDeleteKeepsPolicies",
+          "edits": [
+            {
+              "old": "/\\ polAtt' = {a \\in polAtt : a[2] # c}",
+              "new": "/\\ polAtt' = polAtt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        },
+        {
+          "id": "AttachPolicyToForeignCertificate",
+          "edits": [
+            {
+              "old": "Commit(d, Local(c) /\\ policy[p] /\\ status[c] # \"none\"",
+              "new": "Commit(d, policy[p] /\\ status[c] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "AttachForeignPrincipal",
+          "edits": [
+            {
+              "old": "Commit(d, Local(c) /\\ thing[t] /\\ status[c] # \"none\"",
+              "new": "Commit(d, thing[t] /\\ status[c] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "SkipPolicyQuota",
+          "edits": [
+            {
+              "old": "/\\ (<<p,c>> \\notin polAtt => Cardinality({q \\in Policies : <<q,c>> \\in polAtt}) < MaxPolicies)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyLimit"
+        },
+        {
+          "id": "ShareExclusiveCertificate",
+          "edits": [
+            {
+              "old": "/\\ (\\A u \\in Things : <<u,c>> \\in exclusive => u = t)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExclusiveThing"
+        },
+        {
+          "id": "ReactivateRevokedCertificate",
+          "edits": [
+            {
+              "old": "/\\ (status[c] = \"REVOKED\" => s = \"REVOKED\")",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedIsFinal"
+        },
+        {
+          "id": "DeleteActiveCertificate",
+          "edits": [
+            {
+              "old": "Local(c) /\\ status[c] \\in {\"INACTIVE\",\"REVOKED\"} /\\ Bound(c) = {}",
+              "new": "Local(c) /\\ status[c] # \"none\" /\\ Bound(c) = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoBusyDeletion"
+        },
+        {
+          "id": "DeleteCertificateAttachedToThing",
+          "edits": [
+            {
+              "old": "Local(c) /\\ status[c] \\in {\"INACTIVE\",\"REVOKED\"} /\\ Bound(c) = {}",
+              "new": "Local(c) /\\ status[c] \\in {\"INACTIVE\",\"REVOKED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        }
+      ]
     }
   ]
 }

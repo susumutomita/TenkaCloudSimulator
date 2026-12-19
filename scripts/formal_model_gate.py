@@ -14236,3 +14236,50 @@ REQUIRED_SOURCE_SCOPES['ECSTaskServiceLifecycle'] = {
     'internal/aws/catalog/ecs_workload_refusals_test.go',
     'internal/aws/catalog/ecs_workload_faults_test.go',
 }
+
+
+# AWS IoT Core certificates, policy attachments and thing principals.
+BASE_MODELS.add('IoTCertificateAttachments')
+BASE_INVARIANTS['IoTCertificateAttachments'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'AttachmentsAreLive',
+    'RegionIsolation',
+    'PolicyLimit',
+    'ExclusiveThing',
+    'RevokedIsFinal',
+    'NoBusyDeletion',
+}
+REQUIRED_MUTANTS['IoTCertificateAttachments'] = {
+    'DetachPolicyAddsUnknownCertificate',
+    'GrantImplicitDeny',
+    'GrantExplicitDeny',
+    'DeletePolicyInUse',
+    'DeleteThingWithPrincipals',
+    'ForceDeleteKeepsPolicies',
+    'AttachPolicyToForeignCertificate',
+    'AttachForeignPrincipal',
+    'SkipPolicyQuota',
+    'ShareExclusiveCertificate',
+    'ReactivateRevokedCertificate',
+    'DeleteActiveCertificate',
+    'DeleteCertificateAttachedToThing',
+}
+REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
+    'internal/aws/catalog/iot_certificates.go',
+    'internal/aws/catalog/iot_certificates_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/iot.json',
+    'test/e2e/catalog_fixtures/iot.json',
+    'test/e2e/iot_certificates.py',
+    'tools/console/src/iot-certificates.jsx',
+    'tools/console/src/iot-certificates.mjs',
+    'tools/console/test/iot-certificates.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
