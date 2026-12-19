@@ -3029,6 +3029,7 @@ class FormalGateTests(unittest.TestCase):
             'IdentityCenterAssignments',
             'ResourceExplorerNativeInventory',
             'ManagedBlockchainProposals',
+            'CloudDirectoryGraph',
         })
 
         for model in registry['models']:
