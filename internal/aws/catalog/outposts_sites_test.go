@@ -532,6 +532,12 @@ func TestOutpostsSurviveARestartAndKeepEarlierRows(t *testing.T) {
 	}
 	expect(t, h.rest("outposts", "PATCH", "/outposts/op-aaaaaaaaaaaaaaaaa", map[string]any{"Name": "renamed"}), 200, "")
 	expect(t, h.rest("outposts", "PATCH", "/sites/os-aaaaaaaaaaaaaaaaa/rackPhysicalProperties", map[string]any{"PowerPhase": "SINGLE_PHASE"}), 200, "")
+	// An Outpost stored by the previous version, whose site does not exist, still has an inventory.
+	for _, path := range []string{"/outposts/op-aaaaaaaaaaaaaaaaa/assets", "/outposts/op-aaaaaaaaaaaaaaaaa/assetInstances"} {
+		if r := h.rest("outposts", "GET", path, nil); r.status != 200 || !outpostsEmptyInventory(r) {
+			t.Fatalf("%s for an earlier Outpost: %d %s", path, r.status, r.raw)
+		}
+	}
 	expect(t, h.rest("outposts", "DELETE", "/sites/os-aaaaaaaaaaaaaaaaa", nil), 200, "")
 	expect(t, h.rest("outposts", "DELETE", "/outposts/op-aaaaaaaaaaaaaaaaa", nil), 200, "")
 }
@@ -549,7 +555,8 @@ func TestOutpostsLimitsAndUnboundOperations(t *testing.T) {
 	}
 	site := str(h.rest("outposts", "GET", "/sites", nil).body["Sites"].([]any)[0].(map[string]any)["SiteId"])
 	for _, call := range []struct{ method, path string }{
-		{"POST", "/orders"}, {"GET", "/outposts/op-00000000000000000/assets"}, {"GET", "/outposts/op-00000000000000000/assetInstances"},
+		{"POST", "/orders"}, {"GET", "/orders/oo-00000000000000000"}, {"POST", "/orders/oo-00000000000000000/cancel"},
+		{"GET", "/catalog/item/OR-000000"}, {"GET", "/outposts/op-00000000000000000/capacity/cap-00000000000000000"},
 		{"GET", "/outposts/op-00000000000000000/instanceTypes"}, {"GET", "/outposts/op-00000000000000000/supportedInstanceTypes"},
 		{"POST", "/outposts/op-00000000000000000/decommission"}, {"POST", "/outposts/op-00000000000000000/capacity"},
 		{"GET", "/catalog/items"}, {"GET", "/list-orders"}, {"POST", "/connections"}, {"GET", "/capacity/tasks"},
@@ -614,5 +621,150 @@ func TestOutpostsDescriptorsCarryTheNativeLists(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Fatalf("resources without descriptors: %v", want)
+	}
+}
+
+// outpostsEmptyInventory reports whether a ListAssets or ListAssetInstances
+// reply holds exactly an empty list and no NextToken.
+func outpostsEmptyInventory(r reply) bool {
+	member := "Assets"
+	if _, ok := r.body["AssetInstances"]; ok {
+		member = "AssetInstances"
+	}
+	items, ok := r.body[member].([]any)
+	_, token := r.body["NextToken"]
+	return ok && len(items) == 0 && !token && len(r.body) == 1
+}
+
+func TestOutpostsInventoryIsComputedFromTheStoredOutpost(t *testing.T) {
+	h := newHarness(t, outposts)
+	site := outpostsSite(t, h, map[string]any{"Name": "s"})
+	outpost := outpostsOutpost(t, h, map[string]any{"Name": "o", "SiteId": site["SiteId"]})
+	id, arn := str(outpost["OutpostId"]), str(outpost["OutpostArn"])
+	before := outpostsRows(t, h)
+	for _, path := range []string{
+		"/outposts/" + id + "/assets", "/outposts/" + url.PathEscape(arn) + "/assets",
+		"/outposts/" + id + "/assets?StatusFilter=ACTIVE&StatusFilter=RETIRING&StatusFilter=ISOLATED&HostIdFilter=h-1&MaxResults=1000",
+		"/outposts/" + id + "/assetInstances", "/outposts/" + url.PathEscape(arn) + "/assetInstances",
+		"/outposts/" + id + "/assetInstances?AssetIdFilter=a1&InstanceTypeFilter=c5.large&AccountIdFilter=000000000000&AwsServiceFilter=EC2&MaxResults=1",
+	} {
+		r := h.rest("outposts", "GET", path, nil)
+		if r.status != 200 || !outpostsEmptyInventory(r) {
+			t.Fatalf("GET %s: %d %s", path, r.status, r.raw)
+		}
+		// The wire carries an empty list, not a missing member.
+		if !strings.Contains(r.raw, "[]") {
+			t.Fatalf("GET %s does not carry an empty list: %s", path, r.raw)
+		}
+	}
+	// Input the model refuses.
+	for _, path := range []string{
+		"/outposts/" + id + "/assets?StatusFilter=BROKEN", "/outposts/" + id + "/assets?MaxResults=0", "/outposts/" + id + "/assets?MaxResults=1001",
+		"/outposts/" + id + "/assets?HostIdFilter=h_1", "/outposts/" + id + "/assets?StatusFilter=ACTIVE&StatusFilter=RETIRING&StatusFilter=ISOLATED&StatusFilter=ACTIVE",
+		"/outposts/" + id + "/assetInstances?AwsServiceFilter=S3", "/outposts/" + id + "/assetInstances?AccountIdFilter=12345",
+		"/outposts/bad/assets", "/outposts/op-0000000000000000g/assetInstances",
+	} {
+		expect(t, h.rest("outposts", "GET", path, nil), 400, "ValidationException")
+	}
+	// The lists never issue a NextToken, so none is accepted, not even one of the official form.
+	for _, path := range []string{"/outposts/" + id + "/assets?NextToken=1%23%23abc", "/outposts/" + id + "/assetInstances?NextToken=1%23%23abc"} {
+		expect(t, h.rest("outposts", "GET", path, nil), 400, "ValidationException")
+	}
+	// An Outpost that is not stored in this Region is not found, by ID or by ARN.
+	missing := "op-00000000000000000"
+	otherRegion := strings.Replace(arn, "us-east-1", "ap-northeast-1", 1)
+	otherAccount := strings.Replace(arn, "000000000000", "111111111111", 1)
+	for _, target := range []string{missing, url.PathEscape(otherRegion), url.PathEscape(otherAccount)} {
+		for _, suffix := range []string{"/assets", "/assetInstances"} {
+			r := h.rest("outposts", "GET", "/outposts/"+target+suffix, nil)
+			expect(t, r, 404, "NotFoundException")
+			if r.body["Message"] == nil && r.body["message"] == nil {
+				t.Fatalf("NotFoundException without a message: %s", r.raw)
+			}
+		}
+	}
+	for _, suffix := range []string{"/assets", "/assetInstances"} {
+		expect(t, h.outpostsIn("ap-northeast-1", "GET", "/outposts/"+id+suffix, nil), 404, "NotFoundException")
+	}
+	if outpostsRows(t, h) != before {
+		t.Fatal("an inventory read changed state")
+	}
+	// After the Outpost is deleted, its inventory is gone too.
+	expect(t, h.rest("outposts", "DELETE", "/outposts/"+id, nil), 200, "")
+	expect(t, h.rest("outposts", "GET", "/outposts/"+id+"/assets", nil), 404, "NotFoundException")
+	expect(t, h.rest("outposts", "GET", "/outposts/"+id+"/assetInstances", nil), 404, "NotFoundException")
+}
+
+func TestOutpostsInventoryAuthorization(t *testing.T) {
+	h := newHarness(t, outposts)
+	site := outpostsSite(t, h, map[string]any{"Name": "s"})
+	outpost := outpostsOutpost(t, h, map[string]any{"Name": "o", "SiteId": site["SiteId"]})
+	id, arn := str(outpost["OutpostId"]), str(outpost["OutpostArn"])
+	missing := "op-00000000000000000"
+	missingARN := "arn:aws:outposts:us-east-1:000000000000:outpost/" + missing
+	for _, c := range []struct{ action, suffix string }{{"outposts:ListAssets", "/assets"}, {"outposts:ListAssetInstances", "/assetInstances"}} {
+		// The service authorization reference lists exactly the operation's own action, on the Outpost.
+		for _, target := range []string{id, url.PathEscape(arn)} {
+			h.policy.calls = nil
+			expect(t, h.rest("outposts", "GET", "/outposts/"+target+c.suffix, nil), 200, "")
+			if len(h.policy.calls) != 1 || h.policy.calls[0] != "simulator-admin "+c.action+" "+arn {
+				t.Fatalf("%s authorization: %v", c.action, h.policy.calls)
+			}
+		}
+		// A missing Outpost is authorized on the ARN it would have, before NotFoundException.
+		h.policy.calls = nil
+		expect(t, h.rest("outposts", "GET", "/outposts/"+missing+c.suffix, nil), 404, "NotFoundException")
+		if len(h.policy.calls) != 1 || h.policy.calls[0] != "simulator-admin "+c.action+" "+missingARN {
+			t.Fatalf("%s authorization of a missing Outpost: %v", c.action, h.policy.calls)
+		}
+		// An explicit deny on the action answers alike for a stored and a missing Outpost.
+		h.policy.deny[c.action] = true
+		for _, target := range []string{id, missing} {
+			r := h.rest("outposts", "GET", "/outposts/"+target+c.suffix, nil)
+			expect(t, r, 403, "AccessDeniedException")
+			if r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
+				t.Fatalf("%s: decision %q", c.action, r.header.Get("X-Simulator-IAM-Decision"))
+			}
+		}
+		delete(h.policy.deny, c.action)
+		// A deny on this Outpost stops the read; one on another Outpost does not.
+		h.policy.deny[c.action+" "+arn] = true
+		expect(t, h.rest("outposts", "GET", "/outposts/"+id+c.suffix, nil), 403, "AccessDeniedException")
+		delete(h.policy.deny, c.action+" "+arn)
+		h.policy.deny[c.action+" "+missingARN] = true
+		expect(t, h.rest("outposts", "GET", "/outposts/"+id+c.suffix, nil), 200, "")
+		expect(t, h.rest("outposts", "GET", "/outposts/"+missing+c.suffix, nil), 403, "AccessDeniedException")
+		delete(h.policy.deny, c.action+" "+missingARN)
+		// A decision other than "allowed" (an implicit deny) refuses as well.
+		allow := h.engine.cfg.Authorize
+		h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+			if action == c.action {
+				return "implicit-deny", nil
+			}
+			return allow(ctx, principal, action, resource)
+		}
+		expect(t, h.rest("outposts", "GET", "/outposts/"+id+c.suffix, nil), 403, "AccessDeniedException")
+		h.engine.cfg.Authorize = allow
+	}
+}
+
+// An unsigned request from the embedded reference must carry the service: the
+// Outposts paths /sites, /outposts and /catalog share the REST namespace with
+// S3 path-style buckets, so without the header a Send reaches S3.
+func TestOutpostsReferenceRequestsNameTheService(t *testing.T) {
+	h := newHarness(t, outposts)
+	paths := h.engine.OpenAPI()["outposts"]["paths"].(map[string]any)
+	seen := 0
+	for path, entry := range paths {
+		for method, operation := range entry.(map[string]any) {
+			header := operation.(map[string]any)["parameters"].([]any)[0].(map[string]any)
+			if header["name"] != "X-Simulator-Service" || header["required"] != true || header["example"] != "outposts" || header["schema"].(map[string]any)["default"] != "outposts" {
+				t.Fatalf("%s %s: an unsigned reference request must name the service: %v", method, path, header)
+			}
+			seen++
+		}
+	}
+	if seen != len(outposts.Ops) {
+		t.Fatalf("%d reference operations for %d bound operations", seen, len(outposts.Ops))
 	}
 }
