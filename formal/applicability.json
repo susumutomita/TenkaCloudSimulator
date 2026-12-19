@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "12dfb23e979b7347ace82d0234d2fbd86a7e9b28",
+  "base_sha": "41039a3497e1ef28316e3fe0a08e75e5b6a3fafc",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "3e177ab627c167d2692f28388d7bdc6268214df02aabd902d608bd4e2defd605",
+      "sha256": "073b44c6440362b6cf86eb252dc1f3ba7ad7e3e08278669e919cce67fff6254f",
       "disposition": "formal-infrastructure",
       "reason": "Appends the AgentCore runtime panel unit test to the command line of the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "c546b38d79c9e5f396fb7b5a20d1bc6deae9573e53cf453b198187c1306dca9c",
+      "sha256": "e8f8e98510b9aab975aec8830e8d3ea74cbb1f0da7d7b075e755f81835a62b87",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon Bedrock AgentCore runtime operations and limits page (#163).",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "918daff8f14e66f15c4a408de8579f31a3a5be1c8983ed6da9fb457cc446826f",
+      "sha256": "3c9933bae33ee83797333d286e43588c5b6d1ef505da9d33b801b77453e25a5d",
       "disposition": "documentation",
       "reason": "Regenerated service table row for the AgentCore specification, its runtime operations and bounds.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "f4629f85e4f24a53550d957c84f40fc701c88acb3faa733ff7072b846ea4926e",
+      "sha256": "5627d8c8c99ad146a8fc81f52ccb4636269b7cd374319c996d584678259ed739",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on AgentCore runtimes, versions, endpoints, workload identities and the unserved sessions.",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4da5e576ed9be0c3f762121d0312064eb943c392f19d74ae5b91a6bdd5d915bc",
+      "sha256": "7571f22df0c44068d87fe8cd1feea5d3b7587fb2a4d554a3881e1ded5977e536",
       "disposition": "formal-infrastructure",
       "reason": "Registers AgentCoreRuntimeLifecycle with its properties, limits, source scope and seven mutants.",
       "models": []
@@ -200,7 +200,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "63023a417bdae04b7eb0cb7d2f96f66100620093a538b0695b00a29b58331213",
+      "sha256": "b715648ccf1fde309a4706ba0c75acd4c8f097a4606d2ad3d9343ed4c3a64ef8",
       "disposition": "modeled",
       "reason": "Creates the AgentCore runtime tables when the bedrock-agentcore-control specification is bound; no other service changes.",
       "models": [
@@ -1447,7 +1447,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "bfae1498884ece8828b30e8afd800509104d752660735ff9b4ca426152fa3d50",
+      "sha256": "61a278530fcceaf99dcf8ded597d0dd4455c8c25ca8288dbd3a3adf4cfb9abf3",
       "disposition": "modeled",
       "reason": "Adds the eleven AgentCore runtime and endpoint operations to the bound selection.",
       "models": [
@@ -2476,7 +2476,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "58c29f85b34d805cbf432a6560838b73887628e41b846b67622d97cd91863ba5",
+      "sha256": "a2a5b1a5823937f0b9365bc1d5d8f4ed1ad140c9d3035e3b6d27fb93f2a649e3",
       "disposition": "modeled",
       "reason": "Binds the AgentCore runtime operations and native tagging, and rewrites the AgentCore bounds; no other service changes.",
       "models": [
@@ -2564,7 +2564,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "b94d1112eae8eb864f8d63123912e7d545e78d8e3350553bd536e1a6747c289e",
+      "sha256": "61315a29ac6a38d5e9247357fd1d4da520e1dbb613d835f5a6e612c4ae0cfdd5",
       "disposition": "modeled",
       "reason": "Regenerated served reference index for the AgentCore operation count.",
       "models": [
@@ -2838,7 +2838,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "cc5cf79201e3d6a224409237972158750e9729f74e49ad787319b407f1f26e73",
+      "sha256": "0aa57060cef1c6adc0c33abf14cbc457ceb94b0736a764a8e508fa98b51cd72c",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the AgentCore runtime panel.",
       "models": [
@@ -4357,14 +4357,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "82c564b273c5bdd219d212b9269dc4deb4a13da952a613fff5957889851e5f79",
+      "sha256": "e12ac3d77bc3d60e909b0a0621f42e021922f06c5346727980a555796938dc78",
       "disposition": "formal-infrastructure",
       "reason": "Registers the AgentCoreRuntimeLifecycle base invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b1d58706b8af3e9d5a576b9eb5964c12452d466f5dd6e769c82042c0852f2a5e",
+      "sha256": "7ae4661fcfdafde572f1225a07398fc4f41869059ed2a56aeb33c832b32bf7b3",
       "disposition": "formal-infrastructure",
       "reason": "Adds AgentCoreRuntimeLifecycle to the expected set of registry ids.",
       "models": []
@@ -4415,7 +4415,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "287b32576b9af1c43a7cab8f948c4ce3f7f600a2066c5702ed4fbde7f22a1361",
+      "sha256": "2ad34ace9010b5686d899452d701aebcad45302b6262a6ff90a1660d87a2132e",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle digests with the AgentCore runtime panel.",
       "models": [
@@ -5205,7 +5205,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "9a11054d96c96d3269c914bfe6a06e7178960577d27f59d270044c9465838066",
+      "sha256": "9ef721764ff44c5c5556864807030b0550cf0e0bfb373f1eb1a3f6867cb99bca",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle inputs with the AgentCore runtime panel sources.",
       "models": [
@@ -6009,7 +6009,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d348720f43eb66e7f9130a6847263aa862b2c57e6538afeda4dd714cd1127bec",
+      "sha256": "e8033e8903cf91aea03ef7f2a6a29e0fb4eb7dc3a231d9d12da7e38c7174be98",
       "disposition": "modeled",
       "reason": "Renders the AgentCore runtime panel above the catalog view when every runtime operation is bound; no other panel changes.",
       "models": [

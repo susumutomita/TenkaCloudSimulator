@@ -54,6 +54,8 @@ import {iotJobsOperations} from './iot-jobs.mjs';
 import {emrOperations} from './emr-clusters.mjs';
 import DocDBLifecycle from './docdb-lifecycle.jsx';
 import {panelOperations as docdbOperations} from './docdb-lifecycle.mjs';
+import LexConversation from './lex-conversation.jsx';
+import {panelOperations as lexOperations} from './lex-conversation.mjs';
 import DataPipelinePanel from './datapipeline.jsx';
 import SMSMessaging from './sms-messaging.jsx';
 import DevOpsGuruPanel from './devops-guru.jsx';
@@ -1095,6 +1097,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='rds' && docdbOperations.every(op=>service.operations.includes(op)) && <DocDBLifecycle key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='iot' && iotJobsOperations.every(op=>service.operations.includes(op)) && <IoTJobs key={region} region={region} account={service.account} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='lexv2-models' && lexOperations.slice(0, 3).every(op=>service.operations.includes(op)) && <LexConversation key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
    {service.model==='globalaccelerator' && gaOperations.every(op=>service.operations.includes(op)) && <GlobalAcceleratorListeners key="globalaccelerator" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='mediatailor' && mtOperations.every(op=>service.operations.includes(op)) && <MediaTailorPlayback key={region} region={region} request={request}/>}
