@@ -3047,6 +3047,7 @@ class FormalGateTests(unittest.TestCase):
             'AppConfigDeployments',
             'ForecastDatasetImports',
             'TwinMakerEntityGraph',
+            'PushLocalSink',
         })
 
         for model in registry['models']:

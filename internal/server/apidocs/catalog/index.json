@@ -1059,7 +1059,7 @@
  {
   "model": "pinpoint",
   "official": 122,
-  "operations": 3,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "Amazon Pinpoint"
  },

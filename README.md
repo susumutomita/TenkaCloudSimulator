@@ -36,6 +36,8 @@ AWS Resource Explorer searches the resources stored in your simulator at request
 
 AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
 
+AWS End User Messaging Push stores projects and their FCM and APNs channels and sends push messages to device addresses into a local sink the team operator reads; no device, Apple or Google service is contacted, and the endpoint APIs AWS retired with Amazon Pinpoint are not served. [Channels, sends and limits](docs/aws-end-user-messaging-push.md)
+
 ## Start and sign in
 
 From the repository root, with **Go 1.26.3 or newer, GNU make and a POSIX shell** installed:
