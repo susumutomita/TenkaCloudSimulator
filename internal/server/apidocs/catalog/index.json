@@ -163,7 +163,7 @@
  {
   "model": "bedrock-agentcore-control",
   "official": 55,
-  "operations": 10,
+  "operations": 21,
   "protocol": "rest-json",
   "title": "Amazon Bedrock AgentCore Control"
  },

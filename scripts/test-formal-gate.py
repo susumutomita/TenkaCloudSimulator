@@ -3083,6 +3083,7 @@ class FormalGateTests(unittest.TestCase):
             'OmicsReferenceImport',
             'M2ApplicationVersions',
             'SiteWiseAssets',
+            'AgentCoreRuntimeLifecycle',
         })
 
         for model in registry['models']:
