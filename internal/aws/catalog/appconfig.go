@@ -3,7 +3,6 @@ package catalog
 import (
 	"bytes"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -566,7 +565,7 @@ func (q *request) acSummary(d acDeploy, now time.Time) map[string]any {
 
 func (q *request) acVersionOutput(app, profile string, v acVersion) map[string]any {
 	out := map[string]any{"ApplicationId": app, "ConfigurationProfileId": profile, "VersionNumber": v.Number, "ContentType": v.ContentType,
-		"Content": base64.StdEncoding.EncodeToString(v.Content)}
+		"Content": v.Content}
 	if v.Description != "" {
 		out["Description"] = v.Description
 	}
@@ -600,7 +599,16 @@ func acHandle(operation func(*request) (map[string]any, error)) func(*request) (
 		if err != nil || q.official.Output == "" {
 			return out, err
 		}
-		return q.acOutput(out)
+		projected, err := q.acOutput(out)
+		if err != nil {
+			return nil, err
+		}
+		// The hosted configuration content is the raw blob payload: keep its
+		// bytes, which the JSON projection above would turn into base64 text.
+		if content, ok := out["Content"].([]byte); ok {
+			projected["Content"] = content
+		}
+		return projected, nil
 	}
 }
 
