@@ -3054,6 +3054,7 @@ class FormalGateTests(unittest.TestCase):
             'IoTWirelessUplinkRouting',
             'DeviceFarmDevicePools',
             'A2IHumanLoops',
+            'RedshiftDataStatements',
         })
 
         for model in registry['models']:

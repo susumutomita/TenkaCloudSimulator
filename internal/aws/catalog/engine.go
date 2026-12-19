@@ -205,6 +205,7 @@ type Engine struct {
 	waPageKey        [32]byte
 	bkPageKey        [32]byte
 	smPageKey        [32]byte
+	rsdPageKey       [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	lwCatalog        *LaunchWizardCatalog
@@ -534,6 +535,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "pinpoint" {
 			if _, err := db.Exec(pushSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == rsdModel {
+			if err := e.initRedshiftData(); err != nil {
 				return nil, err
 			}
 		}
