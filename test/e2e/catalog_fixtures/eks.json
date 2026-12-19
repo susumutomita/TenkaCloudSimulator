@@ -1,152 +1,62 @@
 {
  "client": "eks",
  "steps": [
-  {
-   "op": "create_cluster",
-   "args": {
-    "name": "fixture-eks",
-    "version": "1.31",
-    "roleArn": "arn:aws:iam::000000000000:role/fixture-eks",
-    "resourcesVpcConfig": {
-     "subnetIds": [
-      "subnet-0123456789abcdef0",
-      "subnet-0123456789abcdef1"
-     ],
-     "endpointPublicAccess": true
-    },
-    "tags": {
-     "team": "a"
-    }
-   },
-   "save": {
-    "cluster": "cluster.arn"
-   },
-   "expect": {
-    "cluster.status": "CREATING",
-    "cluster.arn": "arn:aws:eks:us-east-1:000000000000:cluster/fixture-eks"
-   }
-  },
-  {
-   "op": "describe_cluster",
-   "args": {
-    "name": "fixture-eks"
-   },
-   "expect": {
-    "cluster.version": "1.31",
-    "cluster.resourcesVpcConfig.subnetIds#count": 2,
-    "cluster.tags.team": "a"
-   }
-  },
-  {
-   "op": "list_clusters",
-   "args": {},
-   "expect": {
-    "clusters": [
-     "fixture-eks"
-    ]
-   }
-  },
-  {
-   "op": "create_cluster",
-   "args": {
-    "name": "fixture-protected",
-    "roleArn": "arn:aws:iam::000000000000:role/fixture-eks",
-    "resourcesVpcConfig": {},
-    "deletionProtection": true
-   },
-   "error": "InvalidParameterException"
-  },
-  {
-   "op": "create_cluster",
-   "args": {
-    "name": "fixture-eks",
-    "roleArn": "arn:aws:iam::000000000000:role/fixture-eks",
-    "resourcesVpcConfig": {}
-   },
-   "error": "ResourceInUseException"
-  },
-  {
-   "op": "tag_resource",
-   "args": {
-    "resourceArn": "${cluster}",
-    "tags": {
-     "k": "v"
-    }
-   }
-  },
-  {
-   "op": "untag_resource",
-   "args": {
-    "resourceArn": "${cluster}",
-    "tagKeys": [
-     "k"
-    ]
-   }
-  },
-  {
-   "op": "list_tags_for_resource",
-   "args": {
-    "resourceArn": "${cluster}"
-   },
-   "expect": {
-    "tags": {
-     "team": "a"
-    }
-   }
-  },
-  {
-   "op": "list_nodegroups",
-   "args": {
-    "clusterName": "fixture-eks"
-   },
-   "error": "UnknownOperationException",
-   "status": 501
-  },
-  {
-   "op": "describe_cluster",
-   "args": {
-    "name": "missing"
-   },
-   "error": "ResourceNotFoundException",
-   "status": 404
-  }
+  {"op": "create_cluster", "args": {"name": "fixture-eks", "version": "1.36", "roleArn": "arn:aws:iam::000000000000:role/fixture-eks",
+    "resourcesVpcConfig": {"subnetIds": ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"], "endpointPublicAccess": true},
+    "accessConfig": {"authenticationMode": "API", "bootstrapClusterCreatorAdminPermissions": false}, "tags": {"team": "a"}},
+   "save": {"cluster": "cluster.arn"},
+   "expect": {"cluster.status": "CREATING", "cluster.arn": "arn:aws:eks:us-east-1:000000000000:cluster/fixture-eks"}},
+  {"op": "describe_cluster", "args": {"name": "fixture-eks"}, "until": {"cluster.status": "ACTIVE"},
+   "expect": {"cluster.version": "1.36", "cluster.resourcesVpcConfig.subnetIds#count": 2, "cluster.tags.team": "a", "cluster.accessConfig.authenticationMode": "API"}},
+  {"op": "list_clusters", "args": {}, "expect": {"clusters": ["fixture-eks"]}},
+  {"op": "create_cluster", "args": {"name": "fixture-protected", "version": "1.36", "roleArn": "arn:aws:iam::000000000000:role/fixture-eks",
+    "resourcesVpcConfig": {"subnetIds": ["subnet-a", "subnet-b"]}, "deletionProtection": true}, "error": "InvalidParameterException", "status": 400},
+  {"op": "create_cluster", "args": {"name": "fixture-eks", "version": "1.36", "roleArn": "arn:aws:iam::000000000000:role/fixture-eks",
+    "resourcesVpcConfig": {"subnetIds": ["subnet-a", "subnet-b"]}}, "error": "ResourceInUseException", "status": 409},
+  {"op": "tag_resource", "args": {"resourceArn": "${cluster}", "tags": {"k": "v"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${cluster}", "tagKeys": ["k"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${cluster}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "create_nodegroup", "args": {"clusterName": "fixture-eks", "nodegroupName": "fixture-ng", "subnets": ["subnet-0123456789abcdef0"],
+    "nodeRole": "arn:aws:iam::000000000000:role/fixture-node", "scalingConfig": {"minSize": 1, "maxSize": 3, "desiredSize": 2}, "labels": {"role": "web"}},
+   "expect": {"nodegroup.status": "CREATING", "nodegroup.version": "1.36", "nodegroup.instanceTypes": ["t3.medium"], "nodegroup.diskSize": 20}},
+  {"op": "describe_nodegroup", "args": {"clusterName": "fixture-eks", "nodegroupName": "fixture-ng"}, "until": {"nodegroup.status": "ACTIVE"},
+   "expect": {"nodegroup.scalingConfig.desiredSize": 2, "nodegroup.labels.role": "web"}},
+  {"op": "list_nodegroups", "args": {"clusterName": "fixture-eks"}, "expect": {"nodegroups": ["fixture-ng"]}},
+  {"op": "delete_cluster", "args": {"name": "fixture-eks"}, "error": "ResourceInUseException", "status": 409},
+  {"op": "create_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin", "kubernetesGroups": ["viewers"]},
+   "expect": {"accessEntry.type": "STANDARD", "accessEntry.username": "arn:aws:sts::000000000000:assumed-role/fixture-admin/{{SessionName}}"}},
+  {"op": "create_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin"}, "error": "ResourceInUseException", "status": 409},
+  {"op": "describe_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin"}, "expect": {"accessEntry.kubernetesGroups": ["viewers"]}},
+  {"op": "update_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin", "username": "fixture-admin"},
+   "expect": {"accessEntry.username": "fixture-admin"}},
+  {"op": "list_access_policies", "args": {"maxResults": 2}, "expect": {"accessPolicies#count": 2, "accessPolicies[1].name": "AmazonEKSClusterAdminPolicy"}},
+  {"op": "associate_access_policy", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin",
+    "policyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", "accessScope": {"type": "namespace", "namespaces": ["dev-*"]}},
+   "expect": {"associatedAccessPolicy.accessScope.namespaces": ["dev-*"]}},
+  {"op": "associate_access_policy", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin",
+    "policyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSComputePolicy", "accessScope": {"type": "cluster"}}, "error": "InvalidParameterException", "status": 400},
+  {"op": "list_associated_access_policies", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin"},
+   "expect": {"associatedAccessPolicies#count": 1}},
+  {"op": "list_access_entries", "args": {"clusterName": "fixture-eks", "associatedPolicyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"},
+   "expect": {"accessEntries": ["arn:aws:iam::000000000000:role/fixture-admin"]}},
+  {"op": "disassociate_access_policy", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin",
+    "policyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"}},
+  {"op": "update_cluster_config", "args": {"name": "fixture-eks", "logging": {"clusterLogging": [{"types": ["api"], "enabled": true}]}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_cluster", "args": {"name": "missing"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {
-   "op": "list_clusters",
-   "args": {},
-   "expect": {
-    "clusters#count": 0
-   }
-  }
+  {"op": "list_clusters", "args": {}, "expect": {"clusters#count": 0}},
+  {"op": "describe_cluster", "args": {"name": "fixture-eks"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "after_restart": [
-  {
-   "op": "describe_cluster",
-   "args": {
-    "name": "fixture-eks"
-   },
-   "expect": {
-    "cluster.roleArn": "arn:aws:iam::000000000000:role/fixture-eks"
-   }
-  }
+  {"op": "describe_cluster", "args": {"name": "fixture-eks"}, "expect": {"cluster.roleArn": "arn:aws:iam::000000000000:role/fixture-eks", "cluster.status": "ACTIVE"}},
+  {"op": "describe_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin"}, "expect": {"accessEntry.username": "fixture-admin"}}
  ],
  "cleanup": [
-  {
-   "op": "delete_cluster",
-   "args": {
-    "name": "fixture-eks"
-   },
-   "expect": {
-    "cluster.status": "DELETING"
-   }
-  },
-  {
-   "op": "list_clusters",
-   "args": {},
-   "expect": {
-    "clusters#count": 0
-   }
-  }
+  {"op": "delete_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin"}},
+  {"op": "delete_nodegroup", "args": {"clusterName": "fixture-eks", "nodegroupName": "fixture-ng"}, "expect": {"nodegroup.status": "DELETING"}},
+  {"op": "list_nodegroups", "args": {"clusterName": "fixture-eks"}, "until": {"nodegroups": []}},
+  {"op": "delete_cluster", "args": {"name": "fixture-eks"}, "expect": {"cluster.status": "DELETING"}},
+  {"op": "list_clusters", "args": {}, "until": {"clusters": []}, "expect": {"clusters#count": 0}}
  ]
 }
