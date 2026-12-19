@@ -3032,6 +3032,17 @@ class FormalGateTests(unittest.TestCase):
             'ManagedBlockchainProposals',
             'ConfigRecording',
             'FISExperimentFault',
+            'ComprehendClassification',
+            'SecurityLakeSubscribers',
+            'DMSFullLoadCheckpoint',
+            'OpenSearchDocumentStore',
+            'PersonalizePopularity',
+            'StorageGatewayAppliance',
+            'CodeGuruProfilerAggregates',
+            'DocDBClusterLifecycle',
+            'CleanRoomsProtectedQuery',
+            'NeptuneGraphLifecycle',
+            'LocationGeofenceEvents',
         })
 
         for model in registry['models']:
