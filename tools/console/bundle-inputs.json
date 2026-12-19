@@ -38014,12 +38014,12 @@
       "format": "esm"
     },
     "src/athena-queries.mjs": {
-      "bytes": 8303,
+      "bytes": 8583,
       "imports": [],
       "format": "esm"
     },
     "src/athena-queries.jsx": {
-      "bytes": 6520,
+      "bytes": 6647,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -51685,10 +51685,10 @@
           "bytesInOutput": 6378
         },
         "src/athena-queries.jsx": {
-          "bytesInOutput": 5631
+          "bytesInOutput": 5794
         },
         "src/athena-queries.mjs": {
-          "bytesInOutput": 4247
+          "bytesInOutput": 4375
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4536
@@ -52417,7 +52417,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4299197
+      "bytes": 4299488
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

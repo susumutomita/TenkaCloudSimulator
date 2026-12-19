@@ -302,9 +302,6 @@ func (q *request) athenaStart() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		if err := athenaRunnable(workgroup); err != nil {
-			return err
-		}
 		// History and results past their documented lifetime leave the store here.
 		if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_athena_executions WHERE region=? AND submitted_ms<=?", q.region, nowMS-athenaHistoryMS); err != nil {
 			return err
@@ -324,6 +321,9 @@ func (q *request) athenaStart() (map[string]any, error) {
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
+		}
+		if err := athenaRunnable(workgroup); err != nil {
+			return err
 		}
 		var kept, active int
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*), coalesce(sum(cancelled_ms IS NULL AND submitted_ms>?),0) FROM aws_athena_executions WHERE region=?", nowMS-athenaQueueMS-athenaRunMS, q.region).Scan(&kept, &active); err != nil {
@@ -365,26 +365,46 @@ func athenaNotFound(id string) error {
 	return invalid("QueryExecution %s was not found", id)
 }
 
-// athenaAuthorized reads the execution an operation names and authorizes the
-// caller on its workgroup. A caller is told an execution is missing only when
-// allowed to act on every workgroup of the Region.
+// An unknown ID and an execution outside the caller's workgroup scope
+// must have the same response, including the IAM decision header.
 func (q *request) athenaAuthorized(nowMS int64) (athenaExecution, error) {
 	id := q.input["QueryExecutionId"].(string)
-	x, err := athenaLoad(q.ctx, q.e.store.db, q.region, "id=?", nowMS, id)
+	// Look up only the authorization target. Neither an absent ID nor a
+	// denied ID loads query text, stored JSON or result data. Both perform
+	// a concrete workgroup check followed by the wildcard error decision.
+	var seq int64
+	var group string
+	db := q.e.store.db
+	err := db.QueryRowContext(q.ctx, "SELECT seq, workgroup FROM aws_athena_executions WHERE region=? AND submitted_ms>? AND id=?",
+		q.region, nowMS-athenaHistoryMS, id).Scan(&seq, &group)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorize(q.athenaWorkGroupARN("*")); err != nil {
-			return x, err
-		}
-		return x, athenaNotFound(id)
+		group = q.athenaWorkGroupARN(id)
 	}
-	if err != nil {
-		// Do not disclose a damaged row to a caller without access to any workgroup.
-		if denied := q.authorize(q.athenaWorkGroupARN("*")); denied != nil {
-			return x, denied
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
+		access := q.authorize(group)
+		var refusal *fault
+		if access != nil && (!errors.As(access, &refusal) || refusal.kind != "denied") {
+			return athenaExecution{}, access
 		}
-		return x, err
+		if err == nil && access == nil {
+			x, loadErr := athenaLoad(q.ctx, db, q.region, "seq=? AND workgroup=?", nowMS, seq, group)
+			if loadErr == nil {
+				return x, nil
+			}
+			err = loadErr
+		} else {
+			err = sql.ErrNoRows
+		}
 	}
-	return x, q.authorize(x.WorkGroup)
+	// The wildcard decision only selects the error response. It cannot
+	// override a specific deny or grant access to the execution.
+	if denied := q.authorize(q.athenaWorkGroupARN("*")); denied != nil {
+		return athenaExecution{}, denied
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return athenaExecution{}, athenaNotFound(id)
+	}
+	return athenaExecution{}, err
 }
 
 func (x athenaExecution) describe(nowMS int64) map[string]any {
@@ -423,12 +443,12 @@ func (q *request) athenaGet() (map[string]any, error) {
 }
 
 func (q *request) athenaStop() (map[string]any, error) {
-	nowMS := q.now().UnixMilli()
-	authorized, err := q.athenaAuthorized(nowMS)
+	authorized, err := q.athenaAuthorized(q.now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
 	err = q.athenaWrite(func(tx *sql.Tx) error {
+		nowMS := q.now().UnixMilli()
 		// The execution authorized above may have left with its workgroup.
 		x, err := athenaLoad(q.ctx, tx, q.region, "seq=?", nowMS, authorized.Seq)
 		if errors.Is(err, sql.ErrNoRows) {
