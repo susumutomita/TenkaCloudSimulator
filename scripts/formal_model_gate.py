@@ -13956,3 +13956,52 @@ REQUIRED_SOURCE_SCOPES['WorkSpacesLifecycle'] = {
     'tools/console/src/catalog.jsx',
     'internal/aws/catalog/openapi_test.go',
 }
+
+
+# Telco Network Builder packages: onboarding, usage, enablement and network instance rules.
+BASE_MODELS.add('TNBPackageOnboarding')
+BASE_INVARIANTS['TNBPackageOnboarding'] = {
+    'TypeOK',
+    'EnabledOnboarded',
+    'UniqueVNFD',
+    'RefsResolved',
+    'FunctionUsage',
+    'NetworkUsage',
+    'InstanceTarget',
+    'InstanceQuota',
+    'DeletedClean',
+}
+REQUIRED_MUTANTS['TNBPackageOnboarding'] = {
+    'EnableCreatedPackage',
+    'ShareVNFDAcrossPackages',
+    'OnboardUnresolvedNSD',
+    'DeleteFunctionInUse',
+    'KeepFunctionUsageAfterNetworkDelete',
+    'SkipFunctionUsageOnOnboard',
+    'NetworkUnusedAfterAnyInstanceDelete',
+    'DeleteNetworkWithInstances',
+    'InstanceFromCreatedPackage',
+    'IgnoreInstanceQuota',
+    'DeleteKeepsDescriptor',
+}
+REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/tnb.json',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/tnb.go',
+    'internal/aws/catalog/tnb_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/tnb.json',
+    'test/e2e/tnb_packages.py',
+    'test/e2e/tnb_packages_console.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/tnb-packages.jsx',
+    'tools/console/src/tnb-packages.mjs',
+    'tools/console/test/tnb-packages.test.mjs',
+}

@@ -28,6 +28,7 @@ import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
 import LocationTracking from './location-tracking.jsx';
 import ForecastImports from './forecast-imports.jsx';
+import TelcoNetworkBuilder from './tnb-packages.jsx';
 import BackupRecovery from './backup-recovery.jsx';
 import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
@@ -1130,6 +1131,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='location' && ['ListGeofenceCollections','ListTrackers','PutGeofence','ListGeofences','BatchDeleteGeofence','BatchUpdateDevicePosition','ListDevicePositions','ListTrackerConsumers','AssociateTrackerConsumer','DisassociateTrackerConsumer','DescribeGeofenceCollection'].every(op=>service.operations.includes(op)) && <LocationTracking key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='forecast' && ['ListDatasets','ListDatasetGroups','DescribeDatasetGroup','UpdateDatasetGroup','CreateDatasetImportJob','DescribeDatasetImportJob','ListDatasetImportJobs','DeleteDatasetImportJob'].every(op=>service.operations.includes(op)) && <ForecastImports key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='tnb' && ['ListSolFunctionPackages','ListSolNetworkPackages','ListSolNetworkInstances','PutSolFunctionPackageContent','GetSolFunctionPackageDescriptor','CreateSolNetworkInstance','DeleteSolNetworkInstance'].every(op=>service.operations.includes(op)) && <TelcoNetworkBuilder key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&
     <BackupRecovery key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='artifact' && ['ListReports','GetReportMetadata','ListCustomerAgreements'].every(op=>service.operations.includes(op)) && <ArtifactDocuments key="artifact" request={request}/>}

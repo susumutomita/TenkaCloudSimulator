@@ -3060,6 +3060,7 @@ class FormalGateTests(unittest.TestCase):
             'GameLiftAnywhereHosting',
             'AuroraClusterData',
             'WorkSpacesLifecycle',
+            'TNBPackageOnboarding',
         })
 
         for model in registry['models']:

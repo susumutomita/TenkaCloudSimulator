@@ -39316,6 +39316,82 @@
       ],
       "format": "esm"
     },
+    "src/tnb-packages.mjs": {
+      "bytes": 5469,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/tnb-packages.jsx": {
+      "bytes": 14237,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/tnb-packages.mjs",
+          "kind": "import-statement",
+          "original": "./tnb-packages.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/backup-recovery.mjs": {
       "bytes": 9011,
       "imports": [],
@@ -48352,7 +48428,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 115923,
+      "bytes": 116373,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48503,6 +48579,11 @@
           "path": "src/forecast-imports.jsx",
           "kind": "import-statement",
           "original": "./forecast-imports.jsx"
+        },
+        {
+          "path": "src/tnb-packages.jsx",
+          "kind": "import-statement",
+          "original": "./tnb-packages.jsx"
         },
         {
           "path": "src/backup-recovery.jsx",
@@ -53924,7 +54005,7 @@
           "bytesInOutput": 234
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19817
+          "bytesInOutput": 19819
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7192
@@ -54044,16 +54125,16 @@
           "bytesInOutput": 3135
         },
         "src/ec2-vpc-network-acls.jsx": {
-          "bytesInOutput": 9958
+          "bytesInOutput": 9963
         },
         "src/ec2-vpc-route-tables.jsx": {
-          "bytesInOutput": 7281
+          "bytesInOutput": 7282
         },
         "src/ec2-vpc-native-route-tables.jsx": {
-          "bytesInOutput": 27282
+          "bytesInOutput": 27286
         },
         "src/ec2-vpc-internet-gateways.jsx": {
-          "bytesInOutput": 10604
+          "bytesInOutput": 10608
         },
         "src/ec2-vpc-delete-review.jsx": {
           "bytesInOutput": 9743
@@ -54554,7 +54635,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 75176
+          "bytesInOutput": 75517
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -54696,6 +54777,12 @@
         },
         "src/forecast-imports.mjs": {
           "bytesInOutput": 1963
+        },
+        "src/tnb-packages.jsx": {
+          "bytesInOutput": 11030
+        },
+        "src/tnb-packages.mjs": {
+          "bytesInOutput": 2643
         },
         "src/backup-recovery.jsx": {
           "bytesInOutput": 12964
@@ -55544,7 +55631,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4689426
+      "bytes": 4703456
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
