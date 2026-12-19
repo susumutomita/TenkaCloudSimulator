@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "ed2feb1672b70746938a4128606bc39a43d7d1b1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "7ed523f46edb30b66e37fdc8ea66591cbcb91ad050e0bcff844af6763e8b0902",
+      "sha256": "bed0b651aed0a0795eb5a44e70cbfb986c3e74d0c2bfcca0396a51b3e3b8e820",
       "disposition": "formal-infrastructure",
       "reason": "#149: appends tools/console/test/devicefarm-pools.test.mjs to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "9ea8756215de59dba605f6db9d494a94e4fafb10751a1453a519871c552736d5",
+      "sha256": "27b58a615939b438a10b0c6abd7c6b1fd3af8eb29c19792953792a3614179d44",
       "disposition": "documentation",
       "reason": "#149: one bullet for AWS Device Farm device pools linking docs/aws-devicefarm.md.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0b48c681e913ab74a3e4dd3be6a0d509fc9482782cb8771ddf07bc560675b035",
+      "sha256": "eed47a2c00fc93358ec55d24ba495aa673cccc5dd9384bbbacf61b4e7c204b1b",
       "disposition": "documentation",
       "reason": "#149: regenerated service table with the new Device Farm operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "e08a8dd05b16307e6a49e8955ac82c8841900424c762ece75d5adb7880d4c784",
+      "sha256": "25b9d68c6c48445e69d5e753b70c1c2929f7ed5adf48bdb03d2e341cda13f9e3",
       "disposition": "documentation",
       "reason": "#149: one Japanese paragraph on the Device Farm device pool subset and what stays refused.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "9882938127ddf16e36d4bfac68a5caf47fda9cb7de31666931fbfff9851da051",
+      "sha256": "f6ce9cef45a4b56c92ed46f23c39b5ec675f88acbf1cea1ba8c86e78530fae7d",
       "disposition": "formal-infrastructure",
       "reason": "#149: registers DeviceFarmDevicePools with its properties, limits, source scope and seven mutants; no other model changes.",
       "models": []
@@ -130,7 +130,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "2bc48ccc9014d3586fee83f7493d1ccadd47f3f039683efa83cc69edce68b86d",
+      "sha256": "5b83ba52ad79c5f6f8d304de0cc17d4e9a04cbd28858618ba37852a2ecc2cac7",
       "disposition": "modeled",
       "reason": "#149: refuses Device Farm requests signed for a Region other than us-west-2 before authorization.",
       "models": [
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "51a6193db21025fefe91edf7d1602b0bd02f5aba58135f46823ddc5391c9bd75",
+      "sha256": "3a2c10c473c1985f731414cd7ba7d1aee15c961bd7f725f959531c2d5d3ccdf0",
       "disposition": "modeled",
       "reason": "#149: regenerated selection with the five device pool operations.",
       "models": [
@@ -2170,7 +2170,7 @@
     },
     {
       "path": "internal/aws/catalog/services_network.go",
-      "sha256": "ced599206c3123c54bd655f7d33055e33a86ebdcdf07831732eb75972fec2372",
+      "sha256": "d840901cfb7626f31e45087ba1137967e85ebd779186dfa726aa865727fa5b88",
       "disposition": "modeled",
       "reason": "#149: binds the device pool operations, adds the devicePool resource under projects, ARN-only project lookups with cascade, and new Bounds.",
       "models": [
@@ -2293,7 +2293,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "36d08dc6c6f6d74bd0a0df566f9066931ba16b16b35877ff8c7625a99924ff96",
+      "sha256": "a16c6a8a7c913a8226044c24688aeb4371c0fa3b5241258d6d928d559883dcc6",
       "disposition": "modeled",
       "reason": "#149: regenerated API reference index.",
       "models": [
@@ -2554,7 +2554,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "c47f8ed895b3cb00ffd9624625529036a7e817ea0f5f9ab06e93da18e29fc15f",
+      "sha256": "035d64fa09f58a6b6c385b04d5975e2a63cb1e025fccfa43e58d49e6c4a2a53f",
       "disposition": "modeled",
       "reason": "#149: regenerated console bundle with the Device Farm device pool panel.",
       "models": [
@@ -4006,14 +4006,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "363939670a4b7ab1ff5ee8c3586141adfea0b73978f64f668b6fc88049469c90",
+      "sha256": "28de6c414126617025b1a5fe40e585df9c3a5c9453ed6f315e2df56b8ca7db28",
       "disposition": "formal-infrastructure",
       "reason": "#149: appends the base invariants, required mutants and source scope of DeviceFarmDevicePools.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "02436ba5f02b0e1bd171bafb4b76419f68933cddfa399b856d4f6683ae3ae292",
+      "sha256": "beee3f8502c86836fb8d5aa84da10f89e759237d7d3ffd7ab6594b414dd6b062",
       "disposition": "formal-infrastructure",
       "reason": "#149: adds DeviceFarmDevicePools to the expected registry ids.",
       "models": []
@@ -4097,7 +4097,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0673732b693aee29a08b3a1bf210e2e4f7da5387f3aeecdef5e50114987110c2",
+      "sha256": "d90acda6d0749addf9c5993c21990f81958ac017613bee5debbb27aca6e7a39c",
       "disposition": "modeled",
       "reason": "#149: regenerated bundle digests.",
       "models": [
@@ -4820,7 +4820,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "f05abf556b39cae84e015498cb04a77f75ed10b054e7bd8f8e0b22266d2b3b35",
+      "sha256": "ff9fd653dac4cfaf66f92818180558e2ee3b6c91477c4d7e4c1c44218ddc67aa",
       "disposition": "modeled",
       "reason": "#149: regenerated bundle inputs including the device pool panel sources.",
       "models": [
@@ -5543,7 +5543,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3d193508ac04dd39b09676aca7fddcec4295e398f0272fc82aa1a7509ba3de87",
+      "sha256": "61d4e4c7107f9572d1788501116c4a0c19a7ceb9ff11f357fd6f4bfc402f3dc4",
       "disposition": "modeled",
       "reason": "#149: registers the Device Farm panel and sends every generic Device Farm request to us-west-2.",
       "models": [
