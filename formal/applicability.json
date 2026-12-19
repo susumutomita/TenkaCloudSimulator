@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "8ace5ac94eae9a57e71204497e06144a6f583793",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5b00d25a3cfe982788e9282bf9abf28faeecb60d43ba2922e93ba07699ae9fe9",
+      "sha256": "0ed1b60361d28e5269141a6ada66b278b6846a48bedbf64b94b0059cf58a0f47",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Neptune Analytics panel unit test to the command line of the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "18066f83e80482a8bbc1e7a6a07d48e8c5d36e86b29540657941ea00862a0bdb",
+      "sha256": "70b07445920ac6c593213bebfa5c84f797aa4b146e3afa8fb1daf91a7749aee1",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon Neptune Analytics operations and limits page (#128).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "aa0301b6ff848ddbbac27cb80d901abe611a14583b415cd59664a45e9b44b78a",
+      "sha256": "364d56f8f7ab56bcf75396bb455bda20334b096beb721f3683a4a8a56f76c1a3",
       "disposition": "documentation",
       "reason": "Regenerated service table row for the new neptune-graph specification and its bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ae61205fa8a5a7794c5f4e4bdbf707c2b45e20046e3547bcbb2de4744fbfd4d8",
+      "sha256": "7e80766b4c98c0cfa9890d8482bc56640f55aeb0189967c67a8a72dc4bfd1e35",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on Neptune Analytics graphs, snapshots and the openCypher subset, and on Neptune Database staying RDS records.",
       "models": []
@@ -85,14 +85,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "431ddca2d42d246caa62e72cc4f586527474c26cd5cf25ee19f3d7df0aaee526",
+      "sha256": "a5a46ab8cedb1daa265d761d81f41c1404b2abb8b37cf68b0dc8c59895ab9ddc",
       "disposition": "formal-infrastructure",
       "reason": "Registers NeptuneGraphLifecycle with its properties, limits, source scope and eleven mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "38f0d4e38345edd60b944641b7b1a61ebdab114e1c742d690731eed943f40410",
+      "sha256": "035290c8eeedd89cdb2bf33939f45826cb21b9213d70f3fc5f882f26e12999bb",
       "disposition": "modeled",
       "reason": "Creates the two Neptune Analytics tables when the neptune-graph specification is bound; no other service changes.",
       "models": [
@@ -1373,7 +1373,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "07ac7331360564c6805e6538a07b7a39e08727412ddef38fd5f6f407382ebb03",
+      "sha256": "e93e44c3d72b3d0a10d9d7513b055f6cb7864d30c52468700f19dabd8d02e262",
       "disposition": "modeled",
       "reason": "Lets neptune-graph errors carry their modeled reason members (ValidationException and UnprocessableException); no other service changes.",
       "models": [
@@ -1452,7 +1452,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "07b4cb11dec065a83f808beb6ce4e2fd1772711be1115bed01c5783789182958",
+      "sha256": "0ef77eaac8f061fc562c101564e745121b909b2915577d2a4d0f6472fcf53283",
       "disposition": "modeled",
       "reason": "Adds the eighteen bound neptune-graph operations.",
       "models": [
@@ -2359,7 +2359,7 @@
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "c73801006e51cbfef323a753a61782ef92fb01db207a21e362988f495f2225e1",
+      "sha256": "d3d7121f02e3f638400a7ea730f372ba9e81990e935976daf8e5b82d28e3c24f",
       "disposition": "modeled",
       "reason": "Adds the Neptune Analytics specification to the service list.",
       "models": [
@@ -2681,7 +2681,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "d8f1b37f95bb1d3c56275b1abd9f8f021f64ac1abcd16055abbe74e011f7dbb7",
+      "sha256": "f4b83ef95ebe485fc1a9f1c7e000dd4e9c5bb2d1de02194295bd3563964ef927",
       "disposition": "modeled",
       "reason": "Generated API reference index entry for neptune-graph.",
       "models": [
@@ -2942,14 +2942,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/neptune-graph.json",
-      "sha256": "3a03022467e47cfa4c1ed1c57dad825ff611855830f0190cf90d39320b6be722",
+      "sha256": "ac4a8a57b21adae5f37dad2c9d9c293889cc7880b0ab2c1d6492c02b557e8795",
       "disposition": "presentation",
       "reason": "Generated API reference for the bound Neptune Analytics operations.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "99dce45e30920d4eea9d14034d4ef6c41b145ae957f1dba9496c3b8e5ec341aa",
+      "sha256": "6cd3d1688fd2be8e87e5b9e1d7c5199aa80c8d01d70e8b7663882af43ce30475",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Neptune Analytics panel.",
       "models": [
@@ -4416,14 +4416,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "cec89160d6014f7e99a0182f56acc12ead2cf4df009e9e4cbbc0a7325c32ca3f",
+      "sha256": "ee0c6b1c63e9fc92e64fd3e240845321db16960d0eb3805229387e0e9fc5cde7",
       "disposition": "formal-infrastructure",
       "reason": "Registers NeptuneGraphLifecycle, its invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "f3fbaa0148c8b3d00e6558047782694876024a4fdfd890042f5f5394e98fc102",
+      "sha256": "a1345363bf3815dfa9b1ac8cda16463e316fdae991e912ef1db991af3b790a6f",
       "disposition": "formal-infrastructure",
       "reason": "Adds NeptuneGraphLifecycle to the expected registry ids.",
       "models": []
@@ -4476,7 +4476,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "4a3e0506cd31264cc9cc78be0f2084728ce89352be60e3c3f6618ed8f6f500ca",
+      "sha256": "d8414ff38177281ea7f8b1e616f1fd34c55772b55a2e77045147a075a789d40e",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests.",
       "models": [
@@ -5214,7 +5214,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "08c124bc445891265839a2bf2e69803d725503d5264454c248e4fa7c35f2e23d",
+      "sha256": "0e42107e3ce59e6331b805fa4d14325423b1e2b57ca74e7773158f82501b239e",
       "disposition": "modeled",
       "reason": "Rebuilt bundle inputs with the Neptune Analytics panel sources.",
       "models": [
@@ -5952,7 +5952,7 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "c820d5556e532c10bb9e006693264f8615fce425c6be979712073d00e90f1b74",
+      "sha256": "d43363b13ec32ad2e6d356ba337b21bf39f4bf1d40d6bf76294c58a63d5b10e8",
       "disposition": "modeled",
       "reason": "Records the reviewed Neptune Analytics console landing (model neptune-graph, ListGraphs, catalog panel).",
       "models": [
@@ -6000,7 +6000,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "289b79c2c819143cc24b65a25481818545b3ff746e39cce444ac89fb5d298972",
+      "sha256": "8f4bdd32e9846a9461953209275d8f51702da0b9bbeb239967b7f1f190ae0170",
       "disposition": "modeled",
       "reason": "Shows the Neptune Analytics panel for the neptune-graph model; other panels are unchanged.",
       "models": [

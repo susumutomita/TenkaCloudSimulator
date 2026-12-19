@@ -730,14 +730,18 @@ func TestCloudSearchEndpointsAreBoundToTheirDomainRegionAndPurpose(t *testing.T)
 	}
 	// A client cannot choose the endpoint host: the address of the accepted
 	// socket decides it, never a Host or forwarded header.
-	req := httptest.NewRequest("POST", "/", strings.NewReader("Action=DescribeDomains&Version=2013-01-01"))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("X-Forwarded-Host", "evil.example")
-	req.Host = "evil.example"
-	sign(req, "cloudsearch", "us-east-1")
-	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, csLoopback))
-	if got := h.send(req); strings.Contains(got.raw, "evil.example") || !strings.Contains(got.raw, "127.0.0.1:4510") {
-		t.Fatalf("endpoint host %s", got.raw)
+	var req *http.Request
+	for _, scheme := range []string{"http", "https"} {
+		req = httptest.NewRequest("POST", scheme+"://example.invalid/", strings.NewReader("Action=DescribeDomains&Version=2013-01-01"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Forwarded-Host", "evil.example")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Host = "evil.example"
+		sign(req, "cloudsearch", "us-east-1")
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, csLoopback))
+		if got := h.send(req); strings.Contains(got.raw, "evil.example") || strings.Count(got.raw, scheme+"://127.0.0.1:4510/") != 2 {
+			t.Fatalf("endpoint scheme and host %s", got.raw)
+		}
 	}
 	for _, addr := range []*net.TCPAddr{nil, {IP: net.ParseIP("192.0.2.1"), Port: 80}, {IP: net.ParseIP("127.0.0.1")}} {
 		req := httptest.NewRequest("POST", "/", strings.NewReader("Action=DescribeDomains&Version=2013-01-01"))
