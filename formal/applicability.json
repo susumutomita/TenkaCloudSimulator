@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2a8bd7fc7cfaf552ca79a9dd1d485544e459cf11",
+  "base_sha": "e0fd12ec2db6f2809f3be69305e35f756d269992",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c7fb98e5aae2831a33d004411fb28d6b53c71bd66ba64a1aace62adbdbaf927e",
+      "sha256": "a2aa5595d4e01a27498c6cfd05e9dbbdbab9756bc6a563bb4bd8b8f12da27cb3",
       "disposition": "formal-infrastructure",
       "reason": "Adds the CodeGuru Profiler console unit test to the existing native catalog panel step; no gate changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "3739390ab6845d757d141d020f8a68744ab4ec515850a0547dac1f86106fe045",
+      "sha256": "553a9660bbe5721fb9d76760205c935a635ea1dca1b642e4a6b90e158f7d9023",
       "disposition": "documentation",
       "reason": "One public-contract line for the served CodeGuru Profiler agent data path and its limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "37f09866b1f10aebef36940bdb6b33f4ce42fa1fbeff8c1a147f1f0f75b8c927",
+      "sha256": "f21a7b8d6b4d28db89f67f66ba98f5fc82b9fc4a8a4e98c2a9e196a52d8dab7f",
       "disposition": "documentation",
       "reason": "Regenerated service table from the reviewed CodeGuru Profiler Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "fd1cbdad96678c908001bf047be9b5c12434cf532ef869d07a8317b375f53e38",
+      "sha256": "4c21a5947b3bb854f83a96cb89172b3fba29ca2aca4fe095e882af0ae51a89db",
       "disposition": "documentation",
       "reason": "Japanese design paragraph for the CodeGuru Profiler agent data path, as the public contract change requires.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "1ed33d9f869d566d3d3b6ab30b51e4286fee6ef42b0c56e701daea4897ec63b6",
+      "sha256": "774b98982c349df6626ba2c804d3e32b68348e44013ecf765e9e4034e7688d9c",
       "disposition": "formal-infrastructure",
       "reason": "Registers CodeGuruProfilerAggregates with properties, limits, source scope and mutants.",
       "models": []
@@ -130,7 +130,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "293d5fa62112f00fcf1577e77c8e7daedde31757a3cceb6424fb85685a08d43c",
+      "sha256": "95e7b4418b2223bf7f572fa9cff98e3c2efc812409ca83f09f5a13ec0f1bdba4",
       "disposition": "modeled",
       "reason": "Creates the CodeGuru Profiler aggregate, token and page-key tables at start-up; writes no catalog resource row.",
       "models": [
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "a3217eabb81a9f417e7618d59829c036af3889e2a6dde5538f4e47d4b2fcfb53",
+      "sha256": "b7c25e55814434f89d13e2e20ac9bad015df6580c068c39f7f9c0ebf7cff2491",
       "disposition": "modeled",
       "reason": "Regenerated bound-operation selection with the four new CodeGuru Profiler operations.",
       "models": [
@@ -2170,7 +2170,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "b1bd5946bc6428320d90c8e14e64c2436b2327110da5ca49b334f02815c6432f",
+      "sha256": "aea6e4436e2b8653d22ca8c75794ddf948f4f80838773418acd6cdb5bfd42b55",
       "disposition": "modeled",
       "reason": "Adds the CodeGuru Profiler profilingStatus decoration to generic profiling group reads, lists and updates, rendered after any transaction.",
       "models": [
@@ -3037,7 +3037,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml2.go",
-      "sha256": "6ba53fbea4b4bb1be4170f928829c4fd52af47a99edbe1bb508a25834955b9f0",
+      "sha256": "0b3b3cb2a2a19e6cd1781c0e6f951e7c3991ac9c721bcde1bf18781909a24927",
       "disposition": "modeled",
       "reason": "Binds the native CodeGuru Profiler operations, raises the group limit to the documented 500 quota and states the Bounds.",
       "models": [
@@ -3077,7 +3077,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml2_test.go",
-      "sha256": "115b95badeb9fb7c871bc441e025b6dc5af1cf80278fb70aede953263db730ee",
+      "sha256": "0f408ee2d407e1cbdd99b7dd58ca23dbbf2cd287abffd7c5c9f87e4e24f7b9a0",
       "disposition": "modeled",
       "reason": "The existing profiling-group test no longer pins the newly served operations as 501.",
       "models": [
@@ -3105,7 +3105,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "3d26cdc745ea5221b6397f8c82b20747adcd2b368c70ec16183d789621a4d9ac",
+      "sha256": "85ab1bf9eafc920e6ef94397b1b57a8d6497779a76ce3ab84a3566bc096fb8f5",
       "disposition": "modeled",
       "reason": "Regenerated API reference index digest.",
       "models": [
@@ -3366,7 +3366,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "244fd074b7df3c3320c0ea066eb06dfbb6cf3ef60b4a9336fa54575e6d344cf7",
+      "sha256": "1ded49eeb0da7f9f2d95064f1914b0a74cfb35aca3434f5f5502c7cbe8c9ef25",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the CodeGuru Profiler aggregated profile panel.",
       "models": [
@@ -4818,14 +4818,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "4972cc5e05bc21e60a6fdb262aadfd780fb068a7e6069e342f65588a7a184a79",
+      "sha256": "62fe16c7056611d3dbf060446d9cefff15c7419f3f77ac5100e831c7da47eda9",
       "disposition": "formal-infrastructure",
       "reason": "Registers the new model, its invariants, mutants and source scope with the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "0c2aa9db9c364d55eede567db73f69c2a41bb647d1ea957ffb8077a5eec916e7",
+      "sha256": "eea7f7e8a00be6c54722fcc0803a22b31d7728817c1e9d50c85b4017d4587203",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new model id to the gate test registry assertion.",
       "models": []
@@ -4874,7 +4874,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "81a54364f117a6503090255f173a555d545d92ff196f9d68c65d87b3f3c56ee3",
+      "sha256": "2f170075ca905e74989d22590d9a441ac21a0933f5b5032405ed7d7a2a7d5d08",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests.",
       "models": [
@@ -5597,7 +5597,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "8a27ade5b4573f895e419a831419098616f4dd5e2ef2063683e5b03a34a2cffb",
+      "sha256": "9754ed1c67981e7c9903f30d54b016c7cbc0ef366d954f5697529504feb47ce9",
       "disposition": "modeled",
       "reason": "Rebuilt bundle input list including the new panel sources.",
       "models": [
@@ -6320,7 +6320,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "655fa9386558525c0f4fb6f47adba7205afd8349066c1e9a7e8ebb26db368f80",
+      "sha256": "511a4777524345c4ef5c1192329db054e1709393c6d11c18e270bc11f080998a",
       "disposition": "modeled",
       "reason": "Registers the CodeGuru Profiler aggregated profile panel beside the generic profiling group table.",
       "models": [
