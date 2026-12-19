@@ -232,9 +232,11 @@ func TestFraudDetectorVariablesAndLists(t *testing.T) {
 	}
 	expect(t, h.json1("frauddetector", "TagResource", map[string]any{"resourceARN": "arn:aws:frauddetector:us-east-1:000000000000:list/none", "tags": fraudTags("a", "b")}), 400, "ResourceNotFoundException")
 
-	// Event types and detectors reference records by name, so they, models
-	// and every data-plane operation are unbound.
-	for _, op := range []string{"PutEventType", "GetEventTypes", "PutDetector", "GetDetectors", "CreateModel", "GetEventPrediction", "SendEvent", "GetListElements", "CreateRule", "CreateDetectorVersion"} {
+	// Training, stored events, list elements, external models, batch jobs and
+	// the KMS key are unbound.
+	for _, op := range []string{"CreateModelVersion", "GetModelVersion", "DescribeModelVersions", "UpdateModelVersionStatus", "SendEvent", "GetEvent", "DeleteEvent",
+		"UpdateEventLabel", "GetListElements", "PutExternalModel", "GetExternalModels", "CreateBatchPredictionJob", "CreateBatchImportJob", "GetEventPredictionMetadata",
+		"ListEventPredictions", "BatchCreateVariable", "BatchGetVariable", "PutKMSEncryptionKey", "GetKMSEncryptionKey", "DeleteEventsByEventType"} {
 		expect(t, h.json1("frauddetector", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 	expect(t, h.json1("frauddetector", "DeleteList", map[string]any{"name": "blocked_ips"}), 200, "")
@@ -348,8 +350,8 @@ func TestPersonalizeSchemasGroupsDatasetsAndFilters(t *testing.T) {
 	}
 	expect(t, h.json1("personalize", "ListTagsForResource", map[string]any{"resourceArn": "arn:aws:personalize:us-east-1:000000000000:dataset/none"}), 400, "ResourceNotFoundException")
 
-	// Training, deployment, ingestion and AWS-owned catalogs are unbound.
-	for _, op := range []string{"CreateSolution", "CreateSolutionVersion", "CreateCampaign", "CreateRecommender", "CreateEventTracker", "CreateDatasetImportJob",
+	// Recommenders, event trackers, batch jobs and AWS-owned catalogs are unbound.
+	for _, op := range []string{"CreateRecommender", "CreateEventTracker", "UpdateSolution", "StopSolutionVersionCreation", "GetSolutionMetrics",
 		"CreateBatchInferenceJob", "DescribeRecipe", "ListRecipes", "DescribeAlgorithm", "CreateMetricAttribution", "StartRecommender"} {
 		expect(t, h.json1("personalize", op, map[string]any{}), 501, "UnknownOperationException")
 	}

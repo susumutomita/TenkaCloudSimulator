@@ -79,6 +79,7 @@ The run ends `SUCCESS` or `ERROR` in one transaction, so `PREPARING`, `TRANSFERR
 | `SimulatorAccessDenied` | Transfer | The destination role is not allowed `s3:PutObject` on a destination object. |
 | `SimulatorLimitExceeded` | Prepare | More than 1000 source objects or more than 32 MiB to write. |
 | `SimulatorStorageFull` | Transfer | The local S3 store refused a write. |
+| `SimulatorInvalidKey` | Transfer | A destination key (the destination subdirectory followed by the rest of the source key) is longer than 1024 bytes, the S3 object key limit. A subdirectory may be 4096 characters, so such a key can be formed; the S3 API could not read or delete the object, so it is not written. |
 | `SimulatorVerificationFailed` | Verify | A destination object does not match its source. |
 | `SimulatorCancelled` | — | Cancelled before it ran. |
 

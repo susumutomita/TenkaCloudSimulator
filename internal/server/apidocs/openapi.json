@@ -778,7 +778,12 @@
                       "GetMetricStatistics",
                       "PutMetricAlarm",
                       "PutMetricData",
-                      "DeleteAlarms"
+                      "DeleteAlarms",
+                      "CreateUser",
+                      "ListUsers",
+                      "CreateAccessKey",
+                      "ListAccessKeys",
+                      "UpdateAccessKey"
                     ]
                   },
                   "Version": {
@@ -1609,6 +1614,37 @@
                     "Action": "DeleteAlarms",
                     "Version": "2010-08-01",
                     "AlarmNames.member.1": "practice-queue-depth"
+                  }
+                },
+                "CreateUser": {
+                  "summary": "CreateUser (IAM service header required)",
+                  "value": {
+                    "Action": "CreateUser",
+                    "Version": "2010-05-08",
+                    "UserName": "inventory-user"
+                  }
+                },
+                "ListUsers": {
+                  "summary": "ListUsers (IAM service header required)",
+                  "value": {
+                    "Action": "ListUsers",
+                    "Version": "2010-05-08"
+                  }
+                },
+                "CreateAccessKey": {
+                  "summary": "CreateAccessKey (IAM service header required)",
+                  "value": {
+                    "Action": "CreateAccessKey",
+                    "Version": "2010-05-08",
+                    "UserName": "inventory-user"
+                  }
+                },
+                "ListAccessKeys": {
+                  "summary": "ListAccessKeys (IAM service header required)",
+                  "value": {
+                    "Action": "ListAccessKeys",
+                    "Version": "2010-05-08",
+                    "UserName": "inventory-user"
                   }
                 }
               }
@@ -5012,7 +5048,7 @@
         "tags": [
           "IAM roles"
         ],
-        "description": "Global native IAM Query/XML on the existing AWS provider alias. Roles, inline policies, customer-managed policy versions and attachments share SQLite with native SDKs, Lambda and the console. Select a static request template; use Test Request \u2192 Send for live state. Root-path customer policies only. ListPolicies requires explicit Scope=Local; AWS default All, general AWS catalog, OnlyAttached/PolicyUsageFilter and nonroot paths return501. GetPolicyVersion and role-policy document responses are RFC3986 encoded once; CreatePolicyVersion/ListPolicyVersions omit Document. Default switches atomically update every attached role; effective permissions union inline and attached default versions with explicit Deny priority. Default versions cannot be deleted, attached or multi-version policies cannot be deleted, and attached roles cannot be deleted. No STS, users/groups, boundaries, advanced Conditions or general AWS-managed grants. The sole pinned read-only builtin arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore has default version v2. GetPolicy, GetPolicyVersion, ListPolicyVersions and role Attach/Detach support that exact ARN; ListAttachedRolePolicies includes actual builtin attachments. ListPolicies Scope=Local excludes it. DeletePolicy, CreatePolicyVersion, SetDefaultPolicyVersion and DeletePolicyVersion on this builtin return UnmodifiableEntity400. Other AWS policy ARNs fail ARN validation with InvalidInput400. Native CFN role/profile compositions attach this exact builtin; legacy CFN metadata references grant nothing. This permission document does not implement EC2, SSM agent, commands or sessions. See docs/iam.md and capabilities for exact local bounds.\n\nStatic examples use dummy names/ARNs and never represent current state. Execute CreateRole/CreatePolicy first, then attach their returned ARN; create v2 before selecting or deleting it, detach and delete nondefault versions before cleanup. SDK/console/live requests use the same state. Browser requests use your signed-in session. curl/SDK need the host-issued X-Simulator-Token; dummy AWS signing keys are not login credentials. Host401 means sign in; IAM403 means current identity lacks permission.\nSeven native instance-profile operations share the same IAM state. Root paths only, one native role per profile, at most1000 active/retired profile names. AddRoleToInstanceProfile additionally requires iam:PassRole on the canonical role ARN. Attached roles and populated profiles cannot be deleted. Recreated profiles receive fresh IDs; callers and pagination are generation-bound. Tags, EC2 association, credentials, a profile console and Session Manager are not provided by this lifecycle. Bounded CloudFormation role/profile composition is supported; see docs/cloudformation-iam-profiles.md and docs/iam-instance-profiles.md.\n",
+        "description": "Global native IAM Query/XML on the existing AWS provider alias. Roles, inline policies, customer-managed policy versions and attachments share SQLite with native SDKs, Lambda and the console. Select a static request template; use Test Request \u2192 Send for live state. Root-path customer policies only. ListPolicies requires explicit Scope=Local; AWS default All, general AWS catalog, OnlyAttached/PolicyUsageFilter and nonroot paths return501. GetPolicyVersion and role-policy document responses are RFC3986 encoded once; CreatePolicyVersion/ListPolicyVersions omit Document. Default switches atomically update every attached role; effective permissions union inline and attached default versions with explicit Deny priority. Default versions cannot be deleted, attached or multi-version policies cannot be deleted, and attached roles cannot be deleted. No STS on this IAM operation path, groups, boundaries, advanced Conditions or general AWS-managed grants. The sole pinned read-only builtin arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore has default version v2. GetPolicy, GetPolicyVersion, ListPolicyVersions and role Attach/Detach support that exact ARN; ListAttachedRolePolicies includes actual builtin attachments. ListPolicies Scope=Local excludes it. DeletePolicy, CreatePolicyVersion, SetDefaultPolicyVersion and DeletePolicyVersion on this builtin return UnmodifiableEntity400. Other AWS policy ARNs fail ARN validation with InvalidInput400. Native CFN role/profile compositions attach this exact builtin; legacy CFN metadata references grant nothing. This permission document does not implement EC2, SSM agent, commands or sessions. See docs/iam.md and capabilities for exact local bounds.\n\nStatic examples use dummy names/ARNs and never represent current state. Execute CreateRole/CreatePolicy first, then attach their returned ARN; create v2 before selecting or deleting it, detach and delete nondefault versions before cleanup. SDK/console/live requests use the same state. Browser requests use your signed-in session. curl/SDK need the host-issued X-Simulator-Token; dummy AWS signing keys are not login credentials. Host401 means sign in; IAM403 means current identity lacks permission.\nSeven native instance-profile operations share the same IAM state. Root paths only, one native role per profile, at most1000 active/retired profile names. AddRoleToInstanceProfile additionally requires iam:PassRole on the canonical role ARN. Attached roles and populated profiles cannot be deleted. Recreated profiles receive fresh IDs; callers and pagination are generation-bound. Tags, EC2 association, credentials, a profile console and Session Manager are not provided by this lifecycle. Bounded CloudFormation role/profile composition is supported; see docs/cloudformation-iam-profiles.md and docs/iam-instance-profiles.md.\n\n\nLocal IAM users and access-key metadata use the same saved state as the console. CreateAccessKey returns no signing secret; the resulting ID cannot authenticate. ListAccessKeys requires an explicit UserName. Use UpdateAccessKey with the owning UserName, a saved AccessKeyId and Active or Inactive.",
         "parameters": [
           {
             "name": "X-Simulator-Service",
@@ -6093,6 +6129,194 @@
                         "maximum": 1000
                       }
                     }
+                  },
+                  {
+                    "title": "CreateUser",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "UserName"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "enum": [
+                          "CreateUser"
+                        ],
+                        "default": "CreateUser"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "enum": [
+                          "2010-05-08"
+                        ],
+                        "default": "2010-05-08"
+                      },
+                      "UserName": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_+=,.@-]{1,64}$"
+                      },
+                      "Path": {
+                        "type": "string",
+                        "enum": [
+                          "/"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "title": "ListUsers",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "enum": [
+                          "ListUsers"
+                        ],
+                        "default": "ListUsers"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "enum": [
+                          "2010-05-08"
+                        ],
+                        "default": "2010-05-08"
+                      },
+                      "PathPrefix": {
+                        "type": "string",
+                        "enum": [
+                          "/"
+                        ]
+                      },
+                      "Marker": {
+                        "type": "string",
+                        "description": "Use the opaque marker from the same list operation."
+                      },
+                      "MaxItems": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      }
+                    }
+                  },
+                  {
+                    "title": "CreateAccessKey",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "UserName"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "enum": [
+                          "CreateAccessKey"
+                        ],
+                        "default": "CreateAccessKey"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "enum": [
+                          "2010-05-08"
+                        ],
+                        "default": "2010-05-08"
+                      },
+                      "UserName": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_+=,.@-]{1,64}$"
+                      }
+                    }
+                  },
+                  {
+                    "title": "ListAccessKeys",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "UserName"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "enum": [
+                          "ListAccessKeys"
+                        ],
+                        "default": "ListAccessKeys"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "enum": [
+                          "2010-05-08"
+                        ],
+                        "default": "2010-05-08"
+                      },
+                      "UserName": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_+=,.@-]{1,64}$"
+                      },
+                      "Marker": {
+                        "type": "string",
+                        "description": "Use the opaque marker from the same list operation."
+                      },
+                      "MaxItems": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      }
+                    }
+                  },
+                  {
+                    "title": "UpdateAccessKey",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "UserName",
+                      "AccessKeyId",
+                      "Status"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "enum": [
+                          "UpdateAccessKey"
+                        ],
+                        "default": "UpdateAccessKey"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "enum": [
+                          "2010-05-08"
+                        ],
+                        "default": "2010-05-08"
+                      },
+                      "UserName": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_+=,.@-]{1,64}$"
+                      },
+                      "AccessKeyId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_]{16,128}$"
+                      },
+                      "Status": {
+                        "type": "string",
+                        "enum": [
+                          "Active",
+                          "Inactive"
+                        ]
+                      }
+                    }
                   }
                 ],
                 "discriminator": {
@@ -6341,6 +6565,37 @@
                     "Action": "ListInstanceProfilesForRole",
                     "Version": "2010-05-08",
                     "RoleName": "practice-executor"
+                  }
+                },
+                "CreateUser": {
+                  "summary": "CreateUser (IAM service header required)",
+                  "value": {
+                    "Action": "CreateUser",
+                    "Version": "2010-05-08",
+                    "UserName": "inventory-user"
+                  }
+                },
+                "ListUsers": {
+                  "summary": "ListUsers (IAM service header required)",
+                  "value": {
+                    "Action": "ListUsers",
+                    "Version": "2010-05-08"
+                  }
+                },
+                "CreateAccessKey": {
+                  "summary": "CreateAccessKey (IAM service header required)",
+                  "value": {
+                    "Action": "CreateAccessKey",
+                    "Version": "2010-05-08",
+                    "UserName": "inventory-user"
+                  }
+                },
+                "ListAccessKeys": {
+                  "summary": "ListAccessKeys (IAM service header required)",
+                  "value": {
+                    "Action": "ListAccessKeys",
+                    "Version": "2010-05-08",
+                    "UserName": "inventory-user"
                   }
                 }
               }
