@@ -1,0 +1,23 @@
+diff --git a/services/service-com-amazonaws-codebuild-codebuild-20161006/src/state/buildspec.rs b/services/service-com-amazonaws-codebuild-codebuild-20161006/src/state/buildspec.rs
+index 0be4f601c43cb6b729e6dd777f0a2e13515a982c..0006e1f5be28fa459ed35fa3c6def73ac983fb35 100644
+--- a/services/service-com-amazonaws-codebuild-codebuild-20161006/src/state/buildspec.rs
++++ b/services/service-com-amazonaws-codebuild-codebuild-20161006/src/state/buildspec.rs
+@@ -444,2 +444 @@ pub fn read_buildspec(buildspec: &str) -> Result<Buildspec, UnreadableBuildspec>
+-            .and_then(::yaml_rust2::Yaml::as_vec)
+-            .map(|listed| listed.iter().filter_map(scalar_string).collect())
++            .map(command_block)
+@@ -476,2 +475 @@ pub fn read_buildspec(buildspec: &str) -> Result<Buildspec, UnreadableBuildspec>
+-                .and_then(::yaml_rust2::Yaml::as_vec)
+-                .map(|listed| listed.iter().filter_map(scalar_string).collect())
++                .map(command_block)
+@@ -1753,0 +1752,10 @@ mod tests {
++
++// A scalar, including a multiline script, is ONE shell program. Leaving
++// this case empty would report a successful phase without running its body.
++fn command_block(value: &::yaml_rust2::Yaml) -> Vec<String> {
++    match value {
++        ::yaml_rust2::Yaml::String(script) => vec![script.clone()],
++        ::yaml_rust2::Yaml::Array(items) => items.iter().filter_map(scalar_string).collect(),
++        _ => Vec::new(),
++    }
++}
