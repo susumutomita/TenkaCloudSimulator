@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func (h acHarness) state() string {
+func (h agcHarness) state() string {
 	h.t.Helper()
 	var out []string
 	for _, q := range []string{
@@ -32,7 +32,7 @@ func TestAgentCoreRefusalsChangeNothing(t *testing.T) {
 	id := h.readyRuntime("kept")
 	before := h.state()
 	with := func(change func(map[string]any)) map[string]any {
-		in := acRuntimeInput("refused")
+		in := agcRuntimeInput("refused")
 		change(in)
 		return in
 	}
@@ -69,82 +69,82 @@ func TestAgentCoreRefusalsChangeNothing(t *testing.T) {
 	})
 	expect(t, h.call("PUT", "/runtimes/", ok), 202, "")
 	before = h.state()
-	update := acRuntimeInput("x")
+	update := agcRuntimeInput("x")
 	delete(update, "agentRuntimeName")
 	update["agentRuntimeArtifact"] = map[string]any{}
-	expect(t, h.call("PUT", acPath(id), update), 400, "ValidationException")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "DEFAULT"}), 400, "ValidationException")
-	expect(t, h.call("DELETE", acPath(id, "runtime-endpoints/DEFAULT/"), nil), 400, "ValidationException")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "pinned", "description": "a\x00"}), 400, "ValidationException")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "pinned", "agentRuntimeVersion": "7"}), 404, "ResourceNotFoundException")
-	expect(t, h.call("GET", acPath(id)+"?version=7", nil), 404, "ResourceNotFoundException")
+	expect(t, h.call("PUT", agcPath(id), update), 400, "ValidationException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "DEFAULT"}), 400, "ValidationException")
+	expect(t, h.call("DELETE", agcPath(id, "runtime-endpoints/DEFAULT/"), nil), 400, "ValidationException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "pinned", "description": "a\x00"}), 400, "ValidationException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "pinned", "agentRuntimeVersion": "7"}), 404, "ResourceNotFoundException")
+	expect(t, h.call("GET", agcPath(id)+"?version=7", nil), 404, "ResourceNotFoundException")
 	missing := "missing-0123456789"
-	expect(t, h.call("GET", acPath(missing), nil), 404, "ResourceNotFoundException")
-	expect(t, h.call("PUT", acPath(missing), acRuntimeInputWithout("agentRuntimeName")), 404, "ResourceNotFoundException")
-	expect(t, h.call("DELETE", acPath(missing), nil), 404, "ResourceNotFoundException")
-	expect(t, h.call("PUT", acPath(missing, "runtime-endpoints/"), map[string]any{"name": "e"}), 404, "ResourceNotFoundException")
-	expect(t, h.call("GET", acPath(id, "runtime-endpoints/none/"), nil), 404, "ResourceNotFoundException")
+	expect(t, h.call("GET", agcPath(missing), nil), 404, "ResourceNotFoundException")
+	expect(t, h.call("PUT", agcPath(missing), agcRuntimeInputWithout("agentRuntimeName")), 404, "ResourceNotFoundException")
+	expect(t, h.call("DELETE", agcPath(missing), nil), 404, "ResourceNotFoundException")
+	expect(t, h.call("PUT", agcPath(missing, "runtime-endpoints/"), map[string]any{"name": "e"}), 404, "ResourceNotFoundException")
+	expect(t, h.call("GET", agcPath(id, "runtime-endpoints/none/"), nil), 404, "ResourceNotFoundException")
 	// ListAgentRuntimeEndpoints models no ResourceNotFoundException.
-	expect(t, h.call("POST", acPath(missing, "runtime-endpoints/"), nil), 400, "ValidationException")
-	expect(t, h.call("POST", acPath(missing, "versions/"), nil), 404, "ResourceNotFoundException")
+	expect(t, h.call("POST", agcPath(missing, "runtime-endpoints/"), nil), 400, "ValidationException")
+	expect(t, h.call("POST", agcPath(missing, "versions/"), nil), 404, "ResourceNotFoundException")
 	expect(t, h.call("POST", "/runtimes/?nextToken=abc", nil), 400, "ValidationException")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/none/"), map[string]any{}), 404, "ResourceNotFoundException")
-	expect(t, h.call("DELETE", acPath(id, "runtime-endpoints/none/"), nil), 404, "ResourceNotFoundException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/none/"), map[string]any{}), 404, "ResourceNotFoundException")
+	expect(t, h.call("DELETE", agcPath(id, "runtime-endpoints/none/"), nil), 404, "ResourceNotFoundException")
 	if h.state() != before {
 		t.Fatal("a refused request changed state")
 	}
 	// The DEFAULT endpoint follows the latest version and cannot be pinned elsewhere.
-	two := acRuntimeInputWithout("agentRuntimeName")
-	expect(t, h.call("PUT", acPath(id), two), 202, "")
+	two := agcRuntimeInputWithout("agentRuntimeName")
+	expect(t, h.call("PUT", agcPath(id), two), 202, "")
 	h.settle()
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/DEFAULT/"), map[string]any{"agentRuntimeVersion": "1"}), 400, "ValidationException")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/DEFAULT/"), map[string]any{"agentRuntimeVersion": "2", "description": "main"}), 202, "")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/DEFAULT/"), map[string]any{"agentRuntimeVersion": "1"}), 400, "ValidationException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/DEFAULT/"), map[string]any{"agentRuntimeVersion": "2", "description": "main"}), 202, "")
 	// A second endpoint with an existing name conflicts.
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "prod"}), 202, "")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "prod"}), 409, "ConflictException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "prod"}), 202, "")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "prod"}), 409, "ConflictException")
 	// An endpoint that is still changing refuses another change or deletion, and an updating runtime refuses deletion.
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/prod/"), map[string]any{"agentRuntimeVersion": "1"}), 409, "ConflictException")
-	expect(t, h.call("DELETE", acPath(id, "runtime-endpoints/prod/"), nil), 409, "ConflictException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/prod/"), map[string]any{"agentRuntimeVersion": "1"}), 409, "ConflictException")
+	expect(t, h.call("DELETE", agcPath(id, "runtime-endpoints/prod/"), nil), 409, "ConflictException")
 	h.settle()
-	update2 := acRuntimeInputWithout("agentRuntimeName")
-	expect(t, h.call("PUT", acPath(id), update2), 202, "")
-	expect(t, h.call("DELETE", acPath(id), nil), 409, "ConflictException")
+	update2 := agcRuntimeInputWithout("agentRuntimeName")
+	expect(t, h.call("PUT", agcPath(id), update2), 202, "")
+	expect(t, h.call("DELETE", agcPath(id), nil), 409, "ConflictException")
 }
 
-func acRuntimeInputWithout(member string) map[string]any {
-	in := acRuntimeInput("unused")
+func agcRuntimeInputWithout(member string) map[string]any {
+	in := agcRuntimeInput("unused")
 	delete(in, member)
 	return in
 }
 
 func TestAgentCoreQuotasCountInsideTheWrite(t *testing.T) {
 	h := newAC(t)
-	defer func(r int, v int64, e int) { acMaxRuntimes, acMaxVersions, acMaxEndpoints = r, v, e }(acMaxRuntimes, acMaxVersions, acMaxEndpoints)
-	acMaxRuntimes, acMaxVersions, acMaxEndpoints = 2, 2, 2
+	defer func(r int, v int64, e int) { agcMaxRuntimes, agcMaxVersions, agcMaxEndpoints = r, v, e }(agcMaxRuntimes, agcMaxVersions, agcMaxEndpoints)
+	agcMaxRuntimes, agcMaxVersions, agcMaxEndpoints = 2, 2, 2
 	id := h.readyRuntime("first")
 	// The account quota counts every Region.
-	expect(t, h.in("ap-northeast-1", "PUT", "/runtimes/", acRuntimeInput("tokyo")), 202, "")
+	expect(t, h.in("ap-northeast-1", "PUT", "/runtimes/", agcRuntimeInput("tokyo")), 202, "")
 	before := h.state()
-	expect(t, h.call("PUT", "/runtimes/", acRuntimeInput("third")), 402, "ServiceQuotaExceededException")
-	expect(t, h.call("PUT", acPath(id), acRuntimeInputWithout("agentRuntimeName")), 202, "")
+	expect(t, h.call("PUT", "/runtimes/", agcRuntimeInput("third")), 402, "ServiceQuotaExceededException")
+	expect(t, h.call("PUT", agcPath(id), agcRuntimeInputWithout("agentRuntimeName")), 202, "")
 	h.settle()
 	before = h.state()
-	expect(t, h.call("PUT", acPath(id), acRuntimeInputWithout("agentRuntimeName")), 402, "ServiceQuotaExceededException")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "one"}), 202, "")
+	expect(t, h.call("PUT", agcPath(id), agcRuntimeInputWithout("agentRuntimeName")), 402, "ServiceQuotaExceededException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "one"}), 202, "")
 	before = h.state()
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "two"}), 402, "ServiceQuotaExceededException")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "two"}), 402, "ServiceQuotaExceededException")
 	if h.state() != before {
 		t.Fatal("a refused request over a quota changed state")
 	}
 	// Concurrent creates never pass the quota and never answer 500.
-	acMaxRuntimes = 20
+	agcMaxRuntimes = 20
 	var wg sync.WaitGroup
 	statuses := make([]int, 30)
 	for i := range statuses {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			statuses[i] = h.call("PUT", "/runtimes/", acRuntimeInput(fmt.Sprintf("parallel_%d", i))).status
+			statuses[i] = h.call("PUT", "/runtimes/", agcRuntimeInput(fmt.Sprintf("parallel_%d", i))).status
 		}(i)
 	}
 	wg.Wait()
@@ -167,7 +167,7 @@ func TestAgentCoreQuotasCountInsideTheWrite(t *testing.T) {
 func TestAgentCoreClientTokensReplayForOneLifetime(t *testing.T) {
 	h := newAC(t)
 	token := strings.Repeat("t", 40)
-	in := acRuntimeInput("tokened")
+	in := agcRuntimeInput("tokened")
 	in["clientToken"] = token
 	first := h.call("PUT", "/runtimes/", in)
 	expect(t, first, 202, "")
@@ -177,7 +177,7 @@ func TestAgentCoreClientTokensReplayForOneLifetime(t *testing.T) {
 	if again.status != 202 || again.body["agentRuntimeId"] != first.body["agentRuntimeId"] || again.body["createdAt"] != first.body["createdAt"] || h.state() != before {
 		t.Fatalf("replay %v", again.body)
 	}
-	other := acRuntimeInput("different")
+	other := agcRuntimeInput("different")
 	other["clientToken"] = token
 	expect(t, h.call("PUT", "/runtimes/", other), 409, "ConflictException")
 	// After the lifetime the token is gone: the same request creates a new runtime, but the name is taken.
@@ -192,22 +192,22 @@ func TestAgentCoreClientTokensReplayForOneLifetime(t *testing.T) {
 	}
 	// Update, delete and the endpoint writes replay too.
 	id := str(first.body["agentRuntimeId"])
-	upd := acRuntimeInputWithout("agentRuntimeName")
+	upd := agcRuntimeInputWithout("agentRuntimeName")
 	upd["clientToken"] = strings.Repeat("v", 40)
-	one := h.call("PUT", acPath(id), upd)
+	one := h.call("PUT", agcPath(id), upd)
 	h.settle()
-	two := h.call("PUT", acPath(id), upd)
+	two := h.call("PUT", agcPath(id), upd)
 	if one.status != 202 || two.body["agentRuntimeVersion"] != "2" || one.body["agentRuntimeVersion"] != "2" {
 		t.Fatalf("update replay %v %v", one.body, two.body)
 	}
 	ep := map[string]any{"name": "prod", "clientToken": strings.Repeat("w", 40)}
-	a, b := h.call("PUT", acPath(id, "runtime-endpoints/"), ep), h.call("PUT", acPath(id, "runtime-endpoints/"), ep)
+	a, b := h.call("PUT", agcPath(id, "runtime-endpoints/"), ep), h.call("PUT", agcPath(id, "runtime-endpoints/"), ep)
 	if a.status != 202 || b.status != 202 || a.body["createdAt"] != b.body["createdAt"] {
 		t.Fatalf("endpoint replay %v %v", a.body, b.body)
 	}
 	h.settle()
-	del := h.call("DELETE", acPath(id)+"?clientToken="+strings.Repeat("x", 40), nil)
-	delAgain := h.call("DELETE", acPath(id)+"?clientToken="+strings.Repeat("x", 40), nil)
+	del := h.call("DELETE", agcPath(id)+"?clientToken="+strings.Repeat("x", 40), nil)
+	delAgain := h.call("DELETE", agcPath(id)+"?clientToken="+strings.Repeat("x", 40), nil)
 	if del.status != 202 || delAgain.status != 202 || delAgain.body["status"] != "DELETING" {
 		t.Fatalf("delete replay %d %d %s", del.status, delAgain.status, delAgain.raw)
 	}
@@ -216,7 +216,7 @@ func TestAgentCoreClientTokensReplayForOneLifetime(t *testing.T) {
 func TestAgentCoreAuthorizationAndDependentActions(t *testing.T) {
 	h := newAC(t)
 	id := h.readyRuntime("guarded")
-	expect(t, h.call("PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "prod"}), 202, "")
+	expect(t, h.call("PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "prod"}), 202, "")
 	h.settle()
 	runtimeARN := "arn:aws:bedrock-agentcore:us-east-1:000000000000:runtime/" + id
 	prodARN := runtimeARN + "/runtime-endpoint/prod"
@@ -231,16 +231,16 @@ func TestAgentCoreAuthorizationAndDependentActions(t *testing.T) {
 		}
 		return out, r
 	}
-	tagged := acRuntimeInput("tagged")
+	tagged := agcRuntimeInput("tagged")
 	tagged["tags"] = map[string]any{"team": "a"}
 	got, r := checks("PUT", "/runtimes/", tagged)
 	newID := str(r.body["agentRuntimeId"])
 	newARN := "arn:aws:bedrock-agentcore:us-east-1:000000000000:runtime/" + newID
-	want := []string{"bedrock-agentcore:CreateAgentRuntime " + newARN, "bedrock-agentcore:CreateAgentRuntimeEndpoint " + newARN + "/runtime-endpoint/DEFAULT", "iam:PassRole " + acRole, "bedrock-agentcore:TagResource " + newARN}
+	want := []string{"bedrock-agentcore:CreateAgentRuntime " + newARN, "bedrock-agentcore:CreateAgentRuntimeEndpoint " + newARN + "/runtime-endpoint/DEFAULT", "iam:PassRole " + agcRole, "bedrock-agentcore:TagResource " + newARN}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("create checks %v", got)
 	}
-	if got, _ := checks("PUT", "/runtimes/", acRuntimeInput("plain")); len(got) != 3 {
+	if got, _ := checks("PUT", "/runtimes/", agcRuntimeInput("plain")); len(got) != 3 {
 		t.Fatalf("create without tags checks %v", got)
 	}
 	cases := []struct {
@@ -248,15 +248,15 @@ func TestAgentCoreAuthorizationAndDependentActions(t *testing.T) {
 		input        any
 		want         []string
 	}{
-		{"GET", acPath(id), nil, []string{"bedrock-agentcore:GetAgentRuntime " + runtimeARN}},
-		{"PUT", acPath(id), acRuntimeInputWithout("agentRuntimeName"), []string{"iam:PassRole " + acRole, "bedrock-agentcore:UpdateAgentRuntime " + runtimeARN}},
+		{"GET", agcPath(id), nil, []string{"bedrock-agentcore:GetAgentRuntime " + runtimeARN}},
+		{"PUT", agcPath(id), agcRuntimeInputWithout("agentRuntimeName"), []string{"iam:PassRole " + agcRole, "bedrock-agentcore:UpdateAgentRuntime " + runtimeARN}},
 		{"POST", "/runtimes/", nil, []string{"bedrock-agentcore:ListAgentRuntimes *"}},
-		{"POST", acPath(id, "versions/"), nil, []string{"bedrock-agentcore:ListAgentRuntimeVersions *"}},
-		{"POST", acPath(id, "runtime-endpoints/"), nil, []string{"bedrock-agentcore:ListAgentRuntimeEndpoints *"}},
-		{"GET", acPath(id, "runtime-endpoints/prod/"), nil, []string{"bedrock-agentcore:GetAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:GetAgentRuntimeEndpoint " + prodARN}},
-		{"PUT", acPath(id, "runtime-endpoints/"), map[string]any{"name": "beta", "tags": map[string]any{"a": "b"}}, []string{"bedrock-agentcore:CreateAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:TagResource " + runtimeARN + "/runtime-endpoint/beta"}},
-		{"PUT", acPath(id, "runtime-endpoints/prod/"), map[string]any{"description": "d"}, []string{"bedrock-agentcore:UpdateAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:UpdateAgentRuntimeEndpoint " + prodARN}},
-		{"DELETE", acPath(id, "runtime-endpoints/prod/"), nil, []string{"bedrock-agentcore:DeleteAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:DeleteAgentRuntimeEndpoint " + prodARN}},
+		{"POST", agcPath(id, "versions/"), nil, []string{"bedrock-agentcore:ListAgentRuntimeVersions *"}},
+		{"POST", agcPath(id, "runtime-endpoints/"), nil, []string{"bedrock-agentcore:ListAgentRuntimeEndpoints *"}},
+		{"GET", agcPath(id, "runtime-endpoints/prod/"), nil, []string{"bedrock-agentcore:GetAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:GetAgentRuntimeEndpoint " + prodARN}},
+		{"PUT", agcPath(id, "runtime-endpoints/"), map[string]any{"name": "beta", "tags": map[string]any{"a": "b"}}, []string{"bedrock-agentcore:CreateAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:TagResource " + runtimeARN + "/runtime-endpoint/beta"}},
+		{"PUT", agcPath(id, "runtime-endpoints/prod/"), map[string]any{"description": "d"}, []string{"bedrock-agentcore:UpdateAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:UpdateAgentRuntimeEndpoint " + prodARN}},
+		{"DELETE", agcPath(id, "runtime-endpoints/prod/"), nil, []string{"bedrock-agentcore:DeleteAgentRuntimeEndpoint " + runtimeARN, "bedrock-agentcore:DeleteAgentRuntimeEndpoint " + prodARN}},
 		{"GET", "/tags/" + strings.ReplaceAll(runtimeARN, "/", "%2F"), nil, []string{"bedrock-agentcore:ListTagsForResource " + runtimeARN}},
 	}
 	for _, c := range cases {
@@ -285,7 +285,7 @@ func TestAgentCoreAuthorizationAndDependentActions(t *testing.T) {
 	for _, deny := range wantDelete {
 		h.policy.deny = map[string]bool{deny: true}
 		before := h.state()
-		expect(t, h.call("DELETE", acPath(id), nil), 403, "AccessDeniedException")
+		expect(t, h.call("DELETE", agcPath(id), nil), 403, "AccessDeniedException")
 		if h.state() != before {
 			t.Fatalf("denied delete (%s) changed state", deny)
 		}
@@ -294,10 +294,10 @@ func TestAgentCoreAuthorizationAndDependentActions(t *testing.T) {
 	h.policy.deny = map[string]bool{}
 	// A denial answers alike for a runtime that does not exist.
 	h.policy.deny = map[string]bool{"bedrock-agentcore:DeleteAgentRuntime": true, "bedrock-agentcore:GetAgentRuntime": true}
-	expect(t, h.call("DELETE", acPath("missing-0123456789"), nil), 403, "AccessDeniedException")
-	expect(t, h.call("GET", acPath("missing-0123456789"), nil), 403, "AccessDeniedException")
+	expect(t, h.call("DELETE", agcPath("missing-0123456789"), nil), 403, "AccessDeniedException")
+	expect(t, h.call("GET", agcPath("missing-0123456789"), nil), 403, "AccessDeniedException")
 	h.policy.deny = map[string]bool{}
-	if got, r := checks("DELETE", acPath(id), nil); strings.Join(got, "|") != strings.Join(wantDelete, "|") || r.status != 202 {
+	if got, r := checks("DELETE", agcPath(id), nil); strings.Join(got, "|") != strings.Join(wantDelete, "|") || r.status != 202 {
 		t.Fatalf("delete checks %v %s", got, r.raw)
 	}
 	// An endpoint added between the dependent checks and the write makes the delete conflict.
@@ -310,6 +310,6 @@ func TestAgentCoreAuthorizationAndDependentActions(t *testing.T) {
 		}
 		return h.policy.authorize(ctx, principal, action, resource)
 	}
-	expect(t, h.call("DELETE", acPath(other), nil), 409, "ConflictException")
-	expect(t, h.call("GET", acPath(other), nil), 200, "")
+	expect(t, h.call("DELETE", agcPath(other), nil), 409, "ConflictException")
+	expect(t, h.call("GET", agcPath(other), nil), 200, "")
 }

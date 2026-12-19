@@ -350,7 +350,12 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				if shape.Payload == name {
 					if data, ok := value.([]byte); ok {
 						raw, rawBlob = data, true
-					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type != "structure" {
+					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type == "blob" {
+						// A blob payload is raw bytes on the wire; the engine carries it as base64 text.
+						if decoded, err := base64.StdEncoding.DecodeString(text); err == nil {
+							raw = decoded
+						}
+					} else if ok && model.shape(member.Shape).Type != "structure" {
 						raw = []byte(text)
 					} else {
 						encoded, _ := json.Marshal(value)
@@ -390,6 +395,9 @@ func writeErrorFields(w http.ResponseWriter, model *Model, code string, status i
 	if model != nil && model.Metadata.Protocol == "query" {
 		writeQueryError(w, model, code, status, message)
 		return
+	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
 	}
 	body := map[string]any{"message": message}
 	if model != nil {
@@ -977,6 +985,9 @@ func xmlElement(buffer *bytes.Buffer, model *Model, tag, shapeName string, value
 func writeQueryError(w http.ResponseWriter, model *Model, code string, status int, message string) {
 	if shape := model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.Code != "" {
 		code = shape.Error.Code
+	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
 	}
 	party := "Sender"
 	if status >= 500 {

@@ -3,7 +3,10 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -876,5 +879,204 @@ func TestReplicationSetRegionDeletionRefusesAnUnreadableAddedTime(t *testing.T) 
 				t.Fatal("a refused Region deletion changed the stored replication set")
 			}
 		})
+	}
+}
+
+// The served reference must route an unsigned Scalar "Send": without the
+// required X-Simulator-Service default, POST /listIncidentRecords reached the
+// S3 path-style router of the server and answered InvalidBucketName.
+func TestIncidentServedReferenceRoutesUnsignedRequests(t *testing.T) {
+	h := incHarness(t)
+	incSet(t, h, "us-east-1")
+	plan := incPlan(t, h, "routed", nil)
+	arn := incStart(t, h, plan, nil)
+	paths := h.engine.OpenAPI()["ssm-incidents"]["paths"].(map[string]any)
+	for path, entry := range paths {
+		for method, raw := range entry.(map[string]any) {
+			params, _ := raw.(map[string]any)["parameters"].([]any)
+			found := false
+			for _, p := range params {
+				p := p.(map[string]any)
+				if p["name"] != "X-Simulator-Service" {
+					continue
+				}
+				found = true
+				if p["required"] != true || p["example"] != "ssm-incidents" || p["schema"].(map[string]any)["default"] != "ssm-incidents" {
+					t.Fatalf("%s %s does not route an unsigned request: %v", method, path, p)
+				}
+			}
+			if !found {
+				t.Fatalf("%s %s has no routing header", method, path)
+			}
+		}
+	}
+	server := httptest.NewServer(h.engine)
+	t.Cleanup(server.Close)
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/listIncidentRecords", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Simulator-Service", "ssm-incidents")
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out struct{ IncidentRecordSummaries []struct{ Arn string } }
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != 200 || len(out.IncidentRecordSummaries) != 1 || out.IncidentRecordSummaries[0].Arn != arn {
+		t.Fatalf("status %d, %v, %+v", res.StatusCode, err, out)
+	}
+}
+
+// The service authorization reference lists ssm-incidents:TagResource as a
+// dependent action of CreateResponsePlan: tags sent on create are authorized
+// on the new plan's ARN, and a create without tags needs no TagResource.
+func TestCreateResponsePlanAuthorizesTagResourceOnTheNewPlan(t *testing.T) {
+	const plan = "arn:aws:ssm-incidents::000000000000:response-plan/tagged"
+	input := func(tags bool) map[string]any {
+		in := map[string]any{"name": "tagged", "incidentTemplate": map[string]any{"title": "t", "impact": 3}}
+		if tags {
+			in["tags"] = map[string]any{"team": "a"}
+		}
+		return in
+	}
+	for _, c := range []struct {
+		name   string
+		tags   bool
+		tag    string
+		status int
+	}{
+		{"allowed", true, "allowed", 200},
+		{"implicit deny", true, "implicitDeny", 403},
+		{"explicit deny", true, "explicitDeny", 403},
+		{"no tags needs no TagResource", false, "explicitDeny", 200},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := incHarness(t)
+			var tagged []string
+			h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+				switch action {
+				case "ssm-incidents:CreateResponsePlan":
+					return "allowed", nil
+				case "ssm-incidents:TagResource":
+					tagged = append(tagged, resource)
+					return c.tag, nil
+				}
+				return "implicitDeny", nil
+			}
+			rows, next := incRows(t, h)
+			reply := incPost(h, "createResponsePlan", input(c.tags))
+			if c.status != 200 {
+				expect(t, reply, 403, "AccessDeniedException")
+				if r, n := incRows(t, h); r != rows || n != next {
+					t.Fatal("a create denied for its tags must store nothing")
+				}
+			} else if reply.status != 200 && reply.status != 201 {
+				t.Fatalf("create: %d %v", reply.status, reply.body)
+			}
+			if want := map[bool]int{true: 1, false: 0}[c.tags]; len(tagged) != want || (want == 1 && tagged[0] != plan) {
+				t.Fatalf("TagResource evaluated on %v", tagged)
+			}
+		})
+	}
+}
+
+// The service authorization reference lists iam:PassRole as a dependent
+// action of CreateResponsePlan and UpdateResponsePlan for the Automation
+// role of a plan's actions. A denied role stores and changes nothing.
+func TestResponsePlanPassRoleOnAutomationRoles(t *testing.T) {
+	const roleA, roleB = "arn:aws:iam::000000000000:role/runbook-a", "arn:aws:iam::000000000000:role/runbook-b"
+	h0 := incHarness(t)
+	expect(t, incPost(h0, "createResponsePlan", map[string]any{"name": "two", "incidentTemplate": map[string]any{"title": "t", "impact": 3},
+		"actions": []any{map[string]any{"ssmAutomation": map[string]any{"roleArn": roleA, "documentName": "d"}}, map[string]any{"ssmAutomation": map[string]any{"roleArn": roleB, "documentName": "d"}}}}), 400, "ValidationException")
+	actions := func(roles ...string) []any {
+		out := []any{}
+		for _, r := range roles {
+			out = append(out, map[string]any{"ssmAutomation": map[string]any{"roleArn": r, "documentName": "AWS-RestartEC2Instance"}})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name     string
+		decision string
+		ok       bool
+	}{{"allowed", "allowed", true}, {"implicit deny", "implicitDeny", false}, {"explicit deny", "explicitDeny", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			h := incHarness(t)
+			var passed []string
+			h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+				switch {
+				case action == "iam:PassRole":
+					passed = append(passed, resource)
+					if resource == roleB {
+						return c.decision, nil
+					}
+					return "allowed", nil
+				case strings.HasPrefix(action, "ssm-incidents:"):
+					return "allowed", nil
+				}
+				return "implicitDeny", nil
+			}
+			create := map[string]any{"name": "runbook", "incidentTemplate": map[string]any{"title": "t", "impact": 3}, "actions": actions(roleB)}
+			rows, next := incRows(t, h)
+			reply := incPost(h, "createResponsePlan", create)
+			if !c.ok {
+				expect(t, reply, 403, "AccessDeniedException")
+				if r, n := incRows(t, h); r != rows || n != next {
+					t.Fatal("a create denied for its role must store nothing")
+				}
+			} else if reply.status != 200 && reply.status != 201 {
+				t.Fatalf("create: %d %v", reply.status, reply.body)
+			}
+			if len(passed) != 1 || passed[0] != roleB {
+				t.Fatalf("PassRole evaluated on %v", passed)
+			}
+			// UpdateResponsePlan: a plan without actions gains roleB.
+			plan := incPlan(t, h, "plain", nil)
+			passed = nil
+			update := incPost(h, "updateResponsePlan", map[string]any{"arn": plan, "actions": actions(roleB)})
+			got := incGet(h, "getResponsePlan", "arn", plan)
+			if c.ok {
+				expect(t, update, 204, "")
+				if a, _ := got.body["actions"].([]any); len(a) != 1 {
+					t.Fatalf("actions not stored: %v", got.body)
+				}
+			} else {
+				expect(t, update, 403, "AccessDeniedException")
+				if _, has := got.body["actions"]; has {
+					t.Fatalf("a denied update changed the plan: %v", got.body)
+				}
+			}
+			if len(passed) != 1 || passed[0] != roleB {
+				t.Fatalf("PassRole evaluated on %v", passed)
+			}
+			// An update without actions passes no role.
+			passed = nil
+			expect(t, incPost(h, "updateResponsePlan", map[string]any{"arn": plan, "displayName": "x"}), 204, "")
+			if len(passed) != 0 {
+				t.Fatalf("PassRole evaluated on %v", passed)
+			}
+		})
+	}
+}
+
+// UpdateResponsePlan lists ssm-incidents:TagResource as a dependent action for
+// incidentTemplateTags, which the simulator refuses with the other template
+// members: the refusal evaluates no TagResource and changes no tag.
+func TestUpdateResponsePlanRefusesTemplateTagsWithoutTagging(t *testing.T) {
+	h := incHarness(t)
+	plan := incPlan(t, h, "fixed", nil)
+	var tagged int
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+		if action == "ssm-incidents:TagResource" {
+			tagged++
+		}
+		return "allowed", nil
+	}
+	expect(t, incPost(h, "updateResponsePlan", map[string]any{"arn": plan, "incidentTemplateTags": map[string]any{"k": "v"}}), 400, "ValidationException")
+	tags := h.rest("ssm-incidents", "GET", "/tags/"+url.PathEscape(plan), nil)
+	if listed, _ := tags.body["tags"].(map[string]any); tagged != 0 || tags.status != 200 || len(listed) != 0 {
+		t.Fatalf("TagResource evaluated %d times, tags %v", tagged, tags.body)
 	}
 }

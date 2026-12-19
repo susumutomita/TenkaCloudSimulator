@@ -9,7 +9,7 @@
  {
   "model": "acm",
   "official": 16,
-  "operations": 13,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS Certificate Manager"
  },
@@ -44,7 +44,7 @@
  {
   "model": "appconfig",
   "official": 45,
-  "operations": 23,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "AWS AppConfig"
  },
@@ -93,7 +93,7 @@
  {
   "model": "appsync",
   "official": 74,
-  "operations": 22,
+  "operations": 31,
   "protocol": "rest-json",
   "title": "AWS AppSync"
  },
@@ -107,14 +107,14 @@
  {
   "model": "athena",
   "official": 70,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Athena"
  },
  {
   "model": "auditmanager",
   "official": 62,
-  "operations": 10,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "AWS Audit Manager"
  },
@@ -177,7 +177,7 @@
  {
   "model": "braket",
   "official": 17,
-  "operations": 7,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Braket"
  },
@@ -226,7 +226,7 @@
  {
   "model": "cleanrooms",
   "official": 87,
-  "operations": 13,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS Clean Rooms"
  },
@@ -268,7 +268,7 @@
  {
   "model": "cloudtrail",
   "official": 60,
-  "operations": 6,
+  "operations": 10,
   "protocol": "json",
   "title": "AWS CloudTrail"
  },
@@ -282,7 +282,7 @@
  {
   "model": "codebuild",
   "official": 59,
-  "operations": 10,
+  "operations": 16,
   "protocol": "json",
   "title": "AWS CodeBuild"
  },
@@ -303,28 +303,28 @@
  {
   "model": "codedeploy",
   "official": 47,
-  "operations": 11,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS CodeDeploy"
  },
  {
   "model": "codeguruprofiler",
   "official": 23,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon CodeGuru Profiler"
  },
  {
   "model": "codepipeline",
   "official": 44,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS CodePipeline"
  },
  {
   "model": "comprehend",
   "official": 85,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "Amazon Comprehend"
  },
@@ -345,14 +345,14 @@
  {
   "model": "config",
   "official": 97,
-  "operations": 10,
+  "operations": 30,
   "protocol": "json",
   "title": "AWS Config"
  },
  {
   "model": "connect",
   "official": 341,
-  "operations": 30,
+  "operations": 41,
   "protocol": "rest-json",
   "title": "Amazon Connect"
  },
@@ -427,6 +427,13 @@
   "title": "AWS Device Farm"
  },
  {
+  "model": "devops-guru",
+  "official": 31,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "Amazon DevOps Guru"
+ },
+ {
   "model": "directconnect",
   "official": 63,
   "operations": 6,
@@ -450,7 +457,7 @@
  {
   "model": "dms",
   "official": 119,
-  "operations": 20,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS Database Migration Service"
  },
@@ -485,7 +492,7 @@
  {
   "model": "efs",
   "official": 31,
-  "operations": 9,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "Amazon Elastic File System"
  },
@@ -499,7 +506,7 @@
  {
   "model": "elasticache",
   "official": 75,
-  "operations": 26,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon ElastiCache"
  },
@@ -534,7 +541,7 @@
  {
   "model": "entityresolution",
   "official": 38,
-  "operations": 14,
+  "operations": 19,
   "protocol": "rest-json",
   "title": "AWS Entity Resolution"
  },
@@ -562,7 +569,7 @@
  {
   "model": "fis",
   "official": 26,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Fault Injection Service"
  },
@@ -576,14 +583,14 @@
  {
   "model": "forecast",
   "official": 63,
-  "operations": 11,
+  "operations": 16,
   "protocol": "json",
   "title": "Amazon Forecast"
  },
  {
   "model": "frauddetector",
   "official": 73,
-  "operations": 20,
+  "operations": 43,
   "protocol": "json",
   "title": "Amazon Fraud Detector"
  },
@@ -674,7 +681,7 @@
  {
   "model": "imagebuilder",
   "official": 77,
-  "operations": 38,
+  "operations": 40,
   "protocol": "rest-json",
   "title": "EC2 Image Builder"
  },
@@ -688,14 +695,21 @@
  {
   "model": "iot",
   "official": 272,
-  "operations": 27,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "AWS IoT"
  },
  {
+  "model": "iot-jobs-data",
+  "official": 5,
+  "operations": 4,
+  "protocol": "rest-json",
+  "title": "AWS IoT Jobs data plane"
+ },
+ {
   "model": "iotfleetwise",
   "official": 57,
-  "operations": 13,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS IoT FleetWise"
  },
@@ -709,7 +723,7 @@
  {
   "model": "iottwinmaker",
   "official": 40,
-  "operations": 13,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "AWS IoT TwinMaker"
  },
@@ -751,14 +765,14 @@
  {
   "model": "kendra",
   "official": 66,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Kendra"
  },
  {
   "model": "keyspaces",
   "official": 19,
-  "operations": 15,
+  "operations": 16,
   "protocol": "json",
   "title": "Amazon Keyspaces (for Apache Cassandra)"
  },
@@ -821,7 +835,7 @@
  {
   "model": "location",
   "official": 60,
-  "operations": 28,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "Amazon Location Service"
  },
@@ -835,14 +849,14 @@
  {
   "model": "macie2",
   "official": 81,
-  "operations": 17,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "Amazon Macie"
  },
  {
   "model": "managedblockchain",
   "official": 27,
-  "operations": 19,
+  "operations": 27,
   "protocol": "rest-json",
   "title": "Amazon Managed Blockchain"
  },
@@ -912,7 +926,7 @@
  {
   "model": "memorydb",
   "official": 45,
-  "operations": 14,
+  "operations": 22,
   "protocol": "json",
   "title": "Amazon MemoryDB"
  },
@@ -943,6 +957,13 @@
   "operations": 8,
   "protocol": "rest-json",
   "title": "Amazon Managed Workflows for Apache Airflow"
+ },
+ {
+  "model": "neptune-graph",
+  "official": 34,
+  "operations": 18,
+  "protocol": "rest-json",
+  "title": "Amazon Neptune Analytics"
  },
  {
   "model": "network-firewall",
@@ -982,7 +1003,7 @@
  {
   "model": "opensearch",
   "official": 82,
-  "operations": 4,
+  "operations": 8,
   "protocol": "rest-json",
   "title": "Amazon OpenSearch Service"
  },
@@ -996,7 +1017,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 16,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },
@@ -1024,21 +1045,28 @@
  {
   "model": "personalize",
   "official": 71,
-  "operations": 20,
+  "operations": 35,
   "protocol": "json",
   "title": "Amazon Personalize"
  },
  {
+  "model": "personalize-runtime",
+  "official": 3,
+  "operations": 1,
+  "protocol": "rest-json",
+  "title": "Amazon Personalize Runtime"
+ },
+ {
   "model": "pinpoint",
   "official": 122,
-  "operations": 3,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "Amazon Pinpoint"
  },
  {
   "model": "pinpoint-sms-voice-v2",
   "official": 91,
-  "operations": 9,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS End User Messaging SMS"
  },
@@ -1080,7 +1108,7 @@
  {
   "model": "rds",
   "official": 163,
-  "operations": 24,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon Relational Database Service"
  },
@@ -1171,21 +1199,21 @@
  {
   "model": "securityhub",
   "official": 107,
-  "operations": 8,
+  "operations": 27,
   "protocol": "rest-json",
   "title": "AWS Security Hub"
  },
  {
   "model": "securitylake",
   "official": 31,
-  "operations": 4,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Security Lake"
  },
  {
   "model": "serverlessrepo",
   "official": 14,
-  "operations": 9,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "AWS Serverless Application Repository"
  },
@@ -1199,7 +1227,7 @@
  {
   "model": "servicecatalog",
   "official": 90,
-  "operations": 5,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Service Catalog"
  },
@@ -1248,7 +1276,7 @@
  {
   "model": "sso-admin",
   "official": 75,
-  "operations": 13,
+  "operations": 23,
   "protocol": "json",
   "title": "AWS IAM Identity Center"
  },
@@ -1262,7 +1290,7 @@
  {
   "model": "storagegateway",
   "official": 96,
-  "operations": 6,
+  "operations": 27,
   "protocol": "json",
   "title": "AWS Storage Gateway"
  },
@@ -1311,7 +1339,7 @@
  {
   "model": "transfer",
   "official": 71,
-  "operations": 22,
+  "operations": 34,
   "protocol": "json",
   "title": "AWS Transfer Family"
  },
@@ -1339,7 +1367,7 @@
  {
   "model": "vpc-lattice",
   "official": 73,
-  "operations": 22,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "Amazon VPC Lattice"
  },

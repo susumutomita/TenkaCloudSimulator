@@ -60,19 +60,19 @@ func TestForecastDatasetsAndGroups(t *testing.T) {
 	}
 	expect(t, h.json1("forecast", "DescribeDataset", map[string]any{"DatasetArn": "arn:aws:forecast:us-east-1:000000000000:dataset/none"}), 400, "ResourceNotFoundException")
 
-	// DataFrequency: required for related series. The engine applies the
-	// official pattern, which lists only literal values, so daily and
-	// weekly frequencies are refused before the unit ranges are reached.
+	// DataFrequency: required for related series. The pattern follows the
+	// CreateDataset API reference text: an integer followed by a unit, or a
+	// bare unit the model lists; values outside a unit's range are refused.
 	noFrequency := forecastDatasetInput(map[string]any{"DatasetName": "related", "DatasetType": "RELATED_TIME_SERIES"})
 	expect(t, h.json1("forecast", "CreateDataset", noFrequency), 400, "InvalidInputException")
-	for _, frequency := range []string{"1D", "2W", "D", "M", "bad"} {
+	for _, frequency := range []string{"bad", "min", "7D", "60min", "1d", "100D"} {
 		expect(t, h.json1("forecast", "CreateDataset", forecastDatasetInput(map[string]any{"DatasetName": "f", "DataFrequency": frequency})), 400, "InvalidInputException")
 	}
-	for _, frequency := range []string{"1min", "5min", "10min", "15min"} {
+	for _, frequency := range []string{"1min", "5min", "10min", "15min", "1D", "2W", "D", "M", "3M", "Y", "59min"} {
 		expect(t, h.json1("forecast", "CreateDataset", forecastDatasetInput(map[string]any{"DatasetName": "ok" + frequency, "DatasetType": "RELATED_TIME_SERIES", "DataFrequency": frequency})), 200, "")
 	}
 	for frequency, valid := range map[string]bool{"1min": true, "59min": true, "60min": false, "1H": true, "23H": true, "24H": false, "6D": true, "7D": false, "4W": true, "5W": false,
-		"11M": true, "12M": false, "1Y": true, "2Y": false, "0D": false, "D": false, "1d": false} {
+		"11M": true, "12M": false, "1Y": true, "2Y": false, "0D": false, "D": true, "min": false, "1d": false} {
 		err := forecastDataset(map[string]any{"DatasetType": "TARGET_TIME_SERIES", "DataFrequency": frequency})
 		if (err == nil) != valid {
 			t.Fatalf("DataFrequency %s: %v", frequency, err)
@@ -88,9 +88,9 @@ func TestForecastDatasetsAndGroups(t *testing.T) {
 		t.Fatalf("group ARN %s", groupArn)
 	}
 	expect(t, h.json1("forecast", "CreateDatasetGroup", map[string]any{"DatasetGroupName": "retail", "Domain": "RETAIL"}), 400, "ResourceAlreadyExistsException")
-	expect(t, h.json1("forecast", "CreateDatasetGroup", map[string]any{"DatasetGroupName": "other", "Domain": "RETAIL", "DatasetArns": []any{arn}}), 400, "InvalidInputException")
+	expect(t, h.json1("forecast", "CreateDatasetGroup", map[string]any{"DatasetGroupName": "other", "Domain": "CUSTOM", "DatasetArns": []any{arn}}), 400, "InvalidInputException")
 	expect(t, h.json1("forecast", "CreateDatasetGroup", map[string]any{"DatasetGroupName": "other", "Domain": "RETAIL", "Tags": []any{map[string]any{"Key": "aws:x", "Value": "v"}}}), 400, "InvalidInputException")
-	if g := h.json1("forecast", "DescribeDatasetGroup", map[string]any{"DatasetGroupArn": groupArn}); g.body["Status"] != "ACTIVE" || g.body["DatasetArns"] != nil || g.body["DatasetGroupName"] != "retail" {
+	if g := h.json1("forecast", "DescribeDatasetGroup", map[string]any{"DatasetGroupArn": groupArn}); g.body["Status"] != "ACTIVE" || len(anyList(g.body["DatasetArns"])) != 0 || g.body["DatasetGroupName"] != "retail" {
 		t.Fatalf("group %s", g.raw)
 	}
 	if items := ml2Items(t, h.json1("forecast", "ListDatasetGroups", map[string]any{}), "DatasetGroups"); len(items) != 1 {
@@ -108,7 +108,7 @@ func TestForecastDatasetsAndGroups(t *testing.T) {
 	expect(t, h.json1("forecast", "ListTagsForResource", map[string]any{"ResourceArn": "arn:aws:forecast:us-east-1:000000000000:dataset/none"}), 400, "ResourceNotFoundException")
 
 	// Everything that imports, trains or predicts is unbound.
-	for _, op := range []string{"CreatePredictor", "CreateAutoPredictor", "CreateForecast", "CreateDatasetImportJob", "UpdateDatasetGroup", "StopResource", "GetAccuracyMetrics", "DeleteResourceTree", "ListPredictors"} {
+	for _, op := range []string{"CreatePredictor", "CreateAutoPredictor", "CreateForecast", "StopResource", "GetAccuracyMetrics", "DeleteResourceTree", "ListPredictors"} {
 		expect(t, h.json1("forecast", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 
@@ -232,9 +232,11 @@ func TestFraudDetectorVariablesAndLists(t *testing.T) {
 	}
 	expect(t, h.json1("frauddetector", "TagResource", map[string]any{"resourceARN": "arn:aws:frauddetector:us-east-1:000000000000:list/none", "tags": fraudTags("a", "b")}), 400, "ResourceNotFoundException")
 
-	// Event types and detectors reference records by name, so they, models
-	// and every data-plane operation are unbound.
-	for _, op := range []string{"PutEventType", "GetEventTypes", "PutDetector", "GetDetectors", "CreateModel", "GetEventPrediction", "SendEvent", "GetListElements", "CreateRule", "CreateDetectorVersion"} {
+	// Training, stored events, list elements, external models, batch jobs and
+	// the KMS key are unbound.
+	for _, op := range []string{"CreateModelVersion", "GetModelVersion", "DescribeModelVersions", "UpdateModelVersionStatus", "SendEvent", "GetEvent", "DeleteEvent",
+		"UpdateEventLabel", "GetListElements", "PutExternalModel", "GetExternalModels", "CreateBatchPredictionJob", "CreateBatchImportJob", "GetEventPredictionMetadata",
+		"ListEventPredictions", "BatchCreateVariable", "BatchGetVariable", "PutKMSEncryptionKey", "GetKMSEncryptionKey", "DeleteEventsByEventType"} {
 		expect(t, h.json1("frauddetector", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 	expect(t, h.json1("frauddetector", "DeleteList", map[string]any{"name": "blocked_ips"}), 200, "")
@@ -348,8 +350,8 @@ func TestPersonalizeSchemasGroupsDatasetsAndFilters(t *testing.T) {
 	}
 	expect(t, h.json1("personalize", "ListTagsForResource", map[string]any{"resourceArn": "arn:aws:personalize:us-east-1:000000000000:dataset/none"}), 400, "ResourceNotFoundException")
 
-	// Training, deployment, ingestion and AWS-owned catalogs are unbound.
-	for _, op := range []string{"CreateSolution", "CreateSolutionVersion", "CreateCampaign", "CreateRecommender", "CreateEventTracker", "CreateDatasetImportJob",
+	// Recommenders, event trackers, batch jobs and AWS-owned catalogs are unbound.
+	for _, op := range []string{"CreateRecommender", "CreateEventTracker", "UpdateSolution", "StopSolutionVersionCreation", "GetSolutionMetrics",
 		"CreateBatchInferenceJob", "DescribeRecipe", "ListRecipes", "DescribeAlgorithm", "CreateMetricAttribution", "StartRecommender"} {
 		expect(t, h.json1("personalize", op, map[string]any{}), 501, "UnknownOperationException")
 	}
@@ -420,9 +422,8 @@ func TestCodeGuruProfilerGroups(t *testing.T) {
 		t.Fatalf("tags %v", tags)
 	}
 
-	// Agents, profiles, findings, notifications and permissions are unbound.
-	for _, c := range [][2]string{{"POST", "/profilingGroups/svc/agentProfile"}, {"POST", "/profilingGroups/svc/configureAgent"}, {"GET", "/profilingGroups/svc/profile"},
-		{"GET", "/internal/profilingGroups/svc/recommendations"}, {"POST", "/profilingGroups/svc/notificationConfiguration"}, {"GET", "/profilingGroups/svc/policy"},
+	// Findings, notifications and permissions are unbound.
+	for _, c := range [][2]string{{"GET", "/internal/profilingGroups/svc/recommendations"}, {"POST", "/profilingGroups/svc/notificationConfiguration"}, {"GET", "/profilingGroups/svc/policy"},
 		{"PUT", "/profilingGroups/svc/policy/agentPermission"}} {
 		expect(t, h.rest("codeguruprofiler", c[0], c[1], map[string]any{}), 501, "UnknownOperationException")
 	}

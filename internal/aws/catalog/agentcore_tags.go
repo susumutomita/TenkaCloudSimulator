@@ -7,22 +7,22 @@ import (
 	"regexp"
 )
 
-var acTaggedARN = regexp.MustCompile(`^arn:aws:bedrock-agentcore:([a-z0-9-]+):([0-9]{12}):runtime/([^/]+)(?:/runtime-endpoint/([^/]+))?$`)
+var agcTaggedARN = regexp.MustCompile(`^arn:aws:bedrock-agentcore:([a-z0-9-]+):([0-9]{12}):runtime/([^/]+)(?:/runtime-endpoint/([^/]+))?$`)
 
-// acTags serves TagResource, UntagResource and ListTagsForResource for agent
+// agcTags serves TagResource, UntagResource and ListTagsForResource for agent
 // runtimes and runtime endpoints; every other ARN keeps the catalog's
 // workload identity and token vault tagging.
-func (q *request) acTags() (map[string]any, error) {
+func (q *request) agcTags() (map[string]any, error) {
 	arn, _ := q.input["resourceArn"].(string)
-	m := acTaggedARN.FindStringSubmatch(arn)
+	m := agcTaggedARN.FindStringSubmatch(arn)
 	if m == nil {
 		return q.executeKind()
 	}
-	add := acTagMap(q.input["tags"])
+	add := agcTagMap(q.input["tags"])
 	if err := q.authorizeAction("bedrock-agentcore:"+q.op.Name, arn); err != nil {
 		return nil, err
 	}
-	missing := acNotFound("No agent runtime or runtime endpoint has the ARN %s in this Region.", arn)
+	missing := agcNotFound("No agent runtime or runtime endpoint has the ARN %s in this Region.", arn)
 	if m[1] != q.region || m[2] != q.e.cfg.Account {
 		return nil, missing
 	}

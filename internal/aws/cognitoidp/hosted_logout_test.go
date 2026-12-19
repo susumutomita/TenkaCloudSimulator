@@ -40,7 +40,7 @@ func TestHostedLogoutBindingAdmitsOnlyTheSignedInApplicationOrigin(t *testing.T)
 	const there = "https://127.0.0.1:18448"
 	client := federationClient{ID: "fixture", federationClientInput: federationClientInput{
 		Name: "shared synthetic client", Callbacks: []string{here + "/callback", there + "/callback"},
-		Providers: []string{"Entra"}, Scopes: []string{"openid"}, LogoutURLs: []string{here + "/signed-out", there + "/signed-out"},
+		Providers: []string{"Entra"}, Scopes: []string{"openid"}, LogoutURLs: []string{here + "/signed-out", there + "/signed-out", here + "/"},
 	}}
 	if !client.federationClientInput.valid() {
 		t.Fatal("each configured sign-out URL must correspond to an enrolled callback origin")
@@ -48,6 +48,14 @@ func TestHostedLogoutBindingAdmitsOnlyTheSignedInApplicationOrigin(t *testing.T)
 	cfg := federationConfig{Providers: []federationProvider{v}, Clients: []federationClient{client}}
 	scope, pool := Scope{"012345678901", "us-east-1"}, "us-east-1_fixture"
 	session := hostedSAMLSession{Client: client.ID, Provider: v.Name, Trust: hostedIdentityNamespace(scope, pool, v), AppOrigin: here, Until: now.Add(time.Minute)}
+	if _, _, err := b.logoutBinding(cfg, session, scope, pool, here+"/", now); err != nil {
+		t.Fatal("registered root not accepted", err)
+	}
+	for _, path := range []string{here, here + "//", here + "/?next=other", there + "/"} {
+		if _, _, err := b.logoutBinding(cfg, session, scope, pool, path, now); !errors.Is(err, errInvalid) {
+			t.Fatal("accepted an unregistered root variant")
+		}
+	}
 	registered, endpoint, err := b.logoutBinding(cfg, session, scope, pool, here+"/signed-out", now)
 	if err != nil || endpoint == nil || endpoint.String() != fixtureSignedSLO || registered.Name != v.Name {
 		t.Fatal("login origin did not retain its signed logout binding", err)
