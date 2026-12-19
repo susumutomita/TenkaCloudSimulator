@@ -66382,6 +66382,317 @@
       ]
     },
     {
+      "id": "StorageGatewayAppliance",
+      "model": "formal/StorageGatewayAppliance.tla",
+      "config": "formal/StorageGatewayAppliance.cfg",
+      "bounds": "Three activation keys (two in one Region, one in a peer Region), two gateways of a VTL or file type, two Regions, two barcodes, issue and expiry of keys, activation, cache, tape create and delete, shutdown, start and gateway deletion, each write allowed or denied.",
+      "properties": [
+        "TypeOK",
+        "KeySingleUse",
+        "KeyFreshAndRegional",
+        "TapesNeedCachedVTL",
+        "TapeRegion",
+        "BarcodeOnce",
+        "NoOrphanTapes",
+        "ShutdownTakesNoWrite",
+        "FileGatewayNeverShutDown",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof.",
+      "source_scope": [
+        "formal/StorageGatewayAppliance.cfg",
+        "formal/StorageGatewayAppliance.tla",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/storagegateway.json",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/storagegateway.go",
+        "internal/aws/catalog/storagegateway_faults_test.go",
+        "internal/aws/catalog/storagegateway_media.go",
+        "internal/aws/catalog/storagegateway_media_test.go",
+        "internal/aws/catalog/storagegateway_review_test.go",
+        "internal/aws/catalog/storagegateway_test.go",
+        "internal/server/server.go",
+        "internal/server/storagegateway_activation.go",
+        "internal/server/storagegateway_activation_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/storagegateway.json",
+        "test/e2e/storagegateway_appliance.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/storagegateway.jsx",
+        "tools/console/src/storagegateway.mjs",
+        "tools/console/test/storagegateway.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "AddTapeOutsideRegionSet",
+          "edits": [
+            {
+              "old": "tapes \\cup {<<b, g, r>>}",
+              "new": "tapes \\cup {<<b, g, \"r3\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ReuseUsedKey",
+          "edits": [
+            {
+              "old": "gw[g] = \"absent\" /\\ keyState[k] = \"issued\"",
+              "new": "gw[g] = \"absent\" /\\ keyState[k] \\in {\"issued\", \"used\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeySingleUse"
+        },
+        {
+          "id": "AcceptExpiredKey",
+          "edits": [
+            {
+              "old": "gw[g] = \"absent\" /\\ keyState[k] = \"issued\"",
+              "new": "gw[g] = \"absent\" /\\ keyState[k] \\in {\"issued\", \"expired\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyFreshAndRegional"
+        },
+        {
+          "id": "AcceptKeyOfOtherRegion",
+          "edits": [
+            {
+              "old": "keyState[k] = \"issued\" /\\ KeyRegion[k] = r\n  IN",
+              "new": "keyState[k] = \"issued\"\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyFreshAndRegional"
+        },
+        {
+          "id": "CreateTapeWithoutCache",
+          "edits": [
+            {
+              "old": "gwType[g] = \"VTL\" /\\ cache[g] /\\ made",
+              "new": "gwType[g] = \"VTL\" /\\ made",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapesNeedCachedVTL"
+        },
+        {
+          "id": "CreateTapeOnFileGateway",
+          "edits": [
+            {
+              "old": "/\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "/\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapesNeedCachedVTL"
+        },
+        {
+          "id": "CreateTapeAcrossRegions",
+          "edits": [
+            {
+              "old": "gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "gw[g] = \"running\" /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapeRegion"
+        },
+        {
+          "id": "ReuseDeletedBarcode",
+          "edits": [
+            {
+              "old": "made[<<r, b>>] = 0",
+              "new": "~\\E x \\in tapes : x[1] = b /\\ x[3] = r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BarcodeOnce"
+        },
+        {
+          "id": "DeleteGatewayKeepsTapes",
+          "edits": [
+            {
+              "old": "{t \\in tapes : t[2] # g}",
+              "new": "tapes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanTapes"
+        },
+        {
+          "id": "WriteToShutdownGateway",
+          "edits": [
+            {
+              "old": "gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "gw[g] \\in {\"running\", \"shutdown\"} /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ShutdownTakesNoWrite"
+        },
+        {
+          "id": "ShutDownFileGateway",
+          "edits": [
+            {
+              "old": "gwRegion[g] = r /\\ gwType[g] = \"VTL\"\n  IN /\\ gw' = IF ok THEN [gw EXCEPT ![g] = \"shutdown\"]",
+              "new": "gwRegion[g] = r\n  IN /\\ gw' = IF ok THEN [gw EXCEPT ![g] = \"shutdown\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FileGatewayNeverShutDown"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "ok == allow /\\ gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "ok == TRUE /\\ gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        }
+      ]
+    },
+    {
+      "id": "CodeGuruProfilerAggregates",
+      "model": "formal/CodeGuruProfilerAggregates.tla",
+      "config": "formal/CodeGuruProfilerAggregates.cfg",
+      "bounds": "Two Regions with one profiling group name, two five-minute buckets with at most two profiles each, one profile token with expiry, three authorization decisions, valid and invalid posts, group delete and recreate, and a five-step clock across both buckets' retention.",
+      "properties": [
+        "TypeOK",
+        "RefusedPostFrame",
+        "TokenOnce",
+        "DeleteCascade",
+        "PeerFrame",
+        "RetainedRead",
+        "DeniedRead"
+      ],
+      "limits": "The finite model checks that refused posts change nothing, that a profile token stores a profile at most once while it is held, that deleting a group removes its aggregates and token, that a post in one Region leaves the other unchanged, and that reads sum only retained aggregates and disclose nothing when denied. It abstracts call-graph merging, the three aggregation periods, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/codeguruprofiler_profiles_test.go and the boto3 script test/e2e/codeguruprofiler_agent.py.",
+      "source_scope": [
+        "internal/aws/catalog/codeguruprofiler_profiles.go",
+        "internal/aws/catalog/codeguruprofiler_profiles_test.go",
+        "internal/aws/catalog/services_ml2.go",
+        "internal/aws/catalog/services_ml2_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/codeguruprofiler.json",
+        "test/e2e/catalog_fixtures/codeguruprofiler.json",
+        "test/e2e/codeguruprofiler_agent.py",
+        "formal/CodeGuruProfilerAggregates.tla",
+        "formal/CodeGuruProfilerAggregates.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ClockPastBound",
+          "edits": [
+            {
+              "old": "Tick == /\\ now < 4",
+              "new": "Tick == /\\ now < 5",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\"",
+              "new": "LET ok == decision # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "CommitInvalidPost",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid",
+              "new": "LET ok == decision = \"allow\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "PostWithoutGroup",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ exists[r]",
+              "new": "LET ok == decision = \"allow\" /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "IgnoreProfileToken",
+          "edits": [
+            {
+              "old": "dup == withToken /\\ tok[r]",
+              "new": "dup == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        },
+        {
+          "id": "KeepAggregatesOnDelete",
+          "edits": [
+            {
+              "old": "/\\ agg' = [agg EXCEPT ![r] = Zero]",
+              "new": "/\\ agg' = agg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteCascade"
+        },
+        {
+          "id": "WriteToPeerRegion",
+          "edits": [
+            {
+              "old": "IF write THEN [agg EXCEPT ![r][b] = @ + 1] ELSE agg",
+              "new": "IF write THEN [s \\in Regions |-> IF s = r \\/ (exists[s] /\\ agg[s][b] < Max) THEN [agg[s] EXCEPT ![b] = @ + 1] ELSE agg[s]] ELSE agg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "ReadExpiredAggregates",
+          "edits": [
+            {
+              "old": "(IF now < 2 THEN agg[r][0] ELSE 0)",
+              "new": "agg[r][0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetainedRead"
+        },
+        {
+          "id": "LeakDeniedRead",
+          "edits": [
+            {
+              "old": "ELSE Max * 3\n",
+              "new": "ELSE agg[r][0] + agg[r][1]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedRead"
+        }
+      ]
+    },
+    {
       "id": "CloudDirectoryGraph",
       "model": "formal/CloudDirectoryGraph.tla",
       "config": "formal/CloudDirectoryGraph.cfg",

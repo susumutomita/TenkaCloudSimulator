@@ -12836,6 +12836,99 @@ REQUIRED_SOURCE_SCOPES['PersonalizePopularity'] = {
 }
 
 
+# Storage Gateway local appliance: single-use activation keys, tape preconditions and barcodes.
+BASE_MODELS.add('StorageGatewayAppliance')
+BASE_INVARIANTS['StorageGatewayAppliance'] = {
+    'TypeOK',
+    'KeySingleUse',
+    'KeyFreshAndRegional',
+    'TapesNeedCachedVTL',
+    'TapeRegion',
+    'BarcodeOnce',
+    'NoOrphanTapes',
+    'ShutdownTakesNoWrite',
+    'FileGatewayNeverShutDown',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['StorageGatewayAppliance'] = {
+    'AddTapeOutsideRegionSet',
+    'ReuseUsedKey',
+    'AcceptExpiredKey',
+    'AcceptKeyOfOtherRegion',
+    'CreateTapeWithoutCache',
+    'CreateTapeOnFileGateway',
+    'CreateTapeAcrossRegions',
+    'ReuseDeletedBarcode',
+    'DeleteGatewayKeepsTapes',
+    'WriteToShutdownGateway',
+    'ShutDownFileGateway',
+    'IgnoreDenial',
+}
+REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
+    'formal/StorageGatewayAppliance.cfg',
+    'formal/StorageGatewayAppliance.tla',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/storagegateway.json',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/storagegateway.go',
+    'internal/aws/catalog/storagegateway_faults_test.go',
+    'internal/aws/catalog/storagegateway_media.go',
+    'internal/aws/catalog/storagegateway_media_test.go',
+    'internal/aws/catalog/storagegateway_review_test.go',
+    'internal/aws/catalog/storagegateway_test.go',
+    'internal/server/server.go',
+    'internal/server/storagegateway_activation.go',
+    'internal/server/storagegateway_activation_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/storagegateway.json',
+    'test/e2e/storagegateway_appliance.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/storagegateway.jsx',
+    'tools/console/src/storagegateway.mjs',
+    'tools/console/test/storagegateway.test.mjs',
+}
+
+BASE_MODELS.add('CodeGuruProfilerAggregates')
+BASE_INVARIANTS['CodeGuruProfilerAggregates'] = {
+    'TypeOK',
+    'RefusedPostFrame',
+    'TokenOnce',
+    'DeleteCascade',
+    'PeerFrame',
+    'RetainedRead',
+    'DeniedRead',
+}
+REQUIRED_MUTANTS['CodeGuruProfilerAggregates'] = {
+    'ClockPastBound',
+    'IgnoreDeny',
+    'CommitInvalidPost',
+    'PostWithoutGroup',
+    'IgnoreProfileToken',
+    'KeepAggregatesOnDelete',
+    'WriteToPeerRegion',
+    'ReadExpiredAggregates',
+    'LeakDeniedRead',
+}
+REQUIRED_SOURCE_SCOPES['CodeGuruProfilerAggregates'] = {
+    'internal/aws/catalog/codeguruprofiler_profiles.go',
+    'internal/aws/catalog/codeguruprofiler_profiles_test.go',
+    'internal/aws/catalog/services_ml2.go',
+    'internal/aws/catalog/services_ml2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/codeguruprofiler.json',
+    'test/e2e/catalog_fixtures/codeguruprofiler.json',
+    'test/e2e/codeguruprofiler_agent.py',
+    'formal/CodeGuruProfilerAggregates.tla',
+    'formal/CodeGuruProfilerAggregates.cfg',
+}
+
+
 # Amazon Cloud Directory: node and leaf link rules, directory states and refusals.
 BASE_MODELS.add('CloudDirectoryGraph')
 BASE_INVARIANTS['CloudDirectoryGraph'] = {

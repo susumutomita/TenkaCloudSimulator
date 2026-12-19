@@ -3036,6 +3036,8 @@ class FormalGateTests(unittest.TestCase):
             'DMSFullLoadCheckpoint',
             'OpenSearchDocumentStore',
             'PersonalizePopularity',
+            'StorageGatewayAppliance',
+            'CodeGuruProfilerAggregates',
             'CloudDirectoryGraph',
         })
 

@@ -310,7 +310,7 @@
  {
   "model": "codeguruprofiler",
   "official": 23,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon CodeGuru Profiler"
  },
@@ -1276,7 +1276,7 @@
  {
   "model": "storagegateway",
   "official": 96,
-  "operations": 6,
+  "operations": 27,
   "protocol": "json",
   "title": "AWS Storage Gateway"
  },
