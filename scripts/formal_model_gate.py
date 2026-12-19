@@ -14285,6 +14285,377 @@ REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
 }
 
 
+# WorkSpaces Applications: no streaming, live associations, refusals and Region isolation.
+BASE_MODELS.add('AppStreamProvisioning')
+BASE_INVARIANTS['AppStreamProvisioning'] = {
+    'TypeOK',
+    'NoStreaming',
+    'FleetStackHasBoth',
+    'UserStackHasBoth',
+    'RefusedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['AppStreamProvisioning'] = {
+    'StartFleetServed',
+    'DeleteAssociatedFleet',
+    'DeleteAssociatedStack',
+    'KeepAssignmentsOfDeletedStack',
+    'KeepAssignmentsOfDeletedUser',
+    'AssignMissingUser',
+    'CreateFleetWithoutPassRole',
+    'CreateFleetWithImage',
+    'AssociateWithoutAuthorization',
+    'CreateUserSendingEmail',
+    'AssignWithoutAuthorization',
+    'CreateStackInOtherRegion',
+}
+REQUIRED_SOURCE_SCOPES['AppStreamProvisioning'] = {
+    'internal/aws/catalog/appstream_fleet.go',
+    'internal/aws/catalog/appstream_users.go',
+    'internal/aws/catalog/appstream_fleet_test.go',
+    'internal/aws/catalog/appstream_users_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/models/appstream.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/appstream.json',
+    'test/e2e/appstream_fleets.py',
+}
+BASE_MODELS.add('SecureBrowserAssociations')
+BASE_INVARIANTS['SecureBrowserAssociations'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'RegionFrame',
+    'NoReplacement',
+    'SettingsInUseKept',
+    'DeleteReleases',
+    'SameRegion',
+    'BothSidesAgree',
+}
+REQUIRED_MUTANTS['SecureBrowserAssociations'] = {
+    'CommitDeniedAssociation',
+    'CommitFailedDisassociation',
+    'DisassociateOtherRegion',
+    'ReplaceSettings',
+    'DeleteSettingsInUse',
+    'DeletePortalKeepsSettings',
+    'AssociateAcrossRegions',
+    'OneSidedAssociation',
+    'OneSidedDisassociation',
+}
+REQUIRED_SOURCE_SCOPES['SecureBrowserAssociations'] = {
+    'formal/SecureBrowserAssociations.tla',
+    'formal/SecureBrowserAssociations.cfg',
+    'internal/aws/catalog/secure_browser.go',
+    'internal/aws/catalog/secure_browser_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/models/workspaces-web.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/secure_browser_network.go',
+    'internal/aws/secure_browser_network_test.go',
+    'test/e2e/catalog_fixtures/workspaces-web.json',
+    'test/e2e/workspaces_secure_browser.py',
+    'tools/console/src/secure-browser.jsx',
+    'tools/console/src/secure-browser.mjs',
+    'tools/console/test/secure-browser.test.mjs',
+    'tools/console/test/secure-browser-panel.test.mjs',
+}
+
+
+# Amazon Q Business native indexes: whole-batch ingestion, limit, cascade, Region isolation and source-backed search.
+BASE_MODELS.add('QBusinessDocumentIndex')
+BASE_INVARIANTS['QBusinessDocumentIndex'] = {
+    'TypeOK',
+    'RegionIsolation',
+    'WithinLimit',
+    'CascadeDelete',
+    'RefusedBatchFrame',
+    'WholeBatch',
+    'RemovedBatch',
+    'SourceBacked',
+}
+REQUIRED_MUTANTS['QBusinessDocumentIndex'] = {
+    'StoreUntypedText',
+    'PutWritesEveryRegion',
+    'PutPastLimit',
+    'PutIntoDroppedIndex',
+    'DropKeepsDocuments',
+    'PutIgnoresDeny',
+    'PutStoresInvalidBatch',
+    'DeleteIgnoresDeny',
+    'PartialBatch',
+    'DeleteKeepsDocument',
+    'SearchOtherRegion',
+    'SearchDropsDocument',
+}
+REQUIRED_SOURCE_SCOPES['QBusinessDocumentIndex'] = {
+    'internal/aws/catalog/qbusiness_documents.go',
+    'internal/aws/catalog/qbusiness_search.go',
+    'internal/aws/catalog/qbusiness_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/qbusiness.json',
+    'test/e2e/catalog_fixtures/qbusiness.json',
+    'test/e2e/qbusiness_retrieval.py',
+    'formal/QBusinessDocumentIndex.tla',
+    'formal/QBusinessDocumentIndex.cfg',
+    'tools/console/src/qbusiness-documents.jsx',
+    'tools/console/src/qbusiness-documents.mjs',
+    'tools/console/test/qbusiness-documents.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('OdbClusterLifecycle')
+BASE_INVARIANTS['OdbClusterLifecycle'] = {
+    'TypeOK',
+    'ClustersHaveLiveParents',
+    'NeverProvisioned',
+    'SameZone',
+    'HostUnique',
+    'TokenOnce',
+    'ClusterLimit',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['OdbClusterLifecycle'] = {
+    'DeleteNetworkInUse',
+    'DeleteInfraInUse',
+    'CreateWithoutInfra',
+    'ReportAvailable',
+    'IgnoreZone',
+    'ReuseHostname',
+    'IgnoreTokenReplay',
+    'SkipClusterLimit',
+    'DeleteWhenDenied',
+}
+REQUIRED_SOURCE_SCOPES['OdbClusterLifecycle'] = {
+    'internal/aws/catalog/odb.go',
+    'internal/aws/catalog/odb_test.go',
+    'internal/aws/catalog/models/odb.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_data_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi_test.go',
+    'test/e2e/catalog_fixtures/odb.json',
+    'test/e2e/odb_clusters.py',
+}
+
+
+# AWS IoT Greengrass V2 deployments: one active revision per target, cancel before delete, stored versions only.
+BASE_MODELS.add('GreengrassDeployments')
+BASE_INVARIANTS['GreengrassDeployments'] = {
+    'TypeOK',
+    'OneActivePerTarget',
+    'ActiveIsLatest',
+    'RevisionsUnique',
+    'RefusedWriteFrame',
+    'DeleteOnlyCanceled',
+    'CancelOnlyActive',
+    'DeployedVersionStored',
+}
+REQUIRED_MUTANTS['GreengrassDeployments'] = {
+    'KeepPreviousActiveRevision',
+    'ReuseRevisionNumber',
+    'CountRevisionsFromLiveRows',
+    'IgnoreCreateDeny',
+    'SkipTargetCheck',
+    'IgnoreVersionDeleteDeny',
+    'DeployUnstoredVersion',
+    'DeleteActiveDeployment',
+    'CancelCanceledDeployment',
+    'UnknownCanceledStatus',
+}
+REQUIRED_SOURCE_SCOPES['GreengrassDeployments'] = {
+    'internal/aws/catalog/greengrass.go',
+    'internal/aws/catalog/greengrass_components.go',
+    'internal/aws/catalog/greengrass_deployments.go',
+    'internal/aws/catalog/greengrass_test.go',
+    'internal/aws/catalog/greengrass_deployments_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/greengrassv2.json',
+    'test/e2e/catalog_fixtures/greengrassv2.json',
+    'test/e2e/greengrass_deployments.py',
+    'tools/console/src/greengrass-v2.jsx',
+    'tools/console/src/greengrass-v2.mjs',
+    'tools/console/test/greengrass-v2.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/GreengrassDeployments.tla',
+    'formal/GreengrassDeployments.cfg',
+}
+
+
+# Amazon GameLift Streams stream groups and application associations: both-sided links, defaults, READY-only, refusal frames, authorization, age and Region isolation.
+BASE_MODELS.add('GameLiftStreamsAssociations')
+BASE_INVARIANTS['GameLiftStreamsAssociations'] = {
+    'TypeOK',
+    'BothSides',
+    'DefaultAssociated',
+    'AssociatedExist',
+    'AssociatedReady',
+    'PrimaryKept',
+    'NoGroupNoLinks',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'NoLateAssociation',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['GameLiftStreamsAssociations'] = {
+    'UnknownLocation',
+    'OneSidedAssociate',
+    'KeepRemovedDefault',
+    'NoDefaultOnFirst',
+    'DeleteLinkedApplication',
+    'AssociateErrorApplication',
+    'RemovePrimary',
+    'KeepLinksOnGroupDelete',
+    'WriteOnRefusal',
+    'IgnoreGroupDenial',
+    'IgnoreApplicationDenial',
+    'IgnoreDefaultAssociateDenial',
+    'AssociateOldGroup',
+    'WritePeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
+    'internal/aws/catalog/gameliftstreams.go',
+    'internal/aws/catalog/gameliftstreams_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/models/gameliftstreams.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/gameliftstreams_s3.go',
+    'internal/aws/gameliftstreams_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/gameliftstreams.json',
+    'test/e2e/gameliftstreams_control.py',
+    'tools/console/src/gameliftstreams-groups.jsx',
+    'tools/console/src/gameliftstreams-groups.mjs',
+    'tools/console/test/gameliftstreams-groups.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+# AWS Elemental MediaConnect flows, sources and outputs.
+BASE_MODELS.add('MediaConnectFlows')
+BASE_INVARIANTS['MediaConnectFlows'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'NeverStarted',
+    'ChildrenHaveLiveFlow',
+    'SourceBounds',
+    'OutputLimit',
+    'FlowQuota',
+    'PrimaryIsSource',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaConnectFlows'] = {
+    'RemoveOutputLosesOwner',
+    'GrantImplicitDeny',
+    'GrantExplicitDeny',
+    'CreateFlowSkipsDependentActions',
+    'DeleteFlowSkipsDependentActions',
+    'StartFlowServed',
+    'DeleteFlowKeepsChildren',
+    'RemoveLastSource',
+    'SkipSourceQuota',
+    'SkipOutputQuota',
+    'SkipFlowQuota',
+    'RemovePrimarySource',
+    'PrimaryFromAnotherFlow',
+    'DeleteFlowKeepsPrimary',
+    'AddOutputToPeerFlow',
+}
+REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'internal/aws/catalog/mediaconnect_flows.go',
+    'internal/aws/catalog/mediaconnect_flows_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mediaconnect.json',
+    'test/e2e/catalog_fixtures/mediaconnect.json',
+    'tools/console/src/mediaconnect-flows.jsx',
+    'tools/console/src/mediaconnect-flows.mjs',
+    'tools/console/test/mediaconnect-flows.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('MediaPackageOrigins')
+BASE_INVARIANTS['MediaPackageOrigins'] = {
+    'TypeOK',
+    'NoOrphanEndpoints',
+    'NoOrphanConfigurations',
+    'EndpointQuota',
+    'ConfigQuota',
+    'NoDRMStored',
+    'DeniedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaPackageOrigins'] = {
+    'DeleteChannelWithEndpoints',
+    'EndpointWithoutChannel',
+    'DeleteGroupWithConfigs',
+    'ConfigWithoutGroup',
+    'SkipEndpointQuota',
+    'SkipConfigQuota',
+    'StoreEndpointDRM',
+    'StoreConfigDRM',
+    'SkipCreateChannelAuthorization',
+    'SkipDeleteChannelAuthorization',
+    'SkipCreateEndpointAuthorization',
+    'SkipDeleteEndpointAuthorization',
+    'SkipCreateGroupAuthorization',
+    'SkipDeleteGroupAuthorization',
+    'SkipCreateConfigAuthorization',
+    'SkipDeleteConfigAuthorization',
+    'CreateChannelInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
+    'internal/aws/catalog/mediapackage_endpoints.go',
+    'internal/aws/catalog/mediapackage_endpoints_test.go',
+    'internal/aws/catalog/services_media.go',
+    'internal/aws/catalog/services_media_test.go',
+    'internal/aws/catalog/models/mediapackage.json',
+    'internal/aws/catalog/models/mediapackage-vod.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/mediapackage.json',
+    'test/e2e/catalog_fixtures/mediapackage-vod.json',
+    'test/e2e/mediapackage_origins.py',
+    'tools/console/src/mediapackage-origins.jsx',
+    'tools/console/src/mediapackage-origins.mjs',
+    'tools/console/test/mediapackage-origins.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
 # AWS IoT SiteWise asset models, assets, associations and ingestion: deletion guards, hierarchy, timestamp window, ACTIVE rules, atomic refusal and Region isolation.
 BASE_MODELS.add('SiteWiseAssets')
 BASE_INVARIANTS['SiteWiseAssets'] = {

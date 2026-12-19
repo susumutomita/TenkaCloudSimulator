@@ -96,38 +96,61 @@ var appStream = &Service{
 	Model: "appstream", Title: "Amazon WorkSpaces Applications", IAMPrefix: "appstream", Issues: []int{143},
 	Resources: []*Resource{
 		{Kind: "stack", Shape: "Stack", ID: "name", ARN: "arn:{partition}:appstream:{region}:{account}:stack/{name}",
-			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 100,
+			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 10, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedTime": "$now", "StackErrors": []any{}}},
+		{Kind: "fleet", Shape: "Fleet", ID: "name", ARN: "arn:{partition}:appstream:{region}:{account}:fleet/{name}",
+			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 10, TagOnCreate: "TagResource",
+			Generate: map[string]any{"CreatedTime": "$now", "State": "STOPPED", "FleetErrors": []any{}, "StreamView": "APP", "IdleDisconnectTimeoutInSeconds": 0,
+				"ComputeCapacityStatus": map[string]any{"Desired": 0, "Running": 0, "InUse": 0, "Available": 0}}},
 		{Kind: "appBlock", Shape: "AppBlock", ID: "name", ARN: "arn:{partition}:appstream:{region}:{account}:app-block/{name}",
-			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 100,
+			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 100, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedTime": "$now", "State": "INACTIVE", "PackagingType": "CUSTOM", "AppBlockErrors": []any{}}},
 		{Kind: "application", Shape: "Application", ID: "name", ARN: "arn:{partition}:appstream:{region}:{account}:application/{name}",
-			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 100, Refs: map[string]string{"AppBlockArn": "appBlock"},
+			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 100, Refs: map[string]string{"AppBlockArn": "appBlock"}, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedTime": "$now", "Enabled": true, "Metadata": map[string]any{}}},
 	},
 	Ops: []Op{
-		{Name: "CreateStack", Kind: Create, Resource: "stack"},
+		{Name: "CreateStack", Kind: Create, Resource: "stack", Check: appStreamTags},
 		{Name: "DescribeStacks", Kind: List, Resource: "stack", Names: "Names"},
 		{Name: "UpdateStack", Kind: Update, Resource: "stack", Lookup: "Name",
 			Fields: []string{"DisplayName", "Description", "StorageConnectors", "RedirectURL", "FeedbackURL", "UserSettings", "ApplicationSettings",
 				"AccessEndpoints", "EmbedHostDomains", "StreamingExperienceSettings"}},
-		{Name: "DeleteStack", Kind: Delete, Resource: "stack", Lookup: "Name"},
-		{Name: "CreateAppBlock", Kind: Create, Resource: "appBlock", Check: appStreamSetupScript},
+		{Name: "DeleteStack", Kind: Delete, Resource: "stack", Lookup: "Name", CheckDelete: appStreamNotAssociated},
+		{Name: "CreateFleet", Kind: Create, Resource: "fleet", Check: appStreamCreateFleet, Handle: appStreamCreateFleetOp, Described: true},
+		{Name: "DescribeFleets", Kind: List, Resource: "fleet", Names: "Names"},
+		{Name: "UpdateFleet", Kind: Native, Handle: appStreamUpdateFleet},
+		{Name: "DeleteFleet", Kind: Delete, Resource: "fleet", Lookup: "Name", CheckDelete: appStreamNotAssociated},
+		{Name: "AssociateFleet", Kind: Native, Handle: appStreamAssociation, Check: appStreamInputText},
+		{Name: "DisassociateFleet", Kind: Native, Handle: appStreamAssociation, Check: appStreamInputText},
+		{Name: "ListAssociatedStacks", Kind: Native, Handle: appStreamListAssociated},
+		{Name: "ListAssociatedFleets", Kind: Native, Handle: appStreamListAssociated},
+		{Name: "DescribeSessions", Kind: Native, Handle: appStreamDescribeSessions, Check: appStreamInputText},
+		{Name: "CreateUser", Kind: Native, Handle: appStreamUser},
+		{Name: "DescribeUsers", Kind: Native, Handle: appStreamDescribeUsers},
+		{Name: "EnableUser", Kind: Native, Handle: appStreamUser},
+		{Name: "DisableUser", Kind: Native, Handle: appStreamUser},
+		{Name: "DeleteUser", Kind: Native, Handle: appStreamUser},
+		{Name: "BatchAssociateUserStack", Kind: Native, Handle: appStreamUserStacks},
+		{Name: "BatchDisassociateUserStack", Kind: Native, Handle: appStreamUserStacks},
+		{Name: "DescribeUserStackAssociations", Kind: Native, Handle: appStreamUserStackList},
+		{Name: "CreateAppBlock", Kind: Create, Resource: "appBlock", Check: appStreamAppBlock},
 		{Name: "DescribeAppBlocks", Kind: List, Resource: "appBlock", Names: "Arns"},
 		{Name: "DeleteAppBlock", Kind: Delete, Resource: "appBlock", Lookup: "Name"},
-		{Name: "CreateApplication", Kind: Create, Resource: "application"},
+		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: appStreamTags},
 		{Name: "DescribeApplications", Kind: List, Resource: "application", Names: "Arns"},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "Name",
 			Fields: []string{"DisplayName", "Description", "IconS3Location", "LaunchPath", "WorkingDirectory", "LaunchParameters", "AppBlockArn"}},
 		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "Name"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: appStreamTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Stacks, app blocks and applications are configuration metadata: no fleet, image, image builder, app block builder, streaming instance, streaming URL, user or session exists. CreateFleet, CreateImageBuilder, CreateStreamingURL, AssociateFleet and the other provisioning and streaming APIs return UnknownOperationException with HTTP 501.",
-		"App blocks stay INACTIVE and no virtual hard disk, setup script or icon is read from Amazon S3; CUSTOM app blocks require SetupScriptDetails and applications report no IconURL. Storage connectors, access endpoints, embed host domains and application settings are stored without creating buckets, endpoints or identity provider links.",
-		"UpdateStack DeleteStorageConnectors and AttributesToDelete, and UpdateApplication AttributesToDelete, are refused. Applications must reference a live app block, but deleting an app block does not check the applications that reference it. Entitlements, directory configurations (which hold service account passwords), themes and usage report subscriptions return HTTP 501.",
+		"Fleets are ELASTIC only and always STOPPED: the simulator has no images, image builders or streaming instances, so ALWAYS_ON and ON_DEMAND fleets (which need an image) and any ImageName or ImageArn are refused, StartFleet and StopFleet return UnknownOperationException with HTTP 501, ComputeCapacityStatus reports 0, and DescribeSessions always returns an empty list because no streaming session ever exists. CreateStreamingURL, ExpireSession, images, image builders, app block builders, application-fleet associations, entitlements, directory configurations, themes and usage reports return HTTP 501.",
+		"CreateFleet follows the documented Elastic rules: an Elastic instance type (stream.standard.small to 2xlarge), Platform WINDOWS_SERVER_2019 or AMAZON_LINUX2, MaxConcurrentSessions from 1 to the documented per-instance-type quota (10, 10, 5, 2, 2), a VpcConfig with at least two distinct subnets (their existence and Availability Zones are not looked up), no ComputeCapacity or DomainJoinInfo, and the documented duration, timeout and root volume ranges. StreamView defaults to APP and IdleDisconnectTimeoutInSeconds to 0. IamRoleArn needs iam:PassRole and tags need appstream:TagResource; SessionScriptS3Location is stored without reading Amazon S3.",
+		"UpdateFleet applies any attribute but the name to a STOPPED fleet and supports AttributesToDelete except VPC_CONFIGURATION; DeleteVpcConfig true is refused. AssociateFleet and DisassociateFleet authorize the fleet and the stack and are idempotent; DeleteFleet and DeleteStack answer ResourceInUseException while a fleet-stack association exists (simulator rule). ListAssociatedStacks and ListAssociatedFleets return every name in one page.",
+		"The user pool accepts only USERPOOL users created with MessageAction SUPPRESS, because the simulator sends no welcome email (OperationNotPermittedException otherwise, as is SendEmailNotification true). User names are case-sensitive; users are UNCONFIRMED and enabled on creation and carry no Arn. BatchAssociateUserStack and BatchDisassociateUserStack authorize every named stack, then report STACK_NOT_FOUND and USER_NAME_NOT_FOUND per item. Deleting a stack or a user removes its user-stack assignments. Quotas per Region follow the documented 10 stacks, 10 fleets and 50 users; stacks stored by an earlier release beyond 10 remain readable.",
+		"App blocks stay INACTIVE and no virtual hard disk, setup script or icon is read from Amazon S3; CUSTOM app blocks require SetupScriptDetails and applications report no IconURL. Storage connectors, access endpoints, embed host domains and application settings are stored without creating buckets, endpoints or identity provider links. UpdateStack DeleteStorageConnectors and AttributesToDelete, and UpdateApplication AttributesToDelete, are refused; deleting an app block does not check the applications that reference it. Tag keys follow the TagKey pattern, and text with control characters other than tab and line breaks is refused.",
 	},
 }
 
@@ -212,71 +235,75 @@ var secureBrowser = &Service{
 	Model: "workspaces-web", Title: "Amazon WorkSpaces Secure Browser", IAMPrefix: "workspaces-web", Issues: []int{146},
 	Resources: []*Resource{
 		{Kind: "portal", Shape: "Portal", Summary: "PortalSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:portal/{id}", ARNMember: "portalArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:portal/{id}", ARNMember: "portalArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"portalEndpoint": "$fmt:{id}.workspaces-web.com", "portalStatus": "Incomplete", "rendererType": "AppStream",
 				"browserType": "Chrome", "creationDate": "$now", "authenticationType": "Standard"}},
 		{Kind: "browserSettings", Shape: "BrowserSettings", Summary: "BrowserSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:browserSettings/{id}", ARNMember: "browserSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:browserSettings/{id}", ARNMember: "browserSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}}},
 		{Kind: "networkSettings", Shape: "NetworkSettings", Summary: "NetworkSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:networkSettings/{id}", ARNMember: "networkSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:networkSettings/{id}", ARNMember: "networkSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}}},
 		{Kind: "userSettings", Shape: "UserSettings", Summary: "UserSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:userSettings/{id}", ARNMember: "userSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:userSettings/{id}", ARNMember: "userSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}}},
 		{Kind: "ipAccessSettings", Shape: "IpAccessSettings", Summary: "IpAccessSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:ipAccessSettings/{id}", ARNMember: "ipAccessSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:ipAccessSettings/{id}", ARNMember: "ipAccessSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}, "creationDate": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreatePortal", Kind: Create, Resource: "portal"},
+		{Name: "CreatePortal", Kind: Create, Resource: "portal", Check: sbChecks(sbNoCustomerKey)},
 		{Name: "GetPortal", Kind: Read, Resource: "portal", Lookup: "portalArn", Check: secureBrowserPortal},
 		{Name: "ListPortals", Kind: List, Resource: "portal"},
 		{Name: "UpdatePortal", Kind: Update, Resource: "portal", Lookup: "portalArn", Check: secureBrowserPortal,
 			Fields: []string{"displayName", "authenticationType", "instanceType", "maxConcurrentSessions"}},
 		{Name: "DeletePortal", Kind: Delete, Resource: "portal", Lookup: "portalArn", IdempotentDelete: true, Check: secureBrowserPortal},
-		{Name: "CreateBrowserSettings", Kind: Create, Resource: "browserSettings", Check: secureBrowserPolicy},
+		{Name: "CreateBrowserSettings", Kind: Create, Resource: "browserSettings", Check: sbChecks(secureBrowserPolicy)},
 		{Name: "GetBrowserSettings", Kind: Read, Resource: "browserSettings", Lookup: "browserSettingsArn"},
 		{Name: "ListBrowserSettings", Kind: List, Resource: "browserSettings"},
 		{Name: "UpdateBrowserSettings", Kind: Update, Resource: "browserSettings", Lookup: "browserSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"browserPolicy", "webContentFilteringPolicy"}, Check: secureBrowserPolicy},
 		{Name: "DeleteBrowserSettings", Kind: Delete, Resource: "browserSettings", Lookup: "browserSettingsArn", IdempotentDelete: true},
-		{Name: "CreateNetworkSettings", Kind: Create, Resource: "networkSettings"},
+		{Name: "CreateNetworkSettings", Kind: Create, Resource: "networkSettings", Check: sbChecks()},
 		{Name: "GetNetworkSettings", Kind: Read, Resource: "networkSettings", Lookup: "networkSettingsArn"},
 		{Name: "ListNetworkSettings", Kind: List, Resource: "networkSettings"},
 		{Name: "UpdateNetworkSettings", Kind: Update, Resource: "networkSettings", Lookup: "networkSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"vpcId", "subnetIds", "securityGroupIds"}},
-		{Name: "DeleteNetworkSettings", Kind: Delete, Resource: "networkSettings", Lookup: "networkSettingsArn", IdempotentDelete: true},
-		{Name: "CreateUserSettings", Kind: Create, Resource: "userSettings"},
+		{Name: "DeleteNetworkSettings", Kind: Delete, Resource: "networkSettings", Lookup: "networkSettingsArn", IdempotentDelete: true, CheckInUse: sbInUse},
+		{Name: "CreateUserSettings", Kind: Create, Resource: "userSettings", Check: sbChecks(sbNoCustomerKey)},
 		{Name: "GetUserSettings", Kind: Read, Resource: "userSettings", Lookup: "userSettingsArn"},
 		{Name: "ListUserSettings", Kind: List, Resource: "userSettings"},
 		{Name: "UpdateUserSettings", Kind: Update, Resource: "userSettings", Lookup: "userSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"copyAllowed", "pasteAllowed", "downloadAllowed", "uploadAllowed", "printAllowed", "disconnectTimeoutInMinutes",
 				"idleDisconnectTimeoutInMinutes", "cookieSynchronizationConfiguration", "deepLinkAllowed", "toolbarConfiguration"}},
-		{Name: "DeleteUserSettings", Kind: Delete, Resource: "userSettings", Lookup: "userSettingsArn", IdempotentDelete: true},
-		{Name: "CreateIpAccessSettings", Kind: Create, Resource: "ipAccessSettings"},
+		{Name: "DeleteUserSettings", Kind: Delete, Resource: "userSettings", Lookup: "userSettingsArn", IdempotentDelete: true, CheckInUse: sbInUse},
+		{Name: "AssociateUserSettings", Kind: Native, Handle: sbAssociate(sbUserSettings)},
+		{Name: "DisassociateUserSettings", Kind: Native, Handle: sbDisassociate(sbUserSettings)},
+		{Name: "AssociateNetworkSettings", Kind: Native, Handle: sbAssociate(sbNetworkSettings)},
+		{Name: "DisassociateNetworkSettings", Kind: Native, Handle: sbDisassociate(sbNetworkSettings)},
+		{Name: "CreateIpAccessSettings", Kind: Create, Resource: "ipAccessSettings", Check: sbChecks()},
 		{Name: "GetIpAccessSettings", Kind: Read, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn"},
 		{Name: "ListIpAccessSettings", Kind: List, Resource: "ipAccessSettings"},
 		{Name: "UpdateIpAccessSettings", Kind: Update, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"displayName", "description", "ipRules"}},
 		{Name: "DeleteIpAccessSettings", Kind: Delete, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn", IdempotentDelete: true},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: dropClientToken},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: sbChecks(dropClientToken)},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Portals and browser, network, user and IP access settings are configuration metadata: portals stay Incomplete, the portal endpoint is not served, and no streaming instance, session, network interface or IAM Identity Center application is created. Sessions, identity providers, trust stores, data protection settings, session loggers and user access logging settings return UnknownOperationException with HTTP 501.",
-		"Settings cannot be associated with portals, so associatedPortalArns stays empty and portals name no settings. The official Associate*, Disassociate* and ListIdentityProviders operations below a portal ARN return HTTP 501.",
-		"VPCs, subnets, security groups and KMS keys are stored without checking them, and browser policies must be JSON objects. Deleting a missing resource succeeds, as the official delete operations model no not-found error. Update and tagging client tokens are accepted but not recorded.",
+		"Portals and browser, network, user and IP access settings are configuration metadata: portals stay Incomplete, the portal endpoint is not served, and no streaming instance, browser session, network interface or IAM Identity Center application is created, so user settings and network settings never act on a session. Sessions, identity providers, trust stores, data protection settings, session loggers and user access logging settings return UnknownOperationException with HTTP 501.",
+		"User settings and network settings can be associated with portals: a portal holds one of each, a settings resource may serve several portals, and both sides are stored in one transaction. Associating other settings while a portal already has some is refused with ConflictException instead of replacing them, disassociating settings a portal does not have returns ResourceNotFoundException, deleting settings that a portal uses returns ConflictException, and deleting a portal releases its settings. Browser settings and IP access settings cannot be associated; their Associate* and Disassociate* operations and ListIdentityProviders return HTTP 501.",
+		"Network settings must name a VPC, at least two subnets in two Availability Zones and security groups that exist in the native EC2 store of the Region, with every subnet and security group in that VPC; a later change to the EC2 resources is not tracked. Customer managed keys and encryption contexts are refused. Update tokens of user settings and network settings are recorded for 24 hours like create tokens; tagging tokens are accepted but not recorded. Tag keys that start with aws: in any letter case are refused on create and TagResource (a stored one stays removable); this follows the AWS tagging convention and was not checked against the service. Browser policies must be JSON objects. Deleting a missing resource succeeds, as the official delete operations model no not-found error.",
 	},
 }
 
-var portalARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-f-]+$`)
+var portalARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-fA-F-]+$`)
 
 // secureBrowserPortal refuses anything but a whole portal ARN.
 func secureBrowserPortal(input map[string]any) error {
 	if arn, _ := input["portalArn"].(string); !portalARN.MatchString(arn) {
-		return Failure("ValidationException", "The simulator serves only whole portal ARNs; association and identity provider operations are not implemented.")
+		return Failure("ValidationException", "portalArn must be a whole portal ARN.")
 	}
 	return nil
 }
@@ -389,39 +416,6 @@ func gameLiftRuleSet(input map[string]any) error {
 	}
 	if teams, _ := body["teams"].([]any); len(teams) == 0 {
 		return Failure("InvalidRequestException", "RuleSetBody must be a JSON object with ruleLanguageVersion and teams.")
-	}
-	return nil
-}
-
-var gameLiftStreams = &Service{
-	Model: "gameliftstreams", Title: "Amazon GameLift Streams", IAMPrefix: "gameliftstreams", Issues: []int{152},
-	Resources: []*Resource{
-		{Kind: "application", Shape: "GetApplicationOutput", Summary: "ApplicationSummary", ID: "alnum:9:a-",
-			ARN:       "arn:{partition}:gameliftstreams:{region}:{account}:application/{id}",
-			ARNMember: "Arn", IDMember: "Id", Limit: 50,
-			Generate: map[string]any{"Status": "INITIALIZED", "CreatedAt": "$now", "LastUpdatedAt": "$now", "AssociatedStreamGroups": []any{}, "ReplicationStatuses": []any{}}},
-	},
-	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: gameLiftStreamsSource},
-		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "Identifier"},
-		{Name: "ListApplications", Kind: List, Resource: "application"},
-		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "Identifier", Touch: []string{"LastUpdatedAt"},
-			Fields: []string{"Description", "ApplicationLogPaths", "ApplicationLogOutputUri"}},
-		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "Identifier"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
-	},
-	Bounds: []string{
-		"Applications are configuration metadata that stay INITIALIZED: no content is copied from Amazon S3, replicated, processed or streamed, and nothing is written to ApplicationLogOutputUri. ApplicationSourceUri must be an Amazon S3 URI; runtime environments are stored without checking the supported versions.",
-		"Stream groups, stream sessions, their connections, locations and file exports return UnknownOperationException with HTTP 501, so applications are never associated with a stream group.",
-	},
-}
-
-// gameLiftStreamsSource requires the documented Amazon S3 content location.
-func gameLiftStreamsSource(input map[string]any) error {
-	if uri, _ := input["ApplicationSourceUri"].(string); !strings.HasPrefix(uri, "s3://") {
-		return Failure("ValidationException", "ApplicationSourceUri must be an Amazon S3 URI.")
 	}
 	return nil
 }
@@ -655,10 +649,31 @@ var greengrassV2 = &Service{
 		{Name: "AssociateServiceRoleToAccount", Kind: Put, Resource: "serviceRole", Touch: []string{"associatedAt"}, Check: greengrassRole},
 		{Name: "GetServiceRoleForAccount", Kind: Read, Resource: "serviceRole"},
 		{Name: "DisassociateServiceRoleFromAccount", Kind: Delete, Resource: "serviceRole", Set: map[string]any{"disassociatedAt": "$now"}},
+		{Name: "CreateComponentVersion", Kind: Native, Handle: greengrassComponents},
+		{Name: "DescribeComponent", Kind: Native, Handle: greengrassComponents},
+		{Name: "GetComponent", Kind: Native, Handle: greengrassComponents},
+		{Name: "ListComponents", Kind: Native, Handle: greengrassComponents},
+		{Name: "ListComponentVersions", Kind: Native, Handle: greengrassComponents},
+		{Name: "DeleteComponent", Kind: Native, Handle: greengrassComponents},
+		{Name: "CreateDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "GetDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "ListDeployments", Kind: Native, Handle: greengrassOperation},
+		{Name: "CancelDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "DeleteDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "ListCoreDevices", Kind: Native, Handle: greengrassOperation},
+		{Name: "GetCoreDevice", Kind: Native, Handle: greengrassOperation},
+		{Name: "DeleteCoreDevice", Kind: Native, Handle: greengrassOperation},
+		{Name: "GetConnectivityInfo", Kind: Native, Handle: greengrassOperation},
+		{Name: "UpdateConnectivityInfo", Kind: Native, Handle: greengrassOperation},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Handle: greengrassOperation},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Handle: greengrassOperation},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: greengrassOperation},
 	},
 	Bounds: []string{
-		"Only the Regional Greengrass service role association is implemented. The role is stored without checking that it exists or carries AWSGreengrassResourceAccessRolePolicy, and nothing assumes it.",
-		"Components, deployments, core devices, client devices and connectivity information return UnknownOperationException with HTTP 501: deployments and core devices would reach devices, and component version ARNs combine the recipe's name and version, which the simulator does not derive. Disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404) instead of succeeding.",
+		"Greengrass V2 control plane only; no Greengrass nucleus, IoT job, MQTT broker or device runs. The V1 API (groups, definitions, bulk deployments) is not served: AWS ended support for AWS IoT Greengrass V1 on October 7, 2026 and its API operations are no longer available, so V1-only paths answer UnknownOperationException with HTTP 404. The paths both versions share (service role, connectivity information) are served once with the V2 wire shapes: their members match V1 except the optional response message, which the simulator never returns, and V1 clients receive the V2 errors ValidationException and InternalServerException instead of BadRequestException and InternalServerErrorException. The Regional service role association needs iam:PassRole on the role and is stored without checking that the role exists or carries AWSGreengrassResourceAccessRolePolicy, nothing assumes it, and disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404).",
+		"Components are private component versions created from an inline JSON or YAML recipe (RecipeFormatVersion 2020-01-25, a ComponentName without colons and a semantic ComponentVersion whose parts are at most 999999). A version is DEPLOYABLE as soon as it is created. Recipes that declare Artifacts are refused because nothing can be fetched, lambdaFunction is refused, and AWS-provided public components are not catalogued: ListComponents scope PUBLIC and component ARNs of account aws are refused with ValidationException. GetComponent returns the recipe as it was sent in its own format, or converted to the other format; without recipeOutputFormat it uses the format the recipe was sent in (a simulator choice). DescribeComponent platforms come from the recipe manifests. Tags sent with CreateComponentVersion belong to the component version; a component ARN has its own tags, which go when its last version is deleted. Quotas: 5,000 components per Region, 5,000 versions per component and 16 KB per recipe (documented), answered with ServiceQuotaExceededException whose quotaCode is a simulator label. ResolveComponentCandidates and GetComponentVersionArtifact return UnknownOperationException with HTTP 501.",
+		"Deployments target an AWS IoT thing or thing group that exists in this Region of the simulator's AWS IoT store, and every component version they name must be a private version in this Region (ResourceNotFoundException otherwise). A deployment is ACTIVE until it is canceled or a new deployment for the same target replaces it; the replaced revision becomes CANCELED, as the Cancel deployments guide says previous deployments cancel. COMPLETED, FAILED and INACTIVE never occur because no device runs a deployment. No IoT job is created, so iotJobId and iotJobArn are omitted; job and deployment policies are stored and returned (with the documented policy defaults) but never applied. Only an ACTIVE deployment can be canceled and only a deployment that is not ACTIVE can be deleted (ConflictException otherwise). parentTargetArn on CreateDeployment is refused; the deployment document size quotas are not enforced; at most 1,000 deployments are kept per Region (a simulator limit).",
+		"Core devices: none exists, because only the Greengrass nucleus running on a device registers one, so ListCoreDevices is empty and GetCoreDevice and DeleteCoreDevice answer ResourceNotFoundException after authorization; thing names longer than the documented 124 bytes are refused. ListEffectiveDeployments, ListInstalledComponents and the client device association operations return UnknownOperationException with HTTP 501. Connectivity information is stored per thing name and returned as sent, with a new version ID on every update; reading a thing that has none returns no ConnectivityInfo (a simulator choice). Lists return 50 items by default (documented for ListDeployments, a simulator choice for the others), and ClientToken replays are honoured for the documented 8 hours; a reused token with other parameters returns ConflictException (a simulator choice). Tags follow the Tag Editor naming limits: at most 50 per resource and no aws: prefix; a CreateComponentVersion or CreateDeployment that carries tags also needs greengrass:TagResource on the new resource.",
 	},
 }
 

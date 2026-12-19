@@ -3067,6 +3067,14 @@ class FormalGateTests(unittest.TestCase):
             'MGNInventory',
             'ECSTaskServiceLifecycle',
             'IoTCertificateAttachments',
+            'AppStreamProvisioning',
+            'SecureBrowserAssociations',
+            'QBusinessDocumentIndex',
+            'OdbClusterLifecycle',
+            'GreengrassDeployments',
+            'GameLiftStreamsAssociations',
+            'MediaConnectFlows',
+            'MediaPackageOrigins',
             'SiteWiseAssets',
         })
 

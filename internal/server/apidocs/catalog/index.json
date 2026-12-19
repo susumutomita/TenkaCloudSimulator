@@ -86,7 +86,7 @@
  {
   "model": "appstream",
   "official": 88,
-  "operations": 14,
+  "operations": 31,
   "protocol": "json",
   "title": "Amazon WorkSpaces Applications"
  },
@@ -611,7 +611,7 @@
  {
   "model": "gameliftstreams",
   "official": 24,
-  "operations": 8,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "Amazon GameLift Streams"
  },
@@ -646,7 +646,7 @@
  {
   "model": "greengrassv2",
   "official": 29,
-  "operations": 3,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "AWS IoT Greengrass"
  },
@@ -877,7 +877,7 @@
  {
   "model": "mediaconnect",
   "official": 82,
-  "operations": 15,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaConnect"
  },
@@ -898,14 +898,14 @@
  {
   "model": "mediapackage",
   "official": 19,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaPackage"
  },
  {
   "model": "mediapackage-vod",
   "official": 17,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaPackage VOD"
  },
@@ -996,7 +996,7 @@
  {
   "model": "odb",
   "official": 43,
-  "operations": 13,
+  "operations": 21,
   "protocol": "json",
   "title": "Oracle Database@AWS"
  },
@@ -1094,7 +1094,7 @@
  {
   "model": "qbusiness",
   "official": 83,
-  "operations": 18,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Q Business"
  },
@@ -1430,7 +1430,7 @@
  {
   "model": "workspaces-web",
   "official": 75,
-  "operations": 28,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "Amazon WorkSpaces Secure Browser"
  },

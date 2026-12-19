@@ -6,6 +6,8 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import PushMessaging from './push-messaging.jsx';
 import {pushPanel} from './push-messaging.mjs';
+import AppStreamUsers from './appstream-users.jsx';
+import {appStreamUsersPanel} from './appstream-users.mjs';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
 import EKSClusters from './eks-clusters.jsx';
@@ -24,11 +26,13 @@ import MacieJobs from './macie-jobs.jsx';
 import {maciePanel} from './macie-jobs.mjs';
 import ServiceCatalog from './service-catalog.jsx';
 import GameLiftHosting from './gamelift-hosting.jsx';
+import MediaPackageOrigins from './mediapackage-origins.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
 import LocationTracking from './location-tracking.jsx';
 import ForecastImports from './forecast-imports.jsx';
 import TelcoNetworkBuilder from './tnb-packages.jsx';
+import GameLiftStreamsGroups from './gameliftstreams-groups.jsx';
 import BackupRecovery from './backup-recovery.jsx';
 import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
@@ -39,6 +43,8 @@ import ManagedBlockchainInvitations from './managedblockchain-invitations.jsx';
 import {fabricOperations, invitationOperations} from './managedblockchain-fabric.mjs';
 import CleanRoomsQueries from './cleanrooms-queries.jsx';
 import {cleanRoomsOperations} from './cleanrooms-queries.mjs';
+import GreengrassV2 from './greengrass-v2.jsx';
+import {greengrassOperations} from './greengrass-v2.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
 import ConfigRecording from './config-recording.jsx';
 import {configPanel} from './config-recording.mjs';
@@ -81,6 +87,8 @@ import {panelOperations as elastiCacheOperations} from './elasticache-caches.mjs
 import MemoryDBClusters from './memorydb-clusters.jsx';
 import CloudSearchIndex from './cloudsearch-domain.jsx';
 import OpenSearchIndexes from './opensearch.jsx';
+import QBusinessDocuments from './qbusiness-documents.jsx';
+import {OPERATIONS as qBusinessOperations} from './qbusiness-documents.mjs';
 import DataExchangeAssets from './dataexchange-assets.jsx';
 import {dataExchangeAvailable} from './dataexchange-assets.mjs';
 import ArcRoutingControls from './arc-routing.jsx';
@@ -94,11 +102,15 @@ import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import IoTCertificates from './iot-certificates.jsx';
 import {iotCertificateOperations} from './iot-certificates.mjs';
+import MediaConnectFlows from './mediaconnect-flows.jsx';
+import {mcFlowOperations} from './mediaconnect-flows.mjs';
 import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
 import GlobalAcceleratorListeners from './global-accelerator.jsx';
 import DeviceFarmPools from './devicefarm-pools.jsx';
 import {dfOperations, dfRegion} from './devicefarm-pools.mjs';
+import OdbClusters from './odb-clusters.jsx';
+import {odbOperations} from './odb-clusters.mjs';
 import {gaOperations, gaRegion} from './global-accelerator.mjs';
 import MediaTailorPlayback from './mediatailor-playback.jsx';
 import {mtOperations} from './mediatailor-playback.mjs';
@@ -138,6 +150,7 @@ import CodeBuildBuilds from './codebuild-builds.jsx';
 import {codeBuildPanel} from './codebuild-builds.mjs';
 import ComprehendClassification from './comprehend-classification.jsx';
 import BraketTasks from './braket-tasks.jsx';
+import SecureBrowser from './secure-browser.jsx';
 import FlinkApplications from './flink-applications.jsx';
 import CodeDeployDeployments from './codedeploy-deployments.jsx';
 import {codeDeployPanel} from './codedeploy-deployments.mjs';
@@ -1095,6 +1108,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='managedblockchain' && invitationOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainInvitations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='cleanrooms' && cleanRoomsOperations.every(op=>service.operations.includes(op)) && <CleanRoomsQueries key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='greengrassv2' && greengrassOperations.every(op=>service.operations.includes(op)) && <GreengrassV2 key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {mgnPanel(service) && <MGNServers key={region} region={region} request={request} t={t} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
@@ -1119,12 +1133,17 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='comprehend' && ['ListDocumentClassifiers','ListDocumentClassificationJobs'].every(op=>service.operations.includes(op)) && <ComprehendClassification key={region} region={region} request={request}/>}
    {service.model==='personalize' && ['CreateDatasetImportJob','CreateSolutionVersion','CreateCampaign','ListCampaigns'].every(op=>service.operations.includes(op)) && <PersonalizeWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='braket' && ['GetDevice','SearchQuantumTasks'].every(op=>service.operations.includes(op)) && <BraketTasks key={region} region={region} request={request}/>}
+   {service.model==='workspaces-web' && ['AssociateUserSettings','DisassociateUserSettings','AssociateNetworkSettings','DisassociateNetworkSettings'].every(op=>service.operations.includes(op)) &&
+    <SecureBrowser key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='pinpoint-sms-voice-v2' && ['DescribeSenderIds','DescribePools','ListPoolOriginationIdentities','SendTextMessage','PutMessageFeedback'].every(op=>service.operations.includes(op)) && <SMSMessaging key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {pushPanel(service) && <PushMessaging key={region} region={region} request={request} t={t}/>}
+   {appStreamUsersPanel(service) && <AppStreamUsers key={region} region={region} request={request} t={t}/>}
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
    {service.model==='iot' && iotCertificateOperations.every(op=>service.operations.includes(op)) && <IoTCertificates key={region} region={region} request={request}/>}
+   {service.model==='qbusiness' && qBusinessOperations.every(op=>service.operations.includes(op)) && <QBusinessDocuments key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='mediaconnect' && mcFlowOperations.every(op=>service.operations.includes(op)) && <MediaConnectFlows key={region} region={region} request={request}/>}
    {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
    {service.model==='opensearch' && ['DescribeDomain','CreateIndex','GetIndex','UpdateIndex','DeleteIndex'].every(op=>service.operations.includes(op)) && <OpenSearchIndexes key={region} region={region} request={request}/>}
    {service.model==='eks' && eksPanelOperations.every(op=>service.operations.includes(op)) && <EKSClusters key={region} region={region} request={request}/>}
@@ -1141,6 +1160,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='devicefarm' && dfOperations.every(op=>service.operations.includes(op)) && <DeviceFarmPools key="devicefarm" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='networkmanager' && cwanOperations.every(op=>service.operations.includes(op)) && <CloudWANPanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='network-firewall' && nfOperations.every(op=>service.operations.includes(op)) && <NetworkFirewalls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='odb' && odbOperations.every(op=>service.operations.includes(op)) && <OdbClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {service.model==='iotsitewise' && ['ListAssetModels','ListAssets','DescribeAsset','GetAssetPropertyValue'].every(op=>service.operations.includes(op)) && <SiteWiseAssets key={region} region={region} request={request}/>}
    {service.model==='memorydb' && ['DescribeClusters','DescribeACLs','DeleteCluster'].every(op=>service.operations.includes(op)) && <MemoryDBClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1148,6 +1168,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
    {service.model==='location' && ['ListGeofenceCollections','ListTrackers','PutGeofence','ListGeofences','BatchDeleteGeofence','BatchUpdateDevicePosition','ListDevicePositions','ListTrackerConsumers','AssociateTrackerConsumer','DisassociateTrackerConsumer','DescribeGeofenceCollection'].every(op=>service.operations.includes(op)) && <LocationTracking key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='forecast' && ['ListDatasets','ListDatasetGroups','DescribeDatasetGroup','UpdateDatasetGroup','CreateDatasetImportJob','DescribeDatasetImportJob','ListDatasetImportJobs','DeleteDatasetImportJob'].every(op=>service.operations.includes(op)) && <ForecastImports key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='gameliftstreams' && ['ListStreamGroups','GetStreamGroup','UpdateStreamGroup','ListApplications','AddStreamGroupLocations','RemoveStreamGroupLocations','AssociateApplications','DisassociateApplications'].every(op=>service.operations.includes(op)) && <GameLiftStreamsGroups key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='tnb' && ['ListSolFunctionPackages','ListSolNetworkPackages','ListSolNetworkInstances','PutSolFunctionPackageContent','GetSolFunctionPackageDescriptor','CreateSolNetworkInstance','DeleteSolNetworkInstance'].every(op=>service.operations.includes(op)) && <TelcoNetworkBuilder key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&
@@ -1226,6 +1247,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>load('',parent,scope)}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
+   {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
+   {service.model==='mediapackage-vod'&&service.operations.includes('ListPackagingConfigurations')&&<MediaPackageOrigins key={'vod'+region} kind="configurations" region={region} request={request}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}
    {service.model==='wellarchitected'&&resource.kind==='customLens'?<LensLibrary key={region} request={request} region={region} lock={lockCustomReview}/>:wirelessDevicePanel(service,resource)?<WirelessDevices key={region} request={request} region={region} t={t}/>:service.model==='elasticbeanstalk'&&resource.kind==='environment'&&beanstalkOperations.every(op=>service.operations.includes(op))?<BeanstalkEnvironments key={region} request={request} region={region} t={t} busy={busy}
     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:service.model==='elasticbeanstalk'&&resource.kind==='configurationTemplate'&&beanstalkTemplateOperations.every(op=>service.operations.includes(op))?<BeanstalkTemplates key={region} request={request} region={region} t={t} busy={busy}

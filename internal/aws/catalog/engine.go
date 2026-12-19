@@ -73,6 +73,9 @@ type Config struct {
 	DataSyncS3 *DataSyncObjects
 	// ForecastS3 is the trusted local IAM and S3 bridge for Forecast dataset imports.
 	ForecastS3 *ForecastObjects
+	// GameLiftStreamsContent finds a GameLift Streams application's
+	// executable in the local S3 store inside the create transaction.
+	GameLiftStreamsContent GameLiftStreamsContent
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -184,6 +187,10 @@ type Config struct {
 	// and the EC2 subnets of a WorkSpaces directory registration inside the
 	// writing transaction.
 	WorkSpacesReferences WorkSpacesReferences
+	// SecureBrowserNetwork checks the VPC, subnets and security groups of a
+	// WorkSpaces Secure Browser network settings write in the native EC2 store,
+	// inside the writing transaction.
+	SecureBrowserNetwork func(context.Context, *sql.Tx, SecureBrowserNetwork) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -560,6 +567,21 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "iot" {
 			if _, err := db.Exec(iotCertSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "appstream" {
+			if _, err := db.Exec(appStreamSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "qbusiness" {
+			if _, err := db.Exec(qbSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == ggModel {
+			if err := e.initGreengrass(); err != nil {
 				return nil, err
 			}
 		}
@@ -1370,7 +1392,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // denial is the code and status an identity policy refusal of op is answered
@@ -1475,6 +1497,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
 		code, status = "InternalErrorException", http.StatusInternalServerError
+	}
+	// The MediaPackage API references answer a resource quota with HTTP 429:
+	// "Your account has exceeded the quota allotted for the resource".
+	if (b.spec.Model == mpModel || b.spec.Model == mpVODModel) && f.kind == "limit" && f.code == "" {
+		f.code = "TooManyRequestsException"
 	}
 	if official := b.model.Operations[name]; f.code != "" && official != nil {
 		for _, name := range official.Errors {
@@ -1654,7 +1681,7 @@ func accessDeniedIsBadRequest(model string) bool {
 	switch model {
 	// The IAM Identity Center API reference documents AccessDeniedException
 	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
 		return true
 	}
 	return false
