@@ -289,6 +289,27 @@
    }
   },
   {
+   "op": "update_infrastructure_configuration",
+   "args": {
+    "infrastructureConfigurationArn": "${infra}",
+    "instanceProfileName": "fixture-profile-2",
+    "description": "updated"
+   },
+   "expect": {
+    "infrastructureConfigurationArn": "${infra}"
+   }
+  },
+  {
+   "op": "get_infrastructure_configuration",
+   "args": {
+    "infrastructureConfigurationArn": "${infra}"
+   },
+   "expect": {
+    "infrastructureConfiguration.instanceProfileName": "fixture-profile-2",
+    "infrastructureConfiguration.description": "updated"
+   }
+  },
+  {
    "op": "create_image_pipeline",
    "args": {
     "name": "fixture-pipeline",
@@ -380,6 +401,42 @@
    "expect": {
     "imageSummaryList#count": 1
    }
+  },
+  {
+   "op": "update_image_pipeline",
+   "args": {
+    "imagePipelineArn": "${pipeline}",
+    "imageRecipeArn": "${recipe}",
+    "infrastructureConfigurationArn": "${infra}",
+    "distributionConfigurationArn": "${dist}",
+    "description": "updated",
+    "status": "DISABLED"
+   },
+   "expect": {
+    "imagePipelineArn": "${pipeline}"
+   }
+  },
+  {
+   "op": "get_image_pipeline",
+   "args": {
+    "imagePipelineArn": "${pipeline}"
+   },
+   "expect": {
+    "imagePipeline.description": "updated",
+    "imagePipeline.status": "DISABLED"
+   }
+  },
+  {
+   "op": "update_image_pipeline",
+   "args": {
+    "imagePipelineArn": "${pipeline}",
+    "imageRecipeArn": "${recipe}",
+    "infrastructureConfigurationArn": "${infra}",
+    "schedule": {
+     "scheduleExpression": "cron(0 0 * * ? *)"
+    }
+   },
+   "error": "InvalidRequestException"
   },
   {
    "op": "create_image",

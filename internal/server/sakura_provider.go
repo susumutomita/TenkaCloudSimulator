@@ -13,6 +13,9 @@ import (
 // ProviderConfig preserves the existing cloud storage configuration and enables
 // Sakura IaaS metadata only with an explicit nonnil, fully specified scope.
 type ProviderConfig struct {
+	SSMKey               []byte
+	BuildWorker          *aws.BuildWorker
+	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
@@ -22,6 +25,8 @@ type ProviderConfig struct {
 	SavingsPlans *catalog.SavingsPlansCatalog
 	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
 	Artifact *catalog.ArtifactCatalog
+	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.
+	DevOpsGuru *catalog.DevOpsGuruInsights
 
 	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
 	LaunchWizard *catalog.LaunchWizardCatalog

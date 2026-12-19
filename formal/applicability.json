@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "db4651e96b696cd8e88c395d2771055e0c5ec1cb",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "90f30fa1c3fd0e88d7b1208ed51e3f65ebf6c75b28cdfed7c2e0c595c56bb960",
+      "sha256": "56f089ffc433e4da329ea9f4a3131fe42696dcadbfc68ea9b670d8551ae475ee",
       "disposition": "formal-infrastructure",
       "reason": "#151: Appends the GameLift console helper test to the existing native catalog panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "b05fdfa65135c0ace4c9a5c99c3ddfc6057f5fac173c9e390b00b47875fb50de",
+      "sha256": "c2bb57a932327ebcb5dbdbe46348ac80a422fd5312251a7c59d5e4c776b75fc1",
       "disposition": "documentation",
       "reason": "#151: One README line for GameLift builds, Anywhere fleets and computes, with the 501 game session boundary.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1849a79b12d672c533dca9c6c2ffb963cef51567953ee8064c2e5559a167f238",
+      "sha256": "61b188ea63aaef0de324c08397a8730847afc8bd0252a350360c8472c8b977d5",
       "disposition": "documentation",
       "reason": "#151: Regenerated service table row with the new GameLift Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "6d2f6543c9a9651da51b3ed740fc2ac116472fe963355815ff3375e8cd8d4929",
+      "sha256": "8b50fcddd34f5254bbd7ea39f43a7193ab6c4126137a20089c8aac01081f32b5",
       "disposition": "documentation",
       "reason": "#151: One Japanese paragraph describing the GameLift hosting subset and its limits.",
       "models": []
@@ -81,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "5d7a55b22d3c9f39d137803be0f943c1fc616aee3ea4f5323ac8b9d640a82317",
+      "sha256": "def09b39ebc91199d4b226b259e348b6d55f0707f8bf27498ad8cdd107227400",
       "disposition": "formal-infrastructure",
       "reason": "#151: Registers GameLiftAnywhereHosting with its properties, limits, source scope and twelve mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "7b34c71e02dcf492c017b2eaa8d33b8d10e3cabc51d0ec8b90e32e0a16ccaf82",
+      "sha256": "b315f8853d0567b1e13bc5823da8ef428ce884ee4b5e173e2162af860ec37a5e",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -1396,7 +1396,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "c725f895f4e572f937620725df5c1ff0caf045f6abbb4df7627f9666575809fb",
+      "sha256": "d2e0a3c7ae1739f34d63d45e1c8a666a632a4a754e1900219efe0b7a51899011",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -2424,7 +2424,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "289ca4f248f100e4faacb8dcee390f2c0e7e67dbc19da694c4ef67431a6fde40",
+      "sha256": "ff1442bc98978711aae063b71a78da4b737942dc67e3517fe9b0b01363fc2206",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -2513,7 +2513,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "fd1193be3229c31080a64e6ca8a4848dc9d837be4504f7a41ae8d6b857193964",
+      "sha256": "bf916961cef04e23b05790628868d025d42d1d41fb6160496c6b64135457771b",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -2787,7 +2787,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "e46cde01566becf8102d9cfde0982339f091f3274041e9c4f93aab5d869e7588",
+      "sha256": "9a8a16c482f163b3647dfc9166663929d8c123f37d8ac51700c806625546bec3",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -4282,7 +4282,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "b5ec32b39767ae21bf8746cea427f6463937811e02ea41803bfb22ef973e71c7",
+      "sha256": "688db1c5236fab8fff5acc74bca740a4f71d7745ce53ea72dbf42a93bc9be535",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -5814,21 +5814,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8a8d759270b72863e2f712bcf41b20b61e218f196966248a05caa0f9b169a8a1",
+      "sha256": "39a245e073ffe4b1960a3129d735942a01064797ac880683fc9c2347470607e4",
       "disposition": "formal-infrastructure",
       "reason": "#151: Requires the GameLiftAnywhereHosting invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "ccfd980d984bfde9660433dfff08c8ce712179c5a4d836697f09e730a7d0d1e9",
+      "sha256": "163b52c7963074cb17700e11552941bd705c141e055db965cef76825eaadc8fa",
       "disposition": "formal-infrastructure",
       "reason": "#151: Adds GameLiftAnywhereHosting to the expected registry ids.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "bb09c040d793a4a4c8de5322169d743a245b16c600252a044e0191793230dc72",
+      "sha256": "89c0bca687d3b541376896492f62d2c05133106b825dcb69aa8042a66f0de10e",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -6147,7 +6147,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "bf90c8b8efb3d6c6e1b41e5b57170622527f6245b53a1049c49c7bb6a62ca9e8",
+      "sha256": "07d1d919d923061f1d47ec18d6a323f1cd357e3dc8ae7713668aec4d18017e08",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -6950,7 +6950,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "05633d6c7630bf57ae6a8959ac3f384d85b1604dd75480228ff7f5a1287e0066",
+      "sha256": "79191518381c5bec8dcd7f9e2d4d15986a60436be0f2b231a1a14c800f76b55b",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -7753,7 +7753,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ff7e3febe20f9cf44519d663af80d08ded08136147e5c8d7bea27984b7e0dea0",
+      "sha256": "384bd24b7790a03b6416208aa1c1448ffd0987af02b6db57d2e82b0a6593a825",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [

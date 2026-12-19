@@ -1,0 +1,84 @@
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state.rs
+index e5cf234a87a0fdd451f97028706e4fadf7e11476..8d7622b5ad9f93ae4a91e6e8a50376e647c067ed 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state.rs
+@@ -2954,0 +2955,3 @@ pub struct ComAmazonawsLambdaAwsgirapiserviceState {
++    /// Immutable dependencies supplied by the embedding host for this engine.
++    /// These are separate from the account's own layer inventory.
++    public_layer_archives: BTreeMap<String, FunctionLayer>,
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/layer_store.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/layer_store.rs
+index 1a3b844aad4ca3a7bacda666b5b5c22342424aec..a6ad3a9a108ba36cd12df2bee41d7c17cc6639fe 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/layer_store.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/layer_store.rs
+@@ -111,0 +112,65 @@ impl ComAmazonawsLambdaAwsgirapiserviceState {
++    /// Supply an immutable public dependency to an isolated engine before
++    /// serving requests. The host supplies both the exact regional version
++    /// and its independently checked archive. No API can register a dependency
++    /// or grant access to another account's stored layers.
++    pub fn register_public_layer_archive(
++        &mut self,
++        arn: &str,
++        bytes: &[u8],
++        sha256: &str,
++    ) -> Result<(), &'static str> {
++        use sha2::Digest;
++        use std::collections::BTreeSet;
++        use std::io::Cursor;
++
++        let Some(LayerVersionReference::Published { region, name, version }) =
++            parse_layer_version_arn(arn)
++        else {
++            return Err("Expected a versioned layer ARN");
++        };
++        let account = arn.split(':').nth(4).unwrap_or_default();
++        if region.is_empty()
++            || !region.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
++            || account.len() != 12
++            || !account.bytes().all(|c| c.is_ascii_digit())
++            || arn != format!("arn:aws:lambda:{region}:{account}:layer:{name}:{version}")
++            || arn == format!("{}:{version}", layer_arn(&region, &name))
++            || self.public_layer_archives.contains_key(arn)
++        {
++            return Err("Invalid or duplicate public layer identity");
++        }
++        let code_size = i64::try_from(bytes.len()).map_err(|_| "Archive too large")?;
++        if code_size > CODE_SIZE_ZIPPED_LIMIT || hex::encode(sha2::Sha256::digest(bytes)) != sha256 {
++            return Err("Invalid public layer size or SHA-256");
++        }
++        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| "Invalid public layer ZIP")?;
++        if archive.len() > super::execution::package::MAX_PACKAGE_ENTRIES {
++            return Err("Too many public layer entries");
++        }
++        let mut paths = BTreeSet::new();
++        let mut total = 0;
++        for index in 0..archive.len() {
++            let file = archive.by_index(index).map_err(|_| "Cannot open layer entry")?;
++            let path = file.enclosed_name().ok_or("Invalid layer path")?;
++            if file.is_symlink() || !paths.insert(path.to_owned()) {
++                return Err("Invalid or duplicate layer entry");
++            }
++            total += i64::try_from(file.size()).ok().filter(|n| *n < CODE_SIZE_UNZIPPED_LIMIT)
++                .ok_or("Layer entry too large")?;
++            if total >= CODE_SIZE_UNZIPPED_LIMIT {
++                return Err("Public layer too large");
++            }
++        }
++        if total == 0 {
++            return Err("Empty public layer");
++        }
++        self.public_layer_archives.insert(arn.to_owned(), FunctionLayer {
++            arn: arn.to_owned(),
++            code_size,
++            uncompressed_code_size: total,
++            zip_bytes: Some(::std::sync::Arc::new(bytes.to_vec())),
++            signing_profile_version_arn: None,
++        });
++        Ok(())
++    }
++
+@@ -416,0 +482,5 @@ pub fn resolve_function_layers(
++                // Resolve a supplied archive only by the complete ARN. A different
++                // publisher or version must never inherit this public dependency.
++                if let Some(layer) = store.public_layer_archives.get(arn.as_str()) {
++                    return Ok(layer.clone());
++                }
