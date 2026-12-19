@@ -103,3 +103,54 @@ export const eventsOf = (request, region, selected, signal) => listEvents(reques
 export const busyStatuses = ['Launching', 'Updating', 'Terminating'];
 export const healthType = health => ({Green: 'success', Yellow: 'warning', Red: 'error'}[health] || 'pending');
 export const severityType = severity => ({ERROR: 'error', FATAL: 'error', WARN: 'warning'}[severity] || 'info');
+
+// Configuration: templates are listed through DescribeApplications (the only
+// official listing of template names) and read with DescribeConfigurationSettings.
+export const templateOperations = ['DescribeApplications', 'CreateConfigurationTemplate', 'UpdateConfigurationTemplate', 'DeleteConfigurationTemplate', 'DescribeConfigurationSettings'];
+
+export function settings(node) {
+  return {application: text(node, 'ApplicationName'), template: text(node, 'TemplateName') || '', environment: text(node, 'EnvironmentName') || '',
+    stack: text(node, 'SolutionStackName') || text(node, 'PlatformArn') || '', description: text(node, 'Description') || '',
+    options: members(child(node, 'OptionSettings')).map(item => ({namespace: text(item, 'Namespace'), name: text(item, 'OptionName'), value: text(item, 'Value') ?? ''}))};
+}
+
+// Every template of every application in the Region, application by application.
+export async function listTemplates(request, region, signal) {
+  const result = await call(request, region, 'DescribeApplications', {}, signal);
+  return members(child(result, 'Applications')).flatMap(app =>
+    members(child(app, 'ConfigurationTemplates')).map(item => ({application: text(app, 'ApplicationName'), template: item.text, key: `${text(app, 'ApplicationName')}/${item.text}`})));
+}
+
+// The configuration set of a template ({application, template}) or of an
+// environment ({application, name}).
+export async function describeSettings(request, region, target, signal) {
+  const input = target.template ? {ApplicationName: target.application, TemplateName: target.template} : {ApplicationName: target.application, EnvironmentName: target.name};
+  const result = await call(request, region, 'DescribeConfigurationSettings', input, signal);
+  const sets = members(child(result, 'ConfigurationSettings'));
+  if (sets.length !== 1) throw Error('DescribeConfigurationSettings returned an unexpected response.');
+  return settings(sets[0]);
+}
+
+// A detail loader for one selected row: a new selection aborts the previous
+// load and a response for an earlier selection is never applied.
+export function selectionLoader(load) {
+  let current = null;
+  return {
+    select(key, apply, fail) {
+      current?.controller.abort();
+      apply(null);
+      if (!key) { current = null; return; }
+      const token = {key, controller: new AbortController()};
+      current = token;
+      load(key, token.controller.signal)
+        .then(value => { if (current === token && !token.controller.signal.aborted) apply(value); })
+        .catch(error => { if (current === token && !token.controller.signal.aborted) fail(error); });
+    },
+    cancel() { current?.controller.abort(); current = null; },
+  };
+}
+
+// A write may use loaded settings only when they belong to the selected template.
+export const sameTemplate = (detail, selected) => Boolean(detail && selected && detail.application === selected.application && detail.template === selected.template);
+
+export const isProperty = option => option.namespace === 'aws:elasticbeanstalk:application:environment';

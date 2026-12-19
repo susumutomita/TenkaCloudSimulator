@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "6b5a4d83b818cf0b53e72405b85fde1c678dc814",
+  "base_sha": "8dd76c90754ab5dfb36d178fda1ff444759f4633",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "a2efd847100988435995f0cb8fb8cf282dac7e36438718a510a539c7136ff859",
+      "sha256": "352a756d4f36be9ca398011381eb0a505df9b7d9a55563c821084261f6f5254e",
       "disposition": "formal-infrastructure",
       "reason": "#225: Appends tools/console/test/ivs-channels.test.mjs to the existing native catalog panel test step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "c337a6f9d66017bd1a4658f2d0ab5f67bb7ccb5b637c0f7e6d41b7bec873b2f2",
+      "sha256": "5be0df497c7850a156a3e2911a9b70132314337cba58177ff22f95c4e4f74ddd",
       "disposition": "documentation",
       "reason": "#225: One line describing IVS channels and stream keys and that no stream is ever live, with a link to docs/aws-ivs.md.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4ec1d3dfd8066b28a1a6fc6b8b840fac986590ea7460319a08929bf89d22f47d",
+      "sha256": "47ddbf61f0d9012205640df88f8306361d31200e23d24c011d75dc4f3337c2f2",
       "disposition": "documentation",
       "reason": "#225: Regenerated service table: the IVS operation list and Bounds name the native channel, stream-key and stream operations and their limits.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8af718c9a03015ddfa7af63ac34baf88a7d0ea6baaaa41ea0018d0e8266b46f8",
+      "sha256": "e9c48bb63308172751e02a1fe41afa823af8afeaa826d1035c8edf2837857418",
       "disposition": "documentation",
       "reason": "#225: One Japanese paragraph on the IVS channel and stream-key state model and its limits.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b37430db7501f2135c78898aae4fa99d50c248ba607529545bae45f2a2fcbd37",
+      "sha256": "bded3e25174d3a0d4b513a3351ec0ef245d594097638d269260f1db04478d17d",
       "disposition": "formal-infrastructure",
       "reason": "#225: Registers IVSChannelStreamKeys with its properties, limits, source scope and 9 mutants; no other model changes.",
       "models": []
@@ -191,7 +191,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "ea5f8bb8e22e926aeab68000342a22ea359fa635f2cb4dd5b8d6552bc07dbd72",
+      "sha256": "bbac839c3e67dfda67d06bec9ca1cf9ec97574871408187d20413909aaf33915",
       "disposition": "modeled",
       "reason": "#225: The served reference marks X-Simulator-Service required for ivs, whose paths are not routed without it.",
       "models": [
@@ -381,7 +381,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "7b03bd3c1757c55943f59200ce5d988153b02d364b6991a4c2e47b4e0568b756",
+      "sha256": "3457770a898b510898845514839b2c8cd98985837856e72938e46e0462f86f98",
       "disposition": "modeled",
       "reason": "#225: Regenerated: the bound IVS operations.",
       "models": [
@@ -1470,7 +1470,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "b29c958cef8885bc498eca78e2f9eaa8138ed9c0faf4a0252732ca6b1154fb84",
+      "sha256": "e4504251d477862484f66b85e3b396ad400ff7192c66a22787df00e51e13cc42",
       "disposition": "modeled",
       "reason": "#225: Regenerated API reference index for the IVS operation count.",
       "models": [
@@ -1751,7 +1751,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8d0da807939c0df1e6c7a982c2b738ed302bc703aa06a0b84547c7728bbb43ce",
+      "sha256": "c40fc615cc54324cb8d94c8680b8e212b883a4ee0c3d780c1aaa8c597eca6d8a",
       "disposition": "modeled",
       "reason": "#225: Rebuilt console bundle including the IVS panel.",
       "models": [
@@ -3283,14 +3283,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "ef1045c195b24947ebe50891ff8b7eb00e5d7b870046e2a110f6d537747050c4",
+      "sha256": "3011f13cfd8c61c5ef2832b5c78a2c606076cc77d6a566e684d4066006dc4e7b",
       "disposition": "formal-infrastructure",
       "reason": "#225: Adds the base invariants, required mutants and source scope of IVSChannelStreamKeys; no other gate changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "3a73a12cc400c28529a2edff85c2e81d713c412da864525075a07b651a8c7431",
+      "sha256": "b6dc1456e27b42fbdf9bb98c9e4892121c32ecd744d891a790ce65140bc91009",
       "disposition": "formal-infrastructure",
       "reason": "#225: Adds IVSChannelStreamKeys to the expected registry ids.",
       "models": []
@@ -3339,7 +3339,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "4460389dc26ecf45bc49a7bc975761e44c24a943c6e634ac349d72b70474dddf",
+      "sha256": "a5ca9061f4d5449614658fd0ac1591b11db226158477dcedc81bdbfd2efaf2f2",
       "disposition": "modeled",
       "reason": "#225: Rebuilt bundle digests.",
       "models": [
@@ -4142,7 +4142,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "4942b382c0a7e2ab009c75d8af000f610c5c2ea14039c03e7f3db0a073ebfe33",
+      "sha256": "3134fe3ccdabe87d976fee0572ce65e4fb76a14185ec59eb7fdcec023db70f03",
       "disposition": "modeled",
       "reason": "#225: Rebuilt bundle inputs including the IVS panel sources.",
       "models": [
@@ -4945,7 +4945,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d16d6a816136615d506582f58a7a6a7175f93d557c4d0af264c16c5d340f81d4",
+      "sha256": "3dc7618b8d525dc75ca97c7d44ac4e252735777174e70bd34c40580d24e507a7",
       "disposition": "modeled",
       "reason": "#225: Registers the IVS channels panel when the native operations are bound.",
       "models": [

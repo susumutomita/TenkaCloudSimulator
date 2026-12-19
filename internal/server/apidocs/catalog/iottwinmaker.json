@@ -1,6 +1,991 @@
 {
  "components": {
   "schemas": {
+   "ComponentPropertyGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "groupType": {
+      "enum": [
+       "TABULAR"
+      ],
+      "type": "string"
+     },
+     "propertyNames": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "updateType": {
+      "enum": [
+       "UPDATE",
+       "DELETE",
+       "CREATE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentPropertyGroupResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "groupType": {
+      "enum": [
+       "TABULAR"
+      ],
+      "type": "string"
+     },
+     "isInherited": {
+      "type": "boolean"
+     },
+     "propertyNames": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "groupType",
+     "propertyNames",
+     "isInherited"
+    ],
+    "type": "object"
+   },
+   "ComponentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "properties": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PropertyRequest"
+      },
+      "type": "object"
+     },
+     "propertyGroups": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentPropertyGroupRequest"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "areAllCompositeComponentsReturned": {
+      "type": "boolean"
+     },
+     "areAllPropertiesReturned": {
+      "type": "boolean"
+     },
+     "componentName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "compositeComponents": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentSummary"
+      },
+      "type": "object"
+     },
+     "definedIn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "properties": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PropertyResponse"
+      },
+      "type": "object"
+     },
+     "propertyGroups": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentPropertyGroupResponse"
+      },
+      "type": "object"
+     },
+     "status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "syncSource": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "componentName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentPath": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "definedIn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "propertyGroups": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentPropertyGroupResponse"
+      },
+      "type": "object"
+     },
+     "status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "syncSource": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "componentName",
+     "componentTypeId",
+     "status"
+    ],
+    "type": "object"
+   },
+   "ComponentTypeSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentTypeName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "creationDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "updateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "arn",
+     "componentTypeId",
+     "creationDateTime",
+     "updateDateTime"
+    ],
+    "type": "object"
+   },
+   "ComponentUpdateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "propertyGroupUpdates": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentPropertyGroupRequest"
+      },
+      "type": "object"
+     },
+     "propertyUpdates": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PropertyRequest"
+      },
+      "type": "object"
+     },
+     "updateType": {
+      "enum": [
+       "CREATE",
+       "UPDATE",
+       "DELETE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CompositeComponentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "properties": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PropertyRequest"
+      },
+      "type": "object"
+     },
+     "propertyGroups": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentPropertyGroupRequest"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "CompositeComponentTypeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CompositeComponentTypeResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "isInherited": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "CompositeComponentUpdateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "propertyGroupUpdates": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentPropertyGroupRequest"
+      },
+      "type": "object"
+     },
+     "propertyUpdates": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PropertyRequest"
+      },
+      "type": "object"
+     },
+     "updateType": {
+      "enum": [
+       "CREATE",
+       "UPDATE",
+       "DELETE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataConnector": {
+    "additionalProperties": false,
+    "properties": {
+     "isNative": {
+      "type": "boolean"
+     },
+     "lambda": {
+      "$ref": "#/components/schemas/LambdaFunction"
+     }
+    },
+    "type": "object"
+   },
+   "DataType": {
+    "additionalProperties": false,
+    "properties": {
+     "allowedValues": {
+      "items": {
+       "$ref": "#/components/schemas/DataValue"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "nestedType": {
+      "$ref": "#/components/schemas/DataType"
+     },
+     "relationship": {
+      "$ref": "#/components/schemas/Relationship"
+     },
+     "type": {
+      "enum": [
+       "RELATIONSHIP",
+       "STRING",
+       "LONG",
+       "BOOLEAN",
+       "INTEGER",
+       "DOUBLE",
+       "LIST",
+       "MAP"
+      ],
+      "type": "string"
+     },
+     "unitOfMeasure": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
+   "DataValue": {
+    "additionalProperties": false,
+    "properties": {
+     "booleanValue": {
+      "type": "boolean"
+     },
+     "doubleValue": {
+      "type": "number"
+     },
+     "expression": {
+      "maxLength": 316,
+      "minLength": 1,
+      "type": "string"
+     },
+     "integerValue": {
+      "type": "integer"
+     },
+     "listValue": {
+      "items": {
+       "$ref": "#/components/schemas/DataValue"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "longValue": {
+      "type": "integer"
+     },
+     "mapValue": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/DataValue"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "relationshipValue": {
+      "$ref": "#/components/schemas/RelationshipValue"
+     },
+     "stringValue": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EntityPropertyReference": {
+    "additionalProperties": false,
+    "properties": {
+     "componentName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentPath": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "entityId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "externalIdProperty": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "propertyName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "propertyName"
+    ],
+    "type": "object"
+   },
+   "EntitySummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "creationDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "entityId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "entityName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "hasChildEntities": {
+      "type": "boolean"
+     },
+     "parentEntityId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "updateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "entityId",
+     "entityName",
+     "arn",
+     "status",
+     "creationDateTime",
+     "updateDateTime"
+    ],
+    "type": "object"
+   },
+   "ErrorDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "enum": [
+       "VALIDATION_ERROR",
+       "INTERNAL_FAILURE",
+       "SYNC_INITIALIZING_ERROR",
+       "SYNC_CREATING_ERROR",
+       "SYNC_PROCESSING_ERROR",
+       "SYNC_DELETING_ERROR",
+       "PROCESSING_ERROR",
+       "COMPOSITE_COMPONENT_FAILURE"
+      ],
+      "type": "string"
+     },
+     "message": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FunctionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "implementedBy": {
+      "$ref": "#/components/schemas/DataConnector"
+     },
+     "requiredProperties": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "scope": {
+      "enum": [
+       "ENTITY",
+       "WORKSPACE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FunctionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "implementedBy": {
+      "$ref": "#/components/schemas/DataConnector"
+     },
+     "isInherited": {
+      "type": "boolean"
+     },
+     "requiredProperties": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "scope": {
+      "enum": [
+       "ENTITY",
+       "WORKSPACE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LambdaFunction": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn"
+    ],
+    "type": "object"
+   },
+   "ListComponentTypesFilter": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "extendsFrom": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "isAbstract": {
+      "type": "boolean"
+     },
+     "namespace": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListEntitiesFilter": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "componentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "externalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parentEntityId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OrderBy": {
+    "additionalProperties": false,
+    "properties": {
+     "order": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     },
+     "propertyName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "propertyName"
+    ],
+    "type": "object"
+   },
+   "ParentEntityUpdateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "parentEntityId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "updateType": {
+      "enum": [
+       "UPDATE",
+       "DELETE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "updateType"
+    ],
+    "type": "object"
+   },
+   "PropertyDefinitionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "configuration": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "dataType": {
+      "$ref": "#/components/schemas/DataType"
+     },
+     "defaultValue": {
+      "$ref": "#/components/schemas/DataValue"
+     },
+     "displayName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "isExternalId": {
+      "type": "boolean"
+     },
+     "isRequiredInEntity": {
+      "type": "boolean"
+     },
+     "isStoredExternally": {
+      "type": "boolean"
+     },
+     "isTimeSeries": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "PropertyDefinitionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "configuration": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "dataType": {
+      "$ref": "#/components/schemas/DataType"
+     },
+     "defaultValue": {
+      "$ref": "#/components/schemas/DataValue"
+     },
+     "displayName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "isExternalId": {
+      "type": "boolean"
+     },
+     "isFinal": {
+      "type": "boolean"
+     },
+     "isImported": {
+      "type": "boolean"
+     },
+     "isInherited": {
+      "type": "boolean"
+     },
+     "isRequiredInEntity": {
+      "type": "boolean"
+     },
+     "isStoredExternally": {
+      "type": "boolean"
+     },
+     "isTimeSeries": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "dataType",
+     "isTimeSeries",
+     "isRequiredInEntity",
+     "isExternalId",
+     "isStoredExternally",
+     "isImported",
+     "isFinal",
+     "isInherited"
+    ],
+    "type": "object"
+   },
+   "PropertyFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "operator": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "propertyName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/DataValue"
+     }
+    },
+    "type": "object"
+   },
+   "PropertyGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "groupType": {
+      "enum": [
+       "TABULAR"
+      ],
+      "type": "string"
+     },
+     "propertyNames": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PropertyGroupResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "groupType": {
+      "enum": [
+       "TABULAR"
+      ],
+      "type": "string"
+     },
+     "isInherited": {
+      "type": "boolean"
+     },
+     "propertyNames": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "groupType",
+     "propertyNames",
+     "isInherited"
+    ],
+    "type": "object"
+   },
+   "PropertyLatestValue": {
+    "additionalProperties": false,
+    "properties": {
+     "propertyReference": {
+      "$ref": "#/components/schemas/EntityPropertyReference"
+     },
+     "propertyValue": {
+      "$ref": "#/components/schemas/DataValue"
+     }
+    },
+    "required": [
+     "propertyReference"
+    ],
+    "type": "object"
+   },
+   "PropertyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "definition": {
+      "$ref": "#/components/schemas/PropertyDefinitionRequest"
+     },
+     "updateType": {
+      "enum": [
+       "UPDATE",
+       "DELETE",
+       "CREATE",
+       "RESET_VALUE"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/DataValue"
+     }
+    },
+    "type": "object"
+   },
+   "PropertyResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "areAllPropertyValuesReturned": {
+      "type": "boolean"
+     },
+     "definition": {
+      "$ref": "#/components/schemas/PropertyDefinitionResponse"
+     },
+     "value": {
+      "$ref": "#/components/schemas/DataValue"
+     }
+    },
+    "type": "object"
+   },
+   "PropertySummary": {
+    "additionalProperties": false,
+    "properties": {
+     "areAllPropertyValuesReturned": {
+      "type": "boolean"
+     },
+     "definition": {
+      "$ref": "#/components/schemas/PropertyDefinitionResponse"
+     },
+     "propertyName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/DataValue"
+     }
+    },
+    "required": [
+     "propertyName"
+    ],
+    "type": "object"
+   },
+   "Relationship": {
+    "additionalProperties": false,
+    "properties": {
+     "relationshipType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "targetComponentTypeId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RelationshipValue": {
+    "additionalProperties": false,
+    "properties": {
+     "targetComponentName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "targetEntityId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SceneError": {
     "additionalProperties": false,
     "properties": {
@@ -65,6 +1050,47 @@
     ],
     "type": "object"
    },
+   "Status": {
+    "additionalProperties": false,
+    "properties": {
+     "error": {
+      "$ref": "#/components/schemas/ErrorDetails"
+     },
+     "state": {
+      "enum": [
+       "CREATING",
+       "UPDATING",
+       "DELETING",
+       "ACTIVE",
+       "ERROR"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TabularConditions": {
+    "additionalProperties": false,
+    "properties": {
+     "orderBy": {
+      "items": {
+       "$ref": "#/components/schemas/OrderBy"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "propertyFilters": {
+      "items": {
+       "$ref": "#/components/schemas/PropertyFilter"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "WorkspaceSummary": {
     "additionalProperties": false,
     "properties": {
@@ -115,7 +1141,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS IoT TwinMaker API (2021-11-29). Every other official operation returns HTTP 501 UnknownOperationException. Workspaces and scenes are configuration metadata: no entity, component type, property value, query, sync job or metadata transfer job exists, and workspace buckets, IAM roles and scene files in Amazon S3 are neither read nor checked. CreateEntity, CreateComponentType, ExecuteQuery and the other data APIs return UnknownOperationException with HTTP 501. Workspaces with scenes cannot be deleted; delete the scenes first. Scenes report no generated scene metadata, the pricing plan is not modeled and ListTagsForResource paging members are refused. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+  "description": "Bounded simulator subset of the official AWS IoT TwinMaker API (2021-11-29). Every other official operation returns HTTP 501 UnknownOperationException. Workspaces, scenes, component types and entities are stored per team, Region and workspace. Workspace buckets, IAM roles and scene files in Amazon S3 are neither read nor checked, no pricing plan is modeled and scenes report no generated scene metadata. Quotas follow the AWS IoT TwinMaker endpoints and quotas page: 15 workspaces per Region, 100 scenes and 1,000 component types and 50,000 entities per workspace, 30 components per entity, 800 properties per component type or component, 10 parent component types, a component type hierarchy 10 deep and an entity hierarchy 30 deep; each refusal is ServiceQuotaExceededException with HTTP 402. Component types hold static property definitions only. functions (data connectors), compositeComponentTypes, propertyGroups, time-series properties (isTimeSeries) and parameter expressions in values are refused with ValidationException. A property with isStoredExternally makes the component type abstract, as the user guide describes for a type without a function to retrieve it, and an abstract type cannot be added to an entity. extendsFrom inherits property definitions from up to 10 parents; a property name declared by two different component types on one inheritance path is refused, and so is a cycle. isFinal, isImported and isSchemaInitialized are always false. AWS's built-in component types (com.amazon.*) are not present. Property values are checked against the data type: the value member that matches the type, every element of a LIST or MAP against nestedType when it is given, allowedValues, INTEGER in the 32-bit range and no control characters in text. A RELATIONSHIP value must name an entity of the workspace (and, with targetComponentName, one of its components) when it is stored; deleting the target later leaves the stored value as it is. Required properties need a value or a default. A singleton component type may appear once per entity. Component property definitions of their own, composite components and property groups are refused. UpdateComponentType replaces each member it is given and is refused with ValidationException when an existing entity would no longer validate. DeleteComponentType is refused while an entity component uses the type or another type extends it, DeleteEntity is refused while the entity has children unless isRecursive is set, and DeleteWorkspace is refused while the workspace has scenes, component types or entities; these refusals are the simulator's, with ValidationException. Create, update and delete responses report the CREATING, UPDATING and DELETING states, and the change is complete when the response is sent: every later read reports ACTIVE. ListEntities, ListComponentTypes, ListComponents and ListProperties page with the documented default of 25 and an opaque nextToken bound to the operation, Region and filters; several ListEntities filters must all match, a ListComponentTypes extendsFrom filter matches direct parents and namespace matches the component type ID up to its last period (the simulator's reading). ListProperties needs componentName. GetPropertyValue answers entity-specific queries (entityId and componentName) for static properties with the stored value or else the default; componentTypeId-only, componentPath, propertyGroupName, tabularConditions, maxResults and nextToken are refused with ValidationException. BatchPutPropertyValues, GetPropertyValueHistory and ExecuteQuery need a time-series store or the knowledge-graph query engine, and sync jobs, metadata transfer jobs and pricing plans are not modeled; those operations return UnknownOperationException with HTTP 501. Every operation checks the IAM actions on the resource types the service authorization reference lists, workspace first. ListTagsForResource paging members are refused. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. and data. host prefixes cannot address the loopback endpoint.",
   "title": "AWS IoT TwinMaker (simulator catalog)",
   "version": "2021-11-29"
  },
@@ -779,6 +1805,1542 @@
     ]
    }
   },
+  "/workspaces/{workspaceId}/component-types-list": {
+   "post": {
+    "operationId": "iottwinmakerListComponentTypes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/ListComponentTypesFilter"
+          },
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 17880,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "componentTypeSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/ComponentTypeSummary"
+           },
+           "type": "array"
+          },
+          "maxResults": {
+           "maximum": 200,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "nextToken": {
+           "maxLength": 17880,
+           "minLength": 0,
+           "type": "string"
+          },
+          "workspaceId": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListComponentTypes",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
+  "/workspaces/{workspaceId}/component-types/{componentTypeId}": {
+   "delete": {
+    "operationId": "iottwinmakerDeleteComponentType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "componentTypeId",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "state": {
+           "enum": [
+            "CREATING",
+            "UPDATING",
+            "DELETING",
+            "ACTIVE",
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteComponentType",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   },
+   "get": {
+    "operationId": "iottwinmakerGetComponentType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "componentTypeId",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "componentTypeId": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "componentTypeName": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "compositeComponentTypes": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/CompositeComponentTypeResponse"
+           },
+           "type": "object"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "extendsFrom": {
+           "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "functions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/FunctionResponse"
+           },
+           "type": "object"
+          },
+          "isAbstract": {
+           "type": "boolean"
+          },
+          "isSchemaInitialized": {
+           "type": "boolean"
+          },
+          "isSingleton": {
+           "type": "boolean"
+          },
+          "propertyDefinitions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/PropertyDefinitionResponse"
+           },
+           "type": "object"
+          },
+          "propertyGroups": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/PropertyGroupResponse"
+           },
+           "type": "object"
+          },
+          "status": {
+           "$ref": "#/components/schemas/Status"
+          },
+          "syncSource": {
+           "type": "string"
+          },
+          "updateDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "workspaceId": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetComponentType",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   },
+   "post": {
+    "operationId": "iottwinmakerCreateComponentType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "componentTypeId",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "componentTypeName": {
+          "maxLength": 256,
+          "minLength": 0,
+          "type": "string"
+         },
+         "compositeComponentTypes": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/CompositeComponentTypeRequest"
+          },
+          "type": "object"
+         },
+         "description": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "extendsFrom": {
+          "items": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "functions": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/FunctionRequest"
+          },
+          "type": "object"
+         },
+         "isSingleton": {
+          "type": "boolean"
+         },
+         "propertyDefinitions": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/PropertyDefinitionRequest"
+          },
+          "type": "object"
+         },
+         "propertyGroups": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/PropertyGroupRequest"
+          },
+          "type": "object"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "state": {
+           "enum": [
+            "CREATING",
+            "UPDATING",
+            "DELETING",
+            "ACTIVE",
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateComponentType",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   },
+   "put": {
+    "operationId": "iottwinmakerUpdateComponentType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "componentTypeId",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "componentTypeName": {
+          "maxLength": 256,
+          "minLength": 0,
+          "type": "string"
+         },
+         "compositeComponentTypes": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/CompositeComponentTypeRequest"
+          },
+          "type": "object"
+         },
+         "description": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "extendsFrom": {
+          "items": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "functions": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/FunctionRequest"
+          },
+          "type": "object"
+         },
+         "isSingleton": {
+          "type": "boolean"
+         },
+         "propertyDefinitions": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/PropertyDefinitionRequest"
+          },
+          "type": "object"
+         },
+         "propertyGroups": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/PropertyGroupRequest"
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "componentTypeId": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "state": {
+           "enum": [
+            "CREATING",
+            "UPDATING",
+            "DELETING",
+            "ACTIVE",
+            "ERROR"
+           ],
+           "type": "string"
+          },
+          "workspaceId": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateComponentType",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
+  "/workspaces/{workspaceId}/entities": {
+   "post": {
+    "operationId": "iottwinmakerCreateEntity",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "components": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/ComponentRequest"
+          },
+          "type": "object"
+         },
+         "compositeComponents": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/CompositeComponentRequest"
+          },
+          "type": "object"
+         },
+         "description": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "entityId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "entityName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "parentEntityId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "entityName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "entityId": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "state": {
+           "enum": [
+            "CREATING",
+            "UPDATING",
+            "DELETING",
+            "ACTIVE",
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateEntity",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
+  "/workspaces/{workspaceId}/entities-list": {
+   "post": {
+    "operationId": "iottwinmakerListEntities",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/ListEntitiesFilter"
+          },
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 17880,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "entitySummaries": {
+           "items": {
+            "$ref": "#/components/schemas/EntitySummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 17880,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListEntities",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
+  "/workspaces/{workspaceId}/entities/{entityId}": {
+   "delete": {
+    "operationId": "iottwinmakerDeleteEntity",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "entityId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "isRecursive",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "state": {
+           "enum": [
+            "CREATING",
+            "UPDATING",
+            "DELETING",
+            "ACTIVE",
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteEntity",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   },
+   "get": {
+    "operationId": "iottwinmakerGetEntity",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "entityId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "areAllComponentsReturned": {
+           "type": "boolean"
+          },
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "components": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/ComponentResponse"
+           },
+           "type": "object"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "entityId": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "entityName": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "hasChildEntities": {
+           "type": "boolean"
+          },
+          "parentEntityId": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "status": {
+           "$ref": "#/components/schemas/Status"
+          },
+          "syncSource": {
+           "type": "string"
+          },
+          "updateDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "workspaceId": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEntity",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   },
+   "put": {
+    "operationId": "iottwinmakerUpdateEntity",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "entityId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "componentUpdates": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/ComponentUpdateRequest"
+          },
+          "type": "object"
+         },
+         "compositeComponentUpdates": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/CompositeComponentUpdateRequest"
+          },
+          "type": "object"
+         },
+         "description": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "entityName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "parentEntityUpdate": {
+          "$ref": "#/components/schemas/ParentEntityUpdateRequest"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "state": {
+           "enum": [
+            "CREATING",
+            "UPDATING",
+            "DELETING",
+            "ACTIVE",
+            "ERROR"
+           ],
+           "type": "string"
+          },
+          "updateDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateEntity",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
+  "/workspaces/{workspaceId}/entities/{entityId}/components-list": {
+   "post": {
+    "operationId": "iottwinmakerListComponents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "entityId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "componentPath": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 17880,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "componentSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/ComponentSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 17880,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListComponents",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
+  "/workspaces/{workspaceId}/entity-properties/value": {
+   "post": {
+    "operationId": "iottwinmakerGetPropertyValue",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "componentName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "componentPath": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "componentTypeId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "entityId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 17880,
+          "minLength": 0,
+          "type": "string"
+         },
+         "propertyGroupName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "selectedProperties": {
+          "items": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "tabularConditions": {
+          "$ref": "#/components/schemas/TabularConditions"
+         }
+        },
+        "required": [
+         "selectedProperties"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 17880,
+           "minLength": 0,
+           "type": "string"
+          },
+          "propertyValues": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/PropertyLatestValue"
+           },
+           "type": "object"
+          },
+          "tabularPropertyValues": {
+           "items": {
+            "items": {
+             "additionalProperties": {
+              "$ref": "#/components/schemas/DataValue"
+             },
+             "type": "object"
+            },
+            "type": "array"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetPropertyValue",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
+  "/workspaces/{workspaceId}/properties-list": {
+   "post": {
+    "operationId": "iottwinmakerListProperties",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "iottwinmaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspaceId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "componentName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "componentPath": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "entityId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 17880,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "entityId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 17880,
+           "minLength": 0,
+           "type": "string"
+          },
+          "propertySummaries": {
+           "items": {
+            "$ref": "#/components/schemas/PropertySummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListProperties",
+    "tags": [
+     "AWS IoT TwinMaker"
+    ]
+   }
+  },
   "/workspaces/{workspaceId}/scenes": {
    "post": {
     "operationId": "iottwinmakerCreateScene",
@@ -1317,7 +3879,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS IoT TwinMaker API (2021-11-29). Every other official operation returns HTTP 501 UnknownOperationException. Workspaces and scenes are configuration metadata: no entity, component type, property value, query, sync job or metadata transfer job exists, and workspace buckets, IAM roles and scene files in Amazon S3 are neither read nor checked. CreateEntity, CreateComponentType, ExecuteQuery and the other data APIs return UnknownOperationException with HTTP 501. Workspaces with scenes cannot be deleted; delete the scenes first. Scenes report no generated scene metadata, the pricing plan is not modeled and ListTagsForResource paging members are refused. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+   "description": "Bounded simulator subset of the official AWS IoT TwinMaker API (2021-11-29). Every other official operation returns HTTP 501 UnknownOperationException. Workspaces, scenes, component types and entities are stored per team, Region and workspace. Workspace buckets, IAM roles and scene files in Amazon S3 are neither read nor checked, no pricing plan is modeled and scenes report no generated scene metadata. Quotas follow the AWS IoT TwinMaker endpoints and quotas page: 15 workspaces per Region, 100 scenes and 1,000 component types and 50,000 entities per workspace, 30 components per entity, 800 properties per component type or component, 10 parent component types, a component type hierarchy 10 deep and an entity hierarchy 30 deep; each refusal is ServiceQuotaExceededException with HTTP 402. Component types hold static property definitions only. functions (data connectors), compositeComponentTypes, propertyGroups, time-series properties (isTimeSeries) and parameter expressions in values are refused with ValidationException. A property with isStoredExternally makes the component type abstract, as the user guide describes for a type without a function to retrieve it, and an abstract type cannot be added to an entity. extendsFrom inherits property definitions from up to 10 parents; a property name declared by two different component types on one inheritance path is refused, and so is a cycle. isFinal, isImported and isSchemaInitialized are always false. AWS's built-in component types (com.amazon.*) are not present. Property values are checked against the data type: the value member that matches the type, every element of a LIST or MAP against nestedType when it is given, allowedValues, INTEGER in the 32-bit range and no control characters in text. A RELATIONSHIP value must name an entity of the workspace (and, with targetComponentName, one of its components) when it is stored; deleting the target later leaves the stored value as it is. Required properties need a value or a default. A singleton component type may appear once per entity. Component property definitions of their own, composite components and property groups are refused. UpdateComponentType replaces each member it is given and is refused with ValidationException when an existing entity would no longer validate. DeleteComponentType is refused while an entity component uses the type or another type extends it, DeleteEntity is refused while the entity has children unless isRecursive is set, and DeleteWorkspace is refused while the workspace has scenes, component types or entities; these refusals are the simulator's, with ValidationException. Create, update and delete responses report the CREATING, UPDATING and DELETING states, and the change is complete when the response is sent: every later read reports ACTIVE. ListEntities, ListComponentTypes, ListComponents and ListProperties page with the documented default of 25 and an opaque nextToken bound to the operation, Region and filters; several ListEntities filters must all match, a ListComponentTypes extendsFrom filter matches direct parents and namespace matches the component type ID up to its last period (the simulator's reading). ListProperties needs componentName. GetPropertyValue answers entity-specific queries (entityId and componentName) for static properties with the stored value or else the default; componentTypeId-only, componentPath, propertyGroupName, tabularConditions, maxResults and nextToken are refused with ValidationException. BatchPutPropertyValues, GetPropertyValueHistory and ExecuteQuery need a time-series store or the knowledge-graph query engine, and sync jobs, metadata transfer jobs and pricing plans are not modeled; those operations return UnknownOperationException with HTTP 501. Every operation checks the IAM actions on the resource types the service authorization reference lists, workspace first. ListTagsForResource paging members are refused. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. and data. host prefixes cannot address the loopback endpoint.",
    "name": "AWS IoT TwinMaker"
   }
  ],
