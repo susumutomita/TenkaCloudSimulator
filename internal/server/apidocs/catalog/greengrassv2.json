@@ -1,9 +1,699 @@
 {
  "components": {
-  "schemas": {}
+  "schemas": {
+   "CloudComponentStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "componentState": {
+      "enum": [
+       "REQUESTED",
+       "INITIATED",
+       "DEPLOYABLE",
+       "FAILED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "errors": {
+      "additionalProperties": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "message": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "vendorGuidance": {
+      "enum": [
+       "ACTIVE",
+       "DISCONTINUED",
+       "DELETED"
+      ],
+      "type": "string"
+     },
+     "vendorGuidanceMessage": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Component": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "componentName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "latestVersion": {
+      "$ref": "#/components/schemas/ComponentLatestVersion"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentConfigurationUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "merge": {
+      "maxLength": 10485760,
+      "minLength": 1,
+      "type": "string"
+     },
+     "reset": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentDependencyRequirement": {
+    "additionalProperties": false,
+    "properties": {
+     "dependencyType": {
+      "enum": [
+       "HARD",
+       "SOFT"
+      ],
+      "type": "string"
+     },
+     "versionRequirement": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentDeploymentSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "componentVersion": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "configurationUpdate": {
+      "$ref": "#/components/schemas/ComponentConfigurationUpdate"
+     },
+     "runWith": {
+      "$ref": "#/components/schemas/ComponentRunWith"
+     }
+    },
+    "required": [
+     "componentVersion"
+    ],
+    "type": "object"
+   },
+   "ComponentLatestVersion": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "componentVersion": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "creationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "platforms": {
+      "items": {
+       "$ref": "#/components/schemas/ComponentPlatform"
+      },
+      "type": "array"
+     },
+     "publisher": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentPlatform": {
+    "additionalProperties": false,
+    "properties": {
+     "attributes": {
+      "additionalProperties": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "name": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentRunWith": {
+    "additionalProperties": false,
+    "properties": {
+     "posixUser": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "systemResourceLimits": {
+      "$ref": "#/components/schemas/SystemResourceLimits"
+     },
+     "windowsUser": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentVersionListItem": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentVersion": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ConnectivityInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "HostAddress": {
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "Metadata": {
+      "type": "string"
+     },
+     "PortNumber": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CoreDevice": {
+    "additionalProperties": false,
+    "properties": {
+     "architecture": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "coreDeviceThingName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastStatusUpdateTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "platform": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "runtime": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Deployment": {
+    "additionalProperties": false,
+    "properties": {
+     "creationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deploymentId": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentStatus": {
+      "enum": [
+       "ACTIVE",
+       "COMPLETED",
+       "CANCELED",
+       "FAILED",
+       "INACTIVE"
+      ],
+      "type": "string"
+     },
+     "isLatestForTarget": {
+      "type": "boolean"
+     },
+     "parentTargetArn": {
+      "type": "string"
+     },
+     "revisionId": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "targetArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentComponentUpdatePolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "NOTIFY_COMPONENTS",
+       "SKIP_NOTIFY_COMPONENTS"
+      ],
+      "type": "string"
+     },
+     "timeoutInSeconds": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentConfigurationValidationPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "timeoutInSeconds": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentIoTJobConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "abortConfig": {
+      "$ref": "#/components/schemas/IoTJobAbortConfig"
+     },
+     "jobExecutionsRolloutConfig": {
+      "$ref": "#/components/schemas/IoTJobExecutionsRolloutConfig"
+     },
+     "timeoutConfig": {
+      "$ref": "#/components/schemas/IoTJobTimeoutConfig"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentPolicies": {
+    "additionalProperties": false,
+    "properties": {
+     "componentUpdatePolicy": {
+      "$ref": "#/components/schemas/DeploymentComponentUpdatePolicy"
+     },
+     "configurationValidationPolicy": {
+      "$ref": "#/components/schemas/DeploymentConfigurationValidationPolicy"
+     },
+     "failureHandlingPolicy": {
+      "enum": [
+       "ROLLBACK",
+       "DO_NOTHING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IoTJobAbortConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "criteriaList": {
+      "items": {
+       "$ref": "#/components/schemas/IoTJobAbortCriteria"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "criteriaList"
+    ],
+    "type": "object"
+   },
+   "IoTJobAbortCriteria": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "CANCEL"
+      ],
+      "type": "string"
+     },
+     "failureType": {
+      "enum": [
+       "FAILED",
+       "REJECTED",
+       "TIMED_OUT",
+       "ALL"
+      ],
+      "type": "string"
+     },
+     "minNumberOfExecutedThings": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "thresholdPercentage": {
+      "maximum": 100,
+      "type": "number"
+     }
+    },
+    "required": [
+     "failureType",
+     "action",
+     "thresholdPercentage",
+     "minNumberOfExecutedThings"
+    ],
+    "type": "object"
+   },
+   "IoTJobExecutionsRolloutConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "exponentialRate": {
+      "$ref": "#/components/schemas/IoTJobExponentialRolloutRate"
+     },
+     "maximumPerMinute": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "IoTJobExponentialRolloutRate": {
+    "additionalProperties": false,
+    "properties": {
+     "baseRatePerMinute": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "incrementFactor": {
+      "maximum": 5,
+      "minimum": 1,
+      "type": "number"
+     },
+     "rateIncreaseCriteria": {
+      "$ref": "#/components/schemas/IoTJobRateIncreaseCriteria"
+     }
+    },
+    "required": [
+     "baseRatePerMinute",
+     "incrementFactor",
+     "rateIncreaseCriteria"
+    ],
+    "type": "object"
+   },
+   "IoTJobRateIncreaseCriteria": {
+    "additionalProperties": false,
+    "properties": {
+     "numberOfNotifiedThings": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "numberOfSucceededThings": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "IoTJobTimeoutConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "inProgressTimeoutInMinutes": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "LambdaContainerParams": {
+    "additionalProperties": false,
+    "properties": {
+     "devices": {
+      "items": {
+       "$ref": "#/components/schemas/LambdaDeviceMount"
+      },
+      "type": "array"
+     },
+     "memorySizeInKB": {
+      "type": "integer"
+     },
+     "mountROSysfs": {
+      "type": "boolean"
+     },
+     "volumes": {
+      "items": {
+       "$ref": "#/components/schemas/LambdaVolumeMount"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "LambdaDeviceMount": {
+    "additionalProperties": false,
+    "properties": {
+     "addGroupOwner": {
+      "type": "boolean"
+     },
+     "path": {
+      "type": "string"
+     },
+     "permission": {
+      "enum": [
+       "ro",
+       "rw"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "type": "object"
+   },
+   "LambdaEventSource": {
+    "additionalProperties": false,
+    "properties": {
+     "topic": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "PUB_SUB",
+       "IOT_CORE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "topic",
+     "type"
+    ],
+    "type": "object"
+   },
+   "LambdaExecutionParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentVariables": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "eventSources": {
+      "items": {
+       "$ref": "#/components/schemas/LambdaEventSource"
+      },
+      "type": "array"
+     },
+     "execArgs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "inputPayloadEncodingType": {
+      "enum": [
+       "json",
+       "binary"
+      ],
+      "type": "string"
+     },
+     "linuxProcessParams": {
+      "$ref": "#/components/schemas/LambdaLinuxProcessParams"
+     },
+     "maxIdleTimeInSeconds": {
+      "type": "integer"
+     },
+     "maxInstancesCount": {
+      "type": "integer"
+     },
+     "maxQueueSize": {
+      "type": "integer"
+     },
+     "pinned": {
+      "type": "boolean"
+     },
+     "statusTimeoutInSeconds": {
+      "type": "integer"
+     },
+     "timeoutInSeconds": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "LambdaFunctionRecipeSource": {
+    "additionalProperties": false,
+    "properties": {
+     "componentDependencies": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ComponentDependencyRequirement"
+      },
+      "type": "object"
+     },
+     "componentLambdaParameters": {
+      "$ref": "#/components/schemas/LambdaExecutionParameters"
+     },
+     "componentName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "componentPlatforms": {
+      "items": {
+       "$ref": "#/components/schemas/ComponentPlatform"
+      },
+      "type": "array"
+     },
+     "componentVersion": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lambdaArn": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "lambdaArn"
+    ],
+    "type": "object"
+   },
+   "LambdaLinuxProcessParams": {
+    "additionalProperties": false,
+    "properties": {
+     "containerParams": {
+      "$ref": "#/components/schemas/LambdaContainerParams"
+     },
+     "isolationMode": {
+      "enum": [
+       "GreengrassContainer",
+       "NoContainer"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LambdaVolumeMount": {
+    "additionalProperties": false,
+    "properties": {
+     "addGroupOwner": {
+      "type": "boolean"
+     },
+     "destinationPath": {
+      "type": "string"
+     },
+     "permission": {
+      "enum": [
+       "ro",
+       "rw"
+      ],
+      "type": "string"
+     },
+     "sourcePath": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourcePath",
+     "destinationPath"
+    ],
+    "type": "object"
+   },
+   "SystemResourceLimits": {
+    "additionalProperties": false,
+    "properties": {
+     "cpus": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "memory": {
+      "maximum": 9223372036854772000,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   }
+  }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS IoT Greengrass V2 API (2020-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Only the Regional Greengrass service role association is implemented. The role is stored without checking that it exists or carries AWSGreengrassResourceAccessRolePolicy, and nothing assumes it. Components, deployments, core devices, client devices and connectivity information return UnknownOperationException with HTTP 501: deployments and core devices would reach devices, and component version ARNs combine the recipe's name and version, which the simulator does not derive. Disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404) instead of succeeding.",
+  "description": "Bounded simulator subset of the official AWS IoT Greengrass V2 API (2020-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Greengrass V2 control plane only; no Greengrass nucleus, IoT job, MQTT broker or device runs. The V1 API (groups, definitions, bulk deployments) is not served: AWS ended support for AWS IoT Greengrass V1 on October 7, 2026 and its API operations are no longer available, so V1-only paths answer UnknownOperationException with HTTP 404. The paths both versions share (service role, connectivity information) are served once with the V2 wire shapes: their members match V1 except the optional response message, which the simulator never returns, and V1 clients receive the V2 errors ValidationException and InternalServerException instead of BadRequestException and InternalServerErrorException. The Regional service role association needs iam:PassRole on the role and is stored without checking that the role exists or carries AWSGreengrassResourceAccessRolePolicy, nothing assumes it, and disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404). Components are private component versions created from an inline JSON or YAML recipe (RecipeFormatVersion 2020-01-25, a ComponentName without colons and a semantic ComponentVersion whose parts are at most 999999). A version is DEPLOYABLE as soon as it is created. Recipes that declare Artifacts are refused because nothing can be fetched, lambdaFunction is refused, and AWS-provided public components are not catalogued: ListComponents scope PUBLIC and component ARNs of account aws are refused with ValidationException. GetComponent returns the recipe as it was sent in its own format, or converted to the other format; without recipeOutputFormat it uses the format the recipe was sent in (a simulator choice). DescribeComponent platforms come from the recipe manifests. Tags sent with CreateComponentVersion belong to the component version; a component ARN has its own tags, which go when its last version is deleted. Quotas: 5,000 components per Region, 5,000 versions per component and 16 KB per recipe (documented), answered with ServiceQuotaExceededException whose quotaCode is a simulator label. ResolveComponentCandidates and GetComponentVersionArtifact return UnknownOperationException with HTTP 501. Deployments target an AWS IoT thing or thing group that exists in this Region of the simulator's AWS IoT store, and every component version they name must be a private version in this Region (ResourceNotFoundException otherwise). A deployment is ACTIVE until it is canceled or a new deployment for the same target replaces it; the replaced revision becomes CANCELED, as the Cancel deployments guide says previous deployments cancel. COMPLETED, FAILED and INACTIVE never occur because no device runs a deployment. No IoT job is created, so iotJobId and iotJobArn are omitted; job and deployment policies are stored and returned (with the documented policy defaults) but never applied. Only an ACTIVE deployment can be canceled and only a deployment that is not ACTIVE can be deleted (ConflictException otherwise). parentTargetArn on CreateDeployment is refused; the deployment document size quotas are not enforced; at most 1,000 deployments are kept per Region (a simulator limit). Core devices: none exists, because only the Greengrass nucleus running on a device registers one, so ListCoreDevices is empty and GetCoreDevice and DeleteCoreDevice answer ResourceNotFoundException after authorization; thing names longer than the documented 124 bytes are refused. ListEffectiveDeployments, ListInstalledComponents and the client device association operations return UnknownOperationException with HTTP 501. Connectivity information is stored per thing name and returned as sent, with a new version ID on every update; reading a thing that has none returns no ConnectivityInfo (a simulator choice). Lists return 50 items by default (documented for ListDeployments, a simulator choice for the others), and ClientToken replays are honoured for the documented 8 hours; a reused token with other parameters returns ConflictException (a simulator choice). Tags follow the Tag Editor naming limits: at most 50 per resource and no aws: prefix; a CreateComponentVersion or CreateDeployment that carries tags also needs greengrass:TagResource on the new resource.",
   "title": "AWS IoT Greengrass (simulator catalog)",
   "version": "2020-11-30"
  },
@@ -171,6 +861,1512 @@
      "AWS IoT Greengrass"
     ]
    }
+  },
+  "/greengrass/things/{thingName}/connectivityInfo": {
+   "get": {
+    "operationId": "greengrassv2GetConnectivityInfo",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "thingName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ConnectivityInfo": {
+           "items": {
+            "$ref": "#/components/schemas/ConnectivityInfo"
+           },
+           "type": "array"
+          },
+          "Message": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetConnectivityInfo",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   },
+   "put": {
+    "operationId": "greengrassv2UpdateConnectivityInfo",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "thingName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ConnectivityInfo": {
+          "items": {
+           "$ref": "#/components/schemas/ConnectivityInfo"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "ConnectivityInfo"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Message": {
+           "type": "string"
+          },
+          "Version": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateConnectivityInfo",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/components": {
+   "get": {
+    "operationId": "greengrassv2ListComponents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "schema": {
+       "enum": [
+        "PRIVATE",
+        "PUBLIC"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "components": {
+           "items": {
+            "$ref": "#/components/schemas/Component"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListComponents",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/components/{arn}": {
+   "delete": {
+    "operationId": "greengrassv2DeleteComponent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteComponent",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   },
+   "get": {
+    "operationId": "greengrassv2GetComponent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recipeOutputFormat",
+      "schema": {
+       "enum": [
+        "JSON",
+        "YAML"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "recipe": {
+           "contentEncoding": "base64",
+           "type": "string"
+          },
+          "recipeOutputFormat": {
+           "enum": [
+            "JSON",
+            "YAML"
+           ],
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 1,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetComponent",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/components/{arn}/metadata": {
+   "get": {
+    "operationId": "greengrassv2DescribeComponent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "componentName": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "componentVersion": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "creationTimestamp": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "type": "string"
+          },
+          "platforms": {
+           "items": {
+            "$ref": "#/components/schemas/ComponentPlatform"
+           },
+           "type": "array"
+          },
+          "publisher": {
+           "type": "string"
+          },
+          "status": {
+           "$ref": "#/components/schemas/CloudComponentStatus"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 1,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeComponent",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/components/{arn}/versions": {
+   "get": {
+    "operationId": "greengrassv2ListComponentVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "componentVersions": {
+           "items": {
+            "$ref": "#/components/schemas/ComponentVersionListItem"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListComponentVersions",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/coreDevices": {
+   "get": {
+    "operationId": "greengrassv2ListCoreDevices",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "runtime",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "HEALTHY",
+        "UNHEALTHY"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "thingGroupArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "coreDevices": {
+           "items": {
+            "$ref": "#/components/schemas/CoreDevice"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListCoreDevices",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/coreDevices/{coreDeviceThingName}": {
+   "delete": {
+    "operationId": "greengrassv2DeleteCoreDevice",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "coreDeviceThingName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteCoreDevice",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   },
+   "get": {
+    "operationId": "greengrassv2GetCoreDevice",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "coreDeviceThingName",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "architecture": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "coreDeviceThingName": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "coreVersion": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "lastStatusUpdateTimestamp": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "platform": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "runtime": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "HEALTHY",
+            "UNHEALTHY"
+           ],
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 1,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetCoreDevice",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/createComponentVersion": {
+   "post": {
+    "operationId": "greengrassv2CreateComponentVersion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "inlineRecipe": {
+          "contentEncoding": "base64",
+          "type": "string"
+         },
+         "lambdaFunction": {
+          "$ref": "#/components/schemas/LambdaFunctionRecipeSource"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "componentName": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "componentVersion": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "creationTimestamp": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "status": {
+           "$ref": "#/components/schemas/CloudComponentStatus"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateComponentVersion",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/deployments": {
+   "get": {
+    "operationId": "greengrassv2ListDeployments",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "historyFilter",
+      "schema": {
+       "enum": [
+        "ALL",
+        "LATEST_ONLY"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "parentTargetArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "targetArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deployments": {
+           "items": {
+            "$ref": "#/components/schemas/Deployment"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListDeployments",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   },
+   "post": {
+    "operationId": "greengrassv2CreateDeployment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "components": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/ComponentDeploymentSpecification"
+          },
+          "type": "object"
+         },
+         "deploymentName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "deploymentPolicies": {
+          "$ref": "#/components/schemas/DeploymentPolicies"
+         },
+         "iotJobConfiguration": {
+          "$ref": "#/components/schemas/DeploymentIoTJobConfiguration"
+         },
+         "parentTargetArn": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "targetArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "targetArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deploymentId": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "iotJobArn": {
+           "type": "string"
+          },
+          "iotJobId": {
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateDeployment",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/deployments/{deploymentId}": {
+   "delete": {
+    "operationId": "greengrassv2DeleteDeployment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deploymentId",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteDeployment",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   },
+   "get": {
+    "operationId": "greengrassv2GetDeployment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deploymentId",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "components": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/ComponentDeploymentSpecification"
+           },
+           "type": "object"
+          },
+          "creationTimestamp": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "deploymentId": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "deploymentName": {
+           "type": "string"
+          },
+          "deploymentPolicies": {
+           "$ref": "#/components/schemas/DeploymentPolicies"
+          },
+          "deploymentStatus": {
+           "enum": [
+            "ACTIVE",
+            "COMPLETED",
+            "CANCELED",
+            "FAILED",
+            "INACTIVE"
+           ],
+           "type": "string"
+          },
+          "iotJobArn": {
+           "type": "string"
+          },
+          "iotJobConfiguration": {
+           "$ref": "#/components/schemas/DeploymentIoTJobConfiguration"
+          },
+          "iotJobId": {
+           "type": "string"
+          },
+          "isLatestForTarget": {
+           "type": "boolean"
+          },
+          "parentTargetArn": {
+           "type": "string"
+          },
+          "revisionId": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 1,
+           "type": "object"
+          },
+          "targetArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetDeployment",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/greengrass/v2/deployments/{deploymentId}/cancel": {
+   "post": {
+    "operationId": "greengrassv2CancelDeployment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deploymentId",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CancelDeployment",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
+  },
+  "/tags/{resourceArn}": {
+   "delete": {
+    "operationId": "greengrassv2UntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tagKeys",
+      "schema": {
+       "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 200,
+       "minItems": 1,
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   },
+   "get": {
+    "operationId": "greengrassv2ListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 1,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   },
+   "post": {
+    "operationId": "greengrassv2TagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "greengrass"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "AWS IoT Greengrass"
+    ]
+   }
   }
  },
  "servers": [
@@ -181,7 +2377,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS IoT Greengrass V2 API (2020-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Only the Regional Greengrass service role association is implemented. The role is stored without checking that it exists or carries AWSGreengrassResourceAccessRolePolicy, and nothing assumes it. Components, deployments, core devices, client devices and connectivity information return UnknownOperationException with HTTP 501: deployments and core devices would reach devices, and component version ARNs combine the recipe's name and version, which the simulator does not derive. Disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404) instead of succeeding.",
+   "description": "Bounded simulator subset of the official AWS IoT Greengrass V2 API (2020-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Greengrass V2 control plane only; no Greengrass nucleus, IoT job, MQTT broker or device runs. The V1 API (groups, definitions, bulk deployments) is not served: AWS ended support for AWS IoT Greengrass V1 on October 7, 2026 and its API operations are no longer available, so V1-only paths answer UnknownOperationException with HTTP 404. The paths both versions share (service role, connectivity information) are served once with the V2 wire shapes: their members match V1 except the optional response message, which the simulator never returns, and V1 clients receive the V2 errors ValidationException and InternalServerException instead of BadRequestException and InternalServerErrorException. The Regional service role association needs iam:PassRole on the role and is stored without checking that the role exists or carries AWSGreengrassResourceAccessRolePolicy, nothing assumes it, and disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404). Components are private component versions created from an inline JSON or YAML recipe (RecipeFormatVersion 2020-01-25, a ComponentName without colons and a semantic ComponentVersion whose parts are at most 999999). A version is DEPLOYABLE as soon as it is created. Recipes that declare Artifacts are refused because nothing can be fetched, lambdaFunction is refused, and AWS-provided public components are not catalogued: ListComponents scope PUBLIC and component ARNs of account aws are refused with ValidationException. GetComponent returns the recipe as it was sent in its own format, or converted to the other format; without recipeOutputFormat it uses the format the recipe was sent in (a simulator choice). DescribeComponent platforms come from the recipe manifests. Tags sent with CreateComponentVersion belong to the component version; a component ARN has its own tags, which go when its last version is deleted. Quotas: 5,000 components per Region, 5,000 versions per component and 16 KB per recipe (documented), answered with ServiceQuotaExceededException whose quotaCode is a simulator label. ResolveComponentCandidates and GetComponentVersionArtifact return UnknownOperationException with HTTP 501. Deployments target an AWS IoT thing or thing group that exists in this Region of the simulator's AWS IoT store, and every component version they name must be a private version in this Region (ResourceNotFoundException otherwise). A deployment is ACTIVE until it is canceled or a new deployment for the same target replaces it; the replaced revision becomes CANCELED, as the Cancel deployments guide says previous deployments cancel. COMPLETED, FAILED and INACTIVE never occur because no device runs a deployment. No IoT job is created, so iotJobId and iotJobArn are omitted; job and deployment policies are stored and returned (with the documented policy defaults) but never applied. Only an ACTIVE deployment can be canceled and only a deployment that is not ACTIVE can be deleted (ConflictException otherwise). parentTargetArn on CreateDeployment is refused; the deployment document size quotas are not enforced; at most 1,000 deployments are kept per Region (a simulator limit). Core devices: none exists, because only the Greengrass nucleus running on a device registers one, so ListCoreDevices is empty and GetCoreDevice and DeleteCoreDevice answer ResourceNotFoundException after authorization; thing names longer than the documented 124 bytes are refused. ListEffectiveDeployments, ListInstalledComponents and the client device association operations return UnknownOperationException with HTTP 501. Connectivity information is stored per thing name and returned as sent, with a new version ID on every update; reading a thing that has none returns no ConnectivityInfo (a simulator choice). Lists return 50 items by default (documented for ListDeployments, a simulator choice for the others), and ClientToken replays are honoured for the documented 8 hours; a reused token with other parameters returns ConflictException (a simulator choice). Tags follow the Tag Editor naming limits: at most 50 per resource and no aws: prefix; a CreateComponentVersion or CreateDeployment that carries tags also needs greengrass:TagResource on the new resource.",
    "name": "AWS IoT Greengrass"
   }
  ],

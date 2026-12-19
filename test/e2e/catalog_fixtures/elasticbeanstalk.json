@@ -39,7 +39,20 @@
   {"op": "terminate_environment", "args": {"EnvironmentName": "fixture-env"}, "expect": {"Status": "Terminating", "Health": "Grey"}},
   {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"], "IncludeDeleted": true}, "until": {"Environments[0].Status": "Terminated"}},
   {"op": "describe_environments", "args": {}, "expect": {"Environments#count": 0}},
-  {"op": "create_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "create_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template", "SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12", "Description": "base", "OptionSettings": [{"Namespace": "aws:autoscaling:asg", "OptionName": "MaxSize", "Value": "6"}, {"Namespace": "aws:elasticbeanstalk:application:environment", "OptionName": "MODE", "Value": "fixture"}], "Tags": [{"Key": "team", "Value": "web"}]}, "expect": {"TemplateName": "fixture-template", "ApplicationName": "fixture-shop", "SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12", "OptionSettings#count": 7}},
+  {"op": "create_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template", "SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12"}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "create_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-bad", "SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12", "OptionSettings": [{"Namespace": "aws:ec2:instances", "OptionName": "InstanceTypes", "Value": "t3.micro"}]}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "create_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-none"}, "error": "MissingRequiredParameter", "status": 400},
+  {"op": "update_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template", "OptionSettings": [{"Namespace": "aws:elasticbeanstalk:command", "OptionName": "Timeout", "Value": "30"}], "OptionsToRemove": [{"Namespace": "aws:autoscaling:asg", "OptionName": "MaxSize"}]}, "expect": {"TemplateName": "fixture-template", "OptionSettings#count": 7}},
+  {"op": "describe_configuration_settings", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template"}, "expect": {"ConfigurationSettings#count": 1, "ConfigurationSettings[0].TemplateName": "fixture-template", "ConfigurationSettings[0].OptionSettings[0].OptionName": "MaxSize", "ConfigurationSettings[0].OptionSettings[0].Value": "4", "ConfigurationSettings[0].OptionSettings[4].Value": "30", "ConfigurationSettings[0].OptionSettings[6].Value": "fixture"}},
+  {"op": "describe_configuration_settings", "args": {"ApplicationName": "fixture-shop"}, "error": "MissingRequiredParameter", "status": 400},
+  {"op": "describe_configuration_options", "args": {"SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12"}, "expect": {"SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12", "Options#count": 6, "Options[0].Name": "MaxSize", "Options[0].DefaultValue": "4", "Options[0].MaxValue": 10000}},
+  {"op": "describe_configuration_options", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template"}, "expect": {"Options#count": 7, "Options[6].Name": "MODE", "Options[6].UserDefined": true}},
+  {"op": "describe_applications", "args": {"ApplicationNames": ["fixture-shop"]}, "expect": {"Applications[0].ConfigurationTemplates#count": 1, "Applications[0].ConfigurationTemplates[0]": "fixture-template"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:elasticbeanstalk:us-east-1:000000000000:configurationtemplate/fixture-shop/fixture-template"}, "expect": {"ResourceTags#count": 1, "ResourceTags[0].Key": "team"}},
+  {"op": "create_environment", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-configured", "TemplateName": "fixture-template", "OptionSettings": [{"Namespace": "aws:autoscaling:asg", "OptionName": "MinSize", "Value": "2"}]}, "expect": {"EnvironmentName": "fixture-configured", "TemplateName": "fixture-template", "SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12", "Status": "Launching"}},
+  {"op": "describe_configuration_settings", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-configured"}, "expect": {"ConfigurationSettings[0].EnvironmentName": "fixture-configured", "ConfigurationSettings[0].OptionSettings[1].OptionName": "MinSize", "ConfigurationSettings[0].OptionSettings[1].Value": "2", "ConfigurationSettings[0].OptionSettings[4].Value": "30"}},
+  {"op": "validate_configuration_settings", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template", "OptionSettings": []}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "describe_applications", "args": {}, "expect": {"Applications#count": 0}}
@@ -47,7 +60,12 @@
  "after_restart": [
   {"op": "describe_application_versions", "args": {"ApplicationName": "fixture-shop", "VersionLabels": ["v2"]}, "expect": {"ApplicationVersions[0].Description": "second"}},
   {"op": "describe_applications", "args": {"ApplicationNames": ["fixture-blog"]}, "expect": {"Applications[0].ResourceLifecycleConfig.VersionLifecycleConfig.MaxAgeRule.MaxAgeInDays": 30}},
-  {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"], "IncludeDeleted": true}, "expect": {"Environments#count": 1, "Environments[0].Status": "Terminated", "Environments[0].VersionLabel": "v1"}}
+  {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"], "IncludeDeleted": true}, "expect": {"Environments#count": 1, "Environments[0].Status": "Terminated", "Environments[0].VersionLabel": "v1"}},
+  {"op": "describe_configuration_settings", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template"}, "expect": {"ConfigurationSettings[0].OptionSettings[4].Value": "30", "ConfigurationSettings[0].Description": "base"}},
+  {"op": "describe_configuration_settings", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-configured"}, "expect": {"ConfigurationSettings[0].OptionSettings[1].Value": "2"}},
+  {"op": "delete_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template"}},
+  {"op": "describe_configuration_settings", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template"}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "describe_configuration_settings", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-configured"}, "expect": {"ConfigurationSettings[0].OptionSettings[1].Value": "2"}}
  ],
  "cleanup": [
   {"op": "delete_application_version", "args": {"ApplicationName": "fixture-shop", "VersionLabel": "v2", "DeleteSourceBundle": false}},

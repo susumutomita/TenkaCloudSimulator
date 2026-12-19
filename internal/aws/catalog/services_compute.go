@@ -206,25 +206,41 @@ var ecs = &Service{
 	},
 	Ops: []Op{
 		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: ecsCreateCluster},
-		{Name: "DescribeClusters", Kind: List, Resource: "cluster", Names: "clusters", Accept: []string{"include"}, Check: ecsDescribeClusters,
+		{Name: "DescribeClusters", Kind: List, Resource: "cluster", Names: "clusters", Accept: []string{"include"}, Check: ecsDescribeClusters, Handle: ecsDescribeClustersCounted, Described: true,
 			Failures: "failures", FailureItem: map[string]any{"arn": "$name", "reason": "MISSING"}},
 		{Name: "ListClusters", Kind: List, Resource: "cluster", ListValue: "clusterArn"},
 		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "cluster", Fields: []string{"settings", "configuration"}, Check: ecsCapacityProviders},
 		{Name: "UpdateClusterSettings", Kind: Update, Resource: "cluster", Lookup: "cluster", Fields: []string{"settings"}},
 		{Name: "PutClusterCapacityProviders", Kind: Update, Resource: "cluster", Lookup: "cluster",
 			Fields: []string{"capacityProviders", "defaultCapacityProviderStrategy"}, Check: ecsCapacityProviders},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "cluster", Set: map[string]any{"status": "INACTIVE"}},
+		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "cluster", Set: map[string]any{"status": "INACTIVE"}, CheckInUse: ecsClusterInUse},
 		{Name: "RegisterTaskDefinition", Kind: Create, Resource: "taskDefinition", Check: ecsTaskDefinition},
 		{Name: "DescribeTaskDefinition", Kind: Read, Resource: "taskDefinition", Lookup: "taskDefinition", Accept: []string{"include"}},
 		{Name: "ListTaskDefinitions", Kind: List, Resource: "taskDefinition", ListValue: "taskDefinitionArn", Accept: []string{"sort"}, Filters: map[string]string{"status": "status", "familyPrefix": "family"}},
 		{Name: "DeregisterTaskDefinition", Kind: Update, Resource: "taskDefinition", Lookup: "taskDefinition",
 			Set: map[string]any{"status": "INACTIVE", "deregisteredAt": "$now"}},
+		{Name: "RunTask", Kind: Native, Handle: ecsRunTask},
+		{Name: "StopTask", Kind: Native, Handle: ecsStopTask},
+		{Name: "DescribeTasks", Kind: Native, Handle: ecsDescribeTasks},
+		{Name: "ListTasks", Kind: Native, Handle: ecsListTasks},
+		{Name: "CreateService", Kind: Native, Handle: ecsCreateService},
+		{Name: "DescribeServices", Kind: Native, Handle: ecsDescribeServices},
+		{Name: "ListServices", Kind: Native, Handle: ecsListServices},
+		{Name: "UpdateService", Kind: Native, Handle: ecsUpdateService},
+		{Name: "DeleteService", Kind: Native, Handle: ecsDeleteService},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Clusters and task definitions are configuration metadata: no container instance, task, service, task set or Fargate capacity is started, so cluster counts stay 0. RunTask, StartTask, CreateService and other workload APIs return UnknownOperationException with HTTP 501.",
+		"No container runtime exists: no image is pulled and no container, container instance, network interface or Fargate capacity is started. RunTask, StopTask, DescribeTasks, ListTasks, CreateService, DescribeServices, ListServices, UpdateService and DeleteService are native; StartTask, task sets, container instances, attributes, account settings, capacity provider CRUD, service deployments and revisions, ECS Exec, Express gateway services, task protection, agent state submission and every other unbound operation return UnknownOperationException with HTTP 501.",
+		"RunTask records 1 to 10 tasks (the documented per-call quota) of an ACTIVE task definition revision that lists FARGATE in requiresCompatibilities (otherwise ClientException), in an existing cluster of the Region (otherwise ClusterNotFoundException). Each task is PROVISIONING with desiredStatus RUNNING for 2 seconds of the engine clock (a simulator choice; AWS documents no duration) and is then STOPPED with stopCode TaskFailedToStart and a stoppedReason saying that the simulator has no container runtime; its containers go from PENDING to STOPPED. No task is ever PENDING or RUNNING, so cluster runningTasksCount and pendingTasksCount stay 0. Nothing runs in the background: states are derived on read. StopTask before the failure stops the task at once with stopCode UserInitiated and the given reason and deletes its tags, as StopTask documents; StopTask on a stopped task changes nothing.",
+		"Only Fargate capacity exists: launchType FARGATE, or a strategy of the FARGATE and FARGATE_SPOT capacity providers associated with the cluster (at most 20 items, one base, a positive weight when there are several; tasks are assigned base first, then by weight), or the cluster's default strategy. Without either, the EC2 launch type applies; EC2 and EXTERNAL answer InvalidParameterException \"No Container Instances were found in your cluster.\" and MANAGED_INSTANCES is refused. networkConfiguration.awsvpcConfiguration with 1 to 16 subnets and at most 5 security groups is required; subnet and security group IDs are not resolved and no attachment is reported. platformVersion accepts LATEST (the default) and 1.4.0 and answers PlatformUnknownException otherwise.",
+		"RunTask refuses with InvalidParameterException, before writing anything: placement constraints and strategies, volume configurations, referenceId, enableExecuteCommand or enableECSManagedTags set to true, propagateTags SERVICE, startedBy outside 128 letters, numbers, hyphens, forward slashes and underscores, overrides longer than 8192 characters (measured as compact JSON), container overrides that name no container of the task definition or carry environmentFiles, inference accelerator overrides, tag keys or values starting with aws: in any case, duplicate tag keys, and control characters in any string. Task overrides are stored and echoed but run nothing; their taskRoleArn and executionRoleArn need iam:PassRole (a bare role name is completed in the simulator account). propagateTags TASK_DEFINITION copies the revision's tags. RunTask is authorized as ecs:RunTask on the resolved revision ARN (family:* when the family has no ACTIVE revision), plus ecs:TagResource on each new task ARN when the request has tags.",
+		"A RunTask clientToken (1 to 64 characters in the ASCII range 33 to 126) replays the tasks it created while any of them is retained; the same token with other parameters answers ConflictException with their ARNs in resourceIds. A stopped task stays visible to DescribeTasks, ListTasks and tag operations for exactly one hour after it stopped (DescribeTasks documents at least one hour) and is deleted by the next RunTask in its cluster after that. A cluster retains at most 1000 tasks (a simulator limit; InvalidParameterException beyond). DescribeTasks takes 1 to 100 task IDs or ARNs, answers MISSING failures for unknown, expired or other-cluster tasks and returns tags only with include TAGS. ListTasks defaults to desiredStatus RUNNING (PROVISIONING tasks), PENDING matches nothing, startedBy must be the only filter, a serviceName must name a retained service and matches no task, a containerInstance matches no task, and maxResults is 1 to 100 with a default of 100 and a nextToken bound to the operation, Region and filters.",
+		"Services keep desiredCount 0: a service scheduler that cannot start tasks cannot honour more, so desiredCount above 0 is refused with InvalidParameterException and a missing desiredCount too (it is required for REPLICA). runningCount and pendingCount are 0 and each service has one PRIMARY deployment (id ecs-svc/ and 19 digits) with rolloutState COMPLETED; taskDefinition, networkConfiguration, platformVersion and forceNewDeployment replace it with a new deployment, as UpdateService documents, and other members do not. The service scheduler writes no events. Services require a Fargate placement and awsvpc network configuration as tasks do, the ECS deployment controller, the REPLICA strategy (DAEMON is refused for Fargate) and ROLLING deployments; deploymentConfiguration defaults to maximumPercent 200 and minimumHealthyPercent 100 (the documented REPLICA defaults) and alarms, bake time, lifecycle hooks, linear and canary settings are refused. Load balancers, service registries, Service Connect, placement, EBS volumes, VPC Lattice, role, healthCheckGracePeriodSeconds, ECS Exec and ECS managed tags are refused (an empty list is accepted). UpdateService changes a capacity provider strategy only to another non-empty Fargate strategy.",
+		"Service names are unique among the ACTIVE services of a cluster (InvalidParameterException); a CreateService clientToken (1 to 36 characters) with the same parameters returns the existing service. A cluster holds at most 5000 ACTIVE services (the documented quota). DeleteService makes a service INACTIVE at once because it never has tasks to drain, so DRAINING never occurs and force has no further effect; an INACTIVE service is not listed, stays describable for one hour (a simulator choice) and its name can be reused, which replaces the record. UpdateService on an INACTIVE service answers ServiceNotActiveException and DeleteService ServiceNotFoundException. DescribeServices takes 1 to 10 names or ARNs and answers MISSING failures. ListServices lists ACTIVE services, maxResults 1 to 100 with a default of 10; every service is customer managed, so resourceManagementType ECS matches none. CreateService is authorized on the service ARN, plus ecs:TagResource with tags; iam:PassRole never arises because role, load balancer, EBS and VPC Lattice members are refused.",
+		"Operations that model AccessDeniedException (RunTask, CreateService, UpdateService) answer a denial with HTTP 400 as their API reference pages list; the others answer HTTP 403, the common error. Every task and service operation is authorized on the ARN the request names before the cluster, task or service is looked up, and ListTasks and ListServices on *. DeleteCluster answers ClusterContainsServicesException while an ACTIVE service exists and ClusterContainsTasksException while a task has not stopped, and otherwise deletes the cluster's INACTIVE services and stopped tasks with it. DescribeClusters reports activeServicesCount from stored services.",
 		"Clusters accept only the AWS-managed FARGATE and FARGATE_SPOT capacity providers; Service Connect namespaces do not exist. A missing clusterName creates the default cluster and DescribeClusters without clusters describes it. Creating a live cluster name again is refused. DescribeClusters and DescribeTaskDefinition always return settings, configuration and tags, and failures name the identifier as supplied.",
 		"RegisterTaskDefinition stores each family revision under its own ARN. DescribeTaskDefinition accepts a family (latest ACTIVE revision), family:revision or ARN. Deregistration requires a revision and retains it for numbering. Describe omits inactive revisions without a referencing workload. ListTaskDefinitions defaults to ACTIVE and filters by the full family name. Explicit INACTIVE listing is unsupported because the simulator does not track live task or service references. A region retains up to 200 task definition revisions including inactive ones. CloudFormation CreateStack registers task definitions in the same store. Ref and GetAtt TaskDefinitionArn return the revision ARN. DeleteStack retires the owned revision unless DeletionPolicy is Retain. Fargate task definitions must use awsvpc networking and a documented Linux task CPU and memory combination.",
 	},
@@ -344,38 +360,43 @@ var eks = &Service{
 	Model: "eks", Title: "Amazon Elastic Kubernetes Service", IAMPrefix: "eks", Issues: []int{113},
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", ID: "name", ARN: "arn:{partition}:eks:{region}:{account}:cluster/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
-			Generate: map[string]any{"createdAt": "$now", "status": "CREATING"}},
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: eksClusterQuota},
+		{Kind: "nodegroup", Shape: "Nodegroup", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
+			ARN: "arn:{partition}:eks:{region}:{account}:nodegroup/{parent}/{name}/{id}", ARNMember: "nodegroupArn", NameMember: "nodegroupName",
+			Unique: true, Limit: eksNodegroupQuota},
+		{Kind: "accessEntry", Shape: "AccessEntry", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
+			ARN: "arn:{partition}:eks:{region}:{account}:access-entry/{parent}/{id}", ARNMember: "accessEntryArn", NameMember: "principalArn",
+			Unique: true, Limit: eksAccessEntryQuota},
 	},
 	Ops: []Op{
-		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: eksCluster},
-		{Name: "DescribeCluster", Kind: Read, Resource: "cluster", Lookup: "name"},
-		{Name: "ListClusters", Kind: List, Resource: "cluster", ListValue: "name"},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "name", Set: map[string]any{"status": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "CreateCluster", Kind: Native, Handle: eksCreateCluster},
+		{Name: "DescribeCluster", Kind: Native, Handle: eksDescribeCluster},
+		{Name: "ListClusters", Kind: Native, Handle: eksListClusters},
+		{Name: "DeleteCluster", Kind: Native, Handle: eksDeleteCluster},
+		{Name: "CreateNodegroup", Kind: Native, Handle: eksCreateNodegroup},
+		{Name: "DescribeNodegroup", Kind: Native, Handle: eksDescribeNodegroup},
+		{Name: "ListNodegroups", Kind: Native, Handle: eksListNodegroups},
+		{Name: "DeleteNodegroup", Kind: Native, Handle: eksDeleteNodegroup},
+		{Name: "CreateAccessEntry", Kind: Native, Handle: eksCreateAccessEntry},
+		{Name: "DescribeAccessEntry", Kind: Native, Handle: eksDescribeAccessEntry},
+		{Name: "ListAccessEntries", Kind: Native, Handle: eksListAccessEntries},
+		{Name: "UpdateAccessEntry", Kind: Native, Handle: eksUpdateAccessEntry},
+		{Name: "DeleteAccessEntry", Kind: Native, Handle: eksDeleteAccessEntry},
+		{Name: "AssociateAccessPolicy", Kind: Native, Handle: eksAssociateAccessPolicy},
+		{Name: "DisassociateAccessPolicy", Kind: Native, Handle: eksDisassociateAccessPolicy},
+		{Name: "ListAssociatedAccessPolicies", Kind: Native, Handle: eksListAssociatedAccessPolicies},
+		{Name: "ListAccessPolicies", Kind: Native, Handle: eksListAccessPolicies},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Handle: eksTagged},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Handle: eksTagged},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: eksTagged},
 	},
 	Bounds: []string{
-		"Clusters are configuration metadata that stay CREATING: no Kubernetes control plane, endpoint, certificate, OIDC issuer or network interface is provisioned, and no Kubernetes API is served. Kubernetes versions are stored as given in major.minor form without checking the supported list.",
-		"Outposts local clusters and deletion protection are refused. Cluster updates, node groups, Fargate profiles, add-ons, access entries, pod identity associations and connected clusters return UnknownOperationException with HTTP 501; ListClusters include is refused.",
+		"Clusters, managed node groups and access entries are control-plane metadata: no Kubernetes API server, endpoint, certificate authority, OIDC issuer, platform version, network interface, EC2 instance, Auto Scaling group or add-on exists, so DescribeCluster omits endpoint, certificateAuthority, identity and platformVersion and DescribeNodegroup omits releaseVersion and resources. Subnet, security group and IAM role IDs are stored as given without resolving them in EC2 or IAM.",
+		"Creation and deletion each take five seconds on the engine clock (a simulator choice; AWS documents no duration): CREATING then ACTIVE, DELETING then gone. Status is evaluated on read; the next EKS write in the Region removes finished deletions. Clusters stored by the earlier catalog-only release keep their stored status (they were never checked by these rules) and can be described, listed, tagged and deleted.",
+		"CreateCluster requires version (AWS publishes no default) and accepts the Kubernetes versions of the Amazon EKS release calendar from their release until the end of extended support (1.32 to 1.37 as read on 2026-12-13), at least two subnets, up to five security groups and at most 40 public access CIDR blocks. It refuses log export, KMS envelope encryption, Outposts, Hybrid Nodes networks, Auto Mode, zonal shift, provisioned control plane tiers, deletion protection and, in the API modes, bootstrapClusterCreatorAdminPermissions true (the simulator does not know the caller's IAM ARN) with InvalidParameterException. DeleteCluster refuses a cluster with node groups with ResourceInUseException and deletes its access entries.",
+		"CreateNodegroup requires an ACTIVE cluster (InvalidRequestException), the cluster's version, and a complete scalingConfig (AWS publishes no defaults) with maxSize up to the 450-node quota; it refuses launch templates, remote access, release versions, node repair, CUSTOM AMIs and capacity blocks. Quotas: 100 clusters per Region, 30 node groups per cluster, 3000 access entries per cluster (ResourceLimitExceededException).",
+		"Access entries need an ACTIVE cluster in the API or API_AND_CONFIG_MAP mode (InvalidRequestException otherwise; the error is a simulator choice) and accept the types STANDARD, EC2_LINUX and EC2_WINDOWS. Access policies come from the documented list, are associated only with STANDARD entries at cluster or namespace scope, are not evaluated against any Kubernetes request, and the seven policies designated for service-linked roles are refused. Cluster updates, node group updates, Fargate profiles, add-ons, capabilities, identity provider configs, pod identity associations, insights, connected clusters and EKS Anywhere subscriptions answer UnknownOperationException with HTTP 501.",
 	},
-}
-
-var kubernetesVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
-
-// eksCluster refuses options whose effect the simulator cannot uphold.
-func eksCluster(input map[string]any) error {
-	if _, ok := input["outpostConfig"]; ok {
-		return Failure("InvalidParameterException", "Amazon EKS local clusters on AWS Outposts are not simulated.")
-	}
-	if protected, _ := input["deletionProtection"].(bool); protected {
-		return Failure("InvalidParameterException", "Deletion protection is not enforced by the simulator.")
-	}
-	if version, ok := input["version"].(string); ok && !kubernetesVersion.MatchString(version) {
-		return Failure("InvalidParameterException", "The Kubernetes version must be in major.minor form.")
-	}
-	return nil
 }
 
 var codeArtifact = &Service{
