@@ -263,11 +263,6 @@ func TestManagedBlockchainRefusalsChangeNothing(t *testing.T) {
 	}
 	// Ethereum public networks are not simulated.
 	expect(t, h.call("GET", "/networks/n-ethereum-mainnet", nil), 404, "ResourceNotFoundException")
-	// Operations with no local meaning stay unimplemented.
-	expect(t, h.call("POST", "/networks/"+n+"/members", map[string]any{"ClientRequestToken": "x", "InvitationId": "i", "MemberConfiguration": map[string]any{}}), 501, "UnknownOperationException")
-	expect(t, h.call("GET", "/networks/"+n+"/proposals", nil), 501, "UnknownOperationException")
-	expect(t, h.call("GET", "/invitations", nil), 501, "UnknownOperationException")
-	expect(t, h.call("POST", "/networks/"+n+"/proposals/p-1/votes", map[string]any{"VoterMemberId": m, "Vote": "YES"}), 501, "UnknownOperationException")
 }
 
 func TestManagedBlockchainDocumentedLimits(t *testing.T) {

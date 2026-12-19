@@ -1,0 +1,197 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+)
+
+type browserSnapshot struct {
+	names   []string
+	cert    tls.Certificate
+	handler *aws.BrowserEndpoints
+}
+
+// The server has no CA signing authority. Only a per-run end-entity
+// certificate is pinned in the private client configuration.
+func browserCert(key *ecdsa.PrivateKey, names []string) (tls.Certificate, error) {
+	n, err := localSSOCertSerial()
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	now := time.Now()
+	leaf := &x509.Certificate{SerialNumber: n, Subject: pkix.Name{CommonName: "TenkaCloud isolated local services"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(8 * time.Hour), DNSNames: names, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, leaf, leaf, &key.PublicKey, key)
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, err
+}
+
+func browserPin(der []byte) (string, error) {
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
+	return base64.StdEncoding.EncodeToString(digest[:]), nil
+}
+
+func writeBrowserFile(dir, name string, data []byte) error {
+	file, err := os.CreateTemp(dir, ".next-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(data)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), filepath.Join(dir, name))
+}
+
+func browserSettings(names []string, addr string) (string, string) {
+	var curl strings.Builder
+	var rules []string
+	for _, name := range names {
+		fmt.Fprintf(&curl, "connect-to = \"%s:443:%s\"\n", name, addr)
+		rules = append(rules, "MAP "+name+":443 "+addr)
+	}
+	// Unknown names fail closed. Keep numeric loopback connections unchanged.
+	fmt.Fprintf(&curl, "noproxy = \"127.0.0.1,%s\"\nconnect-to = \"127.0.0.1::127.0.0.1:\"\nconnect-to = \"::127.0.0.1:1\"\n", strings.Join(names, ","))
+	rules = append(rules, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1")
+	return curl.String(), strings.Join(rules, ", ")
+}
+
+func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, viewer tls.Certificate) (func() error, error) {
+	if !routes.BrowserEnabled() {
+		return func() error { return nil }, nil
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	viewerPin, err := browserPin(viewer.Certificate[0])
+	if err != nil {
+		return nil, err
+	}
+	backend, err := routes.BrowserBackendLeaf(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	backendPin, err := browserPin(backend)
+	if err != nil {
+		return nil, err
+	}
+	viewerPin += "," + backendPin
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	var current atomic.Pointer[browserSnapshot]
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s := current.Load()
+		if s == nil {
+			w.WriteHeader(503)
+			return
+		}
+		s.handler.ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: log.New(io.Discard, "", 0)}
+	listener := tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		if s := current.Load(); s != nil && slices.Contains(s.names, h.ServerName) {
+			return &s.cert, nil
+		}
+		return nil, errors.New("unregistered local service")
+	}})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = srv.Serve(listener) }()
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(3 * time.Second)
+		defer ticker.Stop()
+		for {
+			call, stop := context.WithTimeout(ctx, 8*time.Second)
+			b, e := routes.BrowserInventory(call)
+			stop()
+			if e == nil {
+				names := b.Names()
+				slices.Sort(names)
+				old := current.Load()
+				s := &browserSnapshot{names: names, handler: b}
+				if old != nil && slices.Equal(names, old.names) {
+					s.cert = old.cert
+					current.Store(s)
+				} else if len(names) > 0 {
+					s.cert, e = browserCert(key, names)
+					if e == nil {
+						e = publishBrowserConfig(dir, l.Addr().String(), ca, viewerPin, s)
+					}
+					if e == nil {
+						current.Store(s)
+					}
+				} else {
+					current.Store(nil)
+				}
+			}
+			if e != nil {
+				current.Store(nil)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	return func() error {
+		cancel()
+		_ = srv.Close()
+		_ = listener.Close()
+		<-done
+		var result error
+		for _, name := range []string{".curlrc", "browser.pem", "browser-rules", "browser-pins"} {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				result = errors.Join(result, err)
+			}
+		}
+		return result
+	}, nil
+}
+
+func publishBrowserConfig(dir, addr string, ca []byte, viewerPin string, s *browserSnapshot) error {
+	der := s.cert.Certificate[0]
+	pin, err := browserPin(der)
+	if err != nil {
+		return err
+	}
+	curl, rules := browserSettings(s.names, addr)
+	bundle := append(slices.Clone(ca), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+	for _, v := range []struct {
+		name string
+		data []byte
+	}{{"browser.pem", bundle}, {"browser-rules", []byte(rules)}, {"browser-pins", []byte(viewerPin + "," + pin)}, {".curlrc", []byte(curl)}} {
+		if err := writeBrowserFile(dir, v.name, v.data); err != nil {
+			return err
+		}
+	}
+	return nil
+}

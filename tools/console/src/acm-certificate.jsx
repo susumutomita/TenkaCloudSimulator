@@ -1,4 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
+import FormField from '@cloudscape-design/components/form-field';
+import Select from '@cloudscape-design/components/select';
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -7,20 +9,38 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import {acmCertificateRead,certificateValidity} from './acm-certificate.mjs';
+import {acmCertificateAction,acmCertificateRead,acmRevocationReasons,certificateValidity} from './acm-certificate.mjs';
 
-const indicators = {ISSUED:'success', PENDING_VALIDATION:'pending', EXPIRED:'error', REVOKED:'error', FAILED:'error'};
+const indicators = {ISSUED:'success', PENDING_VALIDATION:'pending', EXPIRED:'error', REVOKED:'error', FAILED:'error', VALIDATION_TIMED_OUT:'error'};
 
 // The panel shows one certificate and saves its public PEM files. The private
 // key is never shown: ExportCertificate needs a passphrase and is left to SDKs.
-export default function AcmCertificate({request, service, region, detail, t}) {
+export default function AcmCertificate({request, service, region, detail, t, onCertificate}) {
+  const [reason,setReason] = useState(null);
   const [busy,setBusy] = useState('');
   const [feedback,setFeedback] = useState(null);
   const active = useRef(null);
   useEffect(() => () => active.current?.abort(), []);
   const validity = certificateValidity(detail, Date.now());
   const time = value => <time dateTime={new Date(value).toISOString()}>{new Date(value).toISOString()}</time>;
-  const issued = detail.Status === 'ISSUED';
+  const issued = detail.Status === 'ISSUED' || detail.Status === 'REVOKED';
+  const revocable = detail.Type === 'PRIVATE' && detail.Status === 'ISSUED';
+
+  async function act(action) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller; setBusy(action); setFeedback(null);
+    try {
+      const next = await acmCertificateAction(request, service, region, detail.CertificateArn, action, reason, controller.signal);
+      if (controller.signal.aborted) return;
+      setReason(null); onCertificate?.(next);
+      setFeedback({type:'success', message: action==='renew' ? t('Certificate renewed','証明書を更新しました') : t('Certificate revoked','証明書を失効させました')});
+    } catch (error) {
+      if (!controller.signal.aborted) setFeedback({type:'error', message:error.message});
+    } finally {
+      if (active.current === controller) {active.current = null; setBusy('');}
+    }
+  }
 
   async function save(kind) {
     if (active.current) return;
@@ -51,6 +71,8 @@ export default function AcmCertificate({request, service, region, detail, t}) {
     {label:t('Valid until','有効期間の終了'), value:validity.issued ? time(validity.notAfter) : '-'},
     {label:t('Days remaining','残り日数'), value:validity.issued ? String(validity.remainingDays) : '-'},
     {label:t('Serial number','シリアル番号'), value:detail.Serial||'-'},
+    {label:t('Renewal eligibility','更新の可否'), value:detail.RenewalEligibility||'-'},
+    ...(detail.Status==='REVOKED'?[{label:t('Revocation reason','失効の理由'), value:detail.RevocationReason||'-'}]:[]),
   ];
   return <Container header={<Header variant="h2"
     description={t('Local simulator certificate. The private key stays in the simulator database; this page never shows it.',
@@ -60,16 +82,24 @@ export default function AcmCertificate({request, service, region, detail, t}) {
         {t('Download certificate','証明書をダウンロード')}</Button>
       <Button iconName="download" disabled={!!busy||!issued} loading={busy==='chain'} onClick={() => save('chain')}>
         {t('Download certificate chain','証明書チェーンをダウンロード')}</Button>
+      <Button disabled={!!busy||detail.RenewalEligibility!=='ELIGIBLE'} loading={busy==='renew'} onClick={() => act('renew')}>
+        {t('Renew','更新')}</Button>
     </SpaceBetween>}>{t('Certificate','証明書')}</Header>}>
     <SpaceBetween size="m">
       <KeyValuePairs columns={4} items={items}/>
+      {revocable&&<SpaceBetween direction="horizontal" size="xs" alignItems="end">
+        <FormField label={t('Revocation reason','失効の理由')} description={t('Only an exported certificate can be revoked. Revocation is permanent.','エクスポート済みの証明書だけを失効できます。失効は取り消せません。')}>
+          <Select selectedOption={reason?{value:reason,label:reason}:null} placeholder={t('Choose a reason','理由を選択')} disabled={!!busy}
+            options={acmRevocationReasons.map(value=>({value,label:value}))} onChange={e=>setReason(e.detail.selectedOption.value)}/></FormField>
+        <Button disabled={!!busy||!reason} loading={busy==='revoke'} onClick={() => act('revoke')}>{t('Revoke','失効')}</Button>
+      </SpaceBetween>}
       {feedback&&<Alert type={feedback.type}>{feedback.saved ? t('Saved ','保存しました: ')+feedback.saved : feedback.message}</Alert>}
-      {detail.Status==='PENDING_VALIDATION'&&<Alert type="info">{t(
-        'The simulator never validates a public certificate, so this request stays PENDING_VALIDATION and has no certificate to download. Request a private certificate with a CertificateAuthorityArn, or import one.',
-        'シミュレーターはパブリック証明書の検証を行わないため、このリクエストは PENDING_VALIDATION のままで、ダウンロードできる証明書はありません。CertificateAuthorityArn を指定してプライベート証明書をリクエストするか、証明書をインポートしてください。')}</Alert>}
+      {(detail.Status==='PENDING_VALIDATION'||detail.Status==='VALIDATION_TIMED_OUT')&&<Alert type="info">{t(
+        'The simulator never validates a public certificate, so this request has no certificate to download and reads VALIDATION_TIMED_OUT 72 hours after it was made. Request a private certificate with a CertificateAuthorityArn, or import one.',
+        'シミュレーターはパブリック証明書の検証を行わないため、このリクエストにはダウンロードできる証明書がなく、リクエストから 72 時間後に VALIDATION_TIMED_OUT になります。CertificateAuthorityArn を指定してプライベート証明書をリクエストするか、証明書をインポートしてください。')}</Alert>}
       <Box color="text-body-secondary">{t(
-        'ExportCertificate encrypts the private key with a passphrase and is available through the SDK only. Renewal and use by other services are not simulated.',
-        'ExportCertificate は秘密鍵をパスフレーズで暗号化して返します。SDK からのみ利用できます。更新と他サービスでの使用はシミュレートされません。')}</Box>
+        'ExportCertificate encrypts the private key with a passphrase and is available through the SDK only. Only an exported private certificate can be renewed; ACM does not renew it by itself here, and use by other services is not simulated.',
+        'ExportCertificate は秘密鍵をパスフレーズで暗号化して返します。SDK からのみ利用できます。更新できるのはエクスポート済みのプライベート証明書だけで、ここでは ACM による自動更新は行われず、他サービスでの使用もシミュレートされません。')}</Box>
     </SpaceBetween>
   </Container>;
 }
