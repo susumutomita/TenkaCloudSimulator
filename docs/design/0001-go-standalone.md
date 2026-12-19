@@ -64,6 +64,8 @@ Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最�
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
+Amazon Cloud Directory は、開発スキーマとファセット、公開スキーマ、ディレクトリ、オブジェクトとその型付き属性、名前付きの親子リンクをチームごとの SQLite にリージョン別に保存する。ディレクトリは公開スキーマを適用スキーマとしてコピーしてルートノードとともに作成し、ENABLED・DISABLED・DELETED の状態は API リファレンスどおりに遷移する。オブジェクトはパスまたはオブジェクト識別子で参照し、ノードの親は 1 つ、リーフノードは子を持たない、ルートは子にならない、自分の下には付けない、同じ親の下でリンク名は一意、パスの深さは 15 リンクまで、という規則を書き込みトランザクション内で検査する。別のディレクトリのオブジェクトは見つからない。インデックス、ポリシー、型付きリンク、バッチ操作、インプレースのスキーマ更新は未対応で HTTP 501 を返す。AWS は新規顧客の受付を終了しており、2027 年 7 月 24 日にサポートを終了する。[操作と制限](../aws-clouddirectory.md)
+
 AWS Marketplace Catalog API は、us-east-1 の AWSMarketplace カタログに限り、SaaSProduct@1.0 エンティティと変更セットをチームごとの SQLite に保存する。StartChangeSet は CreateProduct と UpdateInformation だけを受け付け、それ以外の変更タイプ、エンティティタイプ、Intent VALIDATE は何も保存せず ValidationException で拒否する。変更セットは 10 秒間（シミュレーターの選択）PREPARING のまま対象エンティティをロックし、その間だけ取り消せる。期限後の次のリクエストが注入時計で期限時刻に確定させ、全変更を一括で適用する（SUCCEEDED）か、文書化された非同期エラーで何も適用しない（FAILED）。製品は Draft のまま公開・価格設定・購入されないため、契約（Agreement）とエンタイトルメントは提供しない。リソースポリシー操作は HTTP 501 を返す。[操作と制限](../aws-marketplace-catalog.md)
 
 Amazon Elastic VMware Service は、環境の作成リクエストを公式モデルと文書化された規則（VLAN CIDR の範囲と重複、ホスト名の一意性、リージョンあたり 3 環境のクォータなど）で検証し、チームごとの SQLite にリージョン別に保存する。DNS 検証、VLAN サブネットやベアメタルホストのプロビジョニング、VMware Cloud Foundation のデプロイは行わないため、環境は時間が経っても CREATING のままで、ホストと VLAN の一覧は初期化中の環境に対する ValidationException を返す。ホスト削除と Elastic IP の関連付けは HTTP 501 で拒否する。[操作と制限](../aws-evs.md)
