@@ -249,6 +249,9 @@ func (p *federationPublisher) addClient(ctx context.Context, id string, input fe
 	if len(input.LogoutURLs) != 0 && !p.allowsSignout() {
 		return federationClient{}, errInvalid
 	}
+	if p == nil || p.store == nil || !p.store.acceptsFederationScopes(input.Scopes) {
+		return federationClient{}, errInvalid
+	}
 	input, err := copyFederationClientInput(input)
 	if err != nil {
 		return federationClient{}, err
@@ -280,6 +283,9 @@ func (p *federationPublisher) addClient(ctx context.Context, id string, input fe
 func (p *federationPublisher) updateClient(ctx context.Context, id, clientID string, input federationClientInput) (federationClient, error) {
 	if !validFederationClientID(clientID) || len(input.Providers) == 0 ||
 		len(input.LogoutURLs) != 0 && !p.allowsSignout() {
+		return federationClient{}, errInvalid
+	}
+	if p == nil || p.store == nil || !p.store.acceptsFederationScopes(input.Scopes) {
 		return federationClient{}, errInvalid
 	}
 	input, err := copyFederationClientInput(input)
@@ -369,7 +375,7 @@ func (p *federationPublisher) inspectBinding(ctx context.Context, id string, req
 		expectedRevision = *expected
 	}
 	if !validFederationClientID(request.ClientID) || !providerName(request.Provider) ||
-		request.PKCEMethod != federationPKCE || !validFederationScopes(request.Scopes) {
+		request.PKCEMethod != federationPKCE || p == nil || p.store == nil || !p.store.acceptsFederationScopes(request.Scopes) {
 		return federationBinding{}, errInvalid
 	}
 	if _, err := localFederationURL(request.Callback, true); err != nil {

@@ -336,12 +336,111 @@
    "error": "ValidationException"
   },
   {
+   "op": "generate_match_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "records": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "uniqueId": "r1",
+      "recordAttributeMap": {
+       "email": "a@example.com"
+      }
+     }
+    ]
+   },
+   "save": {
+    "group": "matchGroups[0].matchId"
+   }
+  },
+  {
+   "op": "get_match_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "record": {
+     "email": "a@example.com"
+    }
+   },
+   "expect": {
+    "matchId": "${group}",
+    "matchRule": "by-email"
+   }
+  },
+  {
    "op": "start_matching_job",
    "args": {
     "workflowName": "fixture-people"
    },
-   "error": "UnknownOperationException",
-   "status": 501
+   "save": {
+    "job": "jobId"
+   }
+  },
+  {
+   "op": "get_matching_job",
+   "args": {
+    "workflowName": "fixture-people",
+    "jobId": "${job}"
+   },
+   "expect": {
+    "jobId": "${job}",
+    "status": "FAILED",
+    "metrics.totalRecordsProcessed": 0
+   }
+  },
+  {
+   "op": "list_matching_jobs",
+   "args": {
+    "workflowName": "fixture-people"
+   },
+   "expect": {
+    "jobs#count": 1,
+    "jobs[0].jobId": "${job}",
+    "jobs[0].status": "FAILED"
+   }
+  },
+  {
+   "op": "generate_match_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "records": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "uniqueId": "r9",
+      "recordAttributeMap": {
+       "email": "z@example.com"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "matchGroups[0].records#count": 1
+   }
+  },
+  {
+   "op": "batch_delete_unique_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "inputSource": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+    "uniqueIds": [
+     "r9",
+     "missing"
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "deleted#count": 1,
+    "deleted[0].uniqueId": "r9",
+    "errors[0].errorType": "VALIDATION_ERROR",
+    "disconnectedUniqueIds#count": 0
+   }
+  },
+  {
+   "op": "get_matching_job",
+   "args": {
+    "workflowName": "fixture-people",
+    "jobId": "0123456789abcdef0123456789abcdef"
+   },
+   "error": "ResourceNotFoundException"
   },
   {
    "op": "get_matching_workflow",
@@ -404,6 +503,16 @@
    "expect": {
     "matchGroups[0].matchRule": "by-phone",
     "matchGroups[0].records#count": 3
+   }
+  },
+  {
+   "op": "get_matching_job",
+   "args": {
+    "workflowName": "fixture-people",
+    "jobId": "${job}"
+   },
+   "expect": {
+    "status": "FAILED"
    }
   }
  ],
