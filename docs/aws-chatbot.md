@@ -32,6 +32,7 @@ In AWS, a chat configuration receives the notifications published to the SNS top
 - Deliveries start when the topic is named (create or update) and stop when an update removes it.
 - Each delivery holds its own copy of the message, subject, topic ARN and publication time. Deleting the topic, which deletes its SNS messages, does not remove what a configuration received.
 - A configuration keeps its newest 100 deliveries; older ones are discarded (a simulator choice). Deleting the configuration removes all of them, and a new configuration with the same name starts empty.
+- A database written by the first release of the sink, whose deliveries only referenced the SNS message, is upgraded at start-up: each delivery whose message still exists is copied with it, and one whose message was deleted with its topic is counted as discarded.
 - The kept copies of all configurations hold at most 64 MiB of message and subject bytes, the same bound the simulator's SNS store sets on its own messages. A `Publish` that would exceed it fails with `LimitExceededException` and records neither the message nor any delivery.
 - Topic ARNs are not checked for existence: the [CreateChimeWebhookConfiguration](https://docs.aws.amazon.com/chatbot/latest/APIReference/API_CreateChimeWebhookConfiguration.html) reference does not say they must exist. A topic that does not exist, or one of another account, never delivers.
 - The deliveries are not formatted as Chatbot would format them for a chat room; the SNS message and subject are recorded as published.

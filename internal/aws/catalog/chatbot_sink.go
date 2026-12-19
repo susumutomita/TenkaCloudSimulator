@@ -34,6 +34,51 @@ CREATE TRIGGER IF NOT EXISTS aws_chatbot_deliveries_cleanup AFTER DELETE ON aws_
  WHEN OLD.service='chatbot' AND OLD.kind='chimeWebhookConfiguration'
  BEGIN DELETE FROM aws_chatbot_deliveries WHERE config_arn=OLD.arn; DELETE FROM aws_chatbot_sink_state WHERE config_arn=OLD.arn; END`
 
+// chatbotSinkMigrate upgrades the delivery table written by the first release
+// of the sink, whose rows only referenced the SNS message. Each old delivery
+// whose message still exists is copied with its message; one whose message was
+// deleted with its topic had become unreadable and is counted as discarded.
+// It runs at start-up and changes nothing in a database already in the new
+// shape.
+func chatbotSinkMigrate(db *sql.DB) error {
+	var columns int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('aws_chatbot_deliveries') WHERE name='topic_arn'`).Scan(&columns); err != nil || columns == 1 {
+		return err
+	}
+	var exists int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='aws_chatbot_deliveries'`).Scan(&exists); err != nil || exists == 0 {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var messages int
+	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='aws_sns_messages'`).Scan(&messages); err != nil {
+		return err
+	}
+	copied := `SELECT d.seq, d.config_arn, d.message_id, m.topic_arn, m.subject, m.message, m.published FROM aws_chatbot_deliveries_v1 d JOIN aws_sns_messages m ON m.id=d.message_id`
+	lost := `SELECT config_arn, count(*) FROM aws_chatbot_deliveries_v1 d WHERE NOT EXISTS(SELECT 1 FROM aws_sns_messages m WHERE m.id=d.message_id) GROUP BY config_arn`
+	if messages == 0 {
+		copied = `SELECT seq, config_arn, message_id, '', '', '', 0 FROM aws_chatbot_deliveries_v1 WHERE 0`
+		lost = `SELECT config_arn, count(*) FROM aws_chatbot_deliveries_v1 GROUP BY config_arn`
+	}
+	for _, statement := range []string{
+		`DROP TRIGGER IF EXISTS aws_chatbot_deliveries_cleanup`,
+		`ALTER TABLE aws_chatbot_deliveries RENAME TO aws_chatbot_deliveries_v1`,
+		chatbotSinkSchema,
+		`INSERT INTO aws_chatbot_deliveries(seq, config_arn, message_id, topic_arn, subject, message, published) ` + copied,
+		`INSERT INTO aws_chatbot_sink_state(config_arn, dropped) ` + lost + ` ON CONFLICT(config_arn) DO UPDATE SET dropped=dropped+excluded.dropped`,
+		`DROP TABLE aws_chatbot_deliveries_v1`,
+	} {
+		if _, err := tx.Exec(statement); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // chatbotSinkKeep is the number of deliveries kept for one configuration;
 // older ones are discarded when a new one arrives (a simulator choice).
 const chatbotSinkKeep = 100
