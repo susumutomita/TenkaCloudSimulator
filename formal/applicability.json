@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
+  "base_sha": "478152589c9fa01040f1c666246551e37cdae159",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "473b88d88ea88a4f29e94b333de48fb2b6f4e488b36cc58f0b558a09d5eb30a3",
+      "sha256": "a09532f6f809ddb613c052c3664bb0accc4495ecf0fe221e4860a467e11a7d4d",
       "disposition": "formal-infrastructure",
       "reason": "#90: Appends tools/console/test/chime-sdk.test.mjs to the existing native catalog panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "71a67756cd64cfe1114f97ee85746f3df4089c8add0b12f7e88dc564b3363819",
+      "sha256": "08ba6ab9ab2f6cbf01d02ea6ea3b064293bdfcff29cffaf33b6f3dd06b14f5a8",
       "disposition": "documentation",
       "reason": "#90: One README line for Amazon Chime SDK meetings, app instance users and channels with their limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a1237cd2bd6ba9ce5f9ea82fb33568a7f732f0dacd2cecfdc529f5892f187df2",
+      "sha256": "2253b0160f37b9d902afa728c0611142b24d2b2180a2613ac25c604a6212af96",
       "disposition": "documentation",
       "reason": "#90: Regenerated catalog service table with the new meetings and messaging models and the updated identity and voice bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "683c6d60310a62b2f3a78c0c8183c4635c9c7d54f0e099b95b4c4d4cabfcf20c",
+      "sha256": "f631c7068129d3f88e76dac1c1ee11e920a99b594cff7738273e4a065c62e724",
       "disposition": "documentation",
       "reason": "#90: One Japanese design paragraph on the Chime SDK meetings and messaging scope and limits.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "dac96e8a3cb71b9b97a314e3b006e8855de39492f26827a0e43b9d33184aa798",
+      "sha256": "ab78b9b2cd3551f33f58e4ab712f6041169817bcecd2a9cc5276077c165c317d",
       "disposition": "formal-infrastructure",
       "reason": "#90: Registers ChimeSDKSessions with its properties, limits, source scope and mutants; no other model changes.",
       "models": []
@@ -172,7 +172,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "2b2670137340ef61754a8fef1ee45c7b0a5b32b49eff6adcbca127bf18ea568c",
+      "sha256": "dd5541fbedd28aa91cbb61a59d7b087592f2d8fa06f3ae15df38a43f6bad4a17",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -1349,7 +1349,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "64526d6308987d0d5dcf733e1f1ec0fd62304220c5441e236a79466d079897f7",
+      "sha256": "83af97deff9e71e3c98c5433b62b08575a5dfd077700d26f1275c13449193d0b",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -2254,7 +2254,7 @@
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "64b4032f4bbf041d05741b57935c93db768a7e6f63bae49021de467b595ea0f2",
+      "sha256": "0cf7e5a6789fee99f6e7184b51b06500e143aad558c41c110b7446a915c0feab",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -2695,7 +2695,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "5f3ea90e3113bd2a026ffd2ab8f9332acec51f8b9d92a1a3c0ea124848e422c2",
+      "sha256": "59c323d05058b7245ffee111b17e59889e9d05d8c6511366f900c3fecd229050",
       "disposition": "modeled",
       "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
       "models": [
@@ -2956,7 +2956,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8bd8c85fba28c59ea88f755cdb21d2c10f13101f3806c73c282cbcc78950fdaf",
+      "sha256": "9631ce9e9b61fdcbcbd19ed5e1efd66ec0cc1eab0eb302c3b86941ca9ba1409b",
       "disposition": "modeled",
       "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
       "models": [
@@ -4408,14 +4408,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "6f9e433d908efcf3c678c8316ac57b2eac7886e97f709f2d1d95d907710ff3fb",
+      "sha256": "5b25c9af87957d4595549904aedff581857f0ec939c066477d871d9b3b683dc3",
       "disposition": "formal-infrastructure",
       "reason": "#90: Appends the ChimeSDKSessions base invariants, required mutants and source scope; no other model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "0254cf69f7c2c46a1ba8d0fc7cffd49abcf694f1b4c857ac387e1a151e063305",
+      "sha256": "4da1a32ca79da14e463ee1f4b8245a33e58c9d215c24e01b50b5c1e73b0c6d2d",
       "disposition": "formal-infrastructure",
       "reason": "#90: Adds ChimeSDKSessions to the expected registry ids.",
       "models": []
@@ -4506,7 +4506,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d285293e7591be5e4d50a860537540cde209f809805220decccd9f7e8036d375",
+      "sha256": "69344a1b1282e08b3d55c3a9d355104625bd517d8ac454cf5860271763521ec7",
       "disposition": "modeled",
       "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
       "models": [
@@ -5229,7 +5229,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "d49632aac8933abfc91db0a47e50b0f35133778ac26beb42070638bef3e8d3e7",
+      "sha256": "3ad9e5570e410fc54f1fad38eb83c6a6687b83ee4b2c2a177d1cb8c0e369c930",
       "disposition": "modeled",
       "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
       "models": [
@@ -5952,7 +5952,7 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "d4c952b3be37e5486682901ff8e7ad6f4494307caa439a805d777c5e2ec9b1bd",
+      "sha256": "de9db2788682fdf852610afeed16bdcd6439eb57130a720d2635de688989dded",
       "disposition": "modeled",
       "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
       "models": [
@@ -6000,7 +6000,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "75eae4495527181105968842e8b9eab6c476e901f2792688900a2064b45511a7",
+      "sha256": "ef3e380b1b348cde46ad64a7ef40ea46c001d0853bcfabe58ea1af10b01e3e6b",
       "disposition": "modeled",
       "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
       "models": [

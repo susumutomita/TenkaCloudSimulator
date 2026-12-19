@@ -126,6 +126,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('controltower', 'AWS Control Tower', 'management', model('controltower', 'ListEnabledControls', 'catalog-panel'),
     model('controlcatalog', 'ListControls')),
   product('health', 'AWS Health', 'management', model('health', 'DescribeEvents', 'catalog-panel')),
+  // https://docs.aws.amazon.com/devops-guru/latest/userguide/working-with-insights.html
+  product('devops-guru', 'Amazon DevOps Guru', 'management', model('devops-guru', 'ListInsights', 'catalog-panel')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),
@@ -185,8 +187,8 @@ const limitation = (model, operation, disposition) => Object.freeze({model, oper
 export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('timestream-write', 'DescribeEndpoints', 'reference-only'),
   limitation('timestream-query', 'DescribeEndpoints', 'reference-only'),
-  limitation('athena', 'StartQueryExecution', 'not-selected'),
-  limitation('cloudtrail', 'StartLogging', 'not-selected'),
+  limitation('athena', 'StartCalculationExecution', 'not-selected'),
+  limitation('cloudtrail', 'PutEventSelectors', 'not-selected'),
   limitation('ecr', 'InitiateLayerUpload', 'not-selected'),
   limitation('emr', 'AddInstanceFleet', 'not-selected'),
   limitation('emr-serverless', 'StartJobRun', 'not-selected'),
