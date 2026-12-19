@@ -3043,6 +3043,7 @@ class FormalGateTests(unittest.TestCase):
             'NeptuneGraphLifecycle',
             'LocationGeofenceEvents',
             'BraketQuantumTasks',
+            'IoTJobExecutions',
             'AppConfigDeployments',
         })
 

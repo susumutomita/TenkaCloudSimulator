@@ -13199,6 +13199,54 @@ REQUIRED_SOURCE_SCOPES['BraketQuantumTasks'] = {
     'formal/BraketQuantumTasks.tla',
     'formal/BraketQuantumTasks.cfg',
 }
+BASE_MODELS.add('IoTJobExecutions')
+BASE_INVARIANTS['IoTJobExecutions'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedOnly',
+    'MembersLive',
+    'TargetedOnly',
+    'GroupLimit',
+    'DeviceMovesOnly',
+    'TerminalStable',
+    'ForceToCancelInProgress',
+    'VersionStep',
+}
+REQUIRED_MUTANTS['IoTJobExecutions'] = {
+    'IgnoreMemberDeny',
+    'IgnoreCreateDeny',
+    'IgnoreDeviceDeny',
+    'RefusalWritesMembers',
+    'KeepMembersOfDeletedThing',
+    'ExecutionForUntargetedThing',
+    'NoGroupLimit',
+    'UndocumentedDeviceMove',
+    'StaleIncarnationUpdate',
+    'CancelTerminalExecution',
+    'CancelInProgressWithoutForce',
+    'JobCancelIgnoresForce',
+    'NoVersionBump',
+}
+REQUIRED_SOURCE_SCOPES['IoTJobExecutions'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/iot_jobs.go',
+    'internal/aws/catalog/iot_jobs_test.go',
+    'internal/aws/catalog/models/iot-jobs-data.json',
+    'internal/aws/catalog/models/iot.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/iot-jobs-data.json',
+    'test/e2e/catalog_fixtures/iot.json',
+    'test/e2e/iot_device_jobs.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/iot-jobs.jsx',
+    'tools/console/src/iot-jobs.mjs',
+    'tools/console/test/iot-jobs.test.mjs',
+}
 
 BASE_MODELS.add('AppConfigDeployments')
 BASE_INVARIANTS['AppConfigDeployments'] = {

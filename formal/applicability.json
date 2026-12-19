@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "f79680df6048e11b49651b82f8cf3a4b69fcf136",
+  "base_sha": "fdf4dad8197cebda6a0d0f8d6424fde2e61f062f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "a5dd5fb55dafab86c43bfc13e20ce9c92ed8a17bbaeb4d9c58f5377c8ae9e20c",
+      "sha256": "bc801666ce299f0b3f75499a5189d20ee269a0cafa43ee8bcff5591007caaa7e",
       "disposition": "formal-infrastructure",
       "reason": "Runs the AppConfig rollout console helper tests in a new CI step; no gate is removed or weakened.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "4014e033005c67d152b77206f88e6863342bc562b7a22f31e0602576cf950ffb",
+      "sha256": "6c0e28cd00fef6cc29d2a38d16191c6920cab8bb6813ff7b83cc75c5b3e4a460",
       "disposition": "documentation",
       "reason": "Adds the AppConfig rollout paragraph and link; documentation only.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "37c221fd401bb77344226b6eaa1db4f1140dcfc8f4a82050a7eedb4a5a051f7f",
+      "sha256": "4ecbe562bd67364660154d5c70f46e14f7fd8b9521c36f263e715fa04b3caa32",
       "disposition": "documentation",
       "reason": "Regenerated service table with the nine added AppConfig operations and the new bounds.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "2dc1f8b957f422a831e641d3bf53f18c8ccdaa404500ffb0495e18ca8b5c4c48",
+      "sha256": "9669bb463157ecd7ead10d37def2f38296c749f3efee668c33e5be83170f5c5a",
       "disposition": "documentation",
       "reason": "Design paragraph for AppConfig versions and clock-derived rollouts.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "6fbdcb19556f3a138af596ef66a51dfad52b5269c4f7d86ef5e33cce5ce2df79",
+      "sha256": "a7de8ffff0c3932119b7aa1226a261d35bf2f9bf8ace3f58da31f5b18102a051",
       "disposition": "formal-infrastructure",
       "reason": "Registers AppConfigDeployments with its properties, limits, scope and mutants.",
       "models": []
@@ -190,7 +190,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "ee635ab55cb07f50d6043dd15d7757c75e9e9af8f7a67774d62289c3870298fd",
+      "sha256": "66464a1d7bdb06d0c3cfd71411362d518f25d7697d6a9fa6c07e1f3c0781d0d5",
       "disposition": "modeled",
       "reason": "Initializes the AppConfig tables and writes the modeled BadRequestException body for failed validation.",
       "models": [
@@ -715,7 +715,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "0c906ec8a6a923ff23c59c8758670683f8d3ca9640ffe84d62eafac3ad43ac7b",
+      "sha256": "7eeec012076c2a0915fde1d0a4d7671a9ed0b738d89601ae79c2a294ed0c7c30",
       "disposition": "modeled",
       "reason": "Selects the nine added AppConfig operations.",
       "models": [
@@ -1414,7 +1414,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "b0dfee3efa68da254be2928d9df39275c0385e70d4d7a66e9979494176e2646e",
+      "sha256": "0f23ef4521c4c7584bdfed4fee411a6de8dd1cd1cdff16344525df879de8a12a",
       "disposition": "modeled",
       "reason": "Regenerated catalog reference index.",
       "models": [
@@ -1493,7 +1493,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "96b62ba1855da1428f85fa27d37dfe8bb2e2226136926e11702f5f4c58fa5152",
+      "sha256": "ed95887ff806a8f2ab6e979e52d9784e537c16cbe380ca65faf2db54fd6d76fa",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the AppConfig rollout panel.",
       "models": [
@@ -2328,14 +2328,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "1654e0a84ead019787cd2678d26d5476123a0df499e3c3c81883d5b8e35c275f",
+      "sha256": "54df11ba9689327de9bdd1b4cb03c33975b1b32d943c4053c57a8d657b704f3d",
       "disposition": "formal-infrastructure",
       "reason": "Registers the AppConfigDeployments model, properties, scope and mutants in the formal gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "f9cc2da05b636b26f42e0d3aef9acddc9862121f85e0af663fdeb80da66e15f7",
+      "sha256": "0a72ba687a423a4044fbbbdabba09ba62dff902c36c402a01944a81984417193",
       "disposition": "formal-infrastructure",
       "reason": "Self-test counts and expectations for the added model.",
       "models": []
@@ -2390,7 +2390,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "c673ab1362ac3e8c20d666f212aaf07ed007b4387ed473ea168da7fe9cfe62f3",
+      "sha256": "6a068faa9bde719c10d5f072789d53fd5bab3ab4cf57cc7db2008b8cced72eee",
       "disposition": "modeled",
       "reason": "Bundle digest for the rebuilt console.",
       "models": [
@@ -2544,7 +2544,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "3df733a182da70285a4de8928cabb7383637dbc4fc2f340ad1ea1448cd806521",
+      "sha256": "334216bdeee9c99f99c00569cd46ff69919400aa1545454d52a1ca5e69668800",
       "disposition": "modeled",
       "reason": "Bundle input list for the rebuilt console.",
       "models": [
@@ -2712,7 +2712,7 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "bfbd1ec504d6754354024a365590ebfea99fcb0074b2d0248c6cdae39d85eb58",
+      "sha256": "5b6b3e189f17623e62563da8796015a0388db6de77d5ae366c932764cb99c41b",
       "disposition": "modeled",
       "reason": "Maps the evs model to an Amazon Elastic VMware Service product under Migration and Transfer, reached through the catalog panel. Lists AWS End User Messaging Social in the reviewed navigation ledger. Compute Optimizer (#193): Records AWS Compute Optimizer as a reviewed Management and Governance product reached through its catalog panel. The behaviour is checked by ComputeOptimizerEnrollment; the wire, SQLite, file validation, filters and paging are covered by native, fixture, console and SDK tests. #264: Adds the reviewed mapping of the new model payment-cryptography-data to its catalog panel. Integration: keeps the reviewed entries of Elastic VMware Service, End User Messaging Social, Compute Optimizer and Payment Cryptography Data as their pull requests wrote them.",
       "models": [
@@ -2788,7 +2788,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d30708d7bbfa6a33bfc04ad912b5633f56e99487b21363c8c8bec3acd8b07f8b",
+      "sha256": "bd70ba62ee38d4d750bae9cf8ceacce4f8d3bd68323709e5fc3a635c45ae6d12",
       "disposition": "modeled",
       "reason": "Registers the AppConfig panel.",
       "models": [
