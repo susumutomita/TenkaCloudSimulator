@@ -19,7 +19,17 @@
   {"op": "tag_resource", "args": {"resourceArn": "${cluster}", "tags": [{"key": "k", "value": "v"}]}},
   {"op": "untag_resource", "args": {"resourceArn": "${cluster}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${task}"}, "expect": {"tags[0].key": "app"}},
-  {"op": "run_task", "args": {"cluster": "fixture-cluster", "taskDefinition": "fixture-web"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "run_task", "args": {"cluster": "fixture-cluster", "taskDefinition": "fixture-web", "launchType": "FARGATE", "networkConfiguration": {"awsvpcConfiguration": {"subnets": ["subnet-0fixture"]}}, "startedBy": "fixture"}, "save": {"run": "tasks[0].taskArn"}, "expect": {"tasks[0].lastStatus": "PROVISIONING", "tasks[0].desiredStatus": "RUNNING", "failures#count": 0}},
+  {"op": "run_task", "args": {"cluster": "fixture-cluster", "taskDefinition": "fixture-web", "launchType": "EC2"}, "error": "InvalidParameterException"},
+  {"op": "describe_tasks", "args": {"cluster": "fixture-cluster", "tasks": ["${run}"]}, "expect": {"tasks[0].taskArn": "${run}", "tasks[0].containers[0].name": "web"}},
+  {"op": "list_tasks", "args": {"cluster": "fixture-cluster", "startedBy": "fixture"}, "expect": {"taskArns[0]": "${run}"}},
+  {"op": "stop_task", "args": {"cluster": "fixture-cluster", "task": "${run}", "reason": "fixture"}, "expect": {"task.stopCode": "UserInitiated", "task.lastStatus": "STOPPED"}},
+  {"op": "create_service", "args": {"cluster": "fixture-cluster", "serviceName": "fixture-api", "taskDefinition": "fixture-web", "desiredCount": 0, "launchType": "FARGATE", "networkConfiguration": {"awsvpcConfiguration": {"subnets": ["subnet-0fixture"]}}}, "save": {"service": "service.serviceArn"}, "expect": {"service.status": "ACTIVE", "service.deployments[0].rolloutState": "COMPLETED"}},
+  {"op": "create_service", "args": {"cluster": "fixture-cluster", "serviceName": "fixture-many", "taskDefinition": "fixture-web", "desiredCount": 2, "launchType": "FARGATE", "networkConfiguration": {"awsvpcConfiguration": {"subnets": ["subnet-0fixture"]}}}, "error": "InvalidParameterException"},
+  {"op": "describe_services", "args": {"cluster": "fixture-cluster", "services": ["fixture-api", "missing"]}, "expect": {"services[0].serviceArn": "${service}", "failures[0].reason": "MISSING"}},
+  {"op": "list_services", "args": {"cluster": "fixture-cluster"}, "expect": {"serviceArns[0]": "${service}"}},
+  {"op": "update_service", "args": {"cluster": "fixture-cluster", "service": "fixture-api", "forceNewDeployment": true}, "expect": {"service.deployments#count": 1}},
+  {"op": "start_task", "args": {"cluster": "fixture-cluster", "taskDefinition": "fixture-web", "containerInstances": ["x"]}, "error": "UnknownOperationException", "status": 501},
   {"op": "delete_cluster", "args": {"cluster": "missing"}, "error": "ClusterNotFoundException"}
  ],
  "isolation": [
@@ -28,9 +38,12 @@
  ],
  "after_restart": [
   {"op": "describe_clusters", "args": {"clusters": ["${cluster}"]}, "expect": {"clusters[0].capacityProviders#count": 2, "clusters[0].defaultCapacityProviderStrategy[0].capacityProvider": "FARGATE_SPOT"}},
-  {"op": "describe_task_definition", "args": {"taskDefinition": "${task}"}, "expect": {"taskDefinition.cpu": "256"}}
+  {"op": "describe_task_definition", "args": {"taskDefinition": "${task}"}, "expect": {"taskDefinition.cpu": "256"}},
+  {"op": "describe_tasks", "args": {"cluster": "fixture-cluster", "tasks": ["${run}"]}, "expect": {"tasks[0].stopCode": "UserInitiated"}},
+  {"op": "describe_services", "args": {"cluster": "fixture-cluster", "services": ["${service}"]}, "expect": {"services[0].status": "ACTIVE"}}
  ],
  "cleanup": [
+  {"op": "delete_service", "args": {"cluster": "fixture-cluster", "service": "fixture-api"}, "expect": {"service.status": "INACTIVE"}},
   {"op": "deregister_task_definition", "args": {"taskDefinition": "fixture-web:1"}, "expect": {"taskDefinition.status": "INACTIVE"}},
   {"op": "delete_cluster", "args": {"cluster": "fixture-cluster"}, "expect": {"cluster.status": "INACTIVE"}},
   {"op": "delete_cluster", "args": {"cluster": "default"}},

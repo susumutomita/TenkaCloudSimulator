@@ -13,7 +13,7 @@ var networkFirewall = &Service{
 		{Kind: "firewallPolicy", Shape: "FirewallPolicyResponse", Summary: "FirewallPolicyMetadata", ID: "uuid",
 			ARN:       "arn:{partition}:network-firewall:{region}:{account}:firewall-policy/{name}",
 			ARNMember: "FirewallPolicyArn", NameMember: "FirewallPolicyName", IDMember: "FirewallPolicyId", Unique: true, Limit: 20,
-			Token: "UpdateToken", Beside: []string{"FirewallPolicy"},
+			Token: "UpdateToken", Beside: []string{"FirewallPolicy"}, InUse: "InvalidOperationException", TagOnCreate: "TagResource",
 			Refs: map[string]string{"FirewallPolicy.StatelessRuleGroupReferences[].ResourceArn": "ruleGroup",
 				"FirewallPolicy.StatefulRuleGroupReferences[].ResourceArn": "ruleGroup",
 				"FirewallPolicy.TLSInspectionConfigurationArn":             "tlsInspectionConfiguration"},
@@ -21,20 +21,40 @@ var networkFirewall = &Service{
 		{Kind: "ruleGroup", Shape: "RuleGroupResponse", Summary: "RuleGroupMetadata", ID: "uuid",
 			ARN:       "arn:{partition}:network-firewall:{region}:{account}:{lower:Type}-rulegroup/{name}",
 			ARNMember: "RuleGroupArn", NameMember: "RuleGroupName", IDMember: "RuleGroupId", Unique: true, Limit: 50,
-			Token: "UpdateToken", Beside: []string{"RuleGroup"}, InUse: "InvalidOperationException",
+			Token: "UpdateToken", Beside: []string{"RuleGroup"}, InUse: "InvalidOperationException", TagOnCreate: "TagResource",
 			Generate: map[string]any{"RuleGroupStatus": "ACTIVE", "Name": "$name", "Arn": "$arn"}},
 		{Kind: "tlsInspectionConfiguration", Shape: "TLSInspectionConfigurationResponse", Summary: "TLSInspectionConfigurationMetadata", ID: "uuid",
 			ARN:       "arn:{partition}:network-firewall:{region}:{account}:tls-configuration/{name}",
 			ARNMember: "TLSInspectionConfigurationArn", NameMember: "TLSInspectionConfigurationName", IDMember: "TLSInspectionConfigurationId", Unique: true, Limit: 20,
-			Token: "UpdateToken", Beside: []string{"TLSInspectionConfiguration"}, InUse: "InvalidOperationException",
+			Token: "UpdateToken", Beside: []string{"TLSInspectionConfiguration"}, InUse: "InvalidOperationException", TagOnCreate: "TagResource",
 			Generate: map[string]any{"TLSInspectionConfigurationStatus": "ACTIVE", "NumberOfAssociations": 0, "Name": "$name", "Arn": "$arn"}},
+		// Firewalls are served by the native handlers of network_firewall.go.
+		{Kind: "firewall", Shape: "Firewall", Summary: "FirewallMetadata", ID: "uuid",
+			ARN:       "arn:{partition}:network-firewall:{region}:{account}:firewall/{name}",
+			ARNMember: "FirewallArn", NameMember: "FirewallName", IDMember: "FirewallId", Unique: true, Limit: nfFirewallQuota,
+			Refs: map[string]string{"FirewallPolicyArn": "firewallPolicy"}},
 	},
 	Ops: []Op{
+		{Name: "CreateFirewall", Kind: Native, Handle: networkFirewallFirewall},
+		// Described so the generic catalog tab lists, reads and deletes firewalls
+		// through these native handlers.
+		{Name: "DescribeFirewall", Kind: Read, Resource: "firewall", Lookup: "FirewallName", LookupAlt: []string{"FirewallArn"}, Handle: networkFirewallFirewall, Described: true},
+		{Name: "ListFirewalls", Kind: List, Resource: "firewall", Handle: networkFirewallFirewall, Described: true},
+		{Name: "DeleteFirewall", Kind: Delete, Resource: "firewall", Lookup: "FirewallName", LookupAlt: []string{"FirewallArn"}, Handle: networkFirewallFirewall, Described: true},
+		{Name: "AssociateFirewallPolicy", Kind: Native, Handle: networkFirewallFirewall},
+		{Name: "AssociateSubnets", Kind: Native, Handle: networkFirewallFirewall},
+		{Name: "DisassociateSubnets", Kind: Native, Handle: networkFirewallFirewall},
+		{Name: "UpdateFirewallDescription", Kind: Native, Handle: networkFirewallFirewall},
+		{Name: "UpdateFirewallDeleteProtection", Kind: Native, Handle: networkFirewallFirewall},
+		{Name: "UpdateSubnetChangeProtection", Kind: Native, Handle: networkFirewallFirewall},
+		{Name: "UpdateFirewallPolicyChangeProtection", Kind: Native, Handle: networkFirewallFirewall},
 		{Name: "CreateFirewallPolicy", Kind: Create, Resource: "firewallPolicy", Accept: []string{"DryRun"}, Check: networkFirewallPolicy, Touch: []string{"LastModifiedTime"}},
-		{Name: "DescribeFirewallPolicy", Kind: Read, Resource: "firewallPolicy", Lookup: "FirewallPolicyName", LookupAlt: []string{"FirewallPolicyArn"}},
+		{Name: "DescribeFirewallPolicy", Kind: Read, Resource: "firewallPolicy", Lookup: "FirewallPolicyName", LookupAlt: []string{"FirewallPolicyArn"},
+			Handle: networkFirewallPolicyAssociations, Described: true},
 		{Name: "ListFirewallPolicies", Kind: List, Resource: "firewallPolicy"},
 		{Name: "UpdateFirewallPolicy", Kind: Update, Resource: "firewallPolicy", Lookup: "FirewallPolicyName", LookupAlt: []string{"FirewallPolicyArn"}, Token: "UpdateToken",
-			Accept: []string{"DryRun"}, Fields: []string{"FirewallPolicy", "Description", "EncryptionConfiguration"}, Check: networkFirewallPolicy, CheckReplacement: networkFirewallPolicyReplacement, Touch: []string{"LastModifiedTime"}},
+			Accept: []string{"DryRun"}, Fields: []string{"FirewallPolicy", "Description", "EncryptionConfiguration"}, Check: networkFirewallPolicy, CheckReplacement: networkFirewallPolicyReplacement, Touch: []string{"LastModifiedTime"},
+			Handle: networkFirewallPolicyAssociations, Described: true},
 		{Name: "DeleteFirewallPolicy", Kind: Delete, Resource: "firewallPolicy", Lookup: "FirewallPolicyName", LookupAlt: []string{"FirewallPolicyArn"},
 			Set: map[string]any{"FirewallPolicyStatus": "DELETING"}},
 		{Name: "CreateRuleGroup", Kind: Create, Resource: "ruleGroup", Accept: []string{"DryRun", "AnalyzeRuleGroup"}, Check: networkFirewallRuleGroup, Touch: []string{"LastModifiedTime"}},
@@ -46,19 +66,21 @@ var networkFirewall = &Service{
 			Check: networkFirewallRuleGroup, Touch: []string{"LastModifiedTime"}},
 		{Name: "DeleteRuleGroup", Kind: Delete, Resource: "ruleGroup", Lookup: "RuleGroupName", LookupAlt: []string{"RuleGroupArn"}, Match: []string{"Type"},
 			Set: map[string]any{"RuleGroupStatus": "DELETING"}},
-		{Name: "CreateTLSInspectionConfiguration", Kind: Create, Resource: "tlsInspectionConfiguration", Check: networkFirewallEncryption, Touch: []string{"LastModifiedTime"}},
+		{Name: "CreateTLSInspectionConfiguration", Kind: Create, Resource: "tlsInspectionConfiguration", Check: networkFirewallTLSConfiguration, Touch: []string{"LastModifiedTime"}},
 		{Name: "DescribeTLSInspectionConfiguration", Kind: Read, Resource: "tlsInspectionConfiguration", Lookup: "TLSInspectionConfigurationName", LookupAlt: []string{"TLSInspectionConfigurationArn"}},
 		{Name: "ListTLSInspectionConfigurations", Kind: List, Resource: "tlsInspectionConfiguration"},
 		{Name: "UpdateTLSInspectionConfiguration", Kind: Update, Resource: "tlsInspectionConfiguration", Lookup: "TLSInspectionConfigurationName", LookupAlt: []string{"TLSInspectionConfigurationArn"},
 			Token: "UpdateToken", Fields: []string{"TLSInspectionConfiguration", "Description", "EncryptionConfiguration"}, Check: networkFirewallEncryption, Touch: []string{"LastModifiedTime"}},
 		{Name: "DeleteTLSInspectionConfiguration", Kind: Delete, Resource: "tlsInspectionConfiguration", Lookup: "TLSInspectionConfigurationName", LookupAlt: []string{"TLSInspectionConfigurationArn"},
 			Set: map[string]any{"TLSInspectionConfigurationStatus": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: networkFirewallTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall, firewall endpoint, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged and no rule is evaluated. Firewalls, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501, and a policy's NumberOfAssociations is always 0.",
+		"Firewalls, firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall endpoint, VPC route, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged and no rule is evaluated on any traffic path. Every firewall reports FirewallStatus PROVISIONING with ConfigurationSyncStateSummary PENDING and no SyncStates, and DeleteFirewall reports DELETING. DescribeFirewallMetadata, UpdateFirewallEncryptionConfiguration, UpdateFirewallAnalysisSettings, the Availability Zone and transit gateway operations, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501.",
+		"CreateFirewall needs a VpcId and at least one subnet mapping; subnet IDs must match subnet-[0-9a-f]+ (the official AzSubnet pattern) and appear once, and neither the VPC nor the subnets nor their Availability Zones are looked up, so the rule of one subnet per Availability Zone is not checked. TransitGatewayId, AvailabilityZoneMappings and a non-empty EnabledAnalysisTypes are refused with InvalidRequestException. DeleteProtection, SubnetChangeProtection and FirewallPolicyChangeProtection default to TRUE as the API reference documents; while one is TRUE, DeleteFirewall, AssociateSubnets or DisassociateSubnets, or AssociateFirewallPolicy answer InvalidOperationException (the simulator's reading of that error's description) and change nothing. A firewall keeps at least one subnet. At most 5 firewalls exist per Region (the documented default quota, LimitExceededException) and firewall names are unique per Region. A firewall's NumberOfAssociations is 0 and its EncryptionConfiguration defaults to AWS_OWNED_KMS_KEY.",
+		"Firewall operations take FirewallName, FirewallArn or both (both must name the same firewall, otherwise InvalidRequestException); an ARN of another Region or account answers ResourceNotFoundException. Each is authorized on the firewall ARN before anything is read, and CreateFirewall and AssociateFirewallPolicy also on the firewall policy ARN; CreateFirewall also needs network-firewall:AssociateFirewallPolicy on the policy and, with tags, network-firewall:TagResource on the new firewall, and the policy, rule group and TLS inspection configuration creates with tags need network-firewall:TagResource on the new resource. ListRuleGroups and ListTLSInspectionConfigurations, which the reference also lists for CreateFirewallPolicy and UpdateFirewallPolicy, are not evaluated. Tag keys starting with aws: in any letter case are refused with InvalidRequestException. An UpdateToken that is supplied must equal the current one (InvalidTokenException); every change issues a new token. ListFirewalls returns every firewall when MaxResults is omitted, filters by VpcIds and continues with a NextToken bound to the Region and filter. A firewall policy reports NumberOfAssociations as the number of firewalls that use it, evaluated on read, and deleting a policy that a firewall uses fails with InvalidOperationException.",
 		"Every create, describe and update returns an UpdateToken, and the update operations fail with InvalidTokenException and change nothing unless the UpdateToken they carry equals the current one; each successful update issues a new token. An update replaces the whole FirewallPolicy, RuleGroup or TLSInspectionConfiguration body it carries. A firewall policy update can replace an existing TLS inspection configuration, but cannot add one or remove it. Deleting a resource removes it at once and the response reports the status DELETING.",
 		"A firewall policy may reference only rule groups and a TLS inspection configuration of this account that exist, stateless references must name STATELESS groups and stateful references STATEFUL groups, and deleting a rule group or TLS inspection configuration that a policy references fails with InvalidOperationException. Rule group capacity is stored as given and never consumed, so ConsumedCapacity, NumberOfAssociations of rule groups and the consumed capacities of policies are never reported. TLS inspection configurations keep their ACM certificate and certificate authority ARNs without resolving them, so no Certificates or CertificateAuthority status is reported.",
 		"A rule group takes its rules in RuleGroup; the Rules string is refused, so Suricata rules are given as RuleGroup.RulesSource.RulesString and are stored without being parsed. The rule group ARN carries the lowercased Type (stateful-rulegroup or stateless-rulegroup), names are unique per Region across both types, and a Type sent beside a name or ARN must be the stored one or the group is not found. ListRuleGroups lists the account's own groups: Scope MANAGED and the managed type and subscription filters are refused.",
@@ -96,6 +118,9 @@ func networkFirewallPolicy(input map[string]any) error {
 			}
 		}
 	}
+	if err := networkFirewallTags(input); err != nil {
+		return err
+	}
 	return networkFirewallEncryption(input)
 }
 
@@ -111,7 +136,34 @@ func networkFirewallRuleGroup(input map[string]any) error {
 	if _, typed := input["Capacity"]; typed && input["RuleGroup"] == nil {
 		return Failure("InvalidRequestException", "A rule group needs a RuleGroup.")
 	}
+	if err := networkFirewallTags(input); err != nil {
+		return err
+	}
 	return networkFirewallEncryption(input)
+}
+
+// networkFirewallTLSConfiguration checks the tags and the encryption
+// configuration of a TLS inspection configuration.
+func networkFirewallTLSConfiguration(input map[string]any) error {
+	if err := networkFirewallTags(input); err != nil {
+		return err
+	}
+	return networkFirewallEncryption(input)
+}
+
+// networkFirewallTags refuses tag keys with the aws: prefix, in any letter
+// case. The Network Firewall Developer Guide: "The aws: prefix is
+// prohibited for tags; it's reserved for AWS use." The pinned TagKey
+// pattern ^.*$ does not exclude it.
+func networkFirewallTags(input map[string]any) error {
+	tags, _ := input["Tags"].([]any)
+	for _, tag := range tags {
+		pair, _ := tag.(map[string]any)
+		if key, _ := pair["Key"].(string); strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return Failure("InvalidRequestException", "Tag keys must not start with aws:, which is reserved for AWS use.")
+		}
+	}
+	return nil
 }
 
 // networkFirewallScope lists only the account's own rule groups.

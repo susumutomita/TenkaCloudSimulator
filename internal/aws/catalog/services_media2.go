@@ -17,7 +17,7 @@ var mediaConnect = &Service{
 			Generate: map[string]any{"GatewayState": "ACTIVE", "GatewayMessages": []any{}}},
 		{Kind: "routerNetworkInterface", Shape: "RouterNetworkInterface", Summary: "ListedRouterNetworkInterface", ID: "alnum:12",
 			ARN:       "arn:{partition}:mediaconnect:{region}:{account}:routerNetworkInterface:{id}",
-			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20,
+			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20, TagOnCreate: "TagResource",
 			Generate: map[string]any{"State": "ACTIVE", "AssociatedOutputCount": 0, "AssociatedInputCount": 0, "RegionName": "$region",
 				"CreatedAt": "$now", "UpdatedAt": "$now"}},
 	},
@@ -26,23 +26,38 @@ var mediaConnect = &Service{
 		{Name: "DescribeGateway", Kind: Read, Resource: "gateway", Lookup: "GatewayArn"},
 		{Name: "ListGateways", Kind: List, Resource: "gateway"},
 		{Name: "DeleteGateway", Kind: Delete, Resource: "gateway", Lookup: "GatewayArn"},
-		{Name: "CreateRouterNetworkInterface", Kind: Create, Resource: "routerNetworkInterface", Check: mediaConnectNetworkInterface},
+		{Name: "CreateRouterNetworkInterface", Kind: Create, Resource: "routerNetworkInterface", Check: mediaConnectTaggedNetworkInterface},
 		{Name: "GetRouterNetworkInterface", Kind: Read, Resource: "routerNetworkInterface", Lookup: "Arn"},
 		{Name: "ListRouterNetworkInterfaces", Kind: List, Resource: "routerNetworkInterface"},
 		{Name: "UpdateRouterNetworkInterface", Kind: Update, Resource: "routerNetworkInterface", Lookup: "Arn", Touch: []string{"UpdatedAt"},
 			Fields: []string{"Name", "Configuration"}, Check: mediaConnectNetworkInterface},
 		{Name: "DeleteRouterNetworkInterface", Kind: Delete, Resource: "routerNetworkInterface", Lookup: "Arn"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: mcTagCheck("Tags")},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
-		{Name: "TagGlobalResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagGlobalResource", Kind: Tag, Lookup: "ResourceArn", Check: mcTagCheck("Tags")},
 		{Name: "UntagGlobalResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForGlobalResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateFlow", Kind: Native, Handle: mcCreateFlow},
+		{Name: "DescribeFlow", Kind: Native, Handle: mcDescribeFlow},
+		{Name: "ListFlows", Kind: Native, Handle: mcListFlows},
+		{Name: "UpdateFlow", Kind: Native, Handle: mcUpdateFlow},
+		{Name: "DeleteFlow", Kind: Native, Handle: mcDeleteFlow},
+		{Name: "AddFlowSources", Kind: Native, Handle: mcAddFlowSources},
+		{Name: "UpdateFlowSource", Kind: Native, Handle: mcUpdateFlowSource},
+		{Name: "RemoveFlowSource", Kind: Native, Handle: mcRemoveFlowSource},
+		{Name: "AddFlowOutputs", Kind: Native, Handle: mcAddFlowOutputs},
+		{Name: "UpdateFlowOutput", Kind: Native, Handle: mcUpdateFlowOutput},
+		{Name: "RemoveFlowOutput", Kind: Native, Handle: mcRemoveFlowOutput},
 	},
 	Bounds: []string{
-		"Gateways and router network interfaces are stored records: no flow, bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Flows, bridges, router inputs and router outputs, the Add*, Remove*, Grant*, Revoke* and Update*Entitlement/MediaStream/Source/Output operations, Start*, Stop*, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501.",
-		"A flow cannot be stored honestly because its required source carries an AWS-generated source ARN and ingest address, a bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored.",
-		"RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags. Limits per Region are simulator limits, not AWS quotas.",
+		"Flows, their sources and their outputs are stored configuration records (CreateFlow, DescribeFlow, ListFlows, UpdateFlow, DeleteFlow, AddFlowSources, UpdateFlowSource, RemoveFlowSource, AddFlowOutputs, UpdateFlowOutput, RemoveFlowOutput): no media is received, carried or delivered. A flow is created in STANDBY and stays there because StartFlow and StopFlow are not bound and answer UnknownOperationException with HTTP 501, so DeleteFlow never meets a running flow. No ingest IP, egress IP or listener address is assigned, and DescribeFlow reports no Messages. The flow's AvailabilityZone is the simulator's one zone per Region, <region>a, which is also the default.",
+		"CreateFlow needs exactly one of Source or Sources (one or two sources); entitlement sources, Entitlements, MediaStreams, VpcInterfaces, SourceMonitoringConfig, NdiConfig and FlowSize LARGE are refused with BadRequestException. Sources and outputs use zixi-push, zixi-pull, rtp, rtp-fec, rist, srt-listener, srt-caller or udp; cdi, st2110-jpegxs, ndi-speed-hq and fujitsu-qos are refused, as are Decryption, Encryption, EntitlementArn, MediaStream configurations, VPC interfaces, gateway bridge sources, NDI settings and RouterIntegrationState ENABLED. A Zixi source's IngestPort must be 2088; ports are 1 to 65535, latencies and bitrates are not negative, addresses are IPv4 and allow lists are IPv4 CIDR ranges. Other protocol-specific combinations are not validated.",
+		"Quotas: 20 flows per Region (the AWS default), 2 sources and 50 outputs per flow (documented, not adjustable); a refusal is BadRequestException with HTTP 400 because the 420 exceptions are not documented for quotas. A Zixi pull source cannot share a flow with a second source. Output names, and source names, are unique within a flow; OutputStatus defaults to ENABLED and is stored, but nothing is sent either way. RemoveFlowSource needs more than one source and refuses the source named as PrimarySource. SourceFailoverConfig and Maintenance (MaintenanceDay and a whole MaintenanceStartHour) are stored and nothing fails over or is maintained; MaintenanceScheduledDate is refused, and a first maintenance window needs both members. ListFlows returns 10 flows per page by default and reports Description as an empty string and SourceType OWNED.",
+		"Authorization uses the service authorization reference: each flow operation is authorized on the flow ARN, and a source or output operation also on the source or output ARN. CreateFlow also needs AddFlowSources and AddFlowOutputs for its sources and outputs and TagResource for each tagged flow, source or output; AddFlowSources and AddFlowOutputs need TagResource for tagged entries; DeleteFlow needs RemoveFlowSource and RemoveFlowOutput for each source and output it removes. iam:PassRole is never evaluated because every member that carries a role is refused. A denial answers ForbiddenException with HTTP 403, except ListFlows, which models no ForbiddenException and answers AccessDeniedException with HTTP 403.",
+		"Gateways and router network interfaces are stored records: no bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Bridges, router inputs and router outputs, entitlements, media streams, VPC interfaces, StartFlow, StopFlow, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501.",
+		"A bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored.",
+		"RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. A tagged CreateRouterNetworkInterface also needs mediaconnect:TagResource. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags of gateways, router network interfaces, flows, sources and outputs; tag keys starting with aws: in any letter case are refused. Limits per Region of gateways and router network interfaces are simulator limits, not AWS quotas.",
 	},
 }
 
@@ -75,6 +90,14 @@ func ipv4CIDR(value any) bool {
 	// To4 accepts IPv4-mapped IPv6 addresses, but their CIDR mask is 128-bit.
 	_, bits := network.Mask.Size()
 	return bits == net.IPv4len*8
+}
+
+// mediaConnectTaggedNetworkInterface also refuses reserved tag keys.
+func mediaConnectTaggedNetworkInterface(input map[string]any) error {
+	if err := mcTagCheck("Tags")(input); err != nil {
+		return err
+	}
+	return mediaConnectNetworkInterface(input)
 }
 
 // mediaConnectNetworkInterface derives the interface type from its configuration
