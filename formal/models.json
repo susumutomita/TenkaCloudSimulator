@@ -71038,6 +71038,196 @@
           "expect_invariant": "TypeOK"
         }
       ]
+    },
+    {
+      "id": "ECSTaskServiceLifecycle",
+      "model": "formal/ECSTaskServiceLifecycle.tla",
+      "config": "formal/ECSTaskServiceLifecycle.cfg",
+      "bounds": "One cluster that can be deleted and recreated, two tasks, one service with desiredCount 0 or 1 requested, allow and deny decisions, valid and invalid input, a 2-tick provisioning window, a 1-tick retention and a clock of 0 to 4.",
+      "properties": [
+        "TypeOK",
+        "NeverRuns",
+        "StoppedHasCode",
+        "ProvisioningWindow",
+        "UserStopBeforeFailure",
+        "UserStopDropsTags",
+        "DesiredZero",
+        "RefusalChangesNothing",
+        "DeleteOnlyWhenIdle",
+        "PurgeOnlyExpired"
+      ],
+      "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/ecs_workload.go",
+        "internal/aws/catalog/ecs_tasks.go",
+        "internal/aws/catalog/ecs_services.go",
+        "internal/aws/catalog/ecs_workload_test.go",
+        "internal/aws/catalog/ecs_workload_boundaries_test.go",
+        "internal/aws/catalog/ecs_revisions_test.go",
+        "internal/aws/catalog/openapi_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/ecs.json",
+        "test/e2e/catalog_fixtures/ecs.json",
+        "test/e2e/ecs_tasks_services.py",
+        "tools/console/src/ecs-workloads.jsx",
+        "tools/console/src/ecs-workloads.mjs",
+        "tools/console/test/ecs-workloads.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/ecs_workload_refusals_test.go",
+        "internal/aws/catalog/ecs_workload_faults_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "ClockPastBound",
+          "edits": [
+            {
+              "old": "/\\ clock < MaxClock /\\ clock' = clock + 1",
+              "new": "/\\ clock <= MaxClock /\\ clock' = clock + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "StartContainerWithoutRuntime",
+          "edits": [
+            {
+              "old": "started |-> HasRuntime",
+              "new": "started |-> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverRuns"
+        },
+        {
+          "id": "StopFailedTaskWithoutCode",
+          "edits": [
+            {
+              "old": "\"TaskFailedToStart\" ELSE \"none\"",
+              "new": "\"none\" ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoppedHasCode"
+        },
+        {
+          "id": "ProvisionPastWindow",
+          "edits": [
+            {
+              "old": "failAt |-> clock + Window,",
+              "new": "failAt |-> clock + Window + 1,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProvisioningWindow"
+        },
+        {
+          "id": "UserStopAfterFailure",
+          "edits": [
+            {
+              "old": "IF ~Stopped(t) THEN [task EXCEPT",
+              "new": "IF TRUE THEN [task EXCEPT",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserStopBeforeFailure"
+        },
+        {
+          "id": "KeepTagsOnUserStop",
+          "edits": [
+            {
+              "old": "![t].tagged = FALSE]",
+              "new": "![t].tagged = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserStopDropsTags"
+        },
+        {
+          "id": "AcceptDesiredCount",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ count = 0, permitted,",
+              "new": "Begin(allowed /\\ TRUE, permitted,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredZero"
+        },
+        {
+          "id": "RunDespiteDeny",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ valid,",
+              "new": "Begin(TRUE /\\ valid,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "RunInvalidInput",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ valid,",
+              "new": "Begin(allowed /\\ TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "StopDespiteDeny",
+          "edits": [
+            {
+              "old": "/\\ Visible(t)\n  /\\ Begin(allowed, allowed,",
+              "new": "/\\ Visible(t)\n  /\\ Begin(TRUE, allowed,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "CreateServiceDespiteDeny",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ count = 0, permitted,",
+              "new": "Begin(count = 0, permitted,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "DeleteLiveCluster",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ ~Live",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteOnlyWhenIdle"
+        },
+        {
+          "id": "PurgeRetainedTask",
+          "edits": [
+            {
+              "old": "/\\ task[t].exists /\\ ~Visible(t)\n",
+              "new": "/\\ task[t].exists /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PurgeOnlyExpired"
+        }
+      ]
     }
   ]
 }

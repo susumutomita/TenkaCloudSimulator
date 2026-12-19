@@ -3065,6 +3065,7 @@ class FormalGateTests(unittest.TestCase):
             'BeanstalkConfigurationTemplates',
             'NetworkFirewallFirewalls',
             'MGNInventory',
+            'ECSTaskServiceLifecycle',
         })
 
         for model in registry['models']:

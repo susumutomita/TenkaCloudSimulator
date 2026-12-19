@@ -1400,6 +1400,12 @@ func (b *binding) denial(op *Op) (string, int) {
 	if b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
+	// The ECS API reference gives AccessDeniedException HTTP 400 on the
+	// operations that list it (RunTask, CreateService, UpdateService); the
+	// others answer the common error, HTTP 403.
+	if b.spec.Model == "ecs" && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
+		status = http.StatusBadRequest
+	}
 	if b.liveAnalyticsBadRequest(name) {
 		status = http.StatusBadRequest
 	}

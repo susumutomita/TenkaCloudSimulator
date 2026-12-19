@@ -1,164 +1,294 @@
 {
   "version": 1,
-  "base_sha": "945a60e49cb898c563151732ae25284b177cb121",
+  "base_sha": "1fe294dd9c1b9b9017251809193b9073f6f6f853",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "63c49570d144dd6ddf721f3de4130ccd913ef4a5afc7723d6831e7523ddfcef2",
+      "sha256": "c7f923af619ea35a7872a437b7bfca4cc74437b6fbcc5b543f6e09295f165562",
       "disposition": "formal-infrastructure",
-      "reason": "#235: Appends tools/console/test/mgn.test.mjs to the existing native catalog panel step.",
+      "reason": "#112: Appends tools/console/test/ecs-workloads.test.mjs to the existing native catalog panel test step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "2e1256e09720eaed758e8f31159450eb8f689d9b61f884526712aa22552f5315",
+      "sha256": "9029feb9107c8d249d23e0925085e5a7da0045c1ee70420d7f915e0b53755c17",
       "disposition": "documentation",
-      "reason": "#235: One README line for AWS Transform MGN inventory imports and source servers with their limits.",
+      "reason": "#112: One line describing ECS tasks and services, their TaskFailedToStart outcome and desiredCount 0, with a link to docs/aws-ecs.md.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "557000eae1dd9927ebda36d23af30c465bb4f0ad74f01386116d9d71fd67377c",
+      "sha256": "5e77288025f4a2bf1efc9e50b6a5ca997c48a0afd3b21dad7489b6dcaafd3181",
       "disposition": "documentation",
-      "reason": "#235: Regenerated catalog service table with the new MGN operations and bounds.",
+      "reason": "#112: Regenerated service table: the ECS operation list and Bounds now name the native task and service operations and their limits.",
       "models": []
     },
     {
-      "path": "docs/aws-mgn.md",
-      "sha256": "dd1cf31be080b36f235510498373d9d2a181a076bc5c99c0ab8b1f916f08b8c2",
+      "path": "docs/aws-ecs.md",
+      "sha256": "e15a3c0bf25fb2abc696affa46e777d8fca4f3b70f6b18c140a0897f90ca0a84",
       "disposition": "documentation",
-      "reason": "#235: Documents the served operations, import rules, lifecycle, IAM, quotas, simulator choices and evidence.",
+      "reason": "#112: New page fixing the ECS task and service operations, IAM actions, errors, limits, retention and the sources used (P0 record).",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a27b8b58b00a99f04a4d9c98c9b3c9d89af6b4a5636c5af7a5866cc34d8719ef",
+      "sha256": "3f1d1b10df2f3caeb98fdbf51edf62af5a7c887d9e7018e5703794f7e55728d6",
       "disposition": "documentation",
-      "reason": "#235: One Japanese design paragraph on the MGN import scope and limits.",
+      "reason": "#112: One Japanese paragraph on the ECS task and service state model and its limits.",
       "models": []
     },
     {
-      "path": "formal/MGNInventory.cfg",
-      "sha256": "3502ae525e704102a535ee270c5c8074f54f5a9e0d32441d2c875afe069348bc",
+      "path": "formal/ECSTaskServiceLifecycle.cfg",
+      "sha256": "5ec788f24b5a4c8f56c01347f92b654482fd9b78f5c64b5f8be72a9918c2af13",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Configuration of the new ECS task and service model: two tasks, 2-tick window, 1-tick retention, clock 0 to 4, no runtime.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "formal/MGNInventory.tla",
-      "sha256": "3e4aed7fae7596733c81abb9f1d25a3a7b9b98e98fa9149753a41fb2087da429",
+      "path": "formal/ECSTaskServiceLifecycle.tla",
+      "sha256": "e70ef18d2df2b65ea7a79c38e4925ef523ff5fdc69d43e385a001d0af5776c6e",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: New finite model of the derived task lifecycle, user stop, desiredCount 0 services, refusal frame, cluster deletion guard and purge.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "ef2fb36c00837f0bd2b1d6f869dab02dd3de338181d7fc6f5260a394e285cfa6",
+      "sha256": "f25b848862a7783cac8dbf3519676d24b05560ba263c1595c088ece23ec0191b",
       "disposition": "formal-infrastructure",
-      "reason": "#235: Registers MGNInventory with its properties, limits, source scope and mutants; no other model changes.",
+      "reason": "#112: Registers ECSTaskServiceLifecycle with its properties, limits, source scope and 13 mutants; no other model changes.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/mgn_import.go",
-      "sha256": "95f451250538fbfba001702bd9c8c4e54c7dc72daac388934450cb26e8706570",
+      "path": "internal/aws/catalog/ecs_revisions_test.go",
+      "sha256": "6fedc509f11eedbe7402ad85842f2328aed663ddbbe3aad6f007266d02e4699e",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: The 501 check now names ECS operations that remain unbound, since RunTask and the service operations are native.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/mgn_servers.go",
-      "sha256": "ac3b31c627314d9d90afafa967a17a3e0aeb0235fbe82921cc75067f7bad5068",
+      "path": "internal/aws/catalog/ecs_services.go",
+      "sha256": "d5e2ac6f5921bed2607b764f9a649fc61bf4c47b3d459b83f8c43ac618f90f40",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Native CreateService, DescribeServices, ListServices, UpdateService and DeleteService with desiredCount 0, deployments, INACTIVE retention; DescribeClusters counts and the DeleteCluster guard. UpdateService and DeleteService rely on the generation-checked service row, since DeleteCluster refuses while a service is ACTIVE.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/mgn_servers_test.go",
-      "sha256": "b93a5fe116bd9fb9db705c42630572350691e9a5ff9afd2905eb5061985efd27",
+      "path": "internal/aws/catalog/ecs_tasks.go",
+      "sha256": "cf11fc32a615de51f6f14f3e082b0e02ec3849e0c2162d821497a2e645198917",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Native RunTask, StopTask, DescribeTasks and ListTasks: PROVISIONING then TaskFailedToStart, UserInitiated stop dropping tags, client token replay and conflict, purge, paging.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/mgn.json",
-      "sha256": "a293fd3e10a6e371d7132d4f36751a04ef1ca8417b660ae02486a5bad1e60237",
+      "path": "internal/aws/catalog/ecs_workload.go",
+      "sha256": "12eb7581db9cc7b7f67ccbdc5e7ffb8a07bb0f502c1d5ba699bab7f2e810645a",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Shared ECS task and service rules: cluster and task definition resolution with authorization first, Fargate placement, derived task state, retention and input refusals.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ecs_workload_boundaries_test.go",
+      "sha256": "5917084692e63c7f4b3c4f16944b287bfdb5060065cc3cee9f403fc9c7a579b5",
+      "disposition": "modeled",
+      "reason": "#112: Boundary tests: echoed members, strategy weights, identifiers, quotas, purge, previous-release cluster rows, replaced clusters and concurrent deletion.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ecs_workload_faults_test.go",
+      "sha256": "49ad2ffebc159ff576276e349bd692199424ce98d4b44bb767f890f0aae28382",
+      "disposition": "modeled",
+      "reason": "#112: Storage fault sweeps over every ECS service and task write (atomic: no partial write) and read.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ecs_workload_refusals_test.go",
+      "sha256": "813f696d828204a3a390825f217ad5ea839735a760839df3cf71a8554cbd854d",
+      "disposition": "modeled",
+      "reason": "#112: Refusal tests for service and task operations (control characters, ECS Exec and managed tags, denials, unknown or invalid clusters, deployment alarms, reserved tags) asserting status, code and that no stored ECS row changes.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ecs_workload_test.go",
+      "sha256": "5401d13f0e5a8c5ab1f6999f1eac5cf7ebefa2ace2a44a8a77b9aba106414535",
+      "disposition": "modeled",
+      "reason": "#112: Wire, lifecycle, refusal-without-write, IAM allow/deny, token, restart, Region, concurrency and 501 tests for the ECS task and service operations.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "b1732acb61dfb2a253f57f5a6aa8995b1dde4b55a074abe84f17098bd0f23f11",
+      "disposition": "modeled",
+      "reason": "#112: ECS AccessDeniedException is HTTP 400 on the operations whose API reference lists it, 403 otherwise; the served reference follows.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -180,45 +310,155 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "MGNInventory",
+          "id": "SARPolicyAuthorizationTarget",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/openapi.go",
-      "sha256": "53b8424a0e6f64a264bbb5e5e36a25ca66b10cce831d30d26c59210e99aad4cb",
-      "disposition": "modeled",
-      "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
-      "models": [
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
+        },
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "RDSPrivatePostgresTopology",
           "properties": [
             "TypeOK",
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
+        },
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "TypeOK",
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
+        },
+        {
+          "id": "ServiceQuotaDiscovery",
+          "properties": [
+            "TypeOK",
+            "ReadPreservesFrame",
+            "ReadProjectionCorrect",
+            "PeerPreserved",
+            "RestartPreservesFrame"
+          ],
+          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
+        },
+        {
+          "id": "ServiceQuotaRequests",
+          "properties": [
+            "TypeOK",
+            "Admissions",
+            "CommitFrame",
+            "StoredFields",
+            "Capacity",
+            "Visibility",
+            "Lookup",
+            "PageScope",
+            "PrivateStage",
+            "ContenderFrame",
+            "RestartFrame"
+          ],
+          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
+        },
+        {
+          "id": "CodeCommitGitReferences",
+          "properties": [
+            "TypeOK",
+            "AtomicVisibility",
+            "PeerFrame",
+            "LegacyMetadataPreserved",
+            "CASExpectedParent",
+            "DefaultBranchCorrect",
+            "ForkIsolation",
+            "HistoryRetained",
+            "LifetimeIsolation",
+            "ReferenceIntegrity",
+            "ReadExact"
+          ],
+          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
+        },
+        {
+          "id": "CodeStarBranchNotificationDelivery",
+          "properties": [
+            "ListReadFrame",
+            "ListReadResult",
+            "RetryEligibility",
+            "TypeOK",
+            "GitAdmission",
+            "GitAtomicFailure",
+            "GitCommitExact",
+            "EventExact",
+            "WorkerDecision",
+            "AtMostOnce",
+            "PublicationAtomic",
+            "FailureHasNoPublication",
+            "TargetRetirement",
+            "PeerAndGitFrame",
+            "RestartExact",
+            "RuleChangeAtomic"
+          ],
+          "limits": "The model checks safety for one event and a finite set of single-condition observations per operation. One receipt per target represents one event identity. Matching and immutable identities abstract exact ARNs, repository UUIDs, subscription IDs, event JSON, Git objects and SQLite foreign keys. A captured publisher must use the same current rule-owner policy snapshot for both queues. Temporary denies defer a target; changed captured identities cannot publish it. A tick represents elapsed native retry time without a real clock or fairness guarantee. Local limits of 2,048 pending targets and 20 destinations are represented by capacity boundaries and two queues. Actual SDK, two team databases, concurrent SQLite writes, cancellation timing, cryptographic identities, rule request validation, full IAM and external delivery are outside this finite check. The read projection distinguishes service selection, store availability, ordinary actor, wildcard IAM List permission, region, matching filter and scoped cursor. A read preserves the actual modeled Git and publication frame even after denial, disabling or deletion. Native routing and request parsing, token HMAC/encoding and multi-page issuance, complete filter grammar and other rule API admission remain separate checks."
+        },
+        {
+          "id": "SESLocalDomainProof",
+          "properties": [
+            "TypeOK",
+            "ReadCurrentProof",
+            "Rights",
+            "RefusalFrame",
+            "ReadRestartFrame",
+            "PeerIdentityFrame",
+            "FreshGeneration",
+            "DeleteFrame",
+            "AbortVisible",
+            "PhysicalZoneCapture",
+            "DNSWriteFrame"
+          ],
+          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
+        },
+        {
+          "id": "SESLocalMailbox",
+          "properties": [
+            "TypeOK",
+            "Publication",
+            "ContentBinding",
+            "UnpublishedFrame",
+            "Admission",
+            "NoFalseAck",
+            "Capacity",
+            "Deletion",
+            "ReadProjection"
+          ],
+          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
+        },
+        {
+          "id": "KinesisVideoRetention",
+          "properties": [
+            "TypeOK",
+            "ReplyKind",
+            "FragmentNumber",
+            "FragmentTimecode",
+            "RefusedFrame",
+            "RetentionVersion",
+            "ReturnedMedia",
+            "RetainedRows",
+            "PeerRows"
+          ],
+          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
         },
         {
           "id": "Cloud9Memberships",
@@ -246,6 +486,87 @@
           "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
         },
         {
+          "id": "CURReportDelivery",
+          "properties": [
+            "TypeOK",
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "TypeOK",
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "TimestreamRecordLifecycle",
+          "properties": [
+            "TypeOK",
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
+          ],
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
           "id": "CloudMapHTTPRegistry",
           "properties": [
             "TypeOK",
@@ -259,6 +580,52 @@
             "DelayedHealth"
           ],
           "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "CloudControlParameterRequest",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "DurableToken",
+            "PendingInvisible",
+            "RecoveryFrame",
+            "PeerIsolation",
+            "NativeEffect",
+            "TerminalResult",
+            "IdempotentReply",
+            "ReadBoundary",
+            "ProgressBoundary",
+            "WriteOnlyDescription"
+          ],
+          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
+        },
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "TypeOK",
+            "DeletionGuard",
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "RejectedUnchanged"
+          ],
+          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "TypeOK",
+            "CreationHistory",
+            "FailedWriteFrame",
+            "NameOnly",
+            "CompleteReplacement",
+            "OneAlternate",
+            "LocalRead",
+            "PrivateRead",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
         },
         {
           "id": "OrganizationsMembership",
@@ -286,6 +653,23 @@
           "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
         },
         {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
           "id": "KinesisStreamRecords",
           "properties": [
             "TypeOK",
@@ -296,6 +680,43 @@
             "ScopedRecordView"
           ],
           "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "ApplicationScalingWorker",
+          "properties": [
+            "TypeOK",
+            "Authority",
+            "ExclusiveOwner",
+            "ClockDoesNotExecute",
+            "ReadKeepsWork",
+            "RestartKeepsWork",
+            "RefusalPreservesStore",
+            "ExpiredScheduleRecorded",
+            "ExactWorkerTarget",
+            "OnlyWorkerAtDue",
+            "SelectedWorkIsDue",
+            "PendingOnly",
+            "ScheduledPublication",
+            "MetricPublication",
+            "ActivityMatches",
+            "PeerAndDimension",
+            "DeregisterKeepsTable"
+          ],
+          "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
+        },
+        {
+          "id": "ConductorPricingMembership",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "Admission",
+            "ReverseCoherent",
+            "CountsCoherent",
+            "CreateReceipt",
+            "ReplayReply"
+          ],
+          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
         },
         {
           "id": "WellArchitectedMilestones",
@@ -315,6 +736,466 @@
           "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         },
         {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ARCSafetyRules",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AtomicApply",
+            "AssertionGuard",
+            "GateGuard",
+            "WaitGuard"
+          ],
+          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+        },
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "TypeOK",
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "PollyLexicons",
+          "properties": [
+            "TypeOK",
+            "MigrationComplete",
+            "LegacyMoved",
+            "DerivedAttributes",
+            "RegionFrame",
+            "LexiconCap",
+            "RefusedFrame",
+            "NoSynthesis"
+          ],
+          "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        },
+        {
+          "id": "SignerRevocation",
+          "properties": [
+            "TypeOK",
+            "KeyStable",
+            "SignOnlyActive",
+            "RevocationRecordKept",
+            "RevokedOnlyFromActive",
+            "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
+            "FailedWriteFrame",
+            "StatusMatchesState",
+            "ExpiredNotShown"
+          ],
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "ServerlessRepoVersions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "AtomicCreate",
+            "NoDuplicates",
+            "BoundedVersions",
+            "NoOrphans",
+            "LatestIsNewest"
+          ],
+          "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "EventBridgeRouting",
+          "properties": [
+            "TypeOK",
+            "TargetCap",
+            "NoOrphanTargets",
+            "QueueHoldsDelivered",
+            "RecordsCoverAttempts",
+            "FailedNeverDelivered",
+            "OnlyEnabledRoutes",
+            "OnlyMatchingRoutes"
+          ],
+          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "TypeOK",
+            "WriteOnlyWhenRunning",
+            "RefusedWriteFrame",
+            "PendingAppliedAtReboot",
+            "NameReuseAfterDeletion",
+            "ReadMatchesClock",
+            "ConfigurationInUse"
+          ],
+          "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
+        },
+        {
+          "id": "AppRunnerServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "DeleteIsFinal",
+            "DocumentedTransitions",
+            "WindowRespected",
+            "ConfigInUseProtected",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+        },
+        {
+          "id": "CloudSearchIndex",
+          "properties": [
+            "TypeOK",
+            "DeployOnlyByIndex",
+            "RefusedUploadChangesNothing",
+            "AdmittedUpload",
+            "SearchSeesDeployedOnly",
+            "StaleEndpointRefused",
+            "RecreatedDomainEmpty"
+          ],
+          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
+        },
+        {
+          "id": "EntityResolutionMatching",
+          "properties": [
+            "TypeOK",
+            "SameKeySameGroup",
+            "IsolatedStaysAlone",
+            "GroupIsEarliest",
+            "RefusalFrame",
+            "ResubmitFrame",
+            "RecordCap",
+            "NoDanglingSchema",
+            "DeleteClears",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "AppFabricResources",
+          "properties": [
+            "TypeOK",
+            "ParentsExist",
+            "DestinationsHaveIngestion",
+            "NoDanglingAuthorizationDelete",
+            "AuthorizationNeverConnected",
+            "IngestionStaysDisabled",
+            "DestinationQuota",
+            "CredentialsNotStored"
+          ],
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "DataExchangeAssets",
+          "properties": [
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
+          ],
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "B2BITransformerJob",
+          "properties": [
+            "TypeOK",
+            "AcceptedOnlyIfPermitted",
+            "RefusedStartFrame",
+            "FailedJobNoOutput",
+            "OutputFromInput",
+            "ReadScope",
+            "Retention"
+          ],
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+        },
+        {
+          "id": "SavingsPlanPurchase",
+          "properties": [
+            "TypeOK",
+            "OnlyCatalogOfferings",
+            "TokenOnce",
+            "DeletedBeforeStart",
+            "ReturnWindow",
+            "ReturnLimit",
+            "StoredStateOnlyByRequests"
+          ],
+          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ManagedFlinkApplications",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "PeerFrame",
+            "StaleNeverCommits",
+            "CreateStartsAtOne",
+            "UpdateAdvancesByOne",
+            "DeleteNeedsMatchingStamp",
+            "DeleteRemovesVersions",
+            "VersionsContiguous"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
+        },
+        {
+          "id": "BeanstalkEnvironmentDeployments",
+          "properties": [
+            "TypeOK",
+            "NeverHealthy",
+            "FailedUpdateKeepsVersion",
+            "RefusedFrame",
+            "OnlyReadyChanges",
+            "OnlyLegitimateChanges",
+            "FailureNotEarly",
+            "TerminatedUnlisted",
+            "FailureAtWindowEnd",
+            "RegionIsolation",
+            "StatusChangesAtWindowEnd",
+            "OnlyStartAndOutcomeEvents"
+          ],
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request and that an accepted request records only its start event and that one outcome event, that the status leaves Launching, Updating or Terminating exactly when that outcome event becomes due, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        },
+        {
+          "id": "ManagedBlockchainFabric",
+          "properties": [
+            "TypeOK",
+            "NodeLimit",
+            "NoOrphans",
+            "FailedWriteFrame",
+            "CascadeDelete",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "SimpleWorkflowExecution",
+          "properties": [
+            "TypeOK",
+            "OneOpenPerWorkflowId",
+            "ClosedHasNoOpenTasks",
+            "HeldEventNeedsOpenDecision",
+            "NoEventLostToClose",
+            "ActivityTokenSingleUse"
+          ],
+          "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "GlueVisualJobRun",
+          "properties": [
+            "TypeOK",
+            "DeniedStartFrame",
+            "DeniedNoLookup",
+            "RefusedStartFrame",
+            "SuccessWritesOneObject",
+            "FailedRunWritesNothing",
+            "RunsFollowJob",
+            "HistoryCap",
+            "CreateNeedsPassRole"
+          ],
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
+          "id": "ResourceShareInvitations",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "InvitationMatchesAssociation",
+            "ForeignInvitationUnanswered",
+            "AnswerOnce",
+            "PendingQuota"
+          ],
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+        },
+        {
           "id": "GlobalAcceleratorListeners",
           "properties": [
             "TypeOK",
@@ -327,6 +1208,21 @@
             "FailedWriteFrame"
           ],
           "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "GuardDutyFindings",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "RegionFrame",
+            "SuppressionAtBirth",
+            "LiveBudget",
+            "ExpiredUntouched",
+            "DetectorCascade",
+            "NoSelfMember",
+            "MemberQuota"
+          ],
+          "limits": "The finite model checks refusal frames, Region isolation, suppression at finding creation only, the retained-finding budget, retention of expired findings, detector cascade and member rules. It abstracts the HTTP wire, criteria parsing, sorting, pagination, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/guardduty_findings_test.go and guardduty_members_test.go and by the boto3 script."
         },
         {
           "id": "AWSLicenseManagerAssociations",
@@ -344,53 +1240,300 @@
           "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
         },
         {
-          "id": "ComputeOptimizerEnrollment",
+          "id": "UserNotificationsDelivery",
           "properties": [
             "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
+            "FailedWriteFrame",
+            "MatchOnly",
+            "RegionalRead",
+            "RetainedRead",
+            "CompleteRead",
+            "Cascade",
+            "RuleQuota"
           ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a CodeCommit change notifies exactly the live non-aggregating configurations with a matching CodeCommit rule in the Region of the change, that reads return exactly the retained notifications of the requested Region, that deletion removes rules and notifications, the per-configuration rule quota and that refused writes change nothing. It abstracts the HTTP wire, SQLite, IAM, event patterns, channels, paging, the per-Region notification cap and other quotas, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
-          "id": "AutoScalingCapacity",
+          "id": "BackupRecoveryPoints",
           "properties": [
             "TypeOK",
-            "DesiredWithinLimits",
-            "ReferenceHeld",
+            "SnapshotCopy",
+            "RestoreFromCopy",
+            "FailedRestoreFrame",
+            "DeleteKeepsTables",
+            "RetentionOnRead",
+            "VaultGuard",
+            "DeniedFrame",
             "RefusedFrame",
-            "HonoredCooldown",
-            "CooldownFollowsChange",
-            "SameCapacityFrame"
+            "RegionFrame"
           ],
-          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that a recovery point keeps the copy taken at backup time, that a restore writes that copy into a new table or changes nothing, that deleting a recovery point never touches a table, that a read at or after DeleteAt reports nothing, that a vault with a retained recovery point is never deleted, that denied and refused requests change nothing, and that a request in one Region leaves the other Region unchanged. It abstracts the HTTP wire, SQLite, plans, selections, jobs, paging, idempotency, tags, record limits and cold storage, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
-          "id": "MGNInventory",
+          "id": "LaunchWizardDeployments",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "ActiveQuotaPerRegion",
+            "OnlyValidSpecifications",
+            "OnlyAuthorizedWrites",
+            "DryRunStoresNothing",
+            "NeverProvisioned",
+            "CleanupRemovesEvents",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ControlTowerEnabledControls",
+          "properties": [
+            "TypeOK",
+            "OnlyCatalogControls",
+            "OnlyLiveUnits",
+            "OnePerPair",
+            "RegionIsolation",
+            "EnabledLimit",
+            "OperationRetention"
+          ],
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "HealthEventVisibility",
+          "properties": [
+            "TypeOK",
+            "VisibleOnlyToAffected",
+            "EntitiesOfOwnAccount",
+            "StatusFollowsClock",
+            "RetentionBound",
+            "DeniedDisclosesNothing"
+          ],
+          "limits": "The finite model checks that a read discloses an ACCOUNT_SPECIFIC event only to an affected account, an entity only to its own account and only under a disclosed event, a status derived from the clock at the time of the read, no closed event after its retention period, and nothing at all when the read is denied. It abstracts the HTTP wire, the file format and its validation, filters, sorting, pagination tokens, IAM resource names, locales and Regions, which native Go tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "MarketplaceChangeSets",
+          "properties": [
+            "TypeOK",
+            "LockExclusive",
+            "OpenQuota",
+            "OnlySucceededApplied",
+            "CancelledBeforeDue",
+            "SettledAtDue",
+            "TerminalStable"
+          ],
+          "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code."
+        },
+        {
+          "id": "TrustedAdvisorAuthoredState",
+          "properties": [
+            "TypeOK",
+            "DocumentedTransitions",
+            "PriorityOnlyLifecycle",
+            "StandardOnlyExclusion",
+            "BatchLimit",
+            "RefusalFrame",
+            "StatusFromIncluded",
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
+          ],
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "DataSyncExecutions",
+          "properties": [
+            "TypeOK",
+            "OneLaunching",
+            "WritesOnlyFromSuccess",
+            "SuccessWrote",
+            "RunsAfterDelay",
+            "QueueBounded",
+            "FifoLaunch",
+            "QueueingDisabledNeverQueued"
+          ],
+          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
+        },
+        {
+          "id": "ComprehendMedicalJobs",
+          "properties": [
+            "TypeOK",
+            "OnlyFailedJobs",
+            "RefusedStartFrame",
+            "AuthorizedStart",
+            "OfferedRegionsOnly",
+            "TokenUnique",
+            "JobLimit",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
+        },
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/ecs.json",
+      "sha256": "087962de7c398b2627f43647089060254deb021628dda4408ff50d1f992862ad",
+      "disposition": "modeled",
+      "reason": "#112: Regenerated official ECS shapes for the newly bound operations.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi_test.go",
+      "sha256": "c1db33068dd788e1989dcd9d03a5476b3ab0ddb085c538e56bb4241200107dd1",
+      "disposition": "modeled",
+      "reason": "#112: Adds ecs to the models whose served reference documents a non-403 denial (RunTask, CreateService, UpdateService answer 400).",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/securityir.go",
+      "sha256": "0c2a51b82531f7b8c7bacbe9effbc25f03fefab140a5756a1435069c98b7ed54",
+      "disposition": "modeled",
+      "reason": "#112: ECS errors carry their modeled members, so ConflictException returns resourceIds.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        },
+        {
+          "id": "EntityResolutionMatching",
+          "properties": [
+            "TypeOK",
+            "SameKeySameGroup",
+            "IsolatedStaysAlone",
+            "GroupIsEarliest",
+            "RefusalFrame",
+            "ResubmitFrame",
+            "RecordCap",
+            "NoDanglingSchema",
+            "DeleteClears",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "DataExchangeAssets",
+          "properties": [
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
+          ],
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "96bb2cf425afdf375257eab6a9ced04bc80e3b79a5e95b6b1263d73d88e8e15d",
+      "sha256": "69d4e3f0185574560a0dec3830d98968494b86cde1ed602dff2df8e001f362de",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Regenerated: the bound ECS operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1277,149 +2420,28 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "EVSEnvironments",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "RegionQuota",
-            "UniqueHostNames",
-            "HostOwnership",
-            "RefusedFrame",
-            "AuthorizedDisclosure",
-            "RegionIsolation",
-            "NeverDeployed"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
-        },
-        {
-          "id": "SocialMessagingLink",
-          "properties": [
-            "TypeOK",
-            "TokenSingleUse",
-            "NumberLinkedOncePerRegion",
-            "WABAQuota",
-            "PendingBound",
-            "RegionBoundToken",
-            "DeniedChangesNothing"
-          ],
-          "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        },
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "FirewallManagerShieldPolicy",
-          "properties": [
-            "TypeOK",
-            "RefusedWriteFrame",
-            "NoInheritedPolicy",
-            "DisassociationClears",
-            "RemediationProtects",
-            "OnlyScopedRemediationProtects",
-            "ComplianceOnRead"
-          ],
-          "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code."
-        },
-        {
-          "id": "ArtifactDocumentCatalog",
-          "properties": [
-            "TypeOK",
-            "NoRepeat",
-            "NoSkip",
-            "TokenBound",
-            "DeniedLearnsNothing",
-            "DetailNeedsAllow",
-            "HeldVersionOnly"
-          ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "DetectiveMembership",
-          "properties": [
-            "TypeOK",
-            "MembersNeedGraph",
-            "QuotaHeld",
-            "InvitedIsInLedger",
-            "AdministratorIsNoMember",
-            "DeniedFrame",
-            "StorageFailureFrame",
-            "RegionFrame",
-            "RepeatedCreateFrame",
-            "KeptMember"
-          ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
-        },
-        {
-          "id": "ResilienceHubAppVersions",
-          "properties": [
-            "TypeOK",
-            "PublishedFromDraft",
-            "PublishedBound",
-            "RefusedWriteFrame",
-            "DraftLeavesPublished",
-            "PublishCopiesDraft",
-            "NoVersionsWithoutApp"
-          ],
-          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "AutoScalingCapacity",
-          "properties": [
-            "TypeOK",
-            "DesiredWithinLimits",
-            "ReferenceHeld",
-            "RefusedFrame",
-            "HonoredCooldown",
-            "CooldownFollowsChange",
-            "SameCapacityFrame"
-          ],
-          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
-        },
-        {
-          "id": "GrafanaWorkspacePermissions",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "OneRoleKept",
-            "InstructionAllOrNothing",
-            "EntryLimit",
-            "RevokeHeldOnly",
-            "UpgradeOnly",
-            "DeleteClearsPermissions"
-          ],
-          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
-        },
-        {
-          "id": "MGNInventory",
-          "properties": [
-            "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
-          ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "ed8a6861e2dc59ded53a0ad286040468377e46f76627fcb2cce8049f6cd0844b",
+      "sha256": "83d92dcdef9f2b7d8d8d35527e52510512b9ea11d277275724cf6203c99afd4e",
       "disposition": "modeled",
-      "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
+      "reason": "#112: Generic tag operations treat an ECS task or service past its retention as not found.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2281,68 +3303,28 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "EVSEnvironments",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "RegionQuota",
-            "UniqueHostNames",
-            "HostOwnership",
-            "RefusedFrame",
-            "AuthorizedDisclosure",
-            "RegionIsolation",
-            "NeverDeployed"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
-        },
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "GrafanaWorkspacePermissions",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "OneRoleKept",
-            "InstructionAllOrNothing",
-            "EntryLimit",
-            "RevokeHeldOnly",
-            "UpgradeOnly",
-            "DeleteClearsPermissions"
-          ],
-          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
-        },
-        {
-          "id": "MGNInventory",
-          "properties": [
-            "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
-          ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_migration.go",
-      "sha256": "9f8874eee9a724960bc278249f46d7d2a348632a0db992c5935cb4714b19d9de",
+      "path": "internal/aws/catalog/services_compute.go",
+      "sha256": "57708951c3809a0590cab5c23e3d6db2cae215a85ddb80e5320c32133f06279c",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Binds the nine native ECS operations, the DescribeClusters count handler and the DeleteCluster in-use check, and rewrites the ECS Bounds.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2364,82 +3346,103 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "MigrationHubTracking",
+          "id": "ECSTaskRevisionLifecycle",
           "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
+            "CommitRequiresAdmission",
+            "HistoryImmutable",
+            "RevisionIdentity",
+            "CleanupExact",
+            "TypeOK"
           ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
         },
         {
-          "id": "MGNInventory",
+          "id": "CodeCommitGitReferences",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "AtomicVisibility",
+            "PeerFrame",
+            "LegacyMetadataPreserved",
+            "CASExpectedParent",
+            "DefaultBranchCorrect",
+            "ForkIsolation",
+            "HistoryRetained",
+            "LifetimeIsolation",
+            "ReferenceIntegrity",
+            "ReadExact"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
+        },
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "TypeOK",
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "AppRunnerServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "DeleteIsFinal",
+            "DocumentedTransitions",
+            "WindowRespected",
+            "ConfigInUseProtected",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+        },
+        {
+          "id": "ImageBuilderLifecycle",
+          "properties": [
+            "TypeOK",
+            "PeerFrame",
+            "StatusMonotone",
+            "CancelledIsFinal",
+            "AvailableIsFinal",
+            "DeleteNeedsTerminal",
+            "TestsOffNeverTesting"
+          ],
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+        },
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_migration_test.go",
-      "sha256": "7d58b0c060dd788159f1d631d184f4db3cb2fb296a4138fa1d83b6a46b149b1e",
-      "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
-      "models": [
-        {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
-          ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
-          "id": "MGNInventory",
-          "properties": [
-            "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
-          ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
-        }
-      ]
+      "path": "internal/server/apidocs/catalog/ecs.json",
+      "sha256": "ba2bc23f0adfb1e413208f08267aeb197064b1fd66fa30ff6dff74bb31fd515a",
+      "disposition": "presentation",
+      "reason": "#112: Regenerated ECS API reference with the native operations and the 400/403 denial split.",
+      "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "61487447d8f1a1228fe89983d10c7e40b58776a84bd843510860b07f0668cea5",
+      "sha256": "4dc8a165447daf1cbf94978ff337981475aab65aab3312be86cdf610b3339f4f",
       "disposition": "modeled",
-      "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
+      "reason": "#112: Regenerated API reference index for the ECS operation count.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2693,34 +3696,14 @@
             "CredentialsNotStored"
           ],
           "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "ResilienceHubAppVersions",
-          "properties": [
-            "TypeOK",
-            "PublishedFromDraft",
-            "PublishedBound",
-            "RefusedWriteFrame",
-            "DraftLeavesPublished",
-            "PublishCopiesDraft",
-            "NoVersionsWithoutApp"
-          ],
-          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/mgn.json",
-      "sha256": "8d2bce5765a530a9dfb0911fa0e56814ff769036c68b8795b1ef5be17560e3d3",
-      "disposition": "presentation",
-      "reason": "#235: Regenerated served API reference for MGN from its spec, bounds and official shapes, with the required routing header.",
-      "models": []
-    },
-    {
       "path": "internal/server/web/app.js",
-      "sha256": "bbbde2b6bf74c04381ebc764625957287e3755ba2fb1148084903bfd67519e05",
+      "sha256": "3fadec2dadb192aeb827a70350ea08dae04fe1fc4f38579638de4d0a4451397b",
       "disposition": "modeled",
-      "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
+      "reason": "#112: Rebuilt console bundle including the ECS panel.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -4167,137 +5150,90 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "EVSEnvironments",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "RegionQuota",
-            "UniqueHostNames",
-            "HostOwnership",
-            "RefusedFrame",
-            "AuthorizedDisclosure",
-            "RegionIsolation",
-            "NeverDeployed"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
-        },
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ArtifactDocumentCatalog",
-          "properties": [
-            "TypeOK",
-            "NoRepeat",
-            "NoSkip",
-            "TokenBound",
-            "DeniedLearnsNothing",
-            "DetailNeedsAllow",
-            "HeldVersionOnly"
-          ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ResilienceHubAppVersions",
-          "properties": [
-            "TypeOK",
-            "PublishedFromDraft",
-            "PublishedBound",
-            "RefusedWriteFrame",
-            "DraftLeavesPublished",
-            "PublishCopiesDraft",
-            "NoVersionsWithoutApp"
-          ],
-          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "AutoScalingCapacity",
-          "properties": [
-            "TypeOK",
-            "DesiredWithinLimits",
-            "ReferenceHeld",
-            "RefusedFrame",
-            "HonoredCooldown",
-            "CooldownFollowsChange",
-            "SameCapacityFrame"
-          ],
-          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0e1ce3d43db9a10f26b2b2c10861b3128bc457871c35bcecc323ca763d5c52ed",
+      "sha256": "d1760af45b75ca478bfe4d5df548cc31172fdd2b45f7f93c27e204dbb625219c",
       "disposition": "formal-infrastructure",
-      "reason": "#235: Appends the MGNInventory base invariants, required mutants and source scope; no other model changes.",
+      "reason": "#112: Adds the base invariants, required mutants and source scope of ECSTaskServiceLifecycle; no other gate changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b2299d8c12f7dc06efcfb89e321817f842e6368a450947b6d0e4997b6e008bec",
+      "sha256": "47f30346d080624dbc5aaeb9b192407cc4eb76a8b00940284c635eaae146fbde",
       "disposition": "formal-infrastructure",
-      "reason": "#235: Adds MGNInventory to the expected registry ids.",
+      "reason": "#112: Adds ECSTaskServiceLifecycle to the expected registry ids.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/mgn.json",
-      "sha256": "2943fcce1acade6d614600f4e4bb17ae2c74a32f31922b236feb587cd593d660",
+      "path": "test/e2e/catalog_fixtures/ecs.json",
+      "sha256": "ed601f6400c7eb1705fc912d950e2a24bd06ebbba8a84015d95c181648325e1c",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: The ECS fixture runs, stops, describes and lists a task and creates, updates, lists and deletes a desiredCount 0 service, including after restart.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "test/e2e/mgn_import.py",
-      "sha256": "b0e3d2b57923a691e0506957cca89366b168a82d5dc84626a1ca77f64bf85b00",
+      "path": "test/e2e/ecs_tasks_services.py",
+      "sha256": "3486a265a71993d5960bcd763565ae7e79b9fc6dd1d0efe4586f29585a13e7d6",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: boto3 workflow against the built binary across a restart; run by hand.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "101fbc8ad284f579b635ec500d8234ce6cde71c554891209daf4899ced5fe961",
+      "sha256": "c4b106eeb0d9fd6f4666aa0848fb370b04efee6b370404b1e1a6c4f86d035f68",
       "disposition": "modeled",
-      "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
+      "reason": "#112: Rebuilt bundle digests.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5015,79 +5951,28 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "EVSEnvironments",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "RegionQuota",
-            "UniqueHostNames",
-            "HostOwnership",
-            "RefusedFrame",
-            "AuthorizedDisclosure",
-            "RegionIsolation",
-            "NeverDeployed"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
-        },
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ArtifactDocumentCatalog",
-          "properties": [
-            "TypeOK",
-            "NoRepeat",
-            "NoSkip",
-            "TokenBound",
-            "DeniedLearnsNothing",
-            "DetailNeedsAllow",
-            "HeldVersionOnly"
-          ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ResilienceHubAppVersions",
-          "properties": [
-            "TypeOK",
-            "PublishedFromDraft",
-            "PublishedBound",
-            "RefusedWriteFrame",
-            "DraftLeavesPublished",
-            "PublishCopiesDraft",
-            "NoVersionsWithoutApp"
-          ],
-          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "AutoScalingCapacity",
-          "properties": [
-            "TypeOK",
-            "DesiredWithinLimits",
-            "ReferenceHeld",
-            "RefusedFrame",
-            "HonoredCooldown",
-            "CooldownFollowsChange",
-            "SameCapacityFrame"
-          ],
-          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ac68071b33da1771ac4e9302015b69963985111f4b95dcc015361e73382ee87a",
+      "sha256": "96ca65c48b18c28c76db577c52959b6c71a32b17d2fb3c84910a194d4f90700c",
       "disposition": "modeled",
-      "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
+      "reason": "#112: Rebuilt bundle inputs including the ECS panel sources.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5805,79 +6690,28 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "EVSEnvironments",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "RegionQuota",
-            "UniqueHostNames",
-            "HostOwnership",
-            "RefusedFrame",
-            "AuthorizedDisclosure",
-            "RegionIsolation",
-            "NeverDeployed"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
-        },
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ArtifactDocumentCatalog",
-          "properties": [
-            "TypeOK",
-            "NoRepeat",
-            "NoSkip",
-            "TokenBound",
-            "DeniedLearnsNothing",
-            "DetailNeedsAllow",
-            "HeldVersionOnly"
-          ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ResilienceHubAppVersions",
-          "properties": [
-            "TypeOK",
-            "PublishedFromDraft",
-            "PublishedBound",
-            "RefusedWriteFrame",
-            "DraftLeavesPublished",
-            "PublishCopiesDraft",
-            "NoVersionsWithoutApp"
-          ],
-          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "AutoScalingCapacity",
-          "properties": [
-            "TypeOK",
-            "DesiredWithinLimits",
-            "ReferenceHeld",
-            "RefusedFrame",
-            "HonoredCooldown",
-            "CooldownFollowsChange",
-            "SameCapacityFrame"
-          ],
-          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "2e1d81e2f87def4eb52f289bc2f7568b0e200ad116b52035ab6bf0ef05d9b743",
+      "sha256": "c9d3b8ea9884cf634be5df59fd327b24584fe9509a8e37d5f784978399e027f2",
       "disposition": "modeled",
-      "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
+      "reason": "#112: Registers the ECS tasks and services panel when the native operations are bound.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -6681,137 +7515,92 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "EVSEnvironments",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "RegionQuota",
-            "UniqueHostNames",
-            "HostOwnership",
-            "RefusedFrame",
-            "AuthorizedDisclosure",
-            "RegionIsolation",
-            "NeverDeployed"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
-        },
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ArtifactDocumentCatalog",
-          "properties": [
-            "TypeOK",
-            "NoRepeat",
-            "NoSkip",
-            "TokenBound",
-            "DeniedLearnsNothing",
-            "DetailNeedsAllow",
-            "HeldVersionOnly"
-          ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ResilienceHubAppVersions",
-          "properties": [
-            "TypeOK",
-            "PublishedFromDraft",
-            "PublishedBound",
-            "RefusedWriteFrame",
-            "DraftLeavesPublished",
-            "PublishCopiesDraft",
-            "NoVersionsWithoutApp"
-          ],
-          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "AutoScalingCapacity",
-          "properties": [
-            "TypeOK",
-            "DesiredWithinLimits",
-            "ReferenceHeld",
-            "RefusedFrame",
-            "HonoredCooldown",
-            "CooldownFollowsChange",
-            "SameCapacityFrame"
-          ],
-          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/src/mgn.jsx",
-      "sha256": "f6beae095cc2dfbf88df60f0e7fa5000ed1d541384ed194b71d5dc69abbb1c6b",
+      "path": "tools/console/src/ecs-workloads.jsx",
+      "sha256": "12bd84b077b9f3d968046f6e26b1f1d80565d2b9197b306b33ce8d38af5825d3",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Console panel listing the selected cluster tasks and services and running, stopping, creating and deleting through the native API.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/src/mgn.mjs",
-      "sha256": "28ab287a8d84eaf65c572ffaef3077308340900f73fa28dc93a416851396168b",
+      "path": "tools/console/src/ecs-workloads.mjs",
+      "sha256": "cbd94ca164587af15f2c4a8c63de81f8b7cf1f05fe2e093d76019e6e09181e75",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Pure helpers for the ECS panel: requests, nextToken paging, batched describes, rows, inputs and newest-load selection.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/test/mgn.test.mjs",
-      "sha256": "fe64a127d60c7c5005c8e4944709f1f652be7201211528f0b9f4af869a921072",
+      "path": "tools/console/test/ecs-workloads.test.mjs",
+      "sha256": "b2bea26f05b0c2b08d400bcb17a931c18c78d8b84aa9b1079f3f71d738577cc0",
       "disposition": "modeled",
-      "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
+      "reason": "#112: Unit tests for the ECS panel helpers, including 204 bodies, paging twice, batches and an older load resolving last.",
       "models": [
         {
-          "id": "MGNInventory",
+          "id": "ECSTaskServiceLifecycle",
           "properties": [
             "TypeOK",
-            "MembershipLive",
-            "ApplicationQuota",
-            "ArchivedDisconnected",
-            "NeverLaunchable",
-            "UniqueNames",
-            "ServersNamed",
-            "RefusedFrame"
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
           ],
-          "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     }
