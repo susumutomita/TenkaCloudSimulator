@@ -1027,7 +1027,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS MediaTailor API (2018-04-23). Every other official operation returns HTTP 501 UnknownOperationException. Playback configurations, prefetch schedules, source locations, VOD and live sources and channels are stored records: no manifest is stitched, no ad decision server, origin or Secrets Manager secret is contacted, no ad is prefetched and no playback or session endpoint is issued, so HlsConfiguration, PlaybackEndpointPrefix, SessionInitializationEndpointPrefix and DashConfiguration ManifestEndpointPrefix are never returned, and output PlaybackUrl is omitted. Channels stay STOPPED and StartChannel and StopChannel return UnknownOperationException with HTTP 501, as do programs (which refer to source locations and sources by name, which the catalog cannot check), the channel policy operations, ConfigureLogsForChannel, ConfigureLogsForPlaybackConfiguration, GetChannelSchedule and ListAlerts. PutPlaybackConfiguration replaces only the members it supplies instead of the whole configuration. A playback configuration with prefetch schedules, and a source location with VOD or live sources, cannot be deleted. Slate and FillerSlate references, TranscodeProfileName, secret ARNs and the VOD source group names are stored without being resolved. LINEAR channels require FillerSlate and LOOP channels refuse it; Tier is returned only when supplied; PlaybackMode and Tier cannot change; Outputs are stored without a PlaybackUrl, and LogConfiguration reports no log types. The official operations model no exceptions, so failures answer with the generic names ValidationException (HTTP 400), ResourceNotFoundException (HTTP 404) and ConflictException (HTTP 409), where AWS answers BadRequestException. The simulator allows 100 of each resource kind per scope, which is not an AWS quota.",
+  "description": "Bounded simulator subset of the official AWS MediaTailor API (2018-04-23). Every other official operation returns HTTP 501 UnknownOperationException. Playback configurations return HlsConfiguration.ManifestEndpointPrefix, SessionInitializationEndpointPrefix and PlaybackEndpointPrefix as paths on the simulator's own origin (/_simulator/providers/aws/v1/master|session/\u003chashed account\u003e/\u003cname\u003e/); requests to them need the signing service mediatailor (SigV4 or X-Simulator-Service). DashConfiguration.ManifestEndpointPrefix is not returned and /v1/dash answers HTTP 501: only HLS is served. A session (server-side GET /v1/master, or client-side POST /v1/session with reportingMode) reads the origin manifest at VideoContentSourceUrl plus the asset path only from a same-Region object of the simulator's S3 store, after s3:GetObject is authorized for the caller; other origin hosts are never contacted and answer HTTP 502. Variants point at per-session /v1/manifest playlists, content, key and map URIs become absolute (or use CdnConfiguration.ContentSegmentUrlPrefix) and ad markers are removed unless ManifestProcessingRules.AdMarkerPassthrough keeps EXT-X-CUE-OUT, EXT-X-CUE-IN and EXT-X-SPLICEPOINT-SCTE35. The ad decision server is never contacted and no ad, slate or bumper is inserted, because the simulator transcodes nothing: every avail keeps the underlying content and /v1/tracking lists no avails. adsParams and ads.* parameters are refused. Sessions are stored per Region (at most 1,000, a simulator limit), belong to the configuration as created (deleting it ends them) and expire at ten times the last media playlist's duration (ten minutes before the first one), evaluated on read and answered with HTTP 400. Prefetch schedules, source locations, VOD and live sources and channels are stored records: no ad is prefetched, no source or Secrets Manager secret is contacted and output PlaybackUrl is omitted. Channels stay STOPPED and StartChannel and StopChannel return UnknownOperationException with HTTP 501, as do programs (which refer to source locations and sources by name, which the catalog cannot check), the channel policy operations, ConfigureLogsForChannel, ConfigureLogsForPlaybackConfiguration, GetChannelSchedule and ListAlerts. PutPlaybackConfiguration replaces only the members it supplies instead of the whole configuration. A playback configuration with prefetch schedules, and a source location with VOD or live sources, cannot be deleted. Slate and FillerSlate references, TranscodeProfileName, secret ARNs and the VOD source group names are stored without being resolved. LINEAR channels require FillerSlate and LOOP channels refuse it; Tier is returned only when supplied; PlaybackMode and Tier cannot change; Outputs are stored without a PlaybackUrl, and LogConfiguration reports no log types. The official operations model no exceptions, so failures answer with the generic names ValidationException (HTTP 400), ResourceNotFoundException (HTTP 404) and ConflictException (HTTP 409), where AWS answers BadRequestException. The simulator allows 100 of each resource kind per scope, which is not an AWS quota. Tag keys starting with aws: in any letter case are refused on creates and TagResource, and a tagged create or a tagged PutPlaybackConfiguration of an existing configuration also needs mediatailor:TagResource on the resource, as the service authorization reference lists.",
   "title": "AWS Elemental MediaTailor (simulator catalog)",
   "version": "2018-04-23"
  },
@@ -1039,10 +1039,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1090,10 +1092,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1202,10 +1206,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1364,10 +1370,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1507,10 +1515,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1578,10 +1588,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1777,10 +1789,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1828,10 +1842,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -1959,10 +1975,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2030,10 +2048,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2123,10 +2143,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2182,10 +2204,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2270,10 +2294,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2390,10 +2416,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2441,10 +2469,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2534,10 +2564,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2662,10 +2694,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2786,10 +2820,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2845,10 +2881,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -2940,10 +2978,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3061,10 +3101,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3178,10 +3220,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3257,10 +3301,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3316,10 +3362,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3417,10 +3465,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3538,10 +3588,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3655,10 +3707,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3734,10 +3788,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3805,10 +3861,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3858,10 +3916,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3916,10 +3976,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediatailor",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediatailor",
        "enum": [
         "mediatailor"
        ],
@@ -3984,7 +4046,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS MediaTailor API (2018-04-23). Every other official operation returns HTTP 501 UnknownOperationException. Playback configurations, prefetch schedules, source locations, VOD and live sources and channels are stored records: no manifest is stitched, no ad decision server, origin or Secrets Manager secret is contacted, no ad is prefetched and no playback or session endpoint is issued, so HlsConfiguration, PlaybackEndpointPrefix, SessionInitializationEndpointPrefix and DashConfiguration ManifestEndpointPrefix are never returned, and output PlaybackUrl is omitted. Channels stay STOPPED and StartChannel and StopChannel return UnknownOperationException with HTTP 501, as do programs (which refer to source locations and sources by name, which the catalog cannot check), the channel policy operations, ConfigureLogsForChannel, ConfigureLogsForPlaybackConfiguration, GetChannelSchedule and ListAlerts. PutPlaybackConfiguration replaces only the members it supplies instead of the whole configuration. A playback configuration with prefetch schedules, and a source location with VOD or live sources, cannot be deleted. Slate and FillerSlate references, TranscodeProfileName, secret ARNs and the VOD source group names are stored without being resolved. LINEAR channels require FillerSlate and LOOP channels refuse it; Tier is returned only when supplied; PlaybackMode and Tier cannot change; Outputs are stored without a PlaybackUrl, and LogConfiguration reports no log types. The official operations model no exceptions, so failures answer with the generic names ValidationException (HTTP 400), ResourceNotFoundException (HTTP 404) and ConflictException (HTTP 409), where AWS answers BadRequestException. The simulator allows 100 of each resource kind per scope, which is not an AWS quota.",
+   "description": "Bounded simulator subset of the official AWS MediaTailor API (2018-04-23). Every other official operation returns HTTP 501 UnknownOperationException. Playback configurations return HlsConfiguration.ManifestEndpointPrefix, SessionInitializationEndpointPrefix and PlaybackEndpointPrefix as paths on the simulator's own origin (/_simulator/providers/aws/v1/master|session/\u003chashed account\u003e/\u003cname\u003e/); requests to them need the signing service mediatailor (SigV4 or X-Simulator-Service). DashConfiguration.ManifestEndpointPrefix is not returned and /v1/dash answers HTTP 501: only HLS is served. A session (server-side GET /v1/master, or client-side POST /v1/session with reportingMode) reads the origin manifest at VideoContentSourceUrl plus the asset path only from a same-Region object of the simulator's S3 store, after s3:GetObject is authorized for the caller; other origin hosts are never contacted and answer HTTP 502. Variants point at per-session /v1/manifest playlists, content, key and map URIs become absolute (or use CdnConfiguration.ContentSegmentUrlPrefix) and ad markers are removed unless ManifestProcessingRules.AdMarkerPassthrough keeps EXT-X-CUE-OUT, EXT-X-CUE-IN and EXT-X-SPLICEPOINT-SCTE35. The ad decision server is never contacted and no ad, slate or bumper is inserted, because the simulator transcodes nothing: every avail keeps the underlying content and /v1/tracking lists no avails. adsParams and ads.* parameters are refused. Sessions are stored per Region (at most 1,000, a simulator limit), belong to the configuration as created (deleting it ends them) and expire at ten times the last media playlist's duration (ten minutes before the first one), evaluated on read and answered with HTTP 400. Prefetch schedules, source locations, VOD and live sources and channels are stored records: no ad is prefetched, no source or Secrets Manager secret is contacted and output PlaybackUrl is omitted. Channels stay STOPPED and StartChannel and StopChannel return UnknownOperationException with HTTP 501, as do programs (which refer to source locations and sources by name, which the catalog cannot check), the channel policy operations, ConfigureLogsForChannel, ConfigureLogsForPlaybackConfiguration, GetChannelSchedule and ListAlerts. PutPlaybackConfiguration replaces only the members it supplies instead of the whole configuration. A playback configuration with prefetch schedules, and a source location with VOD or live sources, cannot be deleted. Slate and FillerSlate references, TranscodeProfileName, secret ARNs and the VOD source group names are stored without being resolved. LINEAR channels require FillerSlate and LOOP channels refuse it; Tier is returned only when supplied; PlaybackMode and Tier cannot change; Outputs are stored without a PlaybackUrl, and LogConfiguration reports no log types. The official operations model no exceptions, so failures answer with the generic names ValidationException (HTTP 400), ResourceNotFoundException (HTTP 404) and ConflictException (HTTP 409), where AWS answers BadRequestException. The simulator allows 100 of each resource kind per scope, which is not an AWS quota. Tag keys starting with aws: in any letter case are refused on creates and TagResource, and a tagged create or a tagged PutPlaybackConfiguration of an existing configuration also needs mediatailor:TagResource on the resource, as the service authorization reference lists.",
    "name": "AWS Elemental MediaTailor"
   }
  ],

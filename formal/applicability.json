@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "10569cb08f1e8edc0f4d00e7392e343d7847005f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c181099ae5c616a3ce4ab83588a350950d79ee803f0d379ddda6cfeee9ff9e2b",
+      "sha256": "e3cb586f2bcfb235ec717337631ff19ef3ea6800bf4c0409a0949f7df5c8270b",
       "disposition": "formal-infrastructure",
       "reason": "#94: Appends tools/console/test/push-messaging.test.mjs to the existing native catalog panel test step; no other workflow change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "b3a02341d709d00bdf96ae89753837334ad8a2184c2091b752c9efd3aad1ccba",
+      "sha256": "9735be61eaef81ae339275a773d2803b0e89ba686f17e8f2e054bdcd3100ada0",
       "disposition": "documentation",
       "reason": "#94: One line describing AWS End User Messaging Push and linking its docs page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "e523ae39ffdbb330cd89b383b9e4fc33eb5c9647a87e306521062cdcd0ee758d",
+      "sha256": "07218c85d44c59a5ff0d9c468082d389aefe34b88993725db0a06dc4f4c79f40",
       "disposition": "documentation",
       "reason": "#94: Regenerated service table with the new pinpoint operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "36783fbb8c16bb17b1da453a2771f40d3205f922d545a2f60634d61a7a61db85",
+      "sha256": "76b400a409e1162c9b2634fbc87d32f19e2eec4c38c0867e994e1bf895129e40",
       "disposition": "documentation",
       "reason": "#94: One Japanese paragraph for the AWS End User Messaging Push public contract.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "6aef3415baaae23a851f08fb265e7bd76f4526b1bc66554efff63f4a0104437e",
+      "sha256": "43eda9481bb9abe1676b90e2c3ec122427d65d9f447cb019eccfe593d48aba4b",
       "disposition": "formal-infrastructure",
       "reason": "#94: Registers PushLocalSink with properties, limits, source_scope and ten mutants; no other model changes.",
       "models": []
@@ -161,7 +161,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "ba59d2b432f5087eaca7fd1e6c328276f9c45e7729f3f6e487c6d564c689dc38",
+      "sha256": "8940ef5aeba2c0bcfbdc36e86ce0c48af67a0d379421bf849cbeb0c5989356a6",
       "disposition": "modeled",
       "reason": "#94: Creates the push tables for the pinpoint model and answers pinpoint denials with the modeled 403 ForbiddenException; no other service changes.",
       "models": [
@@ -1334,7 +1334,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "403f401bfecfc2024fa86c9ec85899a48d0f94565a140481a18e237e7520ca58",
+      "sha256": "9d24e23a4354f92972d39befeed922ae26aa6990a04bba73c9e69c12ff9422c1",
       "disposition": "modeled",
       "reason": "#94: Selects the newly bound pinpoint operations.",
       "models": [
@@ -2238,7 +2238,7 @@
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "8b0fd729660c172b39514b9b1e9969027d52515d3b643c6a7ff6877ad546b8e2",
+      "sha256": "c06208627957c0a33b8c9ac46fbb214d8613dfc1234912976bc36a31b67ce031",
       "disposition": "modeled",
       "reason": "#94: Binds the push operations (GetApps as a described list with a native handler) and states the service Bounds.",
       "models": [
@@ -2349,7 +2349,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "ee9cf2f0cad425042776dad4586c1ecd9f43a9cf189e06015f43d9d48e312c81",
+      "sha256": "2ecaf4789e6c47af3c6a2bf6b778ed9ea218fd8c5862cd33a7c2d69e98a3551d",
       "disposition": "modeled",
       "reason": "#94: Regenerated API reference index.",
       "models": [
@@ -2657,7 +2657,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "eea28db1d5ab37778fbf4b205ca31c69dfe600efe7d0cd196b60872b2cc987f1",
+      "sha256": "d78c39634b205915ab6f39736c9144e4699fe8f6bcc83b89d8dee264becef28a",
       "disposition": "modeled",
       "reason": "#94: Mounts the push sink route next to the SES sink route.",
       "models": [
@@ -4111,7 +4111,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "c8fc5c4ae746c7b234437b8d705a79bbfc0dff92faf3229357b96afd63f5cfa1",
+      "sha256": "343883adaf785ae92210988ea5e69054134bac9ccbb36b2b9890a92ee761d3c5",
       "disposition": "modeled",
       "reason": "#94: Rebuilt console bundle with the push panel.",
       "models": [
@@ -5563,14 +5563,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "6145a4a905d20156d0179803a9180508cb9536263f959eb934a72064e9cc9795",
+      "sha256": "3c91bd03ef03bbf7200edab0dc9f8b5e23ab2308b524deacdf1a5dfddffd1696",
       "disposition": "formal-infrastructure",
       "reason": "#94: Appends the PushLocalSink base model, invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "fd33efee6379630d3c2e00434d2e2c764ca5313424e82e16283f4abdfcbd5f63",
+      "sha256": "38cf673fa3b04c55aa50e9b29dac9395bb02569820fe6f0e6ea155e585afbf6f",
       "disposition": "formal-infrastructure",
       "reason": "#94: Adds PushLocalSink to the expected registry id set.",
       "models": []
@@ -5617,7 +5617,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "69b7c9fb8402ee616168e7aca8e24f57513ad5814810a5de40cd096509ce1beb",
+      "sha256": "2887c08448eba16e5c0774305b490c08606b0edea12de04aeb2b444271856cb7",
       "disposition": "modeled",
       "reason": "#94: Regenerated bundle digests for the push panel.",
       "models": [
@@ -6340,7 +6340,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "156837ce497ab22b62340c9a3e97ea0583c2256ea6534a10b4886e8021c58f78",
+      "sha256": "efd57c1a8d6989c104a7877a4c590466254ac35dd3f50fed8975a70f64aff7bf",
       "disposition": "modeled",
       "reason": "#94: Regenerated bundle inputs for the push panel.",
       "models": [
@@ -7063,7 +7063,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "2582675b9b9202d1256691da787f8932b39c165345bdfd3cd5645e382a0a9615",
+      "sha256": "97c62e00d925121f718d2d13ad31906e287c6847c888815407803d42ef225216",
       "disposition": "modeled",
       "reason": "#94: Registers the push panel for the pinpoint model; no other panel changes.",
       "models": [

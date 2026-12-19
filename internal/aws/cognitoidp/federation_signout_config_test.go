@@ -39,6 +39,10 @@ func TestLocalFederationSignoutMetadataSelectsBoundedEntraRedirect(t *testing.T)
 		{"legacy without logout role", "Entra", metadata, "", false, true},
 		{"disabled does not register advertised logout", "Entra", withFixtureLogoutMetadata(metadata, redirect), "", false, true},
 		{"single redirect", "Entra", withFixtureLogoutMetadata(metadata, redirect), fixtureSignedSLO, true, true},
+		{"named Entra", "team-entra", withFixtureLogoutMetadata(metadata, redirect), fixtureSignedSLO, true, true},
+		{"empty profile prefix", "-entra", withFixtureLogoutMetadata(metadata, redirect), "", true, false},
+		{"too long", strings.Repeat("a", 27) + "-entra", withFixtureLogoutMetadata(metadata, redirect), "", true, false},
+		{"different label", "team-unknown", withFixtureLogoutMetadata(metadata, redirect), "", true, false},
 		{"optional same-origin post is not selected", "Entra", withFixtureLogoutMetadata(metadata, fixtureSAMLLogoutBinding(federationSAMLPost, fixtureSignedSLO+"-post"), redirect), fixtureSignedSLO, true, true},
 		{"must contain direct logout binding in selected role", "Entra", metadata, "", true, false},
 		{"post-only is not a redirect fallback", "Entra", withFixtureLogoutMetadata(metadata, post), "", true, false},
@@ -213,7 +217,7 @@ func TestLocalFederationLogoutURLsCompleteNativeClientProfile(t *testing.T) {
 	plainHandler := NewHTTPHandler(ordinary, scope, actor, authorize)
 	handler := NewHTTPHandler(enabled, scope, actor, authorize)
 	cfg := optIn(t, enabled)
-	paths := []string{fixtureLogoutLanding, "https://127.0.0.1:18080/signed-out-alt"}
+	paths := []string{fixtureLogoutLanding, "https://127.0.0.1:18080/signed-out-alt", "https://127.0.0.1:18080/"}
 	profile := map[string]any{
 		"UserPoolId": id, "ClientName": "Logout client", "GenerateSecret": false, "AllowedOAuthFlowsUserPoolClient": true,
 		"AllowedOAuthFlows": []string{"code"}, "AllowedOAuthScopes": []string{"openid"},
