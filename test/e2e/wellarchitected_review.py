@@ -71,6 +71,14 @@ def main():
                 expect(page.get_by_text('NONE',exact=True).first).to_be_visible()
                 assert sdk.get_answer(**base)['Answer']['Notes']=='Current audit'
                 assert sdk.get_answer(**base,MilestoneNumber=1)['Answer']['Notes']=='Original audit'
+                page.get_by_role('button',name='Detach lens',exact=True).click()
+                dialog=page.get_by_role('dialog',name='Detach custom lens')
+                expect(dialog.get_by_text(re.compile('Reattaching it restores'))).to_be_visible()
+                dialog.get_by_role('button',name='Detach',exact=True).click()
+                expect(page.get_by_label('Answer notes')).to_have_count(0)
+                page.get_by_label('Published custom lens ARN').fill(arn)
+                page.get_by_role('button',name='Attach lens',exact=True).click()
+                expect(page.get_by_label('Answer notes')).to_have_value('Current audit')
                 page.set_viewport_size({'width':390,'height':844})
                 choose(page,'Review point','First inspection')
                 expect(page.get_by_label('Answer notes')).to_have_value('Original audit')

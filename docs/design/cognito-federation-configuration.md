@@ -16,7 +16,7 @@ the intended input is a compact self-contained local test document.
 
 | Opt-in operation | Supported wire input and output |
 | --- | --- |
-| `CreateIdentityProvider` | `UserPoolId`, `ProviderName` (`Keycloak` or `Entra`), `ProviderType: "SAML"`, `ProviderDetails: {"MetadataFile":"<xml>"}`, optional `AttributeMapping`. `ProviderDetails.IDPInit` may be omitted or the string `"false"`. |
+| `CreateIdentityProvider` | `UserPoolId`, `ProviderName` (`Keycloak`, `Entra` or a named Entra profile), `ProviderType: "SAML"`, `ProviderDetails: {"MetadataFile":"<xml>"}`, optional `AttributeMapping`. `ProviderDetails.IDPInit` may be omitted or the string `"false"`. |
 | `DescribeIdentityProvider` | `UserPoolId` and `ProviderName`. Each provider operation returns the stored `IdentityProvider` projection: provider name/type, pool ID, any supported mapping, the selected `SSORedirectBindingURI`, and fixed `ProviderDetails.IDPInit: "false"`. No inline XML, certificate, or private revision is returned. |
 | [`UpdateIdentityProvider`](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UpdateIdentityProvider.html) | A same-profile resave only. Supply the existing `UserPoolId` and `ProviderName`, the inline `ProviderDetails.MetadataFile`, and an explicit matching `AttributeMapping` (use `{}` for no mapping). `ProviderDetails.IDPInit` may be omitted or `"false"`. Do not send `ProviderType`, which is Create-only. |
 | `CreateUserPoolClient` | `UserPoolId`, `ClientName`, `CallbackURLs`, `SupportedIdentityProviders` (either existing providers or an explicit empty array), `AllowedOAuthFlows: ["code"]`, `AllowedOAuthFlowsUserPoolClient: true`, and `AllowedOAuthScopes` including `openid`. `GenerateSecret` may be omitted or exactly `false`. |
@@ -33,8 +33,8 @@ supported settings from `DescribeUserPoolClient` with the desired changes.
 The simulator rejects unsupported fields even when a caller supplies an AWS
 default or an empty list (including `GenerateSecret`, `DefaultRedirectURI`,
 `LogoutURLs`, explicit non-hosted auth and token policy settings).
-The allowlisted protocol shape
-does not imply compatibility with broader Cognito tooling or provider configs.
+The disposable SAML setup launcher has a separate sign-out option. In that
+profile keep the exact registered `LogoutURLs` on every client update.
 
 Provider resave differs deliberately from AWS's general trust update. It
 compares the saved issuer, exact redirect binding, certificate bytes, effective
@@ -74,9 +74,9 @@ commit one cross-layer transaction.
 
 | Internal operation | Bounded effect |
 | --- | --- |
-| Add provider | [CreateIdentityProvider](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateIdentityProvider.html) policy. Exact `Keycloak` or `Entra` label; one operator-supplied inline SAML metadata entity and IdP role with one current explicitly pinned public X.509 signing certificate. |
+| Add provider | [CreateIdentityProvider](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateIdentityProvider.html) policy. Each exact provider label requires one operator-supplied inline SAML metadata entity and IdP role with one current explicitly pinned public X.509 signing certificate. |
 | Acknowledge existing provider | Its own `UpdateIdentityProvider` policy on the exact pool ARN. Verifies the current registration and matching admitted profile in the scoped read transaction. Returns the existing projection without changing the revision or acquiring Describe permission. |
-| Add public client | [CreateUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html) policy. Server-generated ID, 1–5 exact loopback callbacks, 0–2 providers from the same live pool, `openid` and optional `email` or `profile` only. The only representable profile is public authorization code with `S256` ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636#section-4.2)). |
+| Add public client | [CreateUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html) policy. Server-generated ID, 1–5 exact loopback callbacks, 0–2 providers from the same live pool, `openid` and optional `email` or `profile`. Resource scopes require an explicit [disposable launcher allowlist](../local-saml-setup.md#client-scopes). The only representable profile is public authorization code with `S256` ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636#section-4.2)). |
 | Replace public client profile | Its own `UpdateUserPoolClient` policy on the exact existing pool ARN. The scoped transaction verifies the old client and named providers and replaces just that client’s allowed settings without changing its ID. It commits a fresh canonical revision. Optional hosted authorization consumes the new profile on its next request, with all of its existing HTTPS, state and signature checks. |
 | Inspect binding | Both `DescribeUserPoolClient` and `DescribeIdentityProvider` policies. Match client ID, its registered provider, exact callback string, declared `S256`, requested scopes and current pin in the same pool/revision. A supplied prior revision must still be current. This is a configuration read, not authentication. |
 | Remove client/provider | The corresponding `DeleteUserPoolClient` or `DeleteIdentityProvider` policy. Provider removal fails while a client references it; it never deletes clients under the provider's policy. Pool deletion removes all configuration without a separate cleanup call. |
@@ -104,6 +104,16 @@ revision; no separate pool registry can be recreated. Bounded maps, slices,
 and revision expectations are copied before a policy callback so the checked
 and used inputs are the same. The implementation does not fetch configuration
 or send anything to a broker.
+
+Ordinary configuration accepts the existing `Entra` and `Keycloak` names.
+The disposable [SAML setup launcher](../local-saml-setup.md) pins one
+Entra registration name at startup. Only this launcher accepts named
+Entra profiles such as `team-entra`, which follow `^[a-z0-9][a-z0-9-]{0,25}-entra$`.
+The exact label selects a separate registration and subject namespace.
+Each Entra profile requires the signed immutable directory object ID.
+Only a matching persistent NameID can populate its federated `identities`
+entry. This prevents a legacy mutable sign-in name from becoming an
+identity link. Keycloak continues to use its pairwise persistent NameID.
 
 The separately enabled local hosted browser uses this saved configuration.
 It still requires the existing signed trust registration (older metadata-only

@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "31d445f26ed46d219b7e3bcd3295ee9769b32434",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "3dd272bef3bee85f0775a3187c67642af40b00b9442eaec515ed1be3a1bd9372",
+      "sha256": "ec5d2b664b528d442b90d7e01a880a8e3128e8749c6856d94285f28fd8bea927",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Security Lake console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "12f72545d24eda6c5d9f7cae3617065c01fdb953400776e447e083ff5d080b6e",
+      "sha256": "c4f853553f4e2d8e129d080d00647c50f508b9e27a66d31761bade1c654f64a1",
       "disposition": "documentation",
       "reason": "Adds one line linking the Amazon Security Lake document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "bcad0c319964e225a740d9035cc52041ef5dbe963df6e50b8ae85719cb36c3f0",
+      "sha256": "dd69ebcbfcb32e3a39306154b08c48e7e4adadff835b1adecbfabc3634c67ca2",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new Security Lake bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c3ec5170cf4213b75345d6a465b5881d5b99e975e48eaf1d282236fa718285b9",
+      "sha256": "63000af92b81b01a68a721c11369449e1f33878a6698979c7ad8504eaafce11a",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the Amazon Security Lake scope.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "8564af42fb0966d29fde85a70c454c955271a40045b384da5f08f7b144b7a7e7",
+      "sha256": "8d6d4e01c5e6a98afb8c4ac92eb3c22487ffc238824327fa03418f46c3a9a0bc",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SecurityLakeSubscribers model, its properties, limits, source scope and eleven mutants; no other entry changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "7125ed4690d8d9a67e6c2c25678290f4677695fa07d6dadb15ed5da954afa93d",
+      "sha256": "3ef3ddc6bb89ab6119b9b1cd1b922589a019376337669a385f20526a03b1c67b",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests. Only adds the creation of the Security Lake tables at start-up.",
       "models": [
@@ -1227,7 +1227,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "f77f9f996f7e86a17d89963e078be6e52b27437e50694f9f10224df3c4d9b0f7",
+      "sha256": "4dda3c9fce7fb53c85e339f472228361e5b19f0233a46692a7f6f520ea653099",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests. Only errorMembers changes: Security Lake failures carry the modeled resourceName member.",
       "models": [
@@ -1415,7 +1415,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "4b551013969b6376d25f8797e4419e69f8e084dce2fb867b5090fffd89e56aa9",
+      "sha256": "7285097fffaff90917c547c07f8c9b8f131a494a1abeed1581769bf5ef04e5c2",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests.",
       "models": [
@@ -2321,7 +2321,7 @@
     },
     {
       "path": "internal/aws/catalog/services_security2.go",
-      "sha256": "762c01e1b51e4e2737b39d0f7d14171ef2eaa6070031349543556058a6ea1197",
+      "sha256": "0217535317c86667986151b46d65a8772668f97d8fbfce07ec94bf9c1d5a30db",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests.",
       "models": [
@@ -2391,7 +2391,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "f148b5726465a289b5565bbed9f31430f1d436aa4b1933e340660537b1c24fe3",
+      "sha256": "3084dc4cd0ae7552238ad88b545596e64736d244b0ae8f5c3a707a272b871833",
       "disposition": "modeled",
       "reason": "#270: Shared file changed for Security Lake.",
       "models": [
@@ -2658,15 +2658,8 @@
       "models": []
     },
     {
-      "path": "internal/server/web/app.css",
-      "sha256": "d72b26b8d88ae06a69de25c1ccb6c2cf28bfa92126868cf80279580494a872ec",
-      "disposition": "presentation",
-      "reason": "Generated console bundle or reference that presents the Amazon Security Lake operations.",
-      "models": []
-    },
-    {
       "path": "internal/server/web/app.js",
-      "sha256": "8ee4264404c6e2c17969107d33451ce700997043fed7c666160b3ebd6577e8ee",
+      "sha256": "4868b71488affdbb3e035638defafb48e72e5c316bc575e5a8a8f8937eecc9fb",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests.",
       "models": [
@@ -4132,14 +4125,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c8edf85ca828c68a3d3ba0c873a0c9ccbe7bd85cbe5b87808ca327ae87d0ac41",
+      "sha256": "aab3b05ea12097aad84e5065c628841e4d4431ae5feb2ceab62a86c2925ff240",
       "disposition": "formal-infrastructure",
       "reason": "Requires the SecurityLakeSubscribers base invariants, mutants and source scope in the gate; no other model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "78f499e314d7fd30822242720276bfd8c1889a728b67da3740d6d4ee74dc17fb",
+      "sha256": "314167bb065505ff1d01d94ea140d21298f25a8836d9fcc94a32f6b270216621",
       "disposition": "formal-infrastructure",
       "reason": "Adds SecurityLakeSubscribers to the expected set of registry ids.",
       "models": []
@@ -4190,7 +4183,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "41269aef5ade50be42939c885b19ed1d985e6680851dd39700277026587844f0",
+      "sha256": "663f2d463899466051716cb1f4473ddfbdec45815512f749a793c7aaa68b201d",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests.",
       "models": [
@@ -4927,7 +4920,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "82cbcfd72af9197f4f02bf73537bd545a5f9453c44a1fc37db14f2dc39fe728b",
+      "sha256": "ae26f16902803f96698ccb1d17c30c6a2eb2336583de3bd9e414949112631777",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests.",
       "models": [
@@ -5664,7 +5657,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "c9635c50c9370ab06929396898a28077450ccfa6a572ce2371d3498bb9c398fd",
+      "sha256": "ffd16a4c714ee09ce4cc4f0ce78526418550e4e06df7a9865979b7b7e638d358",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests.",
       "models": [

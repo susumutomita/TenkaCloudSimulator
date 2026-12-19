@@ -1,0 +1,16 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -2106,0 +2107 @@
++            b'#' => index = skip_replacement_field_comment(bytes, index, bytes.len()),
+@@ -8200,0 +8202,11 @@
++    fn keyword_value_comment_is_not_a_generator_expression() {
++        compile(
++            "dict(ready=True  # for the next release\n)\n",
++            Mode::Exec,
++            "<kwarg>",
++            CompileOpts::default(),
++        )
++        .expect("a comment cannot turn a keyword value into a generator");
++    }
++
++    #[test]

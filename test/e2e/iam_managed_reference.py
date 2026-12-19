@@ -5,6 +5,7 @@ independent official boto3 reads share the owned CLI's SQLite database. Fixture
 SDK actions and negative requests are reported separately from template sends.
 Run against an exact integrated embedded binary; no real AWS or optional skip.
 """
+import copy
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from check import running, REPORTS
+from iam_key_reference_projection import ACTIONS as KEY_METADATA_ACTIONS, project_iam_key_metadata
 
 NAMESPACE = 'https://iam.amazonaws.com/doc/2010-05-08/'
 PATH = '/_simulator/providers/aws/'
@@ -175,7 +177,9 @@ def run():
                 content = operation['requestBody']['content']['application/x-www-form-urlencoded']
                 branches = content['schema']['oneOf']
                 schemas = {entry['title']: entry for entry in branches}
-                assert len(schemas) == len(branches) == 28 and OPERATIONS <= set(schemas)
+                project_iam_key_metadata(copy.deepcopy(spec))
+                assert len(schemas) == len(branches) == 28 + len(KEY_METADATA_ACTIONS)
+                assert OPERATIONS <= set(schemas)
                 examples = {name: entry['value'] for name, entry in content['examples'].items()}
                 for name in OPERATIONS | {'CreateRole', 'DeleteRole'}:
                     validate_example(schemas[name], examples[name])
