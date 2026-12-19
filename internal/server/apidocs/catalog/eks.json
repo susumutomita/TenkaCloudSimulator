@@ -18,6 +18,122 @@
     },
     "type": "object"
    },
+   "AccessEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "accessEntryArn": {
+      "type": "string"
+     },
+     "clusterName": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "kubernetesGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "principalArn": {
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "type": {
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AccessPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AccessScope": {
+    "additionalProperties": false,
+    "properties": {
+     "namespaces": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": {
+      "enum": [
+       "cluster",
+       "namespace"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssociatedAccessPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "accessScope": {
+      "$ref": "#/components/schemas/AccessScope"
+     },
+     "associatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "policyArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AutoScalingGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "BlockStorage": {
     "additionalProperties": false,
     "properties": {
@@ -343,6 +459,62 @@
     },
     "type": "object"
    },
+   "Issue": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "enum": [
+       "AutoScalingGroupNotFound",
+       "AutoScalingGroupInvalidConfiguration",
+       "Ec2SecurityGroupNotFound",
+       "Ec2SecurityGroupDeletionFailure",
+       "Ec2LaunchTemplateNotFound",
+       "Ec2LaunchTemplateVersionMismatch",
+       "Ec2SubnetNotFound",
+       "Ec2SubnetInvalidConfiguration",
+       "IamInstanceProfileNotFound",
+       "Ec2SubnetMissingIpv6Assignment",
+       "IamLimitExceeded",
+       "IamNodeRoleNotFound",
+       "NodeCreationFailure",
+       "AsgInstanceLaunchFailures",
+       "InstanceLimitExceeded",
+       "InsufficientFreeAddresses",
+       "AccessDenied",
+       "InternalFailure",
+       "ClusterUnreachable",
+       "AmiIdNotFound",
+       "AutoScalingGroupOptInRequired",
+       "AutoScalingGroupRateLimitExceeded",
+       "Ec2LaunchTemplateDeletionFailure",
+       "Ec2LaunchTemplateInvalidConfiguration",
+       "Ec2LaunchTemplateMaxLimitExceeded",
+       "Ec2SubnetListTooLong",
+       "IamThrottling",
+       "NodeTerminationFailure",
+       "PodEvictionFailure",
+       "SourceEc2LaunchTemplateNotFound",
+       "LimitExceeded",
+       "Unknown",
+       "AutoScalingGroupInstanceRefreshActive",
+       "KubernetesLabelInvalid",
+       "Ec2LaunchTemplateVersionMaxLimitExceeded",
+       "Ec2InstanceTypeDoesNotExist"
+      ],
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "resourceIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "KubernetesNetworkConfigRequest": {
     "additionalProperties": false,
     "properties": {
@@ -384,6 +556,21 @@
     },
     "type": "object"
    },
+   "LaunchTemplateSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "LogSetup": {
     "additionalProperties": false,
     "properties": {
@@ -414,6 +601,271 @@
        "$ref": "#/components/schemas/LogSetup"
       },
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "NodeRepairConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "maxParallelNodesRepairedCount": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "maxParallelNodesRepairedPercentage": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "maxUnhealthyNodeThresholdCount": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "maxUnhealthyNodeThresholdPercentage": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nodeRepairConfigOverrides": {
+      "items": {
+       "$ref": "#/components/schemas/NodeRepairConfigOverrides"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "NodeRepairConfigOverrides": {
+    "additionalProperties": false,
+    "properties": {
+     "minRepairWaitTimeMins": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nodeMonitoringCondition": {
+      "type": "string"
+     },
+     "nodeUnhealthyReason": {
+      "type": "string"
+     },
+     "repairAction": {
+      "enum": [
+       "Replace",
+       "Reboot",
+       "NoAction"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Nodegroup": {
+    "additionalProperties": false,
+    "properties": {
+     "amiType": {
+      "enum": [
+       "AL2_x86_64",
+       "AL2_x86_64_GPU",
+       "AL2_ARM_64",
+       "CUSTOM",
+       "BOTTLEROCKET_ARM_64",
+       "BOTTLEROCKET_x86_64",
+       "BOTTLEROCKET_ARM_64_FIPS",
+       "BOTTLEROCKET_x86_64_FIPS",
+       "BOTTLEROCKET_ARM_64_NVIDIA",
+       "BOTTLEROCKET_x86_64_NVIDIA",
+       "WINDOWS_CORE_2019_x86_64",
+       "WINDOWS_FULL_2019_x86_64",
+       "WINDOWS_CORE_2022_x86_64",
+       "WINDOWS_FULL_2022_x86_64",
+       "AL2023_x86_64_STANDARD",
+       "AL2023_ARM_64_STANDARD",
+       "AL2023_x86_64_NEURON",
+       "AL2023_x86_64_NVIDIA",
+       "AL2023_ARM_64_NVIDIA"
+      ],
+      "type": "string"
+     },
+     "capacityType": {
+      "enum": [
+       "ON_DEMAND",
+       "SPOT",
+       "CAPACITY_BLOCK"
+      ],
+      "type": "string"
+     },
+     "clusterName": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "diskSize": {
+      "type": "integer"
+     },
+     "health": {
+      "$ref": "#/components/schemas/NodegroupHealth"
+     },
+     "instanceTypes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "labels": {
+      "additionalProperties": {
+       "maxLength": 63,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "launchTemplate": {
+      "$ref": "#/components/schemas/LaunchTemplateSpecification"
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "nodeRepairConfig": {
+      "$ref": "#/components/schemas/NodeRepairConfig"
+     },
+     "nodeRole": {
+      "type": "string"
+     },
+     "nodegroupArn": {
+      "type": "string"
+     },
+     "nodegroupName": {
+      "type": "string"
+     },
+     "releaseVersion": {
+      "type": "string"
+     },
+     "remoteAccess": {
+      "$ref": "#/components/schemas/RemoteAccessConfig"
+     },
+     "resources": {
+      "$ref": "#/components/schemas/NodegroupResources"
+     },
+     "scalingConfig": {
+      "$ref": "#/components/schemas/NodegroupScalingConfig"
+     },
+     "status": {
+      "enum": [
+       "CREATING",
+       "ACTIVE",
+       "UPDATING",
+       "DELETING",
+       "CREATE_FAILED",
+       "DELETE_FAILED",
+       "DEGRADED"
+      ],
+      "type": "string"
+     },
+     "subnets": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "taints": {
+      "items": {
+       "$ref": "#/components/schemas/Taint"
+      },
+      "type": "array"
+     },
+     "updateConfig": {
+      "$ref": "#/components/schemas/NodegroupUpdateConfig"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NodegroupHealth": {
+    "additionalProperties": false,
+    "properties": {
+     "issues": {
+      "items": {
+       "$ref": "#/components/schemas/Issue"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "NodegroupResources": {
+    "additionalProperties": false,
+    "properties": {
+     "autoScalingGroups": {
+      "items": {
+       "$ref": "#/components/schemas/AutoScalingGroup"
+      },
+      "type": "array"
+     },
+     "remoteAccessSecurityGroup": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NodegroupScalingConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "desiredSize": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "maxSize": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "minSize": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "NodegroupUpdateConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "maxUnavailable": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "maxUnavailablePercentage": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "updateStrategy": {
+      "enum": [
+       "DEFAULT",
+       "MINIMAL"
+      ],
+      "type": "string"
      }
     },
     "type": "object"
@@ -476,6 +928,21 @@
     "properties": {
      "keyArn": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RemoteAccessConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "ec2SshKey": {
+      "type": "string"
+     },
+     "sourceSecurityGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      }
     },
     "type": "object"
@@ -558,6 +1025,30 @@
     "properties": {
      "blockStorage": {
       "$ref": "#/components/schemas/BlockStorage"
+     }
+    },
+    "type": "object"
+   },
+   "Taint": {
+    "additionalProperties": false,
+    "properties": {
+     "effect": {
+      "enum": [
+       "NO_SCHEDULE",
+       "NO_EXECUTE",
+       "PREFER_NO_SCHEDULE"
+      ],
+      "type": "string"
+     },
+     "key": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
      }
     },
     "type": "object"
@@ -675,12 +1166,83 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Elastic Kubernetes Service API (2017-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are configuration metadata that stay CREATING: no Kubernetes control plane, endpoint, certificate, OIDC issuer or network interface is provisioned, and no Kubernetes API is served. Kubernetes versions are stored as given in major.minor form without checking the supported list. Outposts local clusters and deletion protection are refused. Cluster updates, node groups, Fargate profiles, add-ons, access entries, pod identity associations and connected clusters return UnknownOperationException with HTTP 501; ListClusters include is refused.",
+  "description": "Bounded simulator subset of the official Amazon Elastic Kubernetes Service API (2017-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Clusters, managed node groups and access entries are control-plane metadata: no Kubernetes API server, endpoint, certificate authority, OIDC issuer, platform version, network interface, EC2 instance, Auto Scaling group or add-on exists, so DescribeCluster omits endpoint, certificateAuthority, identity and platformVersion and DescribeNodegroup omits releaseVersion and resources. Subnet, security group and IAM role IDs are stored as given without resolving them in EC2 or IAM. Creation and deletion each take five seconds on the engine clock (a simulator choice; AWS documents no duration): CREATING then ACTIVE, DELETING then gone. Status is evaluated on read; the next EKS write in the Region removes finished deletions. Clusters stored by the earlier catalog-only release keep their stored status (they were never checked by these rules) and can be described, listed, tagged and deleted. CreateCluster requires version (AWS publishes no default) and accepts the Kubernetes versions of the Amazon EKS release calendar from their release until the end of extended support (1.32 to 1.37 as read on 2026-12-13), at least two subnets, up to five security groups and at most 40 public access CIDR blocks. It refuses log export, KMS envelope encryption, Outposts, Hybrid Nodes networks, Auto Mode, zonal shift, provisioned control plane tiers, deletion protection and, in the API modes, bootstrapClusterCreatorAdminPermissions true (the simulator does not know the caller's IAM ARN) with InvalidParameterException. DeleteCluster refuses a cluster with node groups with ResourceInUseException and deletes its access entries. CreateNodegroup requires an ACTIVE cluster (InvalidRequestException), the cluster's version, and a complete scalingConfig (AWS publishes no defaults) with maxSize up to the 450-node quota; it refuses launch templates, remote access, release versions, node repair, CUSTOM AMIs and capacity blocks. Quotas: 100 clusters per Region, 30 node groups per cluster, 3000 access entries per cluster (ResourceLimitExceededException). Access entries need an ACTIVE cluster in the API or API_AND_CONFIG_MAP mode (InvalidRequestException otherwise; the error is a simulator choice) and accept the types STANDARD, EC2_LINUX and EC2_WINDOWS. Access policies come from the documented list, are associated only with STANDARD entries at cluster or namespace scope, are not evaluated against any Kubernetes request, and the seven policies designated for service-linked roles are refused. Cluster updates, node group updates, Fargate profiles, add-ons, capabilities, identity provider configs, pod identity associations, insights, connected clusters and EKS Anywhere subscriptions answer UnknownOperationException with HTTP 501.",
   "title": "Amazon Elastic Kubernetes Service (simulator catalog)",
   "version": "2017-11-01"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/access-policies": {
+   "get": {
+    "operationId": "eksListAccessPolicies",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessPolicies": {
+           "items": {
+            "$ref": "#/components/schemas/AccessPolicy"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAccessPolicies",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   }
+  },
   "/clusters": {
    "get": {
     "operationId": "eksListClusters",
@@ -1006,6 +1568,1028 @@
     ]
    }
   },
+  "/clusters/{name}/access-entries": {
+   "get": {
+    "operationId": "eksListAccessEntries",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "associatedPolicyArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessEntries": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAccessEntries",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   },
+   "post": {
+    "operationId": "eksCreateAccessEntry",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientRequestToken": {
+          "type": "string"
+         },
+         "kubernetesGroups": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "principalArn": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "type": {
+          "type": "string"
+         },
+         "username": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "principalArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessEntry": {
+           "$ref": "#/components/schemas/AccessEntry"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAccessEntry",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   }
+  },
+  "/clusters/{name}/access-entries/{principalArn}": {
+   "delete": {
+    "operationId": "eksDeleteAccessEntry",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "principalArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAccessEntry",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   },
+   "get": {
+    "operationId": "eksDescribeAccessEntry",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "principalArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessEntry": {
+           "$ref": "#/components/schemas/AccessEntry"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeAccessEntry",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   },
+   "post": {
+    "operationId": "eksUpdateAccessEntry",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "principalArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientRequestToken": {
+          "type": "string"
+         },
+         "kubernetesGroups": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "username": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessEntry": {
+           "$ref": "#/components/schemas/AccessEntry"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAccessEntry",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   }
+  },
+  "/clusters/{name}/access-entries/{principalArn}/access-policies": {
+   "get": {
+    "operationId": "eksListAssociatedAccessPolicies",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "principalArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "associatedAccessPolicies": {
+           "items": {
+            "$ref": "#/components/schemas/AssociatedAccessPolicy"
+           },
+           "type": "array"
+          },
+          "clusterName": {
+           "type": "string"
+          },
+          "nextToken": {
+           "type": "string"
+          },
+          "principalArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAssociatedAccessPolicies",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   },
+   "post": {
+    "operationId": "eksAssociateAccessPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "principalArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accessScope": {
+          "$ref": "#/components/schemas/AccessScope"
+         },
+         "policyArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "accessScope",
+         "policyArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "associatedAccessPolicy": {
+           "$ref": "#/components/schemas/AssociatedAccessPolicy"
+          },
+          "clusterName": {
+           "type": "string"
+          },
+          "principalArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateAccessPolicy",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   }
+  },
+  "/clusters/{name}/access-entries/{principalArn}/access-policies/{policyArn}": {
+   "delete": {
+    "operationId": "eksDisassociateAccessPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "policyArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "principalArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateAccessPolicy",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   }
+  },
+  "/clusters/{name}/node-groups": {
+   "get": {
+    "operationId": "eksListNodegroups",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "nodegroups": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListNodegroups",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   },
+   "post": {
+    "operationId": "eksCreateNodegroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "amiType": {
+          "enum": [
+           "AL2_x86_64",
+           "AL2_x86_64_GPU",
+           "AL2_ARM_64",
+           "CUSTOM",
+           "BOTTLEROCKET_ARM_64",
+           "BOTTLEROCKET_x86_64",
+           "BOTTLEROCKET_ARM_64_FIPS",
+           "BOTTLEROCKET_x86_64_FIPS",
+           "BOTTLEROCKET_ARM_64_NVIDIA",
+           "BOTTLEROCKET_x86_64_NVIDIA",
+           "WINDOWS_CORE_2019_x86_64",
+           "WINDOWS_FULL_2019_x86_64",
+           "WINDOWS_CORE_2022_x86_64",
+           "WINDOWS_FULL_2022_x86_64",
+           "AL2023_x86_64_STANDARD",
+           "AL2023_ARM_64_STANDARD",
+           "AL2023_x86_64_NEURON",
+           "AL2023_x86_64_NVIDIA",
+           "AL2023_ARM_64_NVIDIA"
+          ],
+          "type": "string"
+         },
+         "capacityType": {
+          "enum": [
+           "ON_DEMAND",
+           "SPOT",
+           "CAPACITY_BLOCK"
+          ],
+          "type": "string"
+         },
+         "clientRequestToken": {
+          "type": "string"
+         },
+         "diskSize": {
+          "type": "integer"
+         },
+         "instanceTypes": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "labels": {
+          "additionalProperties": {
+           "maxLength": 63,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "launchTemplate": {
+          "$ref": "#/components/schemas/LaunchTemplateSpecification"
+         },
+         "nodeRepairConfig": {
+          "$ref": "#/components/schemas/NodeRepairConfig"
+         },
+         "nodeRole": {
+          "type": "string"
+         },
+         "nodegroupName": {
+          "type": "string"
+         },
+         "releaseVersion": {
+          "type": "string"
+         },
+         "remoteAccess": {
+          "$ref": "#/components/schemas/RemoteAccessConfig"
+         },
+         "scalingConfig": {
+          "$ref": "#/components/schemas/NodegroupScalingConfig"
+         },
+         "subnets": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "taints": {
+          "items": {
+           "$ref": "#/components/schemas/Taint"
+          },
+          "type": "array"
+         },
+         "updateConfig": {
+          "$ref": "#/components/schemas/NodegroupUpdateConfig"
+         },
+         "version": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "nodeRole",
+         "nodegroupName",
+         "subnets"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nodegroup": {
+           "$ref": "#/components/schemas/Nodegroup"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateNodegroup",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   }
+  },
+  "/clusters/{name}/node-groups/{nodegroupName}": {
+   "delete": {
+    "operationId": "eksDeleteNodegroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nodegroupName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nodegroup": {
+           "$ref": "#/components/schemas/Nodegroup"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteNodegroup",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   },
+   "get": {
+    "operationId": "eksDescribeNodegroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "eks"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nodegroupName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nodegroup": {
+           "$ref": "#/components/schemas/Nodegroup"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeNodegroup",
+    "tags": [
+     "Amazon Elastic Kubernetes Service"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "eksUntagResource",
@@ -1217,7 +2801,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Elastic Kubernetes Service API (2017-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are configuration metadata that stay CREATING: no Kubernetes control plane, endpoint, certificate, OIDC issuer or network interface is provisioned, and no Kubernetes API is served. Kubernetes versions are stored as given in major.minor form without checking the supported list. Outposts local clusters and deletion protection are refused. Cluster updates, node groups, Fargate profiles, add-ons, access entries, pod identity associations and connected clusters return UnknownOperationException with HTTP 501; ListClusters include is refused.",
+   "description": "Bounded simulator subset of the official Amazon Elastic Kubernetes Service API (2017-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Clusters, managed node groups and access entries are control-plane metadata: no Kubernetes API server, endpoint, certificate authority, OIDC issuer, platform version, network interface, EC2 instance, Auto Scaling group or add-on exists, so DescribeCluster omits endpoint, certificateAuthority, identity and platformVersion and DescribeNodegroup omits releaseVersion and resources. Subnet, security group and IAM role IDs are stored as given without resolving them in EC2 or IAM. Creation and deletion each take five seconds on the engine clock (a simulator choice; AWS documents no duration): CREATING then ACTIVE, DELETING then gone. Status is evaluated on read; the next EKS write in the Region removes finished deletions. Clusters stored by the earlier catalog-only release keep their stored status (they were never checked by these rules) and can be described, listed, tagged and deleted. CreateCluster requires version (AWS publishes no default) and accepts the Kubernetes versions of the Amazon EKS release calendar from their release until the end of extended support (1.32 to 1.37 as read on 2026-12-13), at least two subnets, up to five security groups and at most 40 public access CIDR blocks. It refuses log export, KMS envelope encryption, Outposts, Hybrid Nodes networks, Auto Mode, zonal shift, provisioned control plane tiers, deletion protection and, in the API modes, bootstrapClusterCreatorAdminPermissions true (the simulator does not know the caller's IAM ARN) with InvalidParameterException. DeleteCluster refuses a cluster with node groups with ResourceInUseException and deletes its access entries. CreateNodegroup requires an ACTIVE cluster (InvalidRequestException), the cluster's version, and a complete scalingConfig (AWS publishes no defaults) with maxSize up to the 450-node quota; it refuses launch templates, remote access, release versions, node repair, CUSTOM AMIs and capacity blocks. Quotas: 100 clusters per Region, 30 node groups per cluster, 3000 access entries per cluster (ResourceLimitExceededException). Access entries need an ACTIVE cluster in the API or API_AND_CONFIG_MAP mode (InvalidRequestException otherwise; the error is a simulator choice) and accept the types STANDARD, EC2_LINUX and EC2_WINDOWS. Access policies come from the documented list, are associated only with STANDARD entries at cluster or namespace scope, are not evaluated against any Kubernetes request, and the seven policies designated for service-linked roles are refused. Cluster updates, node group updates, Fargate profiles, add-ons, capabilities, identity provider configs, pod identity associations, insights, connected clusters and EKS Anywhere subscriptions answer UnknownOperationException with HTTP 501.",
    "name": "Amazon Elastic Kubernetes Service"
   }
  ],

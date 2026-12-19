@@ -21,17 +21,24 @@
   {"op": "tag_resource", "args": {"ResourceARN": "${project}", "Tags": [{"Key": "team", "Value": "a"}, {"Key": "k", "Value": "v"}]}},
   {"op": "untag_resource", "args": {"ResourceARN": "${project}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${project}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
-  {"op": "create_device_pool", "args": {"projectArn": "${project}", "name": "pool", "rules": [{"attribute": "PLATFORM", "operator": "EQUALS", "value": "\"ANDROID\""}]}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_project", "args": {"arn": "arn:aws:devicefarm:us-east-1:000000000000:project:00000000-0000-4000-8000-000000000000"}, "error": "NotFoundException"}
+  {"op": "create_device_pool", "args": {"projectArn": "${project}", "name": "pool", "maxDevices": 2, "rules": [{"attribute": "PLATFORM", "operator": "EQUALS", "value": "\"ANDROID\""}]}, "save": {"pool": "devicePool.arn"}, "expect": {"devicePool.type": "PRIVATE", "devicePool.maxDevices": 2}},
+  {"op": "get_device_pool", "args": {"arn": "${pool}"}, "expect": {"devicePool.name": "pool"}},
+  {"op": "list_device_pools", "args": {"arn": "${project}"}, "expect": {"devicePools#count": 1}},
+  {"op": "update_device_pool", "args": {"arn": "${pool}", "clearMaxDevices": true, "rules": [{"attribute": "FORM_FACTOR", "operator": "EQUALS", "value": "\"TABLET\""}]}, "expect": {"devicePool.name": "pool"}},
+  {"op": "create_device_pool", "args": {"projectArn": "${project}", "name": "bad", "rules": [{"attribute": "PLATFORM", "operator": "CONTAINS", "value": "x"}]}, "error": "ArgumentException"},
+  {"op": "schedule_run", "args": {"projectArn": "${project}", "devicePoolArn": "${pool}", "test": {"type": "BUILTIN_FUZZ"}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_project", "args": {"arn": "arn:aws:devicefarm:us-west-2:000000000000:project:00000000-0000-4000-8000-000000000000"}, "error": "NotFoundException"}
  ],
  "isolation": [
   {"op": "list_projects", "args": {}, "expect": {"projects#count": 0}},
   {"op": "list_test_grid_projects", "args": {}, "expect": {"testGridProjects#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_project", "args": {"arn": "${project}"}, "expect": {"project.name": "renamed-project"}}
+  {"op": "get_project", "args": {"arn": "${project}"}, "expect": {"project.name": "renamed-project"}},
+  {"op": "get_device_pool", "args": {"arn": "${pool}"}, "expect": {"devicePool.name": "pool"}}
  ],
  "cleanup": [
+  {"op": "delete_device_pool", "args": {"arn": "${pool}"}},
   {"op": "delete_project", "args": {"arn": "${project}"}},
   {"op": "delete_instance_profile", "args": {"arn": "${profile}"}},
   {"op": "delete_test_grid_project", "args": {"projectArn": "${grid}"}},
