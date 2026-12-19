@@ -1,0 +1,38 @@
+{
+ "client": "personalize-runtime",
+ "steps": [
+  {"op": "get_recommendations", "args": {"campaignArn": "arn:aws:personalize:us-east-1:000000000000:campaign/fixture-runtime-missing", "userId": "u1"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_schema", "client": "personalize", "args": {"name": "fixture-runtime-schema", "schema": "{\"type\": \"record\", \"name\": \"Interactions\", \"namespace\": \"com.amazonaws.personalize.schema\", \"fields\": [{\"name\": \"USER_ID\", \"type\": \"string\"}, {\"name\": \"ITEM_ID\", \"type\": \"string\"}, {\"name\": \"EVENT_TYPE\", \"type\": \"string\"}, {\"name\": \"TIMESTAMP\", \"type\": \"long\"}], \"version\": \"1.0\"}"}, "save": {"schema": "schemaArn"}},
+  {"op": "create_dataset_group", "client": "personalize", "args": {"name": "fixture-runtime-group"}, "save": {"group": "datasetGroupArn"}},
+  {"op": "create_dataset", "client": "personalize", "args": {"name": "fixture-runtime-events", "schemaArn": "${schema}", "datasetGroupArn": "${group}", "datasetType": "Interactions"}, "save": {"dataset": "datasetArn"}},
+  {"op": "create_bucket", "client": "s3", "args": {"Bucket": "fixture-runtime-lake"}},
+  {"op": "put_object", "client": "s3", "args": {"Bucket": "fixture-runtime-lake", "Key": "interactions.csv", "Body": "${interactions_csv}"}},
+  {"op": "create_role", "client": "iam", "args": {"RoleName": "fixture-runtime-import", "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"sts:AssumeRole\", \"Principal\": {\"Service\": \"personalize.amazonaws.com\"}}]}"}},
+  {"op": "put_role_policy", "client": "iam", "args": {"RoleName": "fixture-runtime-import", "PolicyName": "lake", "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::fixture-runtime-lake/*\"}, {\"Effect\": \"Allow\", \"Action\": \"s3:ListBucket\", \"Resource\": \"arn:aws:s3:::fixture-runtime-lake\"}]}"}},
+  {"op": "create_dataset_import_job", "client": "personalize", "args": {"jobName": "fixture-runtime-load", "datasetArn": "${dataset}", "roleArn": "arn:aws:iam::000000000000:role/fixture-runtime-import", "dataSource": {"dataLocation": "s3://fixture-runtime-lake/interactions.csv"}}},
+  {"op": "create_solution", "client": "personalize", "args": {"name": "fixture-runtime-popular", "datasetGroupArn": "${group}", "recipeArn": "arn:aws:personalize:::recipe/aws-popularity-count", "performAutoTraining": false}, "save": {"solution": "solutionArn"}},
+  {"op": "create_solution_version", "client": "personalize", "args": {"solutionArn": "${solution}"}, "save": {"version": "solutionVersionArn"}},
+  {"op": "create_campaign", "client": "personalize", "args": {"name": "fixture-runtime-campaign", "solutionVersionArn": "${version}"}, "save": {"campaign": "campaignArn"}},
+  {"op": "get_recommendations", "args": {"campaignArn": "${campaign}", "userId": "u07"}, "expect": {"itemList#count": 25, "itemList[0].itemId": "${top_item}"}},
+  {"op": "get_recommendations", "args": {"campaignArn": "${campaign}", "userId": "someone-new", "numResults": 3}, "expect": {"itemList#count": 3, "itemList[2].itemId": "${third_item}"}},
+  {"op": "get_recommendations", "args": {"campaignArn": "${campaign}", "userId": "u07", "context": {"DEVICE": "phone"}}, "error": "InvalidInputException", "status": 400}
+ ],
+ "isolation": [
+  {"op": "get_recommendations", "args": {"campaignArn": "arn:aws:personalize:us-east-1:000000000000:campaign/fixture-runtime-campaign", "userId": "u07"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "get_recommendations", "args": {"campaignArn": "${campaign}", "userId": "u07", "numResults": 1}, "expect": {"itemList[0].itemId": "${top_item}"}}
+ ],
+ "cleanup": [
+  {"op": "delete_campaign", "client": "personalize", "args": {"campaignArn": "${campaign}"}},
+  {"op": "get_recommendations", "args": {"campaignArn": "${campaign}", "userId": "u07"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "delete_solution", "client": "personalize", "args": {"solutionArn": "${solution}"}},
+  {"op": "delete_dataset", "client": "personalize", "args": {"datasetArn": "${dataset}"}},
+  {"op": "delete_dataset_group", "client": "personalize", "args": {"datasetGroupArn": "${group}"}},
+  {"op": "delete_schema", "client": "personalize", "args": {"schemaArn": "${schema}"}},
+  {"op": "delete_object", "client": "s3", "args": {"Bucket": "fixture-runtime-lake", "Key": "interactions.csv"}},
+  {"op": "delete_bucket", "client": "s3", "args": {"Bucket": "fixture-runtime-lake"}},
+  {"op": "delete_role_policy", "client": "iam", "args": {"RoleName": "fixture-runtime-import", "PolicyName": "lake"}},
+  {"op": "delete_role", "client": "iam", "args": {"RoleName": "fixture-runtime-import"}}
+ ]
+}

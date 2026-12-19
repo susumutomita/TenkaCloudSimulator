@@ -36,5 +36,8 @@
     ]
   },
   "retired": [],
-  "tracked": []
+  "tracked": [
+    {"kind": "model", "id": "personalize-runtime", "witness": "GetRecommendations", "issue": 179, "disposition": "reference-only",
+     "reason": "GetRecommendations has no resource of its own; the Amazon Personalize catalog panel calls it for a chosen campaign."}
+  ]
 }

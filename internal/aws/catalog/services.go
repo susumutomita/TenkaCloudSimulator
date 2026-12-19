@@ -30,7 +30,7 @@ func Services() []*Service {
 		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
 		proton, resilienceHub, resourceExplorer, savingsPlans, computeOptimizer, telcoNetworkBuilder, trustedAdvisor, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
-		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, codeGuruProfiler,
+		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, personalizeRuntime, codeGuruProfiler,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
 		mediaConvert, mediaPackage, mediaPackageV2, mediaPackageVOD, mediaTailor,
 		mediaConnect, mediaLive, ivs, ivsChat, ivsRealtime,
@@ -39,6 +39,6 @@ func Services() []*Service {
 		batch, outposts, pcs, serverlessRepo,
 		healthImaging, healthLake, omics, keyspaces, grafana,
 		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, workMail, rePostPrivate,
-		networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware,
+		networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware, devopsGuru,
 	}
 }

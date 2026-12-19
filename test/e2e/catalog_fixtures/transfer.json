@@ -1,5 +1,6 @@
 {
  "client": "transfer",
+ "denied_status": 400,
  "steps": [
   {"op": "create_workflow", "args": {"Description": "archive uploads", "Steps": [{"Type": "COPY", "CopyStepDetails": {"Name": "archive", "DestinationFileLocation": {"S3FileLocation": {"Bucket": "fixture-archive", "Key": "in/"}}}}], "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"workflow": "WorkflowId"}},
   {"op": "describe_workflow", "args": {"WorkflowId": "${workflow}"}, "expect": {"Workflow.Description": "archive uploads", "Workflow.Steps#count": 1}},
@@ -23,6 +24,28 @@
   {"op": "tag_resource", "args": {"Arn": "${arn}", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "untag_resource", "args": {"Arn": "${arn}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"Arn": "${arn}"}, "expect": {"Tags#count": 1}},
+  {"op": "create_user", "args": {"ServerId": "${server}", "UserName": "fixture-user", "Role": "arn:aws:iam::000000000000:role/migration-fixture", "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": [{"Entry": "/", "Target": "/fixture-bucket/home"}], "Policy": "{\"Version\":\"2012-10-17\",\"Statement\":[]}", "Tags": [{"Key": "team", "Value": "a"}]}, "expect": {"ServerId": "${server}", "UserName": "fixture-user"}},
+  {"op": "describe_user", "args": {"ServerId": "${server}", "UserName": "fixture-user"}, "save": {"user_arn": "User.Arn"}, "expect": {"User.HomeDirectoryType": "LOGICAL", "User.HomeDirectoryMappings[0].Type": "DIRECTORY", "User.SshPublicKeys#count": 0, "User.Tags#count": 1}},
+  {"op": "list_users", "args": {"ServerId": "${server}"}, "expect": {"ServerId": "${server}", "Users#count": 1, "Users[0].UserName": "fixture-user", "Users[0].SshPublicKeyCount": 0}},
+  {"op": "describe_server", "args": {"ServerId": "${server}"}, "expect": {"Server.UserCount": 1, "Server.State": "OFFLINE"}},
+  {"op": "update_user", "args": {"ServerId": "${server}", "UserName": "fixture-user", "HomeDirectoryType": "PATH", "HomeDirectory": "/fixture-bucket/home"}},
+  {"op": "import_ssh_public_key", "args": {"ServerId": "${server}", "UserName": "fixture-user", "SshPublicKeyBody": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f fixture"}, "save": {"key": "SshPublicKeyId"}},
+  {"op": "import_ssh_public_key", "args": {"ServerId": "${server}", "UserName": "fixture-user", "SshPublicKeyBody": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f fixture"}, "error": "ResourceExistsException"},
+  {"op": "describe_user", "args": {"ServerId": "${server}", "UserName": "fixture-user"}, "expect": {"User.SshPublicKeys#count": 1, "User.SshPublicKeys[0].SshPublicKeyId": "${key}"}},
+  {"op": "delete_ssh_public_key", "args": {"ServerId": "${server}", "UserName": "fixture-user", "SshPublicKeyId": "${key}"}},
+  {"op": "create_user", "args": {"ServerId": "${server}", "UserName": "second-user", "Role": "arn:aws:iam::000000000000:role/migration-fixture"}},
+  {"op": "delete_user", "args": {"ServerId": "${server}", "UserName": "second-user"}},
+  {"op": "tag_resource", "args": {"Arn": "${user_arn}", "Tags": [{"Key": "k", "Value": "v"}]}},
+  {"op": "list_tags_for_resource", "args": {"Arn": "${user_arn}"}, "expect": {"Tags#count": 2}},
+  {"op": "create_user", "args": {"ServerId": "${server}", "UserName": "fixture-user", "Role": "arn:aws:iam::000000000000:role/migration-fixture"}, "error": "ResourceExistsException"},
+  {"op": "create_user", "args": {"ServerId": "${server}", "UserName": "logical", "Role": "arn:aws:iam::000000000000:role/migration-fixture", "HomeDirectoryType": "LOGICAL"}, "error": "InvalidRequestException"},
+  {"op": "create_access", "args": {"ServerId": "${server}", "ExternalId": "S-1-5-21-1111", "Role": "arn:aws:iam::000000000000:role/migration-fixture"}, "error": "InvalidRequestException"},
+  {"op": "create_server", "args": {"IdentityProviderType": "AWS_DIRECTORY_SERVICE", "IdentityProviderDetails": {"DirectoryId": "d-0123456789"}}, "save": {"directory": "ServerId"}},
+  {"op": "create_access", "args": {"ServerId": "${directory}", "ExternalId": "S-1-5-21-1111", "Role": "arn:aws:iam::000000000000:role/migration-fixture", "HomeDirectory": "/fixture-bucket/group", "HomeDirectoryType": "PATH"}, "expect": {"ExternalId": "S-1-5-21-1111"}},
+  {"op": "update_access", "args": {"ServerId": "${directory}", "ExternalId": "S-1-5-21-1111", "HomeDirectory": "/fixture-bucket/shared"}},
+  {"op": "describe_access", "args": {"ServerId": "${directory}", "ExternalId": "S-1-5-21-1111"}, "expect": {"Access.HomeDirectory": "/fixture-bucket/shared", "Access.ExternalId": "S-1-5-21-1111"}},
+  {"op": "list_accesses", "args": {"ServerId": "${directory}"}, "expect": {"Accesses#count": 1}},
+  {"op": "create_user", "args": {"ServerId": "${directory}", "UserName": "fixture-user", "Role": "arn:aws:iam::000000000000:role/migration-fixture"}, "error": "InvalidRequestException"},
   {"op": "create_server", "args": {"Protocols": ["FTP"]}, "error": "InvalidRequestException"},
   {"op": "describe_server", "args": {"ServerId": "s-00000000000000000"}, "error": "ResourceNotFoundException"}
  ],
@@ -31,10 +54,15 @@
   {"op": "list_workflows", "args": {}, "expect": {"Workflows#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_server", "args": {"ServerId": "${server}"}, "expect": {"Server.PreAuthenticationLoginBanner": "authorized users only", "Server.State": "OFFLINE"}}
+  {"op": "describe_server", "args": {"ServerId": "${server}"}, "expect": {"Server.PreAuthenticationLoginBanner": "authorized users only", "Server.State": "OFFLINE", "Server.UserCount": 1}},
+  {"op": "describe_user", "args": {"ServerId": "${server}", "UserName": "fixture-user"}, "expect": {"User.HomeDirectoryType": "PATH", "User.HomeDirectory": "/fixture-bucket/home", "User.Tags#count": 2}},
+  {"op": "describe_access", "args": {"ServerId": "${directory}", "ExternalId": "S-1-5-21-1111"}, "expect": {"Access.HomeDirectory": "/fixture-bucket/shared"}}
  ],
  "cleanup": [
+  {"op": "delete_access", "args": {"ServerId": "${directory}", "ExternalId": "S-1-5-21-1111"}},
+  {"op": "delete_server", "args": {"ServerId": "${directory}"}},
   {"op": "delete_server", "args": {"ServerId": "${server}"}},
+  {"op": "describe_user", "args": {"ServerId": "${server}", "UserName": "fixture-user"}, "error": "ResourceNotFoundException"},
   {"op": "delete_connector", "args": {"ConnectorId": "${connector}"}},
   {"op": "delete_profile", "args": {"ProfileId": "${profile}"}},
   {"op": "delete_workflow", "args": {"WorkflowId": "${workflow}"}},

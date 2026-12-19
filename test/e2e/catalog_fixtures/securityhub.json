@@ -10,19 +10,57 @@
   {"op": "update_insight", "args": {"InsightArn": "${insight}", "Name": "Critical findings by resource"}},
   {"op": "create_action_target", "args": {"Name": "Duplicate", "Description": "Duplicate", "Id": "fixtureaction"}, "error": "ResourceConflictException"},
   {"op": "get_insight_results", "args": {"InsightArn": "${insight}"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "describe_action_targets", "args": {"ActionTargetArns": ["arn:aws:securityhub:us-east-1:000000000000:action/custom/missing"]}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "describe_action_targets", "args": {"ActionTargetArns": ["arn:aws:securityhub:us-east-1:000000000000:action/custom/missing"]}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "describe_hub", "args": {}, "error": "InvalidAccessException", "status": 401},
+  {"op": "enable_security_hub", "args": {"Tags": {"team": "a"}}},
+  {"op": "enable_security_hub", "args": {}, "error": "ResourceConflictException", "status": 409},
+  {"op": "describe_hub", "args": {}, "expect": {"HubArn": "arn:aws:securityhub:us-east-1:000000000000:hub/default", "ControlFindingGenerator": "SECURITY_CONTROL", "AutoEnableControls": true}},
+  {"op": "tag_resource", "args": {"ResourceArn": "arn:aws:securityhub:us-east-1:000000000000:hub/default", "Tags": {"stage": "test"}}},
+  {"op": "untag_resource", "args": {"ResourceArn": "arn:aws:securityhub:us-east-1:000000000000:hub/default", "TagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:securityhub:us-east-1:000000000000:hub/default"}, "expect": {"Tags": {"stage": "test"}}},
+  {"op": "describe_standards", "args": {}, "expect": {"Standards#count": 3, "Standards[2].StandardsArn": "arn:aws:securityhub:us-east-1::standards/pci-dss/v/3.2.1", "Standards[2].EnabledByDefault": false}},
+  {"op": "get_enabled_standards", "args": {}, "expect": {"StandardsSubscriptions#count": 2}},
+  {"op": "batch_enable_standards", "args": {"StandardsSubscriptionRequests": [{"StandardsArn": "arn:aws:securityhub:us-east-1::standards/pci-dss/v/3.2.1"}]}, "expect": {"StandardsSubscriptions[0].StandardsSubscriptionArn": "arn:aws:securityhub:us-east-1:000000000000:subscription/pci-dss/v/3.2.1", "StandardsSubscriptions[0].StandardsStatus": "READY"}},
+  {"op": "batch_enable_standards", "args": {"StandardsSubscriptionRequests": [{"StandardsArn": "arn:aws:securityhub:us-east-1::standards/nist-800-53/v/5.0.0"}]}, "error": "InvalidInputException", "status": 400},
+  {"op": "describe_standards_controls", "args": {"StandardsSubscriptionArn": "arn:aws:securityhub:us-east-1:000000000000:subscription/cis-aws-foundations-benchmark/v/1.2.0"}, "expect": {"Controls#count": 43, "Controls[1].ControlId": "1.10", "Controls[1].ControlStatus": "ENABLED"}},
+  {"op": "update_standards_control", "args": {"StandardsControlArn": "arn:aws:securityhub:us-east-1:000000000000:control/cis-aws-foundations-benchmark/v/1.2.0/1.10", "ControlStatus": "DISABLED"}, "error": "InvalidInputException", "status": 400},
+  {"op": "update_standards_control", "args": {"StandardsControlArn": "arn:aws:securityhub:us-east-1:000000000000:control/cis-aws-foundations-benchmark/v/1.2.0/1.10", "ControlStatus": "DISABLED", "DisabledReason": "Not applicable"}},
+  {"op": "batch_disable_standards", "args": {"StandardsSubscriptionArns": ["arn:aws:securityhub:us-east-1:000000000000:subscription/pci-dss/v/3.2.1"]}, "expect": {"StandardsSubscriptions[0].StandardsStatus": "DELETING"}},
+  {"op": "create_members", "args": {"AccountDetails": [{"AccountId": "111111111111", "Email": "member@example.com"}, {"AccountId": "222222222222"}]}, "expect": {"UnprocessedAccounts#count": 0}},
+  {"op": "get_members", "args": {"AccountIds": ["111111111111", "333333333333"]}, "expect": {"Members#count": 1, "Members[0].MemberStatus": "Created", "UnprocessedAccounts[0].AccountId": "333333333333"}},
+  {"op": "list_members", "args": {}, "expect": {"Members#count": 0}},
+  {"op": "list_members", "args": {"OnlyAssociated": false}, "expect": {"Members#count": 2}},
+  {"op": "delete_members", "args": {"AccountIds": ["222222222222"]}, "expect": {"UnprocessedAccounts#count": 0}},
+  {"op": "invite_members", "args": {"AccountIds": ["111111111111"]}, "error": "UnknownOperationException", "status": 501},
+  {"op": "batch_import_findings", "args": {"Findings": [{"SchemaVersion": "2018-10-08", "Id": "fixture-finding", "ProductArn": "arn:aws:securityhub:us-east-1:000000000000:product/000000000000/default", "GeneratorId": "fixture", "AwsAccountId": "000000000000", "Types": ["Software and Configuration Checks/Vulnerabilities/CVE"], "CreatedAt": "2026-11-01T00:00:00Z", "UpdatedAt": "2026-11-01T00:00:00Z", "Severity": {"Label": "HIGH"}, "Title": "Fixture finding", "Description": "A finding of the fixture", "Resources": [{"Type": "AwsEc2Instance", "Id": "i-fixture"}]}, {"SchemaVersion": "2018-10-08", "Id": "fixture-foreign", "ProductArn": "arn:aws:securityhub:us-east-1:000000000000:product/000000000000/default", "GeneratorId": "fixture", "AwsAccountId": "111111111111", "Types": ["Software and Configuration Checks/Vulnerabilities/CVE"], "CreatedAt": "2026-11-01T00:00:00Z", "UpdatedAt": "2026-11-01T00:00:00Z", "Severity": {"Label": "HIGH"}, "Title": "Fixture finding", "Description": "A finding of the fixture", "Resources": [{"Type": "AwsEc2Instance", "Id": "i-fixture"}]}]}, "expect": {"SuccessCount": 1, "FailedCount": 1, "FailedFindings[0].Id": "fixture-foreign", "FailedFindings[0].ErrorCode": "InvalidAccess"}},
+  {"op": "get_findings", "args": {"Filters": {"Id": [{"Value": "fixture-finding", "Comparison": "EQUALS"}]}}, "expect": {"Findings#count": 1, "Findings[0].Region": "us-east-1", "Findings[0].Workflow.Status": "NEW", "Findings[0].Severity.Normalized": 70, "Findings[0].FindingProviderFields.Severity.Label": "HIGH"}},
+  {"op": "batch_update_findings", "args": {"FindingIdentifiers": [{"Id": "fixture-finding", "ProductArn": "arn:aws:securityhub:us-east-1:000000000000:product/000000000000/default"}, {"Id": "absent", "ProductArn": "arn:aws:securityhub:us-east-1:000000000000:product/000000000000/default"}], "Workflow": {"Status": "NOTIFIED"}, "Severity": {"Label": "LOW"}, "Note": {"Text": "Owner notified", "UpdatedBy": "fixture"}}, "expect": {"ProcessedFindings#count": 1, "UnprocessedFindings[0].ErrorCode": "FindingNotFound"}},
+  {"op": "batch_import_findings", "args": {"Findings": [{"SchemaVersion": "2018-10-08", "Id": "fixture-finding", "ProductArn": "arn:aws:securityhub:us-east-1:000000000000:product/000000000000/default", "GeneratorId": "fixture", "AwsAccountId": "000000000000", "Types": ["Software and Configuration Checks/Vulnerabilities/CVE"], "CreatedAt": "2026-11-01T00:00:00Z", "UpdatedAt": "2026-11-02T00:00:00Z", "Severity": {"Label": "CRITICAL"}, "Title": "Fixture finding, second report", "Description": "A finding of the fixture", "Resources": [{"Type": "AwsEc2Instance", "Id": "i-fixture"}]}]}, "expect": {"SuccessCount": 1, "FailedCount": 0}},
+  {"op": "get_findings", "args": {"Filters": {"WorkflowStatus": [{"Value": "NOTIFIED", "Comparison": "EQUALS"}]}, "SortCriteria": [{"Field": "UpdatedAt", "SortOrder": "desc"}]}, "expect": {"Findings#count": 1, "Findings[0].Title": "Fixture finding, second report", "Findings[0].Severity.Label": "LOW", "Findings[0].FindingProviderFields.Severity.Label": "CRITICAL", "Findings[0].Note.Text": "Owner notified"}},
+  {"op": "get_findings", "args": {"Filters": {"Keyword": [{"Value": "x"}]}}, "error": "InvalidInputException", "status": 400},
+  {"op": "get_finding_history", "args": {"FindingIdentifier": {"Id": "fixture-finding", "ProductArn": "arn:aws:securityhub:us-east-1:000000000000:product/000000000000/default"}}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "get_insights", "args": {}, "expect": {"Insights#count": 0}},
-  {"op": "describe_action_targets", "args": {}, "expect": {"ActionTargets#count": 0}}
+  {"op": "describe_action_targets", "args": {}, "expect": {"ActionTargets#count": 0}},
+  {"op": "describe_hub", "args": {}, "error": "InvalidAccessException", "status": 401}
  ],
  "after_restart": [
   {"op": "get_insights", "args": {"InsightArns": ["${insight}"]}, "expect": {"Insights[0].Name": "Critical findings by resource"}},
-  {"op": "describe_action_targets", "args": {"ActionTargetArns": ["${target}"]}, "expect": {"ActionTargets[0].Description": "Updated custom action"}}
+  {"op": "describe_action_targets", "args": {"ActionTargetArns": ["${target}"]}, "expect": {"ActionTargets[0].Description": "Updated custom action"}},
+  {"op": "describe_hub", "args": {}, "expect": {"HubArn": "arn:aws:securityhub:us-east-1:000000000000:hub/default"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:securityhub:us-east-1:000000000000:hub/default"}, "expect": {"Tags": {"stage": "test"}}},
+  {"op": "get_enabled_standards", "args": {}, "expect": {"StandardsSubscriptions#count": 2}},
+  {"op": "describe_standards_controls", "args": {"StandardsSubscriptionArn": "arn:aws:securityhub:us-east-1:000000000000:subscription/cis-aws-foundations-benchmark/v/1.2.0"}, "expect": {"Controls[1].ControlStatus": "DISABLED", "Controls[1].DisabledReason": "Not applicable"}},
+  {"op": "list_members", "args": {"OnlyAssociated": false}, "expect": {"Members#count": 1, "Members[0].AccountId": "111111111111", "Members[0].Email": "member@example.com"}},
+  {"op": "get_findings", "args": {"Filters": {"Id": [{"Value": "fixture-finding", "Comparison": "EQUALS"}]}}, "expect": {"Findings#count": 1, "Findings[0].Workflow.Status": "NOTIFIED", "Findings[0].Severity.Label": "LOW"}}
  ],
  "cleanup": [
   {"op": "delete_insight", "args": {"InsightArn": "${insight}"}, "expect": {"InsightArn": "${insight}"}},
   {"op": "delete_action_target", "args": {"ActionTargetArn": "${target}"}, "expect": {"ActionTargetArn": "${target}"}},
-  {"op": "get_insights", "args": {}, "expect": {"Insights#count": 0}}
+  {"op": "get_insights", "args": {}, "expect": {"Insights#count": 0}},
+  {"op": "disable_security_hub", "args": {}},
+  {"op": "get_findings", "args": {}, "error": "InvalidAccessException", "status": 401},
+  {"op": "disable_security_hub", "args": {}, "error": "InvalidAccessException", "status": 401}
  ]
 }

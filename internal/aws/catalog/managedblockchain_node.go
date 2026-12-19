@@ -119,9 +119,9 @@ func (q *request) mbUpdateMember() (map[string]any, error) {
 	return map[string]any{}, err
 }
 
-// DeleteMember removes the member and its nodes. A network has only its first
-// member here, so the network goes with it, as the operation documents for the
-// last member of a network.
+// DeleteMember removes the member and its nodes. The network goes with its
+// last member, as the operation documents; the network's proposals and
+// invitations go with it.
 func (q *request) mbDeleteMember() (map[string]any, error) {
 	network, _ := q.input["NetworkId"].(string)
 	id, _ := q.input["MemberId"].(string)
@@ -131,6 +131,16 @@ func (q *request) mbDeleteMember() (map[string]any, error) {
 	err := q.commit(func(tx *sql.Tx) error {
 		if _, err := q.mbMemberOf(tx, network, id); err != nil {
 			return err
+		}
+		if err := exactlyOne(tx.Exec("DELETE FROM aws_mb_members WHERE region=? AND id=?", q.region, id)); err != nil {
+			return err
+		}
+		var left int
+		if err := tx.QueryRow("SELECT count(*) FROM aws_mb_members WHERE region=? AND network_id=?", q.region, network).Scan(&left); err != nil {
+			return err
+		}
+		if left > 0 {
+			return nil
 		}
 		return exactlyOne(tx.Exec("DELETE FROM aws_mb_networks WHERE region=? AND id=?", q.region, network))
 	})
@@ -348,10 +358,11 @@ func (q *request) mbTagTarget(arn string) (table, id string, ok bool) {
 		return "", "", false
 	}
 	for _, kind := range []struct{ marker, table string }{
-		{":networks/", "aws_mb_networks"}, {":nodes/", "aws_mb_nodes"}, {":members/", "aws_mb_members"}} {
+		{":networks/", "aws_mb_networks"}, {":nodes/", "aws_mb_nodes"}, {":members/", "aws_mb_members"},
+		{":proposals/", "aws_mb_proposals"}, {":invitations/", "aws_mb_invitations"}} {
 		account, tail, cut := strings.Cut(rest, kind.marker)
 		want := q.e.cfg.Account
-		if kind.table == "aws_mb_networks" {
+		if kind.table == "aws_mb_networks" || kind.table == "aws_mb_proposals" {
 			want = ""
 		}
 		if cut && account == want {
@@ -362,7 +373,8 @@ func (q *request) mbTagTarget(arn string) (table, id string, ok bool) {
 }
 
 // mbTagOperation serves TagResource, UntagResource and ListTagsForResource for the
-// networks, members and nodes; any other ARN falls through to the generic code.
+// networks, members, nodes, proposals and invitations; any other ARN falls
+// through to the generic code.
 func mbTagOperation(q *request) (map[string]any, error) {
 	arn, _ := q.input["ResourceArn"].(string)
 	table, id, mine := q.mbTagTarget(arn)
