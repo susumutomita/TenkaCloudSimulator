@@ -117,6 +117,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == "ssm-incidents" && (q.op.Name == "CreateResponsePlan" || q.op.Name == "UpdateResponsePlan") {
+		if err := q.incidentsPassRole(); err != nil {
+			return nil, err
+		}
+	}
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
 	}
@@ -1789,6 +1794,11 @@ func (q *request) remove() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == ssoModel {
+			if err := q.ssoDeleting(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == reModel && r.Kind == "view" {
 			// A view that is gone cannot stay the Region's default view.
 			if _, err := tx.Exec("DELETE FROM aws_resource_explorer_defaults WHERE view_arn=?", r.ARN); err != nil {
@@ -2105,6 +2115,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {
+			if _, eligible := doc["RenewalEligibility"]; eligible {
+				doc["RenewalEligibility"] = acmRenewalEligibility(doc, q.now())
+			}
 			doc["Status"] = acmStatus(doc, q.now())
 		}
 		if shapeName == "CertificateSummary" {

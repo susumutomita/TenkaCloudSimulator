@@ -8933,6 +8933,9 @@ REQUIRED_SOURCE_SCOPES['IncidentManagerRecords'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/openapi.go',
+    'test/e2e/ssm_incidents_workflow.py',
+    'test/e2e/ssm_incidents_console.cjs',
 }
 
 BASE_MODELS.add('ShieldProtectionGroups')
@@ -8997,6 +9000,10 @@ BASE_INVARIANTS['ACMCertificates'] = {
     'ExportOnlyPrivate',
     'DeleteRemovesKey',
     'RefusalFrame',
+    'RenewOnlyExported',
+    'RevokeOnlyExported',
+    'NoRenewAfterRevoke',
+    'ExportNeverRevoked',
 }
 REQUIRED_MUTANTS['ACMCertificates'] = {
     'IssueWithoutActiveAuthority',
@@ -9015,6 +9022,11 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
     'RequestAfterExplicitDeny',
     'ImportOnImplicitDeny',
     'DeleteAfterStorageFailure',
+    'RenewWithoutExport',
+    'RevokeWithoutExport',
+    'RenewFromInactiveAuthority',
+    'RenewRevokedCertificate',
+    'ExportRevokedCertificate',
 }
 REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/acm_certificates.go',
@@ -12377,6 +12389,67 @@ REQUIRED_SOURCE_SCOPES['FleetWiseVehicles'] = {
     'tools/console/src/fleetwise-campaigns.jsx',
     'tools/console/src/fleetwise-campaigns.mjs',
     'tools/console/test/fleetwise-campaigns.test.mjs',
+}
+
+BASE_MODELS.add('IdentityCenterAssignments')
+BASE_INVARIANTS['IdentityCenterAssignments'] = {
+    'TypeOK',
+    'RefusedWriteFrame',
+    'OutstandingBound',
+    'HiddenUntilCreated',
+    'DeleteAfterCreate',
+    'ListedUntilDeleted',
+    'NoAssignmentWithoutSet',
+}
+REQUIRED_MUTANTS['IdentityCenterAssignments'] = {
+    'UnboundedClock',
+    'CreateIgnoresDeny',
+    'CreateOverExistingAssignment',
+    'CreateInDeletedPermissionSet',
+    'DeleteIgnoresDeny',
+    'DeleteTwice',
+    'DeletePermissionSetIgnoresDeny',
+    'DropOutstandingLimit',
+    'ListBeforeCreationSucceeds',
+    'DeleteWhileCreating',
+    'UnlistBeforeDeletionSucceeds',
+    'DeletePermissionSetWithAssignments',
+}
+REQUIRED_SOURCE_SCOPES['IdentityCenterAssignments'] = {
+    'internal/aws/catalog/identitycenter_assignments.go',
+    'internal/aws/catalog/identitycenter_assignments_test.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/models/sso-admin.json',
+    'test/e2e/catalog_fixtures/sso-admin.json',
+    'test/e2e/identitycenter_assignments.py',
+    'formal/IdentityCenterAssignments.tla',
+    'formal/IdentityCenterAssignments.cfg',
+}
+
+BASE_MODELS.add('ResourceExplorerNativeInventory')
+BASE_INVARIANTS['ResourceExplorerNativeInventory'] = {
+    'TypeOK',
+    'Stored',
+    'RegionIsolation',
+    'NoRepeat',
+    'NoGap',
+}
+REQUIRED_MUTANTS['ResourceExplorerNativeInventory'] = {
+    'SkipNativeStores',
+    'NativeIgnoresRegion',
+    'NativeTokenLosesPosition',
+    'InventNativeResource',
+}
+REQUIRED_SOURCE_SCOPES['ResourceExplorerNativeInventory'] = {
+    'internal/aws/resource_explorer_inventory.go',
+    'internal/aws/resource_explorer_inventory_test.go',
+    'internal/aws/catalog/resource_explorer.go',
+    'internal/aws/catalog/resource_explorer_native_test.go',
+    'internal/server/resource_explorer_inventory_test.go',
+    'formal/ResourceExplorerNativeInventory.tla',
+    'formal/ResourceExplorerNativeInventory.cfg',
+    'test/e2e/resource_explorer_teams.py',
 }
 
 BASE_MODELS.add('DataZoneSubscriptions')
