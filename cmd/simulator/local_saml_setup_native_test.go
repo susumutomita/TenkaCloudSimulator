@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -53,6 +55,11 @@ func localSAMLSetupNativeClient(t *testing.T, roots *x509.CertPool, addresses ..
 
 func localSAMLSetupNativeRequest(t *testing.T, ctx context.Context, transport *http.Client, origin, token, op string, input any, originHeader string) (int, http.Header, []byte) {
 	t.Helper()
+	return localSAMLSetupSignedRequest(t, ctx, transport, origin, token, localSSOService, cognitoidp.TargetPrefix+op, input, originHeader)
+}
+
+func localSAMLSetupSignedRequest(t *testing.T, ctx context.Context, transport *http.Client, origin, token, service, target string, input any, originHeader string) (int, http.Header, []byte) {
+	t.Helper()
 	body, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -62,9 +69,9 @@ func localSAMLSetupNativeRequest(t *testing.T, ctx context.Context, transport *h
 		t.Fatal("could not construct local fixture request")
 	}
 	req.Header.Set("Content-Type", cognitoidp.JSONMediaType)
-	req.Header.Set("X-Amz-Target", cognitoidp.TargetPrefix+op)
+	req.Header.Set("X-Amz-Target", target)
 	if token != "" {
-		localSSOBootstrapSign(req, body, token, time.Now())
+		localSSOSign(req, body, token, service, time.Now())
 	}
 	if originHeader != "" {
 		req.Header.Set("Origin", originHeader)
@@ -82,10 +89,35 @@ func localSAMLSetupNativeRequest(t *testing.T, ctx context.Context, transport *h
 }
 
 func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testing.T) {
+	testLocalSAMLSetupNativeProfile(t, "Entra", "", false, "")
+}
+
+func TestLocalSAMLSetupExplicitScopesRequireExternalRegistration(t *testing.T) {
+	testLocalSAMLSetupNativeProfile(t, "team-entra", "https://127.0.0.1:18443/", true, "email openid profile files/read files/write")
+	testLocalSAMLSetupNativeProfile(t, "Entra", "", false, "openid email")
+}
+
+func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, parameters bool, clientScopes string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 38*time.Second)
+	defer cancel()
 	dir := localSAMLSetupTestRoot(t)
 	const callback = "https://127.0.0.1:18443/api/auth/callback/cognito"
 	args := localSAMLSetupTestArgs(dir, callback)
+	wantScope := "openid email"
+	if clientScopes != "" {
+		args = append(args, "--client-scopes", clientScopes)
+		wantScope = clientScopes
+	}
+	if label != "Entra" {
+		args = append(args, "--provider-name", label)
+	}
+	if logout != "" {
+		args = append(args, "--logout-url", logout)
+	}
+	if parameters {
+		args = append(args, "--parameter-store")
+	}
 	token := localSSOEntropy()
 	if err := os.WriteFile(args[1], []byte(token), 0600); err != nil {
 		t.Fatal(err)
@@ -129,7 +161,7 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 	select {
 	case notice = <-ready:
 		if err := json.Unmarshal([]byte(notice), &descriptor); err != nil || descriptor.CallbackURL != callback ||
-			descriptor.Provider != "Entra" || descriptor.Scope != "openid email" ||
+			descriptor.Provider != label || descriptor.LogoutURL != logout || descriptor.Scope != wantScope ||
 			!localSSOPoolID.MatchString(descriptor.UserPoolID) || !localSSOClientID.MatchString(descriptor.ClientID) {
 			t.Fatal("managed launcher did not report exact native setup identifiers")
 		}
@@ -138,6 +170,24 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 		t.Fatal("managed launcher exited before readiness", err)
 	case <-ctx.Done():
 		t.Fatal("managed launcher missed readiness deadline")
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(notice), &fields) != nil || fields["registered"] != nil {
+		t.Fatal("readiness must not report provider registration")
+	}
+	if clientScopes != "" {
+		if descriptor.Subject == "" || !strings.HasPrefix(descriptor.Email, "user-"+descriptor.Subject+"@tenant-") || !strings.HasSuffix(descriptor.Email, ".entra.invalid") {
+			t.Fatal("explicit scopes require the synthetic provisioning identity")
+		}
+	} else if fields["subject"] != nil || fields["email"] != nil {
+		t.Fatal("default setup published extra identity fields")
+	}
+	wantMapping := map[string]string{"email": entraidp.EmailClaimURI}
+	if slices.Contains(strings.Split(wantScope, " "), "profile") {
+		wantMapping["name"] = entraidp.NameClaimURI
+	}
+	if !maps.Equal(descriptor.AttributeMapping, wantMapping) {
+		t.Fatal("unexpected attribute mapping for client scopes")
 	}
 	entries, err := os.ReadDir(args[3])
 	if err != nil || len(entries) != 2 || entries[0].Name() != "local-ca.pem" || entries[1].Name() != "login-code" {
@@ -164,6 +214,7 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 		t.Fatal("local setup CA is unavailable")
 	}
 	transport := localSAMLSetupNativeClient(t, roots, descriptor.ManagementURL, descriptor.Issuer, descriptor.EntraMetadataURL)
+	checkLocalSAMLSetupParameters(t, ctx, transport, descriptor, token, parameters)
 	issuer, _ := url.Parse(descriptor.Issuer)
 	hostedRoot := issuer.Scheme + "://" + issuer.Host
 	management, _ := url.Parse(descriptor.ManagementURL)
@@ -204,11 +255,6 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 		native(op, input, &body)
 		return localSAMLSetupWitnessRequireClient(t, op, body, want)
 	}
-	stored := clientReply("DescribeUserPoolClient", read, localSAMLSetupWitnessDormant(descriptor))
-	identity := map[string]any{"UserPoolId": descriptor.UserPoolID, "ProviderName": descriptor.Provider}
-	if status, hdr, _ := localSAMLSetupNativeRequest(t, ctx, transport, descriptor.ManagementURL, token, "DescribeIdentityProvider", identity, ""); status != http.StatusBadRequest || hdr.Get("X-Amzn-ErrorType") != "ResourceNotFoundException" {
-		t.Fatal("launcher already saved a provider or returned the wrong absence", status)
-	}
 	begin := func(dormant bool) {
 		t.Helper()
 		q := url.Values{
@@ -238,48 +284,73 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 			t.Fatal("the same client did not enter the real signed Entra flow")
 		}
 	}
+	defer func() {
+		stop()
+		if _, err := os.Stat(args[3]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("native fixture directory not cleaned")
+		}
+		if b, err := os.ReadFile(args[1]); err != nil || string(b) != token {
+			t.Fatal("cleanup changed existing operator token")
+		}
+		if b, err := os.ReadFile(ordinaryPath); err != nil || !bytes.Equal(b, ordinaryBefore) {
+			t.Fatal("managed setup changed the existing ordinary SQLite database", err)
+		}
+	}()
+	want := localSAMLSetupWitnessDormant(descriptor)
+	want.Scopes = strings.Split(wantScope, " ")
+	stored := clientReply("DescribeUserPoolClient", read, want)
+	identity := map[string]any{"UserPoolId": descriptor.UserPoolID, "ProviderName": descriptor.Provider}
+	if status, hdr, _ := localSAMLSetupNativeRequest(t, ctx, transport, descriptor.ManagementURL, token, "DescribeIdentityProvider", identity, ""); status != http.StatusBadRequest || hdr.Get("X-Amzn-ErrorType") != "ResourceNotFoundException" {
+		t.Fatal("launcher already saved a provider or returned the wrong absence", status)
+	}
 	begin(true)
 	metadata, err := localSSOGet(ctx, transport, descriptor.EntraMetadataURL)
 	if err != nil || len(metadata) == 0 {
 		t.Fatal("actual local IdP metadata unavailable")
 	}
+	details := map[string]string{"MetadataFile": string(metadata)}
+	if logout != "" {
+		details["IDPSignout"] = "true"
+	}
 	native("CreateIdentityProvider", map[string]any{
 		"UserPoolId": descriptor.UserPoolID, "ProviderName": descriptor.Provider, "ProviderType": "SAML",
-		"AttributeMapping": descriptor.AttributeMapping, "ProviderDetails": map[string]string{"MetadataFile": string(metadata)},
+		"AttributeMapping": descriptor.AttributeMapping, "ProviderDetails": details,
 	}, nil)
 	var providerSaved struct {
 		IdentityProvider struct {
-			ProviderName    string
-			ProviderDetails map[string]string
+			UserPoolID                        string `json:"UserPoolId"`
+			ProviderName, ProviderType        string
+			ProviderDetails, AttributeMapping map[string]string
 		}
 	}
 	native("DescribeIdentityProvider", identity, &providerSaved)
-	location, err := url.Parse(providerSaved.IdentityProvider.ProviderDetails["SSORedirectBindingURI"])
-	if err != nil || providerSaved.IdentityProvider.ProviderName != descriptor.Provider || location.Host != provider.Host {
+	saved := providerSaved.IdentityProvider
+	tenant, _, found := strings.Cut(descriptor.EntraMetadataURL, "/federationmetadata/")
+	wantDetails := map[string]string{"SSORedirectBindingURI": tenant + "/saml2", "IDPInit": "false", "IDPSignout": "false"}
+	if logout != "" {
+		wantDetails["IDPSignout"] = "true"
+		wantDetails["SLORedirectBindingURI"] = tenant + "/saml2/logout"
+	}
+	if !found || saved.UserPoolID != descriptor.UserPoolID || saved.ProviderName != descriptor.Provider ||
+		saved.ProviderType != "SAML" || !maps.Equal(saved.AttributeMapping, wantMapping) || !maps.Equal(saved.ProviderDetails, wantDetails) {
 		t.Fatal("saved native IdP did not read back the real local fixture")
 	}
 	begin(true)
 	clientReply("DescribeUserPoolClient", read, stored)
 	attached := stored
 	attached.Providers = []string{descriptor.Provider}
-	clientReply("UpdateUserPoolClient", map[string]any{
+	update := map[string]any{
 		"UserPoolId": descriptor.UserPoolID, "ClientId": descriptor.ClientID, "ClientName": stored.Name,
 		"AllowedOAuthFlowsUserPoolClient": stored.OAuth, "AllowedOAuthFlows": stored.Flows,
 		"AllowedOAuthScopes": stored.Scopes, "CallbackURLs": stored.Callbacks,
 		"SupportedIdentityProviders": attached.Providers,
-	}, attached)
+	}
+	if logout != "" {
+		update["LogoutURLs"] = stored.LogoutURLs
+	}
+	clientReply("UpdateUserPoolClient", update, attached)
 	clientReply("DescribeUserPoolClient", read, attached)
 	begin(false)
-	stop()
-	if _, err := os.Stat(args[3]); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("native fixture directory not cleaned")
-	}
-	if b, err := os.ReadFile(args[1]); err != nil || string(b) != token {
-		t.Fatal("cleanup changed existing operator token")
-	}
-	if b, err := os.ReadFile(ordinaryPath); err != nil || !bytes.Equal(b, ordinaryBefore) {
-		t.Fatal("managed setup changed the existing ordinary SQLite database", err)
-	}
 	t.Log("managed native setup: dormant and saved-only login refused; manual native provider and same-ID attach accepted; exact signed hosted redirect; credential separation and cleanup passed")
 }
 
@@ -341,7 +412,7 @@ func TestLocalSAMLSetupOldNativeBackendRefusesDormantClient(t *testing.T) {
 		}
 		return json.Unmarshal(out, output)
 	}
-	pool, client, err := localSAMLSetupBootstrap(ctx, oldNative, "https://127.0.0.1:18443/callback")
+	pool, client, err := localSAMLSetupBootstrap(ctx, oldNative, "https://127.0.0.1:18443/callback", nil)
 	if err == nil || pool != "" || client != "" || !slices.Equal(attempted, []string{"CreateUserPool", "CreateUserPoolClient"}) {
 		t.Fatal("launcher bootstrap published identifiers, fell back or attempted an IdP write")
 	}

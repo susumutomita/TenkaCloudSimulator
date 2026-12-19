@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
+  "base_sha": "5ca9a673dcaf668e64bbbd8882c4cd71b07f9a26",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "579fdf8f9502885d63a22b882179c1c951f8e2d31dd542f9780d2a6f9ef49e01",
+      "sha256": "c0b10d7924f3d0175ac9b606aff4b9fa05e6adcca07bc940b83b08217ad7b761",
       "disposition": "documentation",
       "reason": "#206: Says that Resource Explorer search includes the native stores.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "08a0f4c5d7a94fb6260e44cfef2c21fc15efd0a1ea3547d45926c1ff34fdc05a",
+      "sha256": "293387f658fa43860f2bb634816b6ef44412ea4fbd2b0e6df8ed4471205aa20a",
       "disposition": "documentation",
       "reason": "#206: Regenerated service table with the new Resource Explorer Bounds.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "315f4dca53d3ef3f1948e2a5db135c55f8c6de1b0f602044af66cddd43c296a1",
+      "sha256": "c12bb203c32024502f1bfb1ac0734ac29b95521662f33aa692e496e0c7faff16",
       "disposition": "documentation",
       "reason": "#206: One Japanese paragraph on reading native stores in Resource Explorer search.",
       "models": []
@@ -70,14 +70,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "3eb3ba0c2f89354b34ba5ac797f0d76d86a641693d00b8a0fc7e0da3b4a72f1a",
+      "sha256": "15693aa30d6f7f5d7a3280253d350282152dea2eae5232071f8981d25d2ec935",
       "disposition": "formal-infrastructure",
       "reason": "#206: Registers ResourceExplorerNativeInventory with its properties, limits, scope and mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "dc7b94b8dd5706d244cff481b994b417ea8a4ec6ba8a7cf3a31bf3be07de2c85",
+      "sha256": "01db09d8953b9b5506b2839d2175ed434f9ab9b972b0fa8b98d6bfb925e4ff1e",
       "disposition": "modeled",
       "reason": "#206: Adds the ResourceExplorerInventory hook to Config; no behaviour change for other services.",
       "models": [
@@ -1159,7 +1159,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "637cc9e7ad363b5a90a25270edbc52472dcd09a4e6a9479b4ce10b8074a0c6b5",
+      "sha256": "4d8eff0f0fd7ba679835c816c1b6b6d36ff292a7d9d6b6ce8d0d12783ad2e511",
       "disposition": "modeled",
       "reason": "#206: Makes X-Simulator-Service required with a default for resource-explorer-2 and gives Search and ListResources accepted examples, so Scalar Send routes to the service; other services unchanged.",
       "models": [
@@ -1364,7 +1364,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "03e396337804c2b165f8986deb85e6d2e43239f980f2cff5d2249a19f08d76b0",
+      "sha256": "8c699f79c928db39b07ed9acd46ef2da1496f09b47d24fe3d0a99025a48765a7",
       "disposition": "modeled",
       "reason": "#206: Updates the Resource Explorer Bounds for the native stores, the token and the operations kept at 501.",
       "models": [
@@ -1649,7 +1649,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "47ef4b9faee51948f679b2f41fda35813a9c09dcf9bf3141382f44442c15a454",
+      "sha256": "18e26989b60dfd83def99b68b99e9584ff84a98eb683e42757088dee05ee860f",
       "disposition": "modeled",
       "reason": "#206: Wires the native inventory into the catalog engine; one added line.",
       "models": [
@@ -3091,7 +3091,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "f1c743000b036d53b0f83a5f63aef291cf6796e4d7a1edee5ffccfd91df7bd21",
+      "sha256": "b8a9fc476eef45928d0be6d155be38fd70976c65737b050805258d0377a6f70c",
       "disposition": "modeled",
       "reason": "#206: Rebuilt console bundle with the new example query of the search panel.",
       "models": [
@@ -4543,14 +4543,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8e240cba0355c1708e5fa9f7345d6f5163aa6b01d7700efcdebc66e9bd9e0180",
+      "sha256": "d27313572a14dc5bf9cda711b5bec2fda95d10a42c46846adc80bba16ae668f4",
       "disposition": "formal-infrastructure",
       "reason": "#206: Adds the base invariants, required mutants and source scope of ResourceExplorerNativeInventory; no other model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "fcac206d037b1f39f72163905668d5a98061563fc3b62d140c91d560fbf4bc14",
+      "sha256": "b0b9ff555f69ee21735faa9cea239aa23899c5ad31bca3984ebe8a9a98abf4d3",
       "disposition": "formal-infrastructure",
       "reason": "#206: Adds ResourceExplorerNativeInventory to the expected registry ids.",
       "models": []
@@ -4601,7 +4601,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "9ca3512b86417d9b6bed70d3fcddb0ef0e14c70ad8c310938702c687f22f2e58",
+      "sha256": "3148b9e175ba21a81536d969cc55a5531d411d246655bce510940f5bee8635be",
       "disposition": "modeled",
       "reason": "#206: Rebuilt bundle digests.",
       "models": [
@@ -5324,7 +5324,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "d84dec279dd90e6b014ede2dafa8c2dc0f91bf50f01fac752a7b4a2c11d7cc62",
+      "sha256": "b8a8fd8483f8a3d770913f093c108d6ad90de028fcef490225a1d997b77e06a3",
       "disposition": "modeled",
       "reason": "#206: Rebuilt bundle inputs.",
       "models": [

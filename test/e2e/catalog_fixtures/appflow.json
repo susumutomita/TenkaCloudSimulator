@@ -7,6 +7,18 @@
   {"op": "update_flow", "args": {"flowName": "fixture-copy", "description": "fixture nightly", "triggerConfig": {"triggerType": "Scheduled", "triggerProperties": {"Scheduled": {"scheduleExpression": "rate(1days)"}}}, "sourceFlowConfig": {"connectorType": "S3", "sourceConnectorProperties": {"S3": {"bucketName": "fixture-source"}}}, "destinationFlowConfigList": [{"connectorType": "S3", "destinationConnectorProperties": {"S3": {"bucketName": "fixture-target"}}}], "tasks": [{"taskType": "Map_all", "sourceFields": [], "connectorOperator": {"S3": "NO_OP"}}]}, "expect": {"flowStatus": "Active"}},
   {"op": "update_flow", "args": {"flowName": "fixture-copy", "description": "not persisted", "triggerConfig": {"triggerType": "OnDemand", "triggerProperties": {"Scheduled": {"scheduleExpression": "rate(5 minutes)"}}}, "sourceFlowConfig": {"connectorType": "S3", "sourceConnectorProperties": {"S3": {"bucketName": "fixture-source"}}}, "destinationFlowConfigList": [{"connectorType": "S3", "destinationConnectorProperties": {"S3": {"bucketName": "fixture-target"}}}], "tasks": [{"taskType": "Map_all", "sourceFields": [], "connectorOperator": {"S3": "NO_OP"}}]}, "error": "ValidationException", "status": 400},
   {"op": "describe_flow", "args": {"flowName": "fixture-copy"}, "expect": {"description": "fixture nightly", "triggerConfig.triggerType": "Scheduled", "triggerConfig.triggerProperties.Scheduled.scheduleExpression": "rate(1days)"}},
+  {"op": "start_flow", "args": {"flowName": "fixture-copy"}, "error": "ConflictException", "status": 409},
+  {"op": "start_flow", "args": {"flowName": "fixture-missing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "describe_flow_execution_records", "args": {"flowName": "fixture-copy"}, "expect": {"flowExecutions#count": 0}},
+  {"op": "describe_flow_execution_records", "args": {"flowName": "fixture-missing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-run-source"}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-run-target"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-run-source", "Key": "in/a.json", "Body": "{}"}},
+  {"op": "create_flow", "args": {"flowName": "fixture-run", "triggerConfig": {"triggerType": "OnDemand"}, "sourceFlowConfig": {"connectorType": "S3", "sourceConnectorProperties": {"S3": {"bucketName": "fixture-run-source", "bucketPrefix": "in/", "s3InputFormatConfig": {"s3InputFileType": "JSON"}}}}, "destinationFlowConfigList": [{"connectorType": "S3", "destinationConnectorProperties": {"S3": {"bucketName": "fixture-run-target", "bucketPrefix": "out/", "s3OutputFormatConfig": {"fileType": "JSON"}}}}], "tasks": [{"taskType": "Map_all", "sourceFields": [], "connectorOperator": {"S3": "NO_OP"}}]}},
+  {"op": "start_flow", "args": {"flowName": "fixture-run", "clientToken": "fixture-token"}, "save": {"execution": "executionId"}, "expect": {"flowStatus": "Active"}},
+  {"op": "start_flow", "args": {"flowName": "fixture-run", "clientToken": "fixture-token"}, "expect": {"executionId": "${execution}"}},
+  {"client": "s3", "op": "get_object", "args": {"Bucket": "fixture-run-target", "Key": "out/a.json"}},
+  {"op": "describe_flow_execution_records", "args": {"flowName": "fixture-run"}, "expect": {"flowExecutions#count": 1, "flowExecutions[0].executionId": "${execution}", "flowExecutions[0].executionStatus": "Successful"}},
   {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
@@ -18,10 +30,16 @@
   {"op": "list_flows", "args": {}, "expect": {"flows#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_flow", "args": {"flowName": "fixture-copy"}, "expect": {"description": "fixture nightly", "triggerConfig.triggerType": "Scheduled"}}
+  {"op": "describe_flow", "args": {"flowName": "fixture-copy"}, "expect": {"description": "fixture nightly", "triggerConfig.triggerType": "Scheduled"}},
+  {"op": "describe_flow_execution_records", "args": {"flowName": "fixture-run"}, "expect": {"flowExecutions#count": 1, "flowExecutions[0].executionId": "${execution}"}}
  ],
  "cleanup": [
   {"op": "delete_flow", "args": {"flowName": "fixture-copy", "forceDelete": true}},
+  {"op": "delete_flow", "args": {"flowName": "fixture-run"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-run-source", "Key": "in/a.json"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-run-target", "Key": "out/a.json"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-run-source"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-run-target"}},
   {"op": "list_flows", "args": {}, "expect": {"flows#count": 0}}
  ]
 }

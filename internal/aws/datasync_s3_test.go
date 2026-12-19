@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
@@ -178,5 +179,70 @@ func TestDataSyncBridgeReportsStorageFaultsAsFaultsNotRefusals(t *testing.T) {
 	}
 	if _, err := b.List(ctx, tx, "src", "", 1); refusal(err) {
 		t.Fatalf("object list fault: %v", err)
+	}
+}
+
+func TestDataSyncBridgeMatchesPrefixBytesAndRefusesKeysS3Refuses(t *testing.T) {
+	state, s3 := s3TestState(t)
+	ctx := context.Background()
+	for _, bucket := range []string{"src", "dst"} {
+		if err := s3.Create(bucket, "us-east-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A subdirectory may hold any space separator (\p{Zs}): "a\u00a0/" is four
+	// bytes but three characters, and "a\u3000/" five bytes.
+	for key, data := range map[string]string{"a\u00a0/x": "nbsp", "a\u3000/y": "ideographic", "a /z": "space", "a\u00a0": "bare"} {
+		if _, err := s3.Put("src", key, "text/plain", []byte(data), "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := state.Database().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	b := LocalDataSyncS3
+	for prefix, want := range map[string][]string{
+		"a\u00a0/": {"a\u00a0/x"}, "a\u3000/": {"a\u3000/y"}, "a /": {"a /z"},
+		"a\u00a0": {"a\u00a0", "a\u00a0/x"}, "a": {"a /z", "a\u00a0", "a\u00a0/x", "a\u3000/y"},
+	} {
+		listed, err := b.List(ctx, tx, "src", prefix, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := make([]string, len(listed))
+		for i, o := range listed {
+			keys[i] = o.Key
+		}
+		if strings.Join(keys, "|") != strings.Join(want, "|") {
+			t.Fatalf("prefix %q listed %q, want %q", prefix, keys, want)
+		}
+	}
+	// A destination key the S3 handlers would refuse is not written.
+	for _, key := range []string{strings.Repeat("k", 1025), "copy/" + strings.Repeat("\u3000", 340)} {
+		if err := b.Write(ctx, tx, "dst", key, "text/plain", "STANDARD", []byte("x")); !errors.Is(err, catalog.ErrDataSyncKeyInvalid) {
+			t.Fatalf("a key of %d bytes: %v", len(key), err)
+		}
+	}
+	edge := strings.Repeat("k", 1024)
+	if err := b.Write(ctx, tx, "dst", edge, "text/plain", "STANDARD", []byte("x")); err != nil {
+		t.Fatalf("a key of 1024 bytes: %v", err)
+	}
+	var stored []string
+	rows, err := tx.Query("SELECT key FROM aws_s3_versions WHERE bucket='dst'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			t.Fatal(err)
+		}
+		stored = append(stored, key)
+	}
+	if err := rows.Err(); err != nil || len(stored) != 1 || stored[0] != edge {
+		t.Fatalf("stored keys %d %v", len(stored), err)
 	}
 }
