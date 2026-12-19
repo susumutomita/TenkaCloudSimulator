@@ -60,6 +60,7 @@ func TestEC2SecurityGroupsConsoleCapability(t *testing.T) {
 				want["internetGatewayTagMutationProfile"] = "single-native-internet-gateway"
 				want["routeTableTagMutationProfile"] = "single-native-custom-route-table"
 				want["securityGroupTagMutationProfile"] = "single-native-security-group"
+				want["networkAclAssociationProfile"] = "single-native-ipv4-subnet-config-only"
 				want["routeTableLifecycle"] = []string{"DescribeRouteTables", "CreateRouteTable", "DeleteRouteTable"}
 				want["routeTableAssociationLifecycle"] = []string{"DescribeRouteTables", "DescribeSubnets", "AssociateRouteTable", "DisassociateRouteTable"}
 				want["routeTableAssociationReplacement"] = "ReplaceRouteTableAssociation"

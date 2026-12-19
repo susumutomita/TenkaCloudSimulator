@@ -1,5 +1,6 @@
 {
  "client": "iotfleetwise",
+ "denied_status": 400,
  "steps": [
   {
    "op": "create_signal_catalog",
@@ -10,6 +11,26 @@
      {
       "Key": "team",
       "Value": "a"
+     }
+    ],
+    "nodes": [
+     {
+      "branch": {
+       "fullyQualifiedName": "Vehicle"
+      }
+     },
+     {
+      "sensor": {
+       "fullyQualifiedName": "Vehicle.Speed",
+       "dataType": "DOUBLE",
+       "unit": "km/h"
+      }
+     },
+     {
+      "attribute": {
+       "fullyQualifiedName": "Vehicle.Make",
+       "dataType": "STRING"
+      }
      }
     ]
    },
@@ -26,7 +47,8 @@
     "name": "vehicle-signals"
    },
    "expect": {
-    "nodeCounts.totalNodes": 0,
+    "nodeCounts.totalNodes": 3,
+    "nodeCounts.totalSensors": 1,
     "description": "Base"
    }
   },
@@ -41,7 +63,16 @@
    "op": "update_signal_catalog",
    "args": {
     "name": "vehicle-signals",
-    "description": "Base signals"
+    "description": "Base signals",
+    "nodesToAdd": [
+     {
+      "sensor": {
+       "fullyQualifiedName": "Vehicle.Rpm",
+       "dataType": "DOUBLE",
+       "unit": "rpm"
+      }
+     }
+    ]
    },
    "expect": {
     "arn": "${catalog}"
@@ -134,11 +165,391 @@
    }
   },
   {
+   "op": "list_signal_catalog_nodes",
+   "args": {
+    "name": "vehicle-signals",
+    "signalNodeType": "SENSOR"
+   },
+   "expect": {
+    "nodes#count": 2
+   }
+  },
+  {
+   "op": "create_model_manifest",
+   "args": {
+    "name": "sedan",
+    "signalCatalogArn": "${catalog}",
+    "nodes": [
+     "Vehicle.Speed",
+     "Vehicle.Rpm",
+     "Vehicle.Make"
+    ]
+   },
+   "save": {
+    "model": "arn"
+   }
+  },
+  {
+   "op": "get_model_manifest",
+   "args": {
+    "name": "sedan"
+   },
+   "expect": {
+    "status": "DRAFT"
+   }
+  },
+  {
+   "op": "list_model_manifest_nodes",
+   "args": {
+    "name": "sedan"
+   },
+   "expect": {
+    "nodes#count": 3
+   }
+  },
+  {
+   "op": "update_model_manifest",
+   "args": {
+    "name": "sedan",
+    "status": "ACTIVE"
+   },
+   "expect": {
+    "name": "sedan"
+   }
+  },
+  {
+   "op": "list_model_manifests",
+   "args": {
+    "signalCatalogArn": "${catalog}"
+   },
+   "expect": {
+    "summaries[0].status": "ACTIVE"
+   }
+  },
+  {
+   "op": "create_decoder_manifest",
+   "args": {
+    "name": "sedan-can",
+    "modelManifestArn": "${model}",
+    "networkInterfaces": [
+     {
+      "interfaceId": "can0",
+      "type": "CAN_INTERFACE",
+      "canInterface": {
+       "name": "can0"
+      }
+     }
+    ],
+    "signalDecoders": [
+     {
+      "fullyQualifiedName": "Vehicle.Speed",
+      "type": "CAN_SIGNAL",
+      "interfaceId": "can0",
+      "canSignal": {
+       "messageId": 256,
+       "isBigEndian": false,
+       "isSigned": false,
+       "startBit": 0,
+       "offset": 0,
+       "factor": 1,
+       "length": 8
+      }
+     }
+    ]
+   },
+   "save": {
+    "decoder": "arn"
+   }
+  },
+  {
+   "op": "update_decoder_manifest",
+   "args": {
+    "name": "sedan-can",
+    "status": "ACTIVE"
+   },
+   "error": "DecoderManifestValidationException",
+   "status": 400
+  },
+  {
+   "op": "update_decoder_manifest",
+   "args": {
+    "name": "sedan-can",
+    "signalDecodersToAdd": [
+     {
+      "fullyQualifiedName": "Vehicle.Rpm",
+      "type": "CAN_SIGNAL",
+      "interfaceId": "can0",
+      "canSignal": {
+       "messageId": 257,
+       "isBigEndian": false,
+       "isSigned": false,
+       "startBit": 0,
+       "offset": 0,
+       "factor": 1,
+       "length": 8
+      }
+     }
+    ],
+    "status": "ACTIVE"
+   }
+  },
+  {
+   "op": "get_decoder_manifest",
+   "args": {
+    "name": "sedan-can"
+   },
+   "expect": {
+    "status": "ACTIVE",
+    "modelManifestArn": "${model}"
+   }
+  },
+  {
+   "op": "list_decoder_manifests",
+   "args": {
+    "modelManifestArn": "${model}"
+   },
+   "expect": {
+    "summaries#count": 1
+   }
+  },
+  {
+   "op": "list_decoder_manifest_signals",
+   "args": {
+    "name": "sedan-can"
+   },
+   "expect": {
+    "signalDecoders#count": 2
+   }
+  },
+  {
+   "op": "list_decoder_manifest_network_interfaces",
+   "args": {
+    "name": "sedan-can"
+   },
+   "expect": {
+    "networkInterfaces[0].interfaceId": "can0"
+   }
+  },
+  {
    "op": "create_vehicle",
    "args": {
-    "vehicleName": "car",
-    "modelManifestArn": "arn:aws:iotfleetwise:us-east-1:000000000000:model-manifest/m",
-    "decoderManifestArn": "arn:aws:iotfleetwise:us-east-1:000000000000:decoder-manifest/d"
+    "vehicleName": "car-1",
+    "modelManifestArn": "${model}",
+    "decoderManifestArn": "${decoder}",
+    "attributes": {
+     "Vehicle.Make": "Example"
+    }
+   },
+   "expect": {
+    "thingArn": "arn:aws:iot:us-east-1:000000000000:thing/car-1"
+   }
+  },
+  {
+   "op": "get_vehicle",
+   "args": {
+    "vehicleName": "car-1"
+   },
+   "expect": {
+    "attributes[\"Vehicle.Make\"]": "Example"
+   }
+  },
+  {
+   "op": "update_vehicle",
+   "args": {
+    "vehicleName": "car-1",
+    "attributes": {
+     "Vehicle.Make": "Other"
+    },
+    "attributeUpdateMode": "Overwrite"
+   }
+  },
+  {
+   "op": "list_vehicles",
+   "args": {
+    "modelManifestArn": "${model}"
+   },
+   "expect": {
+    "vehicleSummaries#count": 1
+   }
+  },
+  {
+   "op": "associate_vehicle_fleet",
+   "args": {
+    "vehicleName": "car-1",
+    "fleetId": "fleet-a"
+   }
+  },
+  {
+   "op": "list_vehicles_in_fleet",
+   "args": {
+    "fleetId": "fleet-a"
+   },
+   "expect": {
+    "vehicles": [
+     "car-1"
+    ]
+   }
+  },
+  {
+   "op": "list_fleets_for_vehicle",
+   "args": {
+    "vehicleName": "car-1"
+   },
+   "expect": {
+    "fleets": [
+     "fleet-a"
+    ]
+   }
+  },
+  {
+   "op": "create_campaign",
+   "args": {
+    "name": "speeding",
+    "signalCatalogArn": "${catalog}",
+    "targetArn": "${fleet}",
+    "collectionScheme": {
+     "timeBasedCollectionScheme": {
+      "periodMs": 10000
+     }
+    },
+    "signalsToCollect": [
+     {
+      "name": "Vehicle.Speed"
+     }
+    ],
+    "dataDestinationConfigs": [
+     {
+      "s3Config": {
+       "bucketArn": "arn:aws:s3:::fleet-telemetry"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "arn": "arn:aws:iotfleetwise:us-east-1:000000000000:campaign/speeding"
+   }
+  },
+  {
+   "op": "get_campaign",
+   "args": {
+    "name": "speeding"
+   },
+   "expect": {
+    "status": "WAITING_FOR_APPROVAL",
+    "compression": "SNAPPY"
+   }
+  },
+  {
+   "op": "get_vehicle_status",
+   "args": {
+    "vehicleName": "car-1"
+   },
+   "expect": {
+    "campaigns[0].status": "CREATED"
+   }
+  },
+  {
+   "op": "update_campaign",
+   "args": {
+    "name": "speeding",
+    "action": "APPROVE"
+   },
+   "expect": {
+    "status": "RUNNING"
+   }
+  },
+  {
+   "op": "update_campaign",
+   "args": {
+    "name": "speeding",
+    "action": "RESUME"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "list_campaigns",
+   "args": {
+    "status": "RUNNING"
+   },
+   "expect": {
+    "campaignSummaries#count": 1
+   }
+  },
+  {
+   "op": "create_campaign",
+   "args": {
+    "name": "other",
+    "signalCatalogArn": "${catalog}",
+    "targetArn": "${fleet}",
+    "collectionScheme": {
+     "timeBasedCollectionScheme": {
+      "periodMs": 10000
+     }
+    },
+    "signalsToCollect": [
+     {
+      "name": "Vehicle.Gone"
+     }
+    ],
+    "dataDestinationConfigs": [
+     {
+      "s3Config": {
+       "bucketArn": "arn:aws:s3:::fleet-telemetry"
+      }
+     }
+    ]
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "delete_fleet",
+   "args": {
+    "fleetId": "fleet-a"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "delete_decoder_manifest",
+   "args": {
+    "name": "sedan-can"
+   },
+   "error": "ConflictException",
+   "status": 400
+  },
+  {
+   "op": "disassociate_vehicle_fleet",
+   "args": {
+    "vehicleName": "car-1",
+    "fleetId": "fleet-a"
+   }
+  },
+  {
+   "op": "delete_vehicle",
+   "args": {
+    "vehicleName": "car-1"
+   },
+   "expect": {
+    "vehicleName": "car-1"
+   }
+  },
+  {
+   "client": "iot",
+   "op": "delete_thing",
+   "args": {
+    "thingName": "car-1"
+   }
+  },
+  {
+   "op": "create_state_template",
+   "args": {
+    "name": "st",
+    "signalCatalogArn": "${catalog}",
+    "stateTemplateProperties": [
+     "Vehicle.Speed"
+    ]
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -165,6 +576,13 @@
    "expect": {
     "fleetSummaries#count": 0
    }
+  },
+  {
+   "op": "list_campaigns",
+   "args": {},
+   "expect": {
+    "campaignSummaries#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -176,9 +594,58 @@
    "expect": {
     "description": "Fleet A"
    }
+  },
+  {
+   "op": "get_campaign",
+   "args": {
+    "name": "speeding"
+   },
+   "expect": {
+    "status": "RUNNING"
+   }
+  },
+  {
+   "op": "list_decoder_manifest_signals",
+   "args": {
+    "name": "sedan-can"
+   },
+   "expect": {
+    "signalDecoders#count": 2
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "update_campaign",
+   "args": {
+    "name": "speeding",
+    "action": "SUSPEND"
+   },
+   "expect": {
+    "status": "SUSPENDED"
+   }
+  },
+  {
+   "op": "delete_campaign",
+   "args": {
+    "name": "speeding"
+   },
+   "expect": {
+    "name": "speeding"
+   }
+  },
+  {
+   "op": "delete_decoder_manifest",
+   "args": {
+    "name": "sedan-can"
+   }
+  },
+  {
+   "op": "delete_model_manifest",
+   "args": {
+    "name": "sedan"
+   }
+  },
   {
    "op": "delete_fleet",
    "args": {

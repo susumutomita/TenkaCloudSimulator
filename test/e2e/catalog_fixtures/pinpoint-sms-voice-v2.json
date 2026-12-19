@@ -1,5 +1,6 @@
 {
  "client": "pinpoint-sms-voice-v2",
+ "denied_status": 400,
  "steps": [
   {"op": "create_configuration_set", "args": {"ConfigurationSetName": "alerts", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"set": "ConfigurationSetArn"}, "expect": {"ConfigurationSetName": "alerts", "Tags[0].Key": "team"}},
   {"op": "describe_configuration_sets", "args": {"ConfigurationSetNames": ["alerts"]}, "expect": {"ConfigurationSets#count": 1, "ConfigurationSets[0].ConfigurationSetArn": "${set}", "ConfigurationSets[0].EventDestinations#count": 0}},
@@ -8,19 +9,46 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${list}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "untag_resource", "args": {"ResourceArn": "${set}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${list}"}, "expect": {"Tags#count": 1, "Tags[0].Value": "dev"}},
-  {"op": "send_text_message", "args": {"DestinationPhoneNumber": "+15555550100", "MessageBody": "hello"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "request_sender_id", "args": {"SenderId": "Shop", "IsoCountryCode": "AT", "MessageTypes": ["TRANSACTIONAL"], "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"sender": "SenderIdArn"}, "expect": {"SenderId": "Shop", "IsoCountryCode": "AT", "MonthlyLeasingPrice": "0.00", "Registered": false, "DeletionProtectionEnabled": false, "MessageTypes#count": 1, "Tags[0].Key": "team"}},
+  {"op": "request_sender_id", "args": {"SenderId": "Second", "IsoCountryCode": "AT", "MessageTypes": ["TRANSACTIONAL", "PROMOTIONAL"]}, "save": {"second": "SenderIdArn"}},
+  {"op": "describe_sender_ids", "args": {"SenderIds": [{"SenderId": "Shop", "IsoCountryCode": "AT"}]}, "expect": {"SenderIds#count": 1, "SenderIds[0].SenderIdArn": "${sender}"}},
+  {"op": "create_pool", "args": {"OriginationIdentity": "${sender}", "IsoCountryCode": "AT", "MessageType": "TRANSACTIONAL"}, "save": {"pool": "PoolId", "poolArn": "PoolArn"}, "expect": {"Status": "ACTIVE", "MessageType": "TRANSACTIONAL", "OptOutListName": "Default", "TwoWayEnabled": false, "SharedRoutesEnabled": false}},
+  {"op": "associate_origination_identity", "args": {"PoolId": "${pool}", "OriginationIdentity": "Second", "IsoCountryCode": "AT"}, "expect": {"PoolArn": "${poolArn}", "OriginationIdentityArn": "${second}", "OriginationIdentity": "Second", "IsoCountryCode": "AT"}},
+  {"op": "describe_pools", "args": {"PoolIds": ["${poolArn}"]}, "expect": {"Pools#count": 1, "Pools[0].PoolId": "${pool}", "Pools[0].Status": "ACTIVE"}},
+  {"op": "list_pool_origination_identities", "args": {"PoolId": "${pool}", "MaxResults": 1}, "expect": {"OriginationIdentities#count": 1, "OriginationIdentities[0].OriginationIdentityArn": "${sender}", "OriginationIdentities[0].NumberCapabilities[0]": "SMS"}},
+  {"op": "tag_resource", "args": {"ResourceArn": "${poolArn}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${poolArn}"}, "expect": {"Tags#count": 1}},
+  {"op": "send_text_message", "args": {"DestinationPhoneNumber": "+43676800442031", "OriginationIdentity": "${pool}", "MessageBody": "hello", "ConfigurationSetName": "alerts", "MessageFeedbackEnabled": true}, "save": {"message": "MessageId"}},
+  {"op": "put_message_feedback", "args": {"MessageId": "${message}", "MessageFeedbackStatus": "RECEIVED"}, "expect": {"MessageId": "${message}", "MessageFeedbackStatus": "RECEIVED"}},
+  {"op": "send_text_message", "args": {"DestinationPhoneNumber": "+43676800442032", "OriginationIdentity": "Shop", "MessageBody": "fails locally"}, "save": {"plain": "MessageId"}},
+  {"op": "put_message_feedback", "args": {"MessageId": "${plain}", "MessageFeedbackStatus": "FAILED"}, "error": "ResourceNotFoundException"},
+  {"op": "send_text_message", "args": {"DestinationPhoneNumber": "+15555550100", "OriginationIdentity": "Shop", "MessageBody": "hello"}, "error": "ValidationException"},
+  {"op": "send_text_message", "args": {"DestinationPhoneNumber": "+14254147755", "OriginationIdentity": "${pool}", "MessageBody": "hello"}, "error": "ConflictException"},
+  {"op": "release_sender_id", "args": {"SenderId": "Shop", "IsoCountryCode": "AT"}, "error": "ConflictException"},
+  {"op": "request_sender_id", "args": {"SenderId": "Shop", "IsoCountryCode": "US"}, "error": "ValidationException"},
+  {"op": "send_voice_message", "args": {"DestinationPhoneNumber": "+43676800442031", "OriginationIdentity": "Shop"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_configuration_sets", "args": {"ConfigurationSetNames": ["missing"]}, "error": "ResourceNotFoundException"},
   {"op": "create_opt_out_list", "args": {"OptOutListName": "Default"}, "error": "ValidationException"}
  ],
  "isolation": [
-  {"op": "describe_configuration_sets", "args": {}, "expect": {"ConfigurationSets#count": 0}}
+  {"op": "describe_configuration_sets", "args": {}, "expect": {"ConfigurationSets#count": 0}},
+  {"op": "describe_sender_ids", "args": {}, "expect": {"SenderIds#count": 0}},
+  {"op": "describe_pools", "args": {}, "expect": {"Pools#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_opt_out_lists", "args": {"OptOutListNames": ["marketing"]}, "expect": {"OptOutLists[0].OptOutListArn": "${list}"}}
+  {"op": "describe_opt_out_lists", "args": {"OptOutListNames": ["marketing"]}, "expect": {"OptOutLists[0].OptOutListArn": "${list}"}},
+  {"op": "list_pool_origination_identities", "args": {"PoolId": "${pool}"}, "expect": {"OriginationIdentities#count": 2}},
+  {"op": "put_message_feedback", "args": {"MessageId": "${message}", "MessageFeedbackStatus": "FAILED"}, "expect": {"MessageFeedbackStatus": "FAILED"}}
  ],
  "cleanup": [
+  {"op": "disassociate_origination_identity", "args": {"PoolId": "${pool}", "OriginationIdentity": "Second", "IsoCountryCode": "AT"}, "expect": {"OriginationIdentity": "Second"}},
+  {"op": "delete_pool", "args": {"PoolId": "${pool}"}, "expect": {"PoolArn": "${poolArn}", "Status": "DELETING"}},
+  {"op": "release_sender_id", "args": {"SenderId": "Shop", "IsoCountryCode": "AT"}, "expect": {"SenderIdArn": "${sender}"}},
+  {"op": "release_sender_id", "args": {"SenderId": "${second}", "IsoCountryCode": "AT"}, "expect": {"SenderId": "Second"}},
   {"op": "delete_configuration_set", "args": {"ConfigurationSetName": "${set}"}, "expect": {"ConfigurationSetName": "alerts"}},
   {"op": "delete_opt_out_list", "args": {"OptOutListName": "marketing"}, "expect": {"OptOutListArn": "${list}"}},
-  {"op": "describe_configuration_sets", "args": {}, "expect": {"ConfigurationSets#count": 0}}
+  {"op": "describe_configuration_sets", "args": {}, "expect": {"ConfigurationSets#count": 0}},
+  {"op": "describe_sender_ids", "args": {}, "expect": {"SenderIds#count": 0}},
+  {"op": "describe_pools", "args": {}, "expect": {"Pools#count": 0}}
  ]
 }

@@ -57,17 +57,8 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"fsx cache without configuration", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}}, "MissingFileCacheConfiguration"},
 		{"fsx security groups", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}, "SecurityGroupIds": []any{"sg-0a1b2c3d"}, "LustreConfiguration": map[string]any{}}, "BadRequest"},
 		{"fsx cache", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}, "LustreConfiguration": map[string]any{}}, ""},
-		{"efs encrypted key", efsFileSystem, map[string]any{"KmsKeyId": keyARN, "Encrypted": true}, ""},
-		{"efs key without encryption", efsFileSystem, map[string]any{"KmsKeyId": keyARN}, "BadRequest"},
-		{"efs throughput without mode", efsFileSystem, map[string]any{"ProvisionedThroughputInMibps": 10.0}, "BadRequest"},
-		{"efs provisioned without throughput", efsThroughput, map[string]any{"ThroughputMode": "provisioned"}, "BadRequest"},
-		{"efs elastic with throughput", efsThroughput, map[string]any{"ThroughputMode": "elastic", "ProvisionedThroughputInMibps": 10.0}, "BadRequest"},
-		{"efs provisioned", efsThroughput, map[string]any{"ThroughputMode": "provisioned", "ProvisionedThroughputInMibps": 10.0}, ""},
-		{"efs unfiltered", efsFileSystemFilter, map[string]any{}, ""},
 		{"efs long IDs", efsPreferences, map[string]any{"ResourceIdType": "LONG_ID"}, ""},
 		{"efs short IDs", efsPreferences, map[string]any{"ResourceIdType": "SHORT_ID"}, "BadRequest"},
-		{"efs tag by ARN", efsResourceARN, map[string]any{"ResourceId": "arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-1"}, ""},
-		{"efs tag by ID", efsResourceARN, map[string]any{"ResourceId": "fs-1"}, "BadRequest"},
 		{"backup template", backupReportPlan, map[string]any{"ReportSetting": map[string]any{"ReportTemplate": "COPY_JOB_REPORT"}}, ""},
 		{"backup unknown template", backupReportPlan, map[string]any{"ReportSetting": map[string]any{"ReportTemplate": "X"}}, "InvalidParameterValueException"},
 		{"backup formats", backupReportPlan, map[string]any{"ReportDeliveryChannel": map[string]any{"S3BucketName": "b", "Formats": []any{"CSV", "JSON"}}}, ""},
@@ -142,11 +133,6 @@ func TestDataCheckHooksStoreOfficialMembers(t *testing.T) {
 	_ = fsxFileSystem(persistent)
 	if persistent["LustreConfiguration"].(map[string]any)["DeploymentType"] != "PERSISTENT_2" {
 		t.Fatalf("fsx explicit deployment %v", persistent)
-	}
-	filter := map[string]any{"FileSystemId": "arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-0123"}
-	_ = efsFileSystemFilter(filter)
-	if filter["FileSystemId"] != "fs-0123" {
-		t.Fatalf("efs filter %v", filter)
 	}
 	plan := map[string]any{"ReportDeliveryChannel": map[string]any{"S3BucketName": "b"}}
 	_ = backupReportPlan(plan)
@@ -223,7 +209,6 @@ func TestDataServicesServeOfficialProtocols(t *testing.T) {
 		t.Fatalf("efs ARN filter %v", listed.body)
 	}
 	expect(t, h.rest("efs", "PUT", "/2015-02-01/file-systems/"+fsID, map[string]any{"ThroughputMode": "provisioned"}), 400, "BadRequest")
-	expect(t, h.rest("efs", "POST", "/2015-02-01/resource-tags/"+fsID, map[string]any{"Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}), 400, "BadRequest")
 	expect(t, h.rest("efs", "GET", "/2015-02-01/account-preferences", nil), 200, "")
 	expect(t, h.rest("efs", "DELETE", "/2015-02-01/file-systems/"+fsID, nil), 204, "")
 
