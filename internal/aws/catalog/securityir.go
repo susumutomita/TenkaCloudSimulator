@@ -164,7 +164,7 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == efsModel && shape != nil {
 		return efsErrorMembers(shape, code, f)
 	}
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != cwanModel && b.spec.Model != rsdModel && b.spec.Model != "connect" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel && b.spec.Model != "eks" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != ggModel && b.spec.Model != odbModel && b.spec.Model != "qbusiness" && b.spec.Model != sbModel && b.spec.Model != "iot" && b.spec.Model != "ecs" && b.spec.Model != "workspaces" && b.spec.Model != cwanModel && b.spec.Model != rsdModel && b.spec.Model != "connect" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel && b.spec.Model != "eks" || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
@@ -173,7 +173,7 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 			out[name] = value
 		}
 	}
-	if b.spec.Model == evsModel {
+	if b.spec.Model == evsModel || b.spec.Model == odbModel {
 		// The model requires reason on ValidationException. A refusal from the
 		// shared input decoder carries none and is a field validation failure.
 		if _, ok := shape.Members["reason"]; ok && out["reason"] == nil {
@@ -181,6 +181,13 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 			if f.kind == "validation" && f.code == "" {
 				out["reason"] = "fieldValidationFailed"
 			}
+		}
+		return out
+	}
+	if b.spec.Model == "qbusiness" {
+		// Amazon Q Business marks reason required on ValidationException.
+		if _, ok := shape.Members["reason"]; ok && out["reason"] == nil {
+			out["reason"] = "FIELD_VALIDATION_FAILED"
 		}
 		return out
 	}

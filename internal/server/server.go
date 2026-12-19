@@ -227,6 +227,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataSyncS3 = aws.LocalDataSyncS3
 	catalogConfig.CodePipelineS3 = aws.LocalCodePipelineS3
 	catalogConfig.ForecastS3 = aws.LocalForecastS3
+	catalogConfig.GameLiftStreamsContent = aws.LocalGameLiftStreamsContent
 	if options.FirehoseS3Delivery {
 		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
 	}
@@ -248,12 +249,15 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
+	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
+	catalogConfig.SecureBrowserNetwork = aws.ValidateSecureBrowserNetwork
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
 	catalogConfig.EFSNetwork = aws.EFSNetwork
+	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()

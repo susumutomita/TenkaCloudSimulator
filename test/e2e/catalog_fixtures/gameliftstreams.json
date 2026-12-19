@@ -20,7 +20,8 @@
     "id": "Id"
    },
    "expect": {
-    "Status": "INITIALIZED"
+    "Status": "ERROR",
+    "StatusReason": "accessDenied"
    }
   },
   {
@@ -35,10 +36,65 @@
    }
   },
   {
+   "client": "s3",
+   "op": "create_bucket",
+   "args": {
+    "Bucket": "fixture-games"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "put_object",
+   "args": {
+    "Bucket": "fixture-games",
+    "Key": "demo/game/start.exe",
+    "Body": "MZ"
+   }
+  },
+  {
+   "op": "create_application",
+   "args": {
+    "Description": "Ready game",
+    "RuntimeEnvironment": {
+     "Type": "PROTON",
+     "Version": "20241007"
+    },
+    "ExecutablePath": "game/start.exe",
+    "ApplicationSourceUri": "s3://fixture-games/demo"
+   },
+   "save": {
+    "ready": "Arn",
+    "rid": "Id"
+   },
+   "expect": {
+    "Status": "READY",
+    "ReplicationStatuses#count": 1
+   }
+  },
+  {
+   "op": "create_application",
+   "args": {
+    "Description": "Second game",
+    "RuntimeEnvironment": {
+     "Type": "PROTON",
+     "Version": "20241007"
+    },
+    "ExecutablePath": "game\\start.exe",
+    "ApplicationSourceUri": "s3://fixture-games/demo/"
+   },
+   "save": {
+    "second": "Arn",
+    "sid": "Id"
+   },
+   "expect": {
+    "Status": "READY"
+   }
+  },
+  {
    "op": "list_applications",
    "args": {},
    "expect": {
-    "Items#count": 1
+    "Items#count": 3
    }
   },
   {
@@ -61,6 +117,19 @@
     },
     "ExecutablePath": "start.exe",
     "ApplicationSourceUri": "https://example.com/game"
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "create_application",
+   "args": {
+    "Description": "Escaping game",
+    "RuntimeEnvironment": {
+     "Type": "PROTON",
+     "Version": "20241007"
+    },
+    "ExecutablePath": "../start.exe",
+    "ApplicationSourceUri": "s3://fixture-games/demo"
    },
    "error": "ValidationException"
   },
@@ -97,7 +166,191 @@
    "op": "create_stream_group",
    "args": {
     "Description": "Group",
-    "StreamClass": "gen4n_high"
+    "StreamClass": "gen4n_high",
+    "DefaultApplicationIdentifier": "${rid}",
+    "Tags": {
+     "team": "a"
+    },
+    "LocationConfigurations": [
+     {
+      "LocationName": "us-west-2",
+      "AlwaysOnCapacity": 4
+     }
+    ]
+   },
+   "save": {
+    "group": "Arn",
+    "gid": "Id"
+   },
+   "expect": {
+    "Status": "ACTIVATING",
+    "LocationStates#count": 2,
+    "DefaultApplication.Arn": "${ready}",
+    "AssociatedApplications#count": 1
+   }
+  },
+  {
+   "op": "create_stream_group",
+   "args": {
+    "Description": "Odd",
+    "StreamClass": "gen4n_high",
+    "LocationConfigurations": [
+     {
+      "LocationName": "us-east-1",
+      "AlwaysOnCapacity": 3
+     }
+    ]
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "get_stream_group",
+   "args": {
+    "Identifier": "${gid}"
+   },
+   "expect": {
+    "Status": "ACTIVE",
+    "StreamClass": "gen4n_high",
+    "DefaultApplication.Id": "${rid}"
+   }
+  },
+  {
+   "op": "list_stream_groups",
+   "args": {},
+   "expect": {
+    "Items#count": 1
+   }
+  },
+  {
+   "op": "get_application",
+   "args": {
+    "Identifier": "${rid}"
+   },
+   "expect": {
+    "AssociatedStreamGroups#count": 1
+   }
+  },
+  {
+   "op": "associate_applications",
+   "args": {
+    "Identifier": "${gid}",
+    "ApplicationIdentifiers": [
+     "${id}"
+    ]
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "associate_applications",
+   "args": {
+    "Identifier": "${group}",
+    "ApplicationIdentifiers": [
+     "${sid}"
+    ]
+   },
+   "expect": {
+    "Arn": "${group}",
+    "ApplicationArns#count": 1
+   }
+  },
+  {
+   "op": "update_stream_group",
+   "args": {
+    "Identifier": "${gid}",
+    "Description": "Group v2",
+    "DefaultApplicationIdentifier": "${sid}",
+    "LocationConfigurations": [
+     {
+      "LocationName": "us-east-1",
+      "OnDemandCapacity": 2
+     }
+    ]
+   },
+   "expect": {
+    "Description": "Group v2",
+    "DefaultApplication.Id": "${sid}"
+   }
+  },
+  {
+   "op": "add_stream_group_locations",
+   "args": {
+    "Identifier": "${gid}",
+    "LocationConfigurations": [
+     {
+      "LocationName": "eu-central-1"
+     }
+    ]
+   },
+   "expect": {
+    "Identifier": "${group}",
+    "Locations#count": 1
+   }
+  },
+  {
+   "op": "remove_stream_group_locations",
+   "args": {
+    "Identifier": "${gid}",
+    "Locations": [
+     "us-east-1"
+    ]
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "remove_stream_group_locations",
+   "args": {
+    "Identifier": "${gid}",
+    "Locations": [
+     "eu-central-1",
+     "us-west-2"
+    ]
+   }
+  },
+  {
+   "op": "get_stream_group",
+   "args": {
+    "Identifier": "${gid}"
+   },
+   "expect": {
+    "LocationStates#count": 1
+   }
+  },
+  {
+   "op": "disassociate_applications",
+   "args": {
+    "Identifier": "${gid}",
+    "ApplicationIdentifiers": [
+     "${sid}"
+    ]
+   },
+   "expect": {
+    "ApplicationArns#count": 1
+   }
+  },
+  {
+   "op": "get_stream_group",
+   "args": {
+    "Identifier": "${gid}"
+   },
+   "expect": {
+    "DefaultApplication.Id": "${rid}",
+    "AssociatedApplications#count": 1
+   }
+  },
+  {
+   "op": "delete_application",
+   "args": {
+    "Identifier": "${rid}"
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "start_stream_session",
+   "args": {
+    "Identifier": "${gid}",
+    "Protocol": "WebRTC",
+    "SignalRequest": "offer",
+    "ApplicationIdentifier": "${rid}"
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -117,6 +370,13 @@
    "expect": {
     "Items#count": 0
    }
+  },
+  {
+   "op": "list_stream_groups",
+   "args": {},
+   "expect": {
+    "Items#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -127,11 +387,27 @@
    },
    "expect": {
     "Description": "Demo game v2",
-    "Status": "INITIALIZED"
+    "Status": "ERROR"
+   }
+  },
+  {
+   "op": "get_stream_group",
+   "args": {
+    "Identifier": "${group}"
+   },
+   "expect": {
+    "Status": "ACTIVE",
+    "DefaultApplication.Id": "${rid}"
    }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_stream_group",
+   "args": {
+    "Identifier": "${gid}"
+   }
+  },
   {
    "op": "delete_application",
    "args": {
@@ -139,7 +415,26 @@
    }
   },
   {
+   "op": "delete_application",
+   "args": {
+    "Identifier": "${rid}"
+   }
+  },
+  {
+   "op": "delete_application",
+   "args": {
+    "Identifier": "${sid}"
+   }
+  },
+  {
    "op": "list_applications",
+   "args": {},
+   "expect": {
+    "Items#count": 0
+   }
+  },
+  {
+   "op": "list_stream_groups",
    "args": {},
    "expect": {
     "Items#count": 0
