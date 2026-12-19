@@ -171,7 +171,7 @@
     },
     {
       "path": "internal/aws/catalog/clouddirectory_rules_test.go",
-      "sha256": "338b7757da9b733e56f20c292e9de264dae93d528d9c71cb13437d3b4c12ab0b",
+      "sha256": "22aa18df5581ed28323620a41099bbb7b2d9560f6d1949f894f765262a002476",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257): directories created from published schemas, typed facets, objects with typed attributes and named parent-child links with graph reads by path or identifier, native handlers over their own tables, tests, fixture, SDK script, console panel and generated files. CloudDirectoryGraph checks the node and leaf link rules, the bounded path depth, that only live objects are linked, that the graph changes only in an enabled directory, that deletion needs a disabled directory and empties it, and that a refused request changes nothing; facets, attributes, schemas, pagination, Regions, the wire and SQLite are covered by the Go tests, the console unit test and the SDK fixture.",
       "models": [
@@ -196,7 +196,7 @@
     },
     {
       "path": "internal/aws/catalog/clouddirectory_test.go",
-      "sha256": "2aee06bb32ab775010ae2ada292ef5686baa7ba66d5e0e1be1d48ec0d9932d45",
+      "sha256": "e87bc9d2973a0ea341a79bc06e8b47bed58e93ecf2ccf468b3336a3de0aafc46",
       "disposition": "modeled",
       "reason": "Amazon Cloud Directory (#257): directories created from published schemas, typed facets, objects with typed attributes and named parent-child links with graph reads by path or identifier, native handlers over their own tables, tests, fixture, SDK script, console panel and generated files. CloudDirectoryGraph checks the node and leaf link rules, the bounded path depth, that only live objects are linked, that the graph changes only in an enabled directory, that deletion needs a disabled directory and empties it, and that a refused request changes nothing; facets, attributes, schemas, pagination, Regions, the wire and SQLite are covered by the Go tests, the console unit test and the SDK fixture.",
       "models": [
