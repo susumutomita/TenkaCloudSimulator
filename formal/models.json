@@ -69670,6 +69670,1746 @@
       ]
     },
     {
+      "id": "CloudWANPolicyAttachments",
+      "model": "formal/CloudWANPolicyAttachments.tla",
+      "config": "formal/CloudWANPolicyAttachments.cfg",
+      "bounds": "One core network with three policy version numbers, two edge locations (each version holds a non-empty set of them), two VPC attachments that may require acceptance, and an authorized or denied, valid or invalid outcome for every request.",
+      "properties": [
+        "TypeOK",
+        "Numbering",
+        "DeletedStaysDeleted",
+        "LiveExecuted",
+        "ReadyNewerThanLive",
+        "EdgesInUse",
+        "AttachmentTransitions",
+        "FailedWriteFrame"
+      ],
+      "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/cloudwan.go",
+        "internal/aws/catalog/cloudwan_policy.go",
+        "internal/aws/catalog/cloudwan_test.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/networkmanager.json",
+        "internal/server/apidocs/catalog/networkmanager.json",
+        "test/e2e/catalog_fixtures/networkmanager.json",
+        "test/e2e/cloudwan_core_network.py",
+        "tools/console/src/cloud-wan.jsx",
+        "tools/console/src/cloud-wan.mjs",
+        "tools/console/test/cloud-wan.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownOutcome",
+          "edits": [
+            {
+              "old": "THEN \"ok\" ELSE \"refused\"",
+              "new": "THEN \"done\" ELSE \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "VersionOverQuota",
+          "edits": [
+            {
+              "old": "Step(permit, st.n < 3,",
+              "new": "Step(permit, TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ReuseVersionNumber",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.n = st.n + 1, !.ver[st.n + 1] = \"ready\", !.doc[st.n + 1] = d]",
+              "new": "[st EXCEPT !.ver[st.n + 1] = \"ready\", !.doc[st.n + 1] = d]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Numbering"
+        },
+        {
+          "id": "ExecuteAnyVersion",
+          "edits": [
+            {
+              "old": "Step(permit, st.ver[v] = \"ready\" /\\ ",
+              "new": "Step(permit, st.ver[v] # \"none\" /\\ ",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedStaysDeleted"
+        },
+        {
+          "id": "KeepOlderReady",
+          "edits": [
+            {
+              "old": "ELSE IF st.ver[w] = \"ready\" THEN \"outdated\" ELSE st.ver[w]",
+              "new": "ELSE st.ver[w]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadyNewerThanLive"
+        },
+        {
+          "id": "DeleteLiveVersion",
+          "edits": [
+            {
+              "old": " /\\ v # st.live,",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveExecuted"
+        },
+        {
+          "id": "ExecuteDropsUsedEdge",
+          "edits": [
+            {
+              "old": " /\\ \\A a \\in A : Used(a) => st.att[a].edge \\in st.doc[v],",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EdgesInUse"
+        },
+        {
+          "id": "AttachWithoutEdge",
+          "edits": [
+            {
+              "old": "~Used(a) /\\ st.live # 0 /\\ e \\in st.doc[st.live]",
+              "new": "~Used(a) /\\ st.live # 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EdgesInUse"
+        },
+        {
+          "id": "AcceptAnyAttachment",
+          "edits": [
+            {
+              "old": "Step(permit, st.att[a].st = \"pending\", [st EXCEPT !.att[a].st = \"available\"])",
+              "new": "Step(permit, Used(a), [st EXCEPT !.att[a].st = \"available\"])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentTransitions"
+        },
+        {
+          "id": "WriteWithoutPermission",
+          "edits": [
+            {
+              "old": "st' = IF permit /\\ valid THEN next ELSE st",
+              "new": "st' = IF valid THEN next ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
+    },
+    {
+      "id": "GameLiftAnywhereHosting",
+      "model": "formal/GameLiftAnywhereHosting.tla",
+      "config": "formal/GameLiftAnywhereHosting.cfg",
+      "bounds": "Two Regions, two fleet IDs, two compute names, one build ID with a readable and an unreadable storage location, one fleet per Region and one compute per fleet, and an allow or deny decision on every request.",
+      "properties": [
+        "TypeOK",
+        "NoOrphanComputes",
+        "FleetQuota",
+        "ComputeQuota",
+        "ReadableBuildsOnly",
+        "DeniedChangesNothing",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py.",
+      "source_scope": [
+        "internal/aws/catalog/gamelift_hosting.go",
+        "internal/aws/catalog/gamelift_fleets.go",
+        "internal/aws/catalog/gamelift_hosting_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/models/gamelift.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/gamelift_s3.go",
+        "internal/aws/gamelift_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/gamelift.json",
+        "test/e2e/gamelift_hosting.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/gamelift-hosting.jsx",
+        "tools/console/src/gamelift-hosting.mjs",
+        "tools/console/test/gamelift-hosting.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "SkipFleetQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(fleets[r]) < FleetMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetQuota"
+        },
+        {
+          "id": "SkipComputeQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(ComputesOf(r, f)) < ComputeMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComputeQuota"
+        },
+        {
+          "id": "KeepComputesOfDeletedFleet",
+          "edits": [
+            {
+              "old": "/\\ computes' = [computes EXCEPT ![r] = @ \\ ComputesOf(r, f)]",
+              "new": "/\\ computes' = computes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanComputes"
+        },
+        {
+          "id": "RegisterWithoutFleet",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "new": "IF allowed /\\ <<f, n>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanComputes"
+        },
+        {
+          "id": "StoreUnreadableBuild",
+          "edits": [
+            {
+              "old": "allowed /\\ file = \"readable\"",
+              "new": "allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadableBuildsOnly"
+        },
+        {
+          "id": "SkipCreateFleetAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\notin fleets[r]",
+              "new": "IF TRUE /\\ f \\notin fleets[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipRegisterAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "new": "IF TRUE /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeregisterAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed THEN computes'",
+              "new": "IF TRUE THEN computes'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteFleetAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r]\n     THEN",
+              "new": "IF TRUE /\\ f \\in fleets[r]\n     THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateBuildAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ file",
+              "new": "IF TRUE /\\ file",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteBuildAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed THEN builds'",
+              "new": "IF TRUE THEN builds'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "CreateFleetInEveryRegion",
+          "edits": [
+            {
+              "old": "fleets' = [fleets EXCEPT ![r] = @ \\cup {f}]",
+              "new": "fleets' = [o \\in Regions |-> fleets[o] \\cup {f}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
+      "id": "AuroraClusterData",
+      "model": "formal/AuroraClusterData.tla",
+      "config": "formal/AuroraClusterData.cfg",
+      "bounds": "Two Regions, each with a fresh or earlier-release cluster record, at most one instance, one table with at most one row, one DB cluster snapshot, allowed and denied requests, an engine clock step and four statement kinds including a failing one.",
+      "properties": [
+        "TypeOK",
+        "AuthorizationGate",
+        "RefusalFrame",
+        "PeerFrame",
+        "DataGate",
+        "DeleteGate",
+        "DataWithCluster",
+        "SnapshotGate",
+        "LegacyStays",
+        "InstanceBound"
+      ],
+      "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/aurora_lifecycle.go",
+        "internal/aws/catalog/aurora_data.go",
+        "internal/aws/catalog/aurora_sql.go",
+        "internal/aws/catalog/aurora_test.go",
+        "internal/aws/aurora_data_secret.go",
+        "internal/aws/aurora_data_secret_test.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/rds.json",
+        "internal/aws/catalog/models/rds-data.json",
+        "internal/aws/catalog/rds_instance_groups_test.go",
+        "internal/aws/catalog/services_records_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/rds.json",
+        "test/e2e/catalog_fixtures/rds-data.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/aurora_data_api.py",
+        "tools/console/src/aurora.jsx",
+        "tools/console/src/aurora.mjs",
+        "tools/console/test/aurora.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "formal/AuroraClusterData.tla",
+        "formal/AuroraClusterData.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "Gate(allow, cond) == allow /\\ cond",
+              "new": "Gate(allow, cond) == TRUE /\\ cond",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizationGate"
+        },
+        {
+          "id": "CommitRefusedRequest",
+          "edits": [
+            {
+              "old": "/\\ st' = IF ok THEN [st EXCEPT ![r] = new] ELSE st",
+              "new": "/\\ st' = [st EXCEPT ![r] = new]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "WriteEveryRegion",
+          "edits": [
+            {
+              "old": "/\\ st' = IF ok THEN [st EXCEPT ![r] = new] ELSE st",
+              "new": "/\\ st' = IF ok THEN [q \\in Regions |-> new] ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "SkipHttpEndpoint",
+          "edits": [
+            {
+              "old": "~s.legacy /\\ s.endpoint /\\ s.inst > 0",
+              "new": "~s.legacy /\\ TRUE /\\ s.inst > 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataGate"
+        },
+        {
+          "id": "SkipWriterReady",
+          "edits": [
+            {
+              "old": "s.inst > 0 /\\ s.ready /\\ Valid",
+              "new": "s.inst > 0 /\\ TRUE /\\ Valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataGate"
+        },
+        {
+          "id": "DeleteWithInstances",
+          "edits": [
+            {
+              "old": "(s.legacy \\/ s.inst = 0)",
+              "new": "(s.legacy \\/ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteGate"
+        },
+        {
+          "id": "KeepDataOnDelete",
+          "edits": [
+            {
+              "old": "[Empty EXCEPT !.snap = s.snap])\n\nSnapshot",
+              "new": "[s EXCEPT !.cluster = \"none\", !.legacy = FALSE, !.inst = 0, !.ready = FALSE, !.endpoint = FALSE])\n\nSnapshot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataWithCluster"
+        },
+        {
+          "id": "SnapshotCreatingCluster",
+          "edits": [
+            {
+              "old": "s.cluster = \"available\" /\\ ~s.legacy /\\ s.snap = \"none\"",
+              "new": "s.cluster # \"none\" /\\ ~s.legacy /\\ s.snap = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotGate"
+        },
+        {
+          "id": "PromoteEarlierRecord",
+          "edits": [
+            {
+              "old": "IF s.cluster = \"creating\" /\\ ~s.legacy THEN",
+              "new": "IF s.cluster = \"creating\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LegacyStays"
+        },
+        {
+          "id": "IgnoreInstanceQuota",
+          "edits": [
+            {
+              "old": "~s.legacy /\\ s.inst < MaxInst",
+              "new": "~s.legacy /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceBound"
+        },
+        {
+          "id": "UndocumentedStatus",
+          "edits": [
+            {
+              "old": "THEN \"available\" ELSE s.cluster",
+              "new": "THEN \"started\" ELSE s.cluster",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "WorkSpacesLifecycle",
+      "model": "formal/WorkSpacesLifecycle.tla",
+      "config": "formal/WorkSpacesLifecycle.cfg",
+      "bounds": "One directory, two WorkSpaces identifiers, a quota of one live WorkSpace, two running modes, a home and a peer Region, three IAM decisions per request and settle steps for the engine clock.",
+      "properties": [
+        "TypeOK",
+        "QuotaRespected",
+        "NoOrphans",
+        "AutoStopOnly",
+        "DeniedChangesNothing",
+        "TerminatedIsFinal",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks the documented WorkSpaces quota, deregistration only without live WorkSpaces, start and stop only for AutoStop WorkSpaces, that a denied request changes nothing, that termination is final and that a peer Region cannot use this Region's directory. It abstracts the HTTP wire, SQLite, images, bundles, paging and the console, which the Go tests and the boto3 script exercise; it is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/workspaces_native.go",
+        "internal/aws/catalog/workspaces_directory.go",
+        "internal/aws/catalog/workspaces_bundle.go",
+        "internal/aws/catalog/workspaces_lifecycle.go",
+        "internal/aws/catalog/workspaces_native_test.go",
+        "internal/aws/workspaces_references.go",
+        "internal/aws/workspaces_references_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/models/workspaces.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/workspaces.json",
+        "test/e2e/workspaces_lifecycle.py",
+        "tools/console/src/workspaces-native.jsx",
+        "tools/console/src/workspaces-native.mjs",
+        "tools/console/test/workspaces-native.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/aws/catalog/openapi_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "SkipWorkSpacesQuota",
+          "edits": [
+            {
+              "old": "/\\ LiveCount < Quota",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaRespected"
+        },
+        {
+          "id": "DeregisterWithLiveWorkSpaces",
+          "edits": [
+            {
+              "old": "/\\ \\A w \\in WS : ~Live(w)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "StopAlwaysOnWorkSpace",
+          "edits": [
+            {
+              "old": "Allowed(d) /\\ mode[w] = \"AUTO_STOP\" /\\ ws[w] = \"available\"",
+              "new": "Allowed(d) /\\ ws[w] = \"available\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AutoStopOnly"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "Allowed(d) == d = \"allow\"",
+              "new": "Allowed(d) == d # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "Allowed(d) == d = \"allow\"",
+              "new": "Allowed(d) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "RestartTerminatedWorkSpace",
+          "edits": [
+            {
+              "old": "ws[w] = \"stopped\" THEN",
+              "new": "ws[w] \\in {\"stopped\", \"terminated\"} THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminatedIsFinal"
+        },
+        {
+          "id": "UseDirectoryAcrossRegions",
+          "edits": [
+            {
+              "old": "/\\ r = \"home\" /\\",
+              "new": "/\\ TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
+      "id": "TNBPackageOnboarding",
+      "model": "formal/TNBPackageOnboarding.tla",
+      "config": "formal/TNBPackageOnboarding.cfg",
+      "bounds": "One Region with two function packages, two network packages, two VNFD IDs and three network instance slots under a quota of two; create, onboard (every VNFD and every NSD reference subset), enable, disable and delete of each package and create and delete of each instance, one request at a time from an empty Region.",
+      "properties": [
+        "TypeOK",
+        "EnabledOnboarded",
+        "UniqueVNFD",
+        "RefsResolved",
+        "FunctionUsage",
+        "NetworkUsage",
+        "InstanceTarget",
+        "InstanceQuota",
+        "DeletedClean"
+      ],
+      "limits": "Finite single-request abstraction of the package and instance state rules, not Go or SQLite refinement. It models onboarding as atomic success with refusal as no change, and does not model the CSAR, YAML or TOSCA parsing, the descriptor rules, IAM, Regions other than one, tags, pagination, the wire, storage faults, concurrent requests or crash recovery; the Go tests, the boto3 fixture and the console script provide separate implementation evidence. Instances never leave NOT_INSTANTIATED because instantiation is not served.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/tnb.json",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/tnb.go",
+        "internal/aws/catalog/tnb_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/tnb.json",
+        "test/e2e/tnb_packages.py",
+        "test/e2e/tnb_packages_console.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/tnb-packages.jsx",
+        "tools/console/src/tnb-packages.mjs",
+        "tools/console/test/tnb-packages.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "EnableCreatedPackage",
+          "edits": [
+            {
+              "old": "/\\ fpOn[f] # \"none\" /\\ (v=\"ENABLED\" => fpOn[f]=\"ONBOARDED\")",
+              "new": "/\\ fpOn[f] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledOnboarded"
+        },
+        {
+          "id": "ShareVNFDAcrossPackages",
+          "edits": [
+            {
+              "old": "/\\ \\A g \\in F \\ {f} : fpOn[g]=\"ONBOARDED\" => fpD[g] # d\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueVNFD"
+        },
+        {
+          "id": "OnboardUnresolvedNSD",
+          "edits": [
+            {
+              "old": "/\\ \\A d \\in R : \\E f \\in F : fpOn[f]=\"ONBOARDED\" /\\ fpD[f]=d\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefsResolved"
+        },
+        {
+          "id": "DeleteFunctionInUse",
+          "edits": [
+            {
+              "old": "DeleteFP(f) == /\\ fpOn[f] # \"none\" /\\ fpOp[f]=\"DISABLED\" /\\ fpUse[f]=\"NOT_IN_USE\"",
+              "new": "DeleteFP(f) == /\\ fpOn[f] # \"none\" /\\ fpOp[f]=\"DISABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefsResolved"
+        },
+        {
+          "id": "KeepFunctionUsageAfterNetworkDelete",
+          "edits": [
+            {
+              "old": "/\\ fpUse'=[f \\in F |-> IF fpOn[f]=\"ONBOARDED\" /\\ Used(f, npOn', npRefs') THEN \"IN_USE\" ELSE \"NOT_IN_USE\"]\n               /\\ UNCHANGED <<fpOn,fpOp,fpD,npOp,npUse,inst>>",
+              "new": "/\\ UNCHANGED <<fpOn,fpOp,fpD,fpUse,npOp,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionUsage"
+        },
+        {
+          "id": "SkipFunctionUsageOnOnboard",
+          "edits": [
+            {
+              "old": "/\\ fpUse'=[f \\in F |-> IF fpOn[f]=\"ONBOARDED\" /\\ fpD[f] \\in R THEN \"IN_USE\" ELSE fpUse[f]]\n              /\\ UNCHANGED <<fpOn,fpOp,fpD,npOp,npUse,inst>>",
+              "new": "/\\ UNCHANGED <<fpOn,fpOp,fpD,fpUse,npOp,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionUsage"
+        },
+        {
+          "id": "NetworkUnusedAfterAnyInstanceDelete",
+          "edits": [
+            {
+              "old": "IF \\E j \\in I \\ {i} : inst[j]=inst[i] THEN \"IN_USE\" ELSE \"NOT_IN_USE\"",
+              "new": "\"NOT_IN_USE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkUsage"
+        },
+        {
+          "id": "DeleteNetworkWithInstances",
+          "edits": [
+            {
+              "old": "DeleteNP(n) == /\\ npOn[n] # \"none\" /\\ npOp[n]=\"DISABLED\" /\\ npUse[n]=\"NOT_IN_USE\"",
+              "new": "DeleteNP(n) == /\\ npOn[n] # \"none\" /\\ npOp[n]=\"DISABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceTarget"
+        },
+        {
+          "id": "InstanceFromCreatedPackage",
+          "edits": [
+            {
+              "old": "CreateInst(i,n) == /\\ inst[i]=\"none\" /\\ npOn[n]=\"ONBOARDED\" /\\ npOp[n]=\"ENABLED\"",
+              "new": "CreateInst(i,n) == /\\ inst[i]=\"none\" /\\ npOn[n]=\"CREATED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceTarget"
+        },
+        {
+          "id": "IgnoreInstanceQuota",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live) < Max\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceQuota"
+        },
+        {
+          "id": "DeleteKeepsDescriptor",
+          "edits": [
+            {
+              "old": "/\\ fpOn'=[fpOn EXCEPT ![f]=\"none\"] /\\ fpD'=[fpD EXCEPT ![f]=\"-\"]\n               /\\ UNCHANGED <<fpOp,fpUse,npOn,npOp,npRefs,npUse,inst>>",
+              "new": "/\\ fpOn'=[fpOn EXCEPT ![f]=\"none\"]\n               /\\ UNCHANGED <<fpOp,fpD,fpUse,npOn,npOp,npRefs,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedClean"
+        }
+      ]
+    },
+    {
+      "id": "WorkMailMailboxes",
+      "model": "formal/WorkMailMailboxes.tla",
+      "config": "formal/WorkMailMailboxes.cfg",
+      "bounds": "One organization that starts Active or Creating (stored by an earlier release) and can be deleted, two users, two addresses on the organization's mail domain and one foreign address, the four user and mailbox changes (create, register, deregister, delete) under three IAM outcomes, and a DescribeUser read.",
+      "properties": [
+        "TypeOK",
+        "UniqueAddress",
+        "EnabledHasDomainAddress",
+        "DeleteOnlyDisabled",
+        "RefusedFrame",
+        "UsersNeedActiveOrganization",
+        "DescribeAfterAuthorization",
+        "DescribeMatchesState"
+      ],
+      "limits": "The finite model checks that an address on the organization's domain is held by at most one user and exactly by enabled users, that only a disabled user is deleted, that a denied change leaves users and addresses unchanged, that users exist only in an Active organization and go with it, and that DescribeUser answers only after authorization and reports the stored user. It abstracts the HTTP wire, SQLite, identifiers and lookups, case-insensitive address comparison, quotas, timestamps, paging and the console, which native tests and SDK clients exercise.",
+      "source_scope": [
+        "internal/aws/catalog/workmail_users.go",
+        "internal/aws/catalog/workmail_users_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/models/workmail.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/workmail.json",
+        "test/e2e/workmail_mailboxes.py",
+        "test/e2e/workmail_console.py",
+        "tools/console/src/workmail-users.jsx",
+        "tools/console/src/workmail-users.mjs",
+        "tools/console/test/workmail-users.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "RegisterForeignAddress",
+          "edits": [
+            {
+              "old": "/\\ addr \\in Domain /\\ Free(addr, u)",
+              "new": "/\\ Free(addr, u)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledHasDomainAddress"
+        },
+        {
+          "id": "RegisterUsedAddress",
+          "edits": [
+            {
+              "old": "/\\ addr \\in Domain /\\ Free(addr, u)",
+              "new": "/\\ addr \\in Domain",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueAddress"
+        },
+        {
+          "id": "DeregisterKeepsAddress",
+          "edits": [
+            {
+              "old": "nextMail == CASE k=\"register\" -> addr [] OTHER -> \"none\"",
+              "new": "nextMail == CASE k=\"register\" -> addr [] k=\"deregister\" -> mail[u] [] OTHER -> \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledHasDomainAddress"
+        },
+        {
+          "id": "DeleteEnabledUser",
+          "edits": [
+            {
+              "old": "[] OTHER -> st[u]=\"DISABLED\"",
+              "new": "[] OTHER -> st[u]#\"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteOnlyDisabled"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == a=\"allow\" /\\ guard",
+              "new": "ok == guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == a=\"allow\" /\\ guard",
+              "new": "ok == a#\"deny\" /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UsersInCreatingOrganization",
+          "edits": [
+            {
+              "old": "LET guard == /\\ org=\"Active\"",
+              "new": "LET guard == /\\ org#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UsersNeedActiveOrganization"
+        },
+        {
+          "id": "DeleteOrganizationKeepsUsers",
+          "edits": [
+            {
+              "old": "/\\ st'=[u \\in Users |-> \"absent\"] /\\ mail'=[u \\in Users |-> \"none\"]",
+              "new": "/\\ UNCHANGED <<st,mail>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UsersNeedActiveOrganization"
+        },
+        {
+          "id": "DescribeBeforeAuthorization",
+          "edits": [
+            {
+              "old": "answer'=IF a#\"allow\" THEN \"denied\" ELSE IF org#\"Active\"",
+              "new": "answer'=IF st[u]=\"absent\" THEN \"notfound\" ELSE IF a#\"allow\" THEN \"denied\" ELSE IF org#\"Active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DescribeAfterAuthorization"
+        },
+        {
+          "id": "DescribeReportsMissingUser",
+          "edits": [
+            {
+              "old": "ELSE IF st[u]=\"absent\" THEN \"notfound\" ELSE \"found\"",
+              "new": "ELSE \"found\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DescribeMatchesState"
+        }
+      ]
+    },
+    {
+      "id": "BeanstalkConfigurationTemplates",
+      "model": "formal/BeanstalkConfigurationTemplates.tla",
+      "config": "formal/BeanstalkConfigurationTemplates.cfg",
+      "bounds": "One Region with three configuration template names and a limit of two templates, a peer Region with its own templates, one environment, two valid option sets and one invalid one, template creation from a value or a copy, template updates and deletions, environment creation from given settings or a template, configuration updates, and every authorization outcome.",
+      "properties": [
+        "TypeOK",
+        "TemplateLimit",
+        "OnlyValidTemplates",
+        "RefusedFrame",
+        "OnlyLegitimateChanges",
+        "SettingsKeptAfterCreation",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that a Region never holds more templates than its limit, that every stored template holds a valid option set, that refused or denied requests change nothing, that only authorized requests change state, that an environment keeps the settings it was created with (configuration updates are deployed and fail, and writes to a template never reach an environment that copied it) and that a request in one Region never changes another Region's templates. Each mutant edits an action and is caught by the invariant it targets. It abstracts the Query wire, SQLite, the option catalog's individual rules, environment property sizes, tags, the deployment clock (checked by BeanstalkEnvironmentDeployments) and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/beanstalk_config.go",
+        "internal/aws/catalog/beanstalk_config_test.go",
+        "internal/aws/catalog/beanstalk_environments.go",
+        "internal/aws/catalog/beanstalk_environments_test.go",
+        "internal/aws/catalog/services_compute2.go",
+        "internal/aws/catalog/services_compute2_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/elasticbeanstalk.json",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/elasticbeanstalk.json",
+        "test/e2e/beanstalk_environments.py",
+        "tools/console/src/beanstalk-environments.jsx",
+        "tools/console/src/beanstalk-environments.mjs",
+        "tools/console/test/beanstalk-environments.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/BeanstalkConfigurationTemplates.tla",
+        "formal/BeanstalkConfigurationTemplates.cfg",
+        "test/e2e/beanstalk_config_teams.py",
+        "test/e2e/beanstalk_config_browser.cjs"
+      ],
+      "mutants": [
+        {
+          "id": "SkipTemplateLimit",
+          "edits": [
+            {
+              "old": "permit, templates[n]=Absent /\\ value \\in Values /\\ Cardinality(Live) < Max)",
+              "new": "permit, templates[n]=Absent /\\ value \\in Values)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TemplateLimit"
+        },
+        {
+          "id": "CopySkipsTemplateLimit",
+          "edits": [
+            {
+              "old": "permit, templates[n]=Absent /\\ templates[from] # Absent /\\ Cardinality(Live) < Max)",
+              "new": "permit, templates[n]=Absent /\\ templates[from] # Absent)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TemplateLimit"
+        },
+        {
+          "id": "StoreInvalidTemplate",
+          "edits": [
+            {
+              "old": "permit, templates[n] # Absent /\\ value \\in Values)",
+              "new": "permit, templates[n] # Absent)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyValidTemplates"
+        },
+        {
+          "id": "RefusedRequestWrites",
+          "edits": [
+            {
+              "old": "ELSE UNCHANGED <<templates,env,settings,origin>> /\\ last'=\"refused\"",
+              "new": "ELSE UNCHANGED <<templates,env,settings>> /\\ origin'=\"direct\" /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "AcceptWithoutPermission",
+          "edits": [
+            {
+              "old": "IF permit /\\ ok THEN change",
+              "new": "IF ok THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLegitimateChanges"
+        },
+        {
+          "id": "ApplyFailedConfigurationUpdate",
+          "edits": [
+            {
+              "old": "Main(/\\ env'=\"live\" /\\ UNCHANGED <<templates,settings,origin>>,",
+              "new": "Main(/\\ env'=\"live\" /\\ settings'=value /\\ UNCHANGED <<templates,origin>>,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "TemplateDeleteResetsEnvironment",
+          "edits": [
+            {
+              "old": "Main(/\\ templates'=[templates EXCEPT ![n]=Absent] /\\ UNCHANGED <<env,settings,origin>>,",
+              "new": "Main(/\\ templates'=[templates EXCEPT ![n]=Absent] /\\ settings'=(IF env=\"live\" THEN \"b\" ELSE settings) /\\ UNCHANGED <<env,origin>>,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "TemplateUpdateReachesEnvironment",
+          "edits": [
+            {
+              "old": "Main(/\\ templates'=[templates EXCEPT ![n]=value] /\\ UNCHANGED <<env,settings,origin>>,\n       permit, templates[n] # Absent /\\ value \\in Values)",
+              "new": "Main(/\\ templates'=[templates EXCEPT ![n]=value] /\\ settings'=(IF env=\"live\" /\\ origin=templates[n] THEN value ELSE settings) /\\ UNCHANGED <<env,origin>>,\n       permit, templates[n] # Absent /\\ value \\in Values)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "CreateIgnoresTemplate",
+          "edits": [
+            {
+              "old": "/\\ settings'=(IF source=\"direct\" THEN \"a\" ELSE templates[source])",
+              "new": "/\\ settings'=\"a\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "TouchPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ lastRegion'=\"main\" /\\ peerPre'=peer /\\ UNCHANGED peer",
+              "new": "/\\ lastRegion'=\"main\" /\\ peerPre'=peer /\\ peer'=[n \\in Names |-> \"a\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
+      "id": "NetworkFirewallFirewalls",
+      "model": "formal/NetworkFirewallFirewalls.tla",
+      "config": "formal/NetworkFirewallFirewalls.cfg",
+      "bounds": "Two firewalls, two firewall policies and a quota of one firewall in one Region, a peer Region, five firewall request kinds, three decisions on the firewall ARN and on the policy ARN, a matching or stale UpdateToken, a target ARN of this or the peer Region, and policy reads.",
+      "properties": [
+        "TypeOK",
+        "PolicyIntegrity",
+        "QuotaBound",
+        "FailedRequestFrame",
+        "DeleteProtection",
+        "PolicyChangeProtection",
+        "SubnetChangeProtection",
+        "CreateDefaultsProtected",
+        "AssociationCount",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that a live firewall always uses an existing policy, the per-Region firewall quota, that a denied, stale, foreign-Region or guarded request changes nothing, the three protection flags and their TRUE defaults, the read-time association count and peer Region isolation. It abstracts the HTTP wire, SQLite, tags, descriptions, subnet identifiers and the console, which are exercised by the Go tests and the boto3 script. It models no packet path, since the simulator inspects no traffic, and is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/network_firewall.go",
+        "internal/aws/catalog/network_firewall_test.go",
+        "internal/aws/catalog/services_engine2.go",
+        "internal/aws/catalog/services_engine2_test.go",
+        "internal/aws/catalog/models/network-firewall.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/network-firewall.json",
+        "test/e2e/network_firewall_firewalls.py",
+        "formal/NetworkFirewallFirewalls.tla",
+        "formal/NetworkFirewallFirewalls.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "TypeOKOutOfRange",
+          "edits": [
+            {
+              "old": "shown' = Cardinality(Uses(p))",
+              "new": "shown' = Cardinality(Uses(p)) + 3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "DeleteUsedPolicy",
+          "edits": [
+            {
+              "old": "LET ok == Uses(p) = {} IN",
+              "new": "LET ok == TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyIntegrity"
+        },
+        {
+          "id": "CreateWithoutPolicy",
+          "edits": [
+            {
+              "old": "~exists /\\ p \\in policies /\\ Cardinality(Live) < Quota",
+              "new": "~exists /\\ TRUE /\\ Cardinality(Live) < Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyIntegrity"
+        },
+        {
+          "id": "IgnoreQuota",
+          "edits": [
+            {
+              "old": "~exists /\\ p \\in policies /\\ Cardinality(Live) < Quota",
+              "new": "~exists /\\ p \\in policies",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaBound"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "ok == local /\\ authorized /\\ tokenOk /\\ guard",
+              "new": "ok == local /\\ TRUE /\\ tokenOk /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRequestFrame"
+        },
+        {
+          "id": "IgnoreStaleToken",
+          "edits": [
+            {
+              "old": "ok == local /\\ authorized /\\ tokenOk /\\ guard",
+              "new": "ok == local /\\ authorized /\\ TRUE /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRequestFrame"
+        },
+        {
+          "id": "ResolveForeignArn",
+          "edits": [
+            {
+              "old": "ok == local /\\ authorized /\\ tokenOk /\\ guard",
+              "new": "ok == TRUE /\\ authorized /\\ tokenOk /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRequestFrame"
+        },
+        {
+          "id": "ForeignArnReachesPeer",
+          "edits": [
+            {
+              "old": "~local /\\ FALSE",
+              "new": "~local /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "DeleteProtectedFirewall",
+          "edits": [
+            {
+              "old": "k = \"delete\" -> exists /\\ ~cur.del",
+              "new": "k = \"delete\" -> exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteProtection"
+        },
+        {
+          "id": "ChangeProtectedPolicy",
+          "edits": [
+            {
+              "old": "exists /\\ ~cur.pol /\\ p \\in policies",
+              "new": "exists /\\ p \\in policies",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyChangeProtection"
+        },
+        {
+          "id": "ChangeProtectedSubnets",
+          "edits": [
+            {
+              "old": "k = \"subnets\" -> exists /\\ ~cur.sub",
+              "new": "k = \"subnets\" -> exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SubnetChangeProtection"
+        },
+        {
+          "id": "CreateUnprotected",
+          "edits": [
+            {
+              "old": "[live |-> TRUE, policy |-> p, del |-> TRUE",
+              "new": "[live |-> TRUE, policy |-> p, del |-> FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateDefaultsProtected"
+        },
+        {
+          "id": "StoredAssociationCount",
+          "edits": [
+            {
+              "old": "shown' = Cardinality(Uses(p))",
+              "new": "shown' = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssociationCount"
+        }
+      ]
+    },
+    {
+      "id": "MGNInventory",
+      "model": "formal/MGNInventory.tla",
+      "config": "formal/MGNInventory.cfg",
+      "bounds": "Two source server slots, two applications, two user-provided IDs and a quota of one server per application; every import row (allowed or denied S3 read), association, disassociation, disconnect, archive, lifecycle change and deletion interleaved.",
+      "properties": [
+        "TypeOK",
+        "MembershipLive",
+        "ApplicationQuota",
+        "ArchivedDisconnected",
+        "NeverLaunchable",
+        "UniqueNames",
+        "ServersNamed",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/mgn_servers.go",
+        "internal/aws/catalog/mgn_import.go",
+        "internal/aws/catalog/mgn_servers_test.go",
+        "internal/aws/catalog/services_migration.go",
+        "internal/aws/catalog/services_migration_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/mgn.json",
+        "test/e2e/catalog_fixtures/mgn.json",
+        "test/e2e/mgn_import.py",
+        "tools/console/src/mgn.jsx",
+        "tools/console/src/mgn.mjs",
+        "tools/console/test/mgn.test.mjs",
+        "formal/MGNInventory.tla",
+        "formal/MGNInventory.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreApplicationQuota",
+          "edits": [
+            {
+              "old": "/\\ app[target] = a \\/ Cardinality(Members(a)) < Quota",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ApplicationQuota"
+        },
+        {
+          "id": "DeleteApplicationWithServers",
+          "edits": [
+            {
+              "old": "IF a \\in apps /\\ Members(a) = {}",
+              "new": "IF a \\in apps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipLive"
+        },
+        {
+          "id": "ArchivePendingServer",
+          "edits": [
+            {
+              "old": "IF s \\in servers /\\ ~archived[s] /\\ state[s] = \"DISCONNECTED\"",
+              "new": "IF s \\in servers /\\ ~archived[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ArchivedDisconnected"
+        },
+        {
+          "id": "RefusalWrites",
+          "edits": [
+            {
+              "old": "Refuse == /\\ refused' = TRUE /\\ before' = data /\\ UNCHANGED data",
+              "new": "Refuse == /\\ refused' = TRUE /\\ before' = data /\\ apps' = Apps /\\ UNCHANGED <<servers, state, archived, app, name>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DuplicateUserProvidedID",
+          "edits": [
+            {
+              "old": "existing == {x \\in servers : name[x] = n}",
+              "new": "existing == {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueNames"
+        },
+        {
+          "id": "LaunchUnreplicatedServer",
+          "edits": [
+            {
+              "old": "ChangeLifeCycle(s) == Refuse",
+              "new": "ChangeLifeCycle(s) == IF s \\in servers THEN /\\ state' = [state EXCEPT ![s] = \"READY_FOR_TEST\"] /\\ UNCHANGED <<servers, apps, archived, app, name>> /\\ Accept ELSE Refuse",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverLaunchable"
+        },
+        {
+          "id": "UnnamedImportedServer",
+          "edits": [
+            {
+              "old": "/\\ name' = [name EXCEPT ![target] = n]",
+              "new": "/\\ name' = name",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServersNamed"
+        },
+        {
+          "id": "UndocumentedDisconnectState",
+          "edits": [
+            {
+              "old": "THEN /\\ state' = [state EXCEPT ![s] = \"DISCONNECTED\"]",
+              "new": "THEN /\\ state' = [state EXCEPT ![s] = \"STOPPED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "ECSTaskServiceLifecycle",
+      "model": "formal/ECSTaskServiceLifecycle.tla",
+      "config": "formal/ECSTaskServiceLifecycle.cfg",
+      "bounds": "One cluster that can be deleted and recreated, two tasks, one service with desiredCount 0 or 1 requested, allow and deny decisions, valid and invalid input, a 2-tick provisioning window, a 1-tick retention and a clock of 0 to 4.",
+      "properties": [
+        "TypeOK",
+        "NeverRuns",
+        "StoppedHasCode",
+        "ProvisioningWindow",
+        "UserStopBeforeFailure",
+        "UserStopDropsTags",
+        "DesiredZero",
+        "RefusalChangesNothing",
+        "DeleteOnlyWhenIdle",
+        "PurgeOnlyExpired"
+      ],
+      "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/ecs_workload.go",
+        "internal/aws/catalog/ecs_tasks.go",
+        "internal/aws/catalog/ecs_services.go",
+        "internal/aws/catalog/ecs_workload_test.go",
+        "internal/aws/catalog/ecs_workload_boundaries_test.go",
+        "internal/aws/catalog/ecs_revisions_test.go",
+        "internal/aws/catalog/openapi_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/ecs.json",
+        "test/e2e/catalog_fixtures/ecs.json",
+        "test/e2e/ecs_tasks_services.py",
+        "tools/console/src/ecs-workloads.jsx",
+        "tools/console/src/ecs-workloads.mjs",
+        "tools/console/test/ecs-workloads.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/ecs_workload_refusals_test.go",
+        "internal/aws/catalog/ecs_workload_faults_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "ClockPastBound",
+          "edits": [
+            {
+              "old": "/\\ clock < MaxClock /\\ clock' = clock + 1",
+              "new": "/\\ clock <= MaxClock /\\ clock' = clock + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "StartContainerWithoutRuntime",
+          "edits": [
+            {
+              "old": "started |-> HasRuntime",
+              "new": "started |-> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverRuns"
+        },
+        {
+          "id": "StopFailedTaskWithoutCode",
+          "edits": [
+            {
+              "old": "\"TaskFailedToStart\" ELSE \"none\"",
+              "new": "\"none\" ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoppedHasCode"
+        },
+        {
+          "id": "ProvisionPastWindow",
+          "edits": [
+            {
+              "old": "failAt |-> clock + Window,",
+              "new": "failAt |-> clock + Window + 1,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProvisioningWindow"
+        },
+        {
+          "id": "UserStopAfterFailure",
+          "edits": [
+            {
+              "old": "IF ~Stopped(t) THEN [task EXCEPT",
+              "new": "IF TRUE THEN [task EXCEPT",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserStopBeforeFailure"
+        },
+        {
+          "id": "KeepTagsOnUserStop",
+          "edits": [
+            {
+              "old": "![t].tagged = FALSE]",
+              "new": "![t].tagged = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserStopDropsTags"
+        },
+        {
+          "id": "AcceptDesiredCount",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ count = 0, permitted,",
+              "new": "Begin(allowed /\\ TRUE, permitted,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredZero"
+        },
+        {
+          "id": "RunDespiteDeny",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ valid,",
+              "new": "Begin(TRUE /\\ valid,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "RunInvalidInput",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ valid,",
+              "new": "Begin(allowed /\\ TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "StopDespiteDeny",
+          "edits": [
+            {
+              "old": "/\\ Visible(t)\n  /\\ Begin(allowed, allowed,",
+              "new": "/\\ Visible(t)\n  /\\ Begin(TRUE, allowed,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "CreateServiceDespiteDeny",
+          "edits": [
+            {
+              "old": "Begin(allowed /\\ count = 0, permitted,",
+              "new": "Begin(count = 0, permitted,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "DeleteLiveCluster",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ ~Live",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteOnlyWhenIdle"
+        },
+        {
+          "id": "PurgeRetainedTask",
+          "edits": [
+            {
+              "old": "/\\ task[t].exists /\\ ~Visible(t)\n",
+              "new": "/\\ task[t].exists /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PurgeOnlyExpired"
+        }
+      ]
+    },
+    {
+      "id": "IoTCertificateAttachments",
+      "model": "formal/IoTCertificateAttachments.tla",
+      "config": "formal/IoTCertificateAttachments.cfg",
+      "bounds": "One Region with one local certificate and one peer-Region certificate, two policies, two things, a policy quota of one (the documented quota is 10), three authorization decisions per request, every status including REVOKED, forceDelete and exclusive attachment.",
+      "properties": [
+        "TypeOK",
+        "RefusedChangesNothing",
+        "AttachmentsAreLive",
+        "RegionIsolation",
+        "PolicyLimit",
+        "ExclusiveThing",
+        "RevokedIsFinal",
+        "NoBusyDeletion"
+      ],
+      "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test.",
+      "source_scope": [
+        "internal/aws/catalog/iot_certificates.go",
+        "internal/aws/catalog/iot_certificates_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/iot.json",
+        "test/e2e/catalog_fixtures/iot.json",
+        "test/e2e/iot_certificates.py",
+        "tools/console/src/iot-certificates.jsx",
+        "tools/console/src/iot-certificates.mjs",
+        "tools/console/test/iot-certificates.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DetachPolicyAddsUnknownCertificate",
+          "edits": [
+            {
+              "old": "polAtt' = polAtt \\ {<<p,c>>}",
+              "new": "polAtt' = polAtt \\cup {<<p,\"c3\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "GrantImplicitDeny",
+          "edits": [
+            {
+              "old": "Granted(d) == d = \"allow\"",
+              "new": "Granted(d) == d # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "GrantExplicitDeny",
+          "edits": [
+            {
+              "old": "Granted(d) == d = \"allow\"",
+              "new": "Granted(d) == d # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "DeletePolicyInUse",
+          "edits": [
+            {
+              "old": "Commit(d, policy[p] /\\ (\\A c \\in Certs : <<p,c>> \\notin polAtt),",
+              "new": "Commit(d, policy[p],",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        },
+        {
+          "id": "DeleteThingWithPrincipals",
+          "edits": [
+            {
+              "old": "Commit(d, thing[t] /\\ (\\A c \\in Certs : <<t,c>> \\notin thingAtt),",
+              "new": "Commit(d, thing[t],",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        },
+        {
+          "id": "ForceDeleteKeepsPolicies",
+          "edits": [
+            {
+              "old": "/\\ polAtt' = {a \\in polAtt : a[2] # c}",
+              "new": "/\\ polAtt' = polAtt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        },
+        {
+          "id": "AttachPolicyToForeignCertificate",
+          "edits": [
+            {
+              "old": "Commit(d, Local(c) /\\ policy[p] /\\ status[c] # \"none\"",
+              "new": "Commit(d, policy[p] /\\ status[c] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "AttachForeignPrincipal",
+          "edits": [
+            {
+              "old": "Commit(d, Local(c) /\\ thing[t] /\\ status[c] # \"none\"",
+              "new": "Commit(d, thing[t] /\\ status[c] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "SkipPolicyQuota",
+          "edits": [
+            {
+              "old": "/\\ (<<p,c>> \\notin polAtt => Cardinality({q \\in Policies : <<q,c>> \\in polAtt}) < MaxPolicies)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyLimit"
+        },
+        {
+          "id": "ShareExclusiveCertificate",
+          "edits": [
+            {
+              "old": "/\\ (\\A u \\in Things : <<u,c>> \\in exclusive => u = t)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExclusiveThing"
+        },
+        {
+          "id": "ReactivateRevokedCertificate",
+          "edits": [
+            {
+              "old": "/\\ (status[c] = \"REVOKED\" => s = \"REVOKED\")",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedIsFinal"
+        },
+        {
+          "id": "DeleteActiveCertificate",
+          "edits": [
+            {
+              "old": "Local(c) /\\ status[c] \\in {\"INACTIVE\",\"REVOKED\"} /\\ Bound(c) = {}",
+              "new": "Local(c) /\\ status[c] # \"none\" /\\ Bound(c) = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoBusyDeletion"
+        },
+        {
+          "id": "DeleteCertificateAttachedToThing",
+          "edits": [
+            {
+              "old": "Local(c) /\\ status[c] \\in {\"INACTIVE\",\"REVOKED\"} /\\ Bound(c) = {}",
+              "new": "Local(c) /\\ status[c] \\in {\"INACTIVE\",\"REVOKED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsAreLive"
+        }
+      ]
+    },
+    {
       "id": "SiteWiseAssets",
       "model": "formal/SiteWiseAssets.tla",
       "config": "formal/SiteWiseAssets.cfg",

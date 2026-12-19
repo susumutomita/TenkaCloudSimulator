@@ -248,12 +248,14 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
+	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
 	catalogConfig.EFSNetwork = aws.EFSNetwork
+	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()
@@ -261,6 +263,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EMR = aws.LocalEMR()
 	catalogConfig.DataPipelineRole = aws.DataPipelineRole
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
+	catalogConfig.GameLiftBuildObject = aws.LocalGameLiftBuildObject
 	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
 	catalogConfig.AuditManagerS3 = aws.LocalB2BIObjects()
 	catalogConfig.DMS = aws.LocalDMS()

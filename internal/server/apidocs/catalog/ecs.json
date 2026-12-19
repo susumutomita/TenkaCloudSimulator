@@ -1,6 +1,24 @@
 {
  "components": {
   "schemas": {
+   "AdvancedConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "alternateTargetGroupArn": {
+      "type": "string"
+     },
+     "productionListenerRule": {
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "testListenerRule": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Attachment": {
     "additionalProperties": false,
     "properties": {
@@ -44,6 +62,46 @@
     "required": [
      "name"
     ],
+    "type": "object"
+   },
+   "AwsVpcConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "assignPublicIp": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "securityGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "subnets": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "subnets"
+    ],
+    "type": "object"
+   },
+   "CanaryConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "canaryBakeTimeInMinutes": {
+      "type": "integer"
+     },
+     "canaryPercent": {
+      "type": "number"
+     }
+    },
     "type": "object"
    },
    "CapacityProviderStrategyItem": {
@@ -185,6 +243,80 @@
       "type": "string"
      },
      "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Container": {
+    "additionalProperties": false,
+    "properties": {
+     "containerArn": {
+      "type": "string"
+     },
+     "cpu": {
+      "type": "string"
+     },
+     "exitCode": {
+      "type": "integer"
+     },
+     "gpuIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "healthStatus": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "image": {
+      "type": "string"
+     },
+     "imageDigest": {
+      "type": "string"
+     },
+     "lastStatus": {
+      "type": "string"
+     },
+     "managedAgents": {
+      "items": {
+       "$ref": "#/components/schemas/ManagedAgent"
+      },
+      "type": "array"
+     },
+     "memory": {
+      "type": "string"
+     },
+     "memoryReservation": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "networkBindings": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkBinding"
+      },
+      "type": "array"
+     },
+     "networkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "type": "array"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "runtimeId": {
+      "type": "string"
+     },
+     "taskArn": {
       "type": "string"
      }
     },
@@ -405,6 +537,48 @@
     ],
     "type": "object"
    },
+   "ContainerOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "command": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "cpu": {
+      "type": "integer"
+     },
+     "environment": {
+      "items": {
+       "$ref": "#/components/schemas/KeyValuePair"
+      },
+      "type": "array"
+     },
+     "environmentFiles": {
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentFile"
+      },
+      "type": "array"
+     },
+     "memory": {
+      "type": "integer"
+     },
+     "memoryReservation": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "resourceRequirements": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceRequirement"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ContainerRestartPolicy": {
     "additionalProperties": false,
     "properties": {
@@ -476,6 +650,147 @@
     },
     "type": "object"
    },
+   "CreateServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZoneRebalancing": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "capacityProviderStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/CapacityProviderStrategyItem"
+      },
+      "type": "array"
+     },
+     "clientToken": {
+      "type": "string"
+     },
+     "cluster": {
+      "type": "string"
+     },
+     "deploymentConfiguration": {
+      "$ref": "#/components/schemas/DeploymentConfiguration"
+     },
+     "deploymentController": {
+      "$ref": "#/components/schemas/DeploymentController"
+     },
+     "desiredCount": {
+      "type": "integer"
+     },
+     "enableECSManagedTags": {
+      "type": "boolean"
+     },
+     "enableExecuteCommand": {
+      "type": "boolean"
+     },
+     "healthCheckGracePeriodSeconds": {
+      "type": "integer"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "loadBalancers": {
+      "items": {
+       "$ref": "#/components/schemas/LoadBalancer"
+      },
+      "type": "array"
+     },
+     "networkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "placementConstraints": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementConstraint"
+      },
+      "type": "array"
+     },
+     "placementStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementStrategy"
+      },
+      "type": "array"
+     },
+     "platformVersion": {
+      "type": "string"
+     },
+     "propagateTags": {
+      "enum": [
+       "TASK_DEFINITION",
+       "SERVICE",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "schedulingStrategy": {
+      "enum": [
+       "REPLICA",
+       "DAEMON"
+      ],
+      "type": "string"
+     },
+     "serviceConnectConfiguration": {
+      "$ref": "#/components/schemas/ServiceConnectConfiguration"
+     },
+     "serviceName": {
+      "type": "string"
+     },
+     "serviceRegistries": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceRegistry"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "taskDefinition": {
+      "type": "string"
+     },
+     "volumeConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceVolumeConfiguration"
+      },
+      "type": "array"
+     },
+     "vpcLatticeConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/VpcLatticeConfiguration"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "serviceName"
+    ],
+    "type": "object"
+   },
+   "CreateServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "type": "object"
+   },
    "DeleteClusterRequest": {
     "additionalProperties": false,
     "properties": {
@@ -493,6 +808,270 @@
     "properties": {
      "cluster": {
       "$ref": "#/components/schemas/Cluster"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "type": "string"
+     },
+     "force": {
+      "type": "boolean"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "type": "object"
+   },
+   "DeleteServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "type": "object"
+   },
+   "Deployment": {
+    "additionalProperties": false,
+    "properties": {
+     "capacityProviderStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/CapacityProviderStrategyItem"
+      },
+      "type": "array"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "desiredCount": {
+      "type": "integer"
+     },
+     "failedTasks": {
+      "type": "integer"
+     },
+     "fargateEphemeralStorage": {
+      "$ref": "#/components/schemas/DeploymentEphemeralStorage"
+     },
+     "id": {
+      "type": "string"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "networkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "pendingCount": {
+      "type": "integer"
+     },
+     "platformFamily": {
+      "type": "string"
+     },
+     "platformVersion": {
+      "type": "string"
+     },
+     "rolloutState": {
+      "enum": [
+       "COMPLETED",
+       "FAILED",
+       "IN_PROGRESS"
+      ],
+      "type": "string"
+     },
+     "rolloutStateReason": {
+      "type": "string"
+     },
+     "runningCount": {
+      "type": "integer"
+     },
+     "serviceConnectConfiguration": {
+      "$ref": "#/components/schemas/ServiceConnectConfiguration"
+     },
+     "serviceConnectResources": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceConnectServiceResource"
+      },
+      "type": "array"
+     },
+     "status": {
+      "type": "string"
+     },
+     "taskDefinition": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "volumeConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceVolumeConfiguration"
+      },
+      "type": "array"
+     },
+     "vpcLatticeConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/VpcLatticeConfiguration"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentAlarms": {
+    "additionalProperties": false,
+    "properties": {
+     "alarmNames": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "enable": {
+      "type": "boolean"
+     },
+     "rollback": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "alarmNames",
+     "rollback",
+     "enable"
+    ],
+    "type": "object"
+   },
+   "DeploymentCircuitBreaker": {
+    "additionalProperties": false,
+    "properties": {
+     "enable": {
+      "type": "boolean"
+     },
+     "rollback": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enable",
+     "rollback"
+    ],
+    "type": "object"
+   },
+   "DeploymentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "alarms": {
+      "$ref": "#/components/schemas/DeploymentAlarms"
+     },
+     "bakeTimeInMinutes": {
+      "type": "integer"
+     },
+     "canaryConfiguration": {
+      "$ref": "#/components/schemas/CanaryConfiguration"
+     },
+     "deploymentCircuitBreaker": {
+      "$ref": "#/components/schemas/DeploymentCircuitBreaker"
+     },
+     "lifecycleHooks": {
+      "items": {
+       "$ref": "#/components/schemas/DeploymentLifecycleHook"
+      },
+      "type": "array"
+     },
+     "linearConfiguration": {
+      "$ref": "#/components/schemas/LinearConfiguration"
+     },
+     "maximumPercent": {
+      "type": "integer"
+     },
+     "minimumHealthyPercent": {
+      "type": "integer"
+     },
+     "strategy": {
+      "enum": [
+       "ROLLING",
+       "BLUE_GREEN",
+       "LINEAR",
+       "CANARY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentController": {
+    "additionalProperties": false,
+    "properties": {
+     "type": {
+      "enum": [
+       "ECS",
+       "CODE_DEPLOY",
+       "EXTERNAL"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
+   "DeploymentEphemeralStorage": {
+    "additionalProperties": false,
+    "properties": {
+     "kmsKeyId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentLifecycleHook": {
+    "additionalProperties": false,
+    "properties": {
+     "hookDetails": {
+      "$ref": "#/components/schemas/HookDetails"
+     },
+     "hookTargetArn": {
+      "type": "string"
+     },
+     "lifecycleStages": {
+      "items": {
+       "enum": [
+        "RECONCILE_SERVICE",
+        "PRE_SCALE_UP",
+        "POST_SCALE_UP",
+        "TEST_TRAFFIC_SHIFT",
+        "POST_TEST_TRAFFIC_SHIFT",
+        "PRODUCTION_TRAFFIC_SHIFT",
+        "POST_PRODUCTION_TRAFFIC_SHIFT"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "roleArn": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -561,6 +1140,51 @@
     },
     "type": "object"
    },
+   "DescribeServicesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "type": "string"
+     },
+     "include": {
+      "items": {
+       "enum": [
+        "TAGS"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "services": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "services"
+    ],
+    "type": "object"
+   },
+   "DescribeServicesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "failures": {
+      "items": {
+       "$ref": "#/components/schemas/Failure"
+      },
+      "type": "array"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/Service"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "DescribeTaskDefinitionRequest": {
     "additionalProperties": false,
     "properties": {
@@ -595,6 +1219,51 @@
      },
      "taskDefinition": {
       "$ref": "#/components/schemas/TaskDefinition"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeTasksRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "type": "string"
+     },
+     "include": {
+      "items": {
+       "enum": [
+        "TAGS"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "tasks": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "tasks"
+    ],
+    "type": "object"
+   },
+   "DescribeTasksResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "failures": {
+      "items": {
+       "$ref": "#/components/schemas/Failure"
+      },
+      "type": "array"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/Task"
+      },
+      "type": "array"
      }
     },
     "type": "object"
@@ -654,6 +1323,37 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "EBSTagSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "propagateTags": {
+      "enum": [
+       "TASK_DEFINITION",
+       "SERVICE",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "resourceType": {
+      "enum": [
+       "volume"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "resourceType"
+    ],
     "type": "object"
    },
    "EFSAuthorizationConfig": {
@@ -872,6 +1572,9 @@
     ],
     "type": "object"
    },
+   "HookDetails": {
+    "description": "Arbitrary JSON document"
+   },
    "HostEntry": {
     "additionalProperties": false,
     "properties": {
@@ -913,6 +1616,18 @@
     ],
     "type": "object"
    },
+   "InferenceAcceleratorOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "deviceName": {
+      "type": "string"
+     },
+     "deviceType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "KernelCapabilities": {
     "additionalProperties": false,
     "properties": {
@@ -939,6 +1654,18 @@
      },
      "value": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LinearConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "stepBakeTimeInMinutes": {
+      "type": "integer"
+     },
+     "stepPercent": {
+      "type": "number"
      }
     },
     "type": "object"
@@ -999,6 +1726,59 @@
      },
      "nextToken": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListServicesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "type": "string"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "maxResults": {
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "resourceManagementType": {
+      "enum": [
+       "CUSTOMER",
+       "ECS"
+      ],
+      "type": "string"
+     },
+     "schedulingStrategy": {
+      "enum": [
+       "REPLICA",
+       "DAEMON"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListServicesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "type": "string"
+     },
+     "serviceArns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      }
     },
     "type": "object"
@@ -1074,6 +1854,86 @@
     },
     "type": "object"
    },
+   "ListTasksRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "type": "string"
+     },
+     "containerInstance": {
+      "type": "string"
+     },
+     "desiredStatus": {
+      "enum": [
+       "RUNNING",
+       "PENDING",
+       "STOPPED"
+      ],
+      "type": "string"
+     },
+     "family": {
+      "type": "string"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "maxResults": {
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "serviceName": {
+      "type": "string"
+     },
+     "startedBy": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListTasksResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "type": "string"
+     },
+     "taskArns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "LoadBalancer": {
+    "additionalProperties": false,
+    "properties": {
+     "advancedConfiguration": {
+      "$ref": "#/components/schemas/AdvancedConfiguration"
+     },
+     "containerName": {
+      "type": "string"
+     },
+     "containerPort": {
+      "type": "integer"
+     },
+     "loadBalancerName": {
+      "type": "string"
+     },
+     "targetGroupArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "LogConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -1108,6 +1968,31 @@
     ],
     "type": "object"
    },
+   "ManagedAgent": {
+    "additionalProperties": false,
+    "properties": {
+     "lastStartedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastStatus": {
+      "type": "string"
+     },
+     "name": {
+      "enum": [
+       "ExecuteCommandAgent"
+      ],
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ManagedStorageConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -1130,6 +2015,91 @@
       "type": "boolean"
      },
      "sourceVolume": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkBinding": {
+    "additionalProperties": false,
+    "properties": {
+     "bindIP": {
+      "type": "string"
+     },
+     "containerPort": {
+      "type": "integer"
+     },
+     "containerPortRange": {
+      "type": "string"
+     },
+     "hostPort": {
+      "type": "integer"
+     },
+     "hostPortRange": {
+      "type": "string"
+     },
+     "protocol": {
+      "enum": [
+       "tcp",
+       "udp"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "awsvpcConfiguration": {
+      "$ref": "#/components/schemas/AwsVpcConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "attachmentId": {
+      "type": "string"
+     },
+     "ipv6Address": {
+      "type": "string"
+     },
+     "privateIpv4Address": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PlacementConstraint": {
+    "additionalProperties": false,
+    "properties": {
+     "expression": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "distinctInstance",
+       "memberOf"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PlacementStrategy": {
+    "additionalProperties": false,
+    "properties": {
+     "field": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "random",
+       "spread",
+       "binpack"
+      ],
       "type": "string"
      }
     },
@@ -1381,6 +2351,118 @@
     ],
     "type": "object"
    },
+   "RunTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "capacityProviderStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/CapacityProviderStrategyItem"
+      },
+      "type": "array"
+     },
+     "clientToken": {
+      "type": "string"
+     },
+     "cluster": {
+      "type": "string"
+     },
+     "count": {
+      "type": "integer"
+     },
+     "enableECSManagedTags": {
+      "type": "boolean"
+     },
+     "enableExecuteCommand": {
+      "type": "boolean"
+     },
+     "group": {
+      "type": "string"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "networkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "overrides": {
+      "$ref": "#/components/schemas/TaskOverride"
+     },
+     "placementConstraints": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementConstraint"
+      },
+      "type": "array"
+     },
+     "placementStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementStrategy"
+      },
+      "type": "array"
+     },
+     "platformVersion": {
+      "type": "string"
+     },
+     "propagateTags": {
+      "enum": [
+       "TASK_DEFINITION",
+       "SERVICE",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "referenceId": {
+      "type": "string"
+     },
+     "startedBy": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "taskDefinition": {
+      "type": "string"
+     },
+     "volumeConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/TaskVolumeConfiguration"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "taskDefinition"
+    ],
+    "type": "object"
+   },
+   "RunTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "failures": {
+      "items": {
+       "$ref": "#/components/schemas/Failure"
+      },
+      "type": "array"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/Task"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "RuntimePlatform": {
     "additionalProperties": false,
     "properties": {
@@ -1409,6 +2491,21 @@
     },
     "type": "object"
    },
+   "Scale": {
+    "additionalProperties": false,
+    "properties": {
+     "unit": {
+      "enum": [
+       "PERCENT"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
    "Secret": {
     "additionalProperties": false,
     "properties": {
@@ -1423,6 +2520,504 @@
      "name",
      "valueFrom"
     ],
+    "type": "object"
+   },
+   "Service": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZoneRebalancing": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "capacityProviderStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/CapacityProviderStrategyItem"
+      },
+      "type": "array"
+     },
+     "clusterArn": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "currentServiceDeployment": {
+      "type": "string"
+     },
+     "currentServiceRevisions": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceCurrentRevisionSummary"
+      },
+      "type": "array"
+     },
+     "deploymentConfiguration": {
+      "$ref": "#/components/schemas/DeploymentConfiguration"
+     },
+     "deploymentController": {
+      "$ref": "#/components/schemas/DeploymentController"
+     },
+     "deployments": {
+      "items": {
+       "$ref": "#/components/schemas/Deployment"
+      },
+      "type": "array"
+     },
+     "desiredCount": {
+      "type": "integer"
+     },
+     "enableECSManagedTags": {
+      "type": "boolean"
+     },
+     "enableExecuteCommand": {
+      "type": "boolean"
+     },
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceEvent"
+      },
+      "type": "array"
+     },
+     "healthCheckGracePeriodSeconds": {
+      "type": "integer"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "loadBalancers": {
+      "items": {
+       "$ref": "#/components/schemas/LoadBalancer"
+      },
+      "type": "array"
+     },
+     "networkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "pendingCount": {
+      "type": "integer"
+     },
+     "placementConstraints": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementConstraint"
+      },
+      "type": "array"
+     },
+     "placementStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementStrategy"
+      },
+      "type": "array"
+     },
+     "platformFamily": {
+      "type": "string"
+     },
+     "platformVersion": {
+      "type": "string"
+     },
+     "propagateTags": {
+      "enum": [
+       "TASK_DEFINITION",
+       "SERVICE",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "resourceManagementType": {
+      "enum": [
+       "CUSTOMER",
+       "ECS"
+      ],
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "runningCount": {
+      "type": "integer"
+     },
+     "schedulingStrategy": {
+      "enum": [
+       "REPLICA",
+       "DAEMON"
+      ],
+      "type": "string"
+     },
+     "serviceArn": {
+      "type": "string"
+     },
+     "serviceName": {
+      "type": "string"
+     },
+     "serviceRegistries": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceRegistry"
+      },
+      "type": "array"
+     },
+     "status": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "taskDefinition": {
+      "type": "string"
+     },
+     "taskSets": {
+      "items": {
+       "$ref": "#/components/schemas/TaskSet"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceConnectAccessLogConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "enum": [
+       "TEXT",
+       "JSON"
+      ],
+      "type": "string"
+     },
+     "includeQueryParameters": {
+      "enum": [
+       "DISABLED",
+       "ENABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "format"
+    ],
+    "type": "object"
+   },
+   "ServiceConnectClientAlias": {
+    "additionalProperties": false,
+    "properties": {
+     "dnsName": {
+      "type": "string"
+     },
+     "port": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "testTrafficRules": {
+      "$ref": "#/components/schemas/ServiceConnectTestTrafficRules"
+     }
+    },
+    "required": [
+     "port"
+    ],
+    "type": "object"
+   },
+   "ServiceConnectConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "accessLogConfiguration": {
+      "$ref": "#/components/schemas/ServiceConnectAccessLogConfiguration"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "logConfiguration": {
+      "$ref": "#/components/schemas/LogConfiguration"
+     },
+     "namespace": {
+      "type": "string"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceConnectService"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "type": "object"
+   },
+   "ServiceConnectService": {
+    "additionalProperties": false,
+    "properties": {
+     "clientAliases": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceConnectClientAlias"
+      },
+      "type": "array"
+     },
+     "discoveryName": {
+      "type": "string"
+     },
+     "ingressPortOverride": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "portName": {
+      "type": "string"
+     },
+     "timeout": {
+      "$ref": "#/components/schemas/TimeoutConfiguration"
+     },
+     "tls": {
+      "$ref": "#/components/schemas/ServiceConnectTlsConfiguration"
+     }
+    },
+    "required": [
+     "portName"
+    ],
+    "type": "object"
+   },
+   "ServiceConnectServiceResource": {
+    "additionalProperties": false,
+    "properties": {
+     "discoveryArn": {
+      "type": "string"
+     },
+     "discoveryName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceConnectTestTrafficHeaderMatchRules": {
+    "additionalProperties": false,
+    "properties": {
+     "exact": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "exact"
+    ],
+    "type": "object"
+   },
+   "ServiceConnectTestTrafficHeaderRules": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/ServiceConnectTestTrafficHeaderMatchRules"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ServiceConnectTestTrafficRules": {
+    "additionalProperties": false,
+    "properties": {
+     "header": {
+      "$ref": "#/components/schemas/ServiceConnectTestTrafficHeaderRules"
+     }
+    },
+    "required": [
+     "header"
+    ],
+    "type": "object"
+   },
+   "ServiceConnectTlsCertificateAuthority": {
+    "additionalProperties": false,
+    "properties": {
+     "awsPcaAuthorityArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceConnectTlsConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "issuerCertificateAuthority": {
+      "$ref": "#/components/schemas/ServiceConnectTlsCertificateAuthority"
+     },
+     "kmsKey": {
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "issuerCertificateAuthority"
+    ],
+    "type": "object"
+   },
+   "ServiceCurrentRevisionSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "pendingTaskCount": {
+      "type": "integer"
+     },
+     "requestedTaskCount": {
+      "type": "integer"
+     },
+     "runningTaskCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceManagedEBSVolumeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "encrypted": {
+      "type": "boolean"
+     },
+     "filesystemType": {
+      "enum": [
+       "ext3",
+       "ext4",
+       "xfs",
+       "ntfs"
+      ],
+      "type": "string"
+     },
+     "iops": {
+      "type": "integer"
+     },
+     "kmsKeyId": {
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "sizeInGiB": {
+      "type": "integer"
+     },
+     "snapshotId": {
+      "type": "string"
+     },
+     "tagSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/EBSTagSpecification"
+      },
+      "type": "array"
+     },
+     "throughput": {
+      "type": "integer"
+     },
+     "volumeInitializationRate": {
+      "type": "integer"
+     },
+     "volumeType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "roleArn"
+    ],
+    "type": "object"
+   },
+   "ServiceRegistry": {
+    "additionalProperties": false,
+    "properties": {
+     "containerName": {
+      "type": "string"
+     },
+     "containerPort": {
+      "type": "integer"
+     },
+     "port": {
+      "type": "integer"
+     },
+     "registryArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceVolumeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "managedEBSVolume": {
+      "$ref": "#/components/schemas/ServiceManagedEBSVolumeConfiguration"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "StopTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "task": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "task"
+    ],
+    "type": "object"
+   },
+   "StopTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "task": {
+      "$ref": "#/components/schemas/Task"
+     }
+    },
     "type": "object"
    },
    "SystemControl": {
@@ -1477,6 +3072,195 @@
    "TagResourceResponse": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "Task": {
+    "additionalProperties": false,
+    "properties": {
+     "attachments": {
+      "items": {
+       "$ref": "#/components/schemas/Attachment"
+      },
+      "type": "array"
+     },
+     "attributes": {
+      "items": {
+       "$ref": "#/components/schemas/Attribute"
+      },
+      "type": "array"
+     },
+     "availabilityZone": {
+      "type": "string"
+     },
+     "capacityProviderName": {
+      "type": "string"
+     },
+     "clusterArn": {
+      "type": "string"
+     },
+     "connectivity": {
+      "enum": [
+       "CONNECTED",
+       "DISCONNECTED"
+      ],
+      "type": "string"
+     },
+     "connectivityAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "containerInstanceArn": {
+      "type": "string"
+     },
+     "containers": {
+      "items": {
+       "$ref": "#/components/schemas/Container"
+      },
+      "type": "array"
+     },
+     "cpu": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "desiredStatus": {
+      "type": "string"
+     },
+     "enableExecuteCommand": {
+      "type": "boolean"
+     },
+     "ephemeralStorage": {
+      "$ref": "#/components/schemas/EphemeralStorage"
+     },
+     "executionStoppedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "fargateEphemeralStorage": {
+      "$ref": "#/components/schemas/TaskEphemeralStorage"
+     },
+     "group": {
+      "type": "string"
+     },
+     "healthStatus": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "inferenceAccelerators": {
+      "items": {
+       "$ref": "#/components/schemas/InferenceAccelerator"
+      },
+      "type": "array"
+     },
+     "lastStatus": {
+      "type": "string"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "memory": {
+      "type": "string"
+     },
+     "overrides": {
+      "$ref": "#/components/schemas/TaskOverride"
+     },
+     "platformFamily": {
+      "type": "string"
+     },
+     "platformVersion": {
+      "type": "string"
+     },
+     "pullStartedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "pullStoppedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "startedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "startedBy": {
+      "type": "string"
+     },
+     "stopCode": {
+      "enum": [
+       "TaskFailedToStart",
+       "EssentialContainerExited",
+       "UserInitiated",
+       "ServiceSchedulerInitiated",
+       "SpotInterruption",
+       "TerminationNotice"
+      ],
+      "type": "string"
+     },
+     "stoppedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "stoppedReason": {
+      "type": "string"
+     },
+     "stoppingAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "taskArn": {
+      "type": "string"
+     },
+     "taskDefinitionArn": {
+      "type": "string"
+     },
+     "version": {
+      "type": "integer"
+     }
+    },
     "type": "object"
    },
    "TaskDefinition": {
@@ -1636,6 +3420,265 @@
     },
     "type": "object"
    },
+   "TaskEphemeralStorage": {
+    "additionalProperties": false,
+    "properties": {
+     "kmsKeyId": {
+      "type": "string"
+     },
+     "sizeInGiB": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "TaskManagedEBSVolumeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "encrypted": {
+      "type": "boolean"
+     },
+     "filesystemType": {
+      "enum": [
+       "ext3",
+       "ext4",
+       "xfs",
+       "ntfs"
+      ],
+      "type": "string"
+     },
+     "iops": {
+      "type": "integer"
+     },
+     "kmsKeyId": {
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "sizeInGiB": {
+      "type": "integer"
+     },
+     "snapshotId": {
+      "type": "string"
+     },
+     "tagSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/EBSTagSpecification"
+      },
+      "type": "array"
+     },
+     "terminationPolicy": {
+      "$ref": "#/components/schemas/TaskManagedEBSVolumeTerminationPolicy"
+     },
+     "throughput": {
+      "type": "integer"
+     },
+     "volumeInitializationRate": {
+      "type": "integer"
+     },
+     "volumeType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "roleArn"
+    ],
+    "type": "object"
+   },
+   "TaskManagedEBSVolumeTerminationPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "deleteOnTermination": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "deleteOnTermination"
+    ],
+    "type": "object"
+   },
+   "TaskOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "containerOverrides": {
+      "items": {
+       "$ref": "#/components/schemas/ContainerOverride"
+      },
+      "type": "array"
+     },
+     "cpu": {
+      "type": "string"
+     },
+     "ephemeralStorage": {
+      "$ref": "#/components/schemas/EphemeralStorage"
+     },
+     "executionRoleArn": {
+      "type": "string"
+     },
+     "inferenceAcceleratorOverrides": {
+      "items": {
+       "$ref": "#/components/schemas/InferenceAcceleratorOverride"
+      },
+      "type": "array"
+     },
+     "memory": {
+      "type": "string"
+     },
+     "taskRoleArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskSet": {
+    "additionalProperties": false,
+    "properties": {
+     "capacityProviderStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/CapacityProviderStrategyItem"
+      },
+      "type": "array"
+     },
+     "clusterArn": {
+      "type": "string"
+     },
+     "computedDesiredCount": {
+      "type": "integer"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "externalId": {
+      "type": "string"
+     },
+     "fargateEphemeralStorage": {
+      "$ref": "#/components/schemas/DeploymentEphemeralStorage"
+     },
+     "id": {
+      "type": "string"
+     },
+     "launchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL",
+       "MANAGED_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "loadBalancers": {
+      "items": {
+       "$ref": "#/components/schemas/LoadBalancer"
+      },
+      "type": "array"
+     },
+     "networkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "pendingCount": {
+      "type": "integer"
+     },
+     "platformFamily": {
+      "type": "string"
+     },
+     "platformVersion": {
+      "type": "string"
+     },
+     "runningCount": {
+      "type": "integer"
+     },
+     "scale": {
+      "$ref": "#/components/schemas/Scale"
+     },
+     "serviceArn": {
+      "type": "string"
+     },
+     "serviceRegistries": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceRegistry"
+      },
+      "type": "array"
+     },
+     "stabilityStatus": {
+      "enum": [
+       "STEADY_STATE",
+       "STABILIZING"
+      ],
+      "type": "string"
+     },
+     "stabilityStatusAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "startedBy": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "taskDefinition": {
+      "type": "string"
+     },
+     "taskSetArn": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "TaskVolumeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "managedEBSVolume": {
+      "$ref": "#/components/schemas/TaskManagedEBSVolumeConfiguration"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "TimeoutConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "idleTimeoutSeconds": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "perRequestTimeoutSeconds": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "Tmpfs": {
     "additionalProperties": false,
     "properties": {
@@ -1782,6 +3825,120 @@
     },
     "type": "object"
    },
+   "UpdateServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZoneRebalancing": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "capacityProviderStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/CapacityProviderStrategyItem"
+      },
+      "type": "array"
+     },
+     "cluster": {
+      "type": "string"
+     },
+     "deploymentConfiguration": {
+      "$ref": "#/components/schemas/DeploymentConfiguration"
+     },
+     "deploymentController": {
+      "$ref": "#/components/schemas/DeploymentController"
+     },
+     "desiredCount": {
+      "type": "integer"
+     },
+     "enableECSManagedTags": {
+      "type": "boolean"
+     },
+     "enableExecuteCommand": {
+      "type": "boolean"
+     },
+     "forceNewDeployment": {
+      "type": "boolean"
+     },
+     "healthCheckGracePeriodSeconds": {
+      "type": "integer"
+     },
+     "loadBalancers": {
+      "items": {
+       "$ref": "#/components/schemas/LoadBalancer"
+      },
+      "type": "array"
+     },
+     "networkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "placementConstraints": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementConstraint"
+      },
+      "type": "array"
+     },
+     "placementStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementStrategy"
+      },
+      "type": "array"
+     },
+     "platformVersion": {
+      "type": "string"
+     },
+     "propagateTags": {
+      "enum": [
+       "TASK_DEFINITION",
+       "SERVICE",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     },
+     "serviceConnectConfiguration": {
+      "$ref": "#/components/schemas/ServiceConnectConfiguration"
+     },
+     "serviceRegistries": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceRegistry"
+      },
+      "type": "array"
+     },
+     "taskDefinition": {
+      "type": "string"
+     },
+     "volumeConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceVolumeConfiguration"
+      },
+      "type": "array"
+     },
+     "vpcLatticeConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/VpcLatticeConfiguration"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "type": "object"
+   },
+   "UpdateServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "type": "object"
+   },
    "Volume": {
     "additionalProperties": false,
     "properties": {
@@ -1817,11 +3974,31 @@
      }
     },
     "type": "object"
+   },
+   "VpcLatticeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "portName": {
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "targetGroupArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "roleArn",
+     "targetGroupArn",
+     "portName"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon EC2 Container Service API (2014-11-13). Every other official operation returns HTTP 501 UnknownOperationException. Clusters and task definitions are configuration metadata: no container instance, task, service, task set or Fargate capacity is started, so cluster counts stay 0. RunTask, StartTask, CreateService and other workload APIs return UnknownOperationException with HTTP 501. Clusters accept only the AWS-managed FARGATE and FARGATE_SPOT capacity providers; Service Connect namespaces do not exist. A missing clusterName creates the default cluster and DescribeClusters without clusters describes it. Creating a live cluster name again is refused. DescribeClusters and DescribeTaskDefinition always return settings, configuration and tags, and failures name the identifier as supplied. RegisterTaskDefinition stores each family revision under its own ARN. DescribeTaskDefinition accepts a family (latest ACTIVE revision), family:revision or ARN. Deregistration requires a revision and retains it for numbering. Describe omits inactive revisions without a referencing workload. ListTaskDefinitions defaults to ACTIVE and filters by the full family name. Explicit INACTIVE listing is unsupported because the simulator does not track live task or service references. A region retains up to 200 task definition revisions including inactive ones. CloudFormation CreateStack registers task definitions in the same store. Ref and GetAtt TaskDefinitionArn return the revision ARN. DeleteStack retires the owned revision unless DeletionPolicy is Retain. Fargate task definitions must use awsvpc networking and a documented Linux task CPU and memory combination.",
+  "description": "Bounded simulator subset of the official Amazon EC2 Container Service API (2014-11-13). Every other official operation returns HTTP 501 UnknownOperationException. No container runtime exists: no image is pulled and no container, container instance, network interface or Fargate capacity is started. RunTask, StopTask, DescribeTasks, ListTasks, CreateService, DescribeServices, ListServices, UpdateService and DeleteService are native; StartTask, task sets, container instances, attributes, account settings, capacity provider CRUD, service deployments and revisions, ECS Exec, Express gateway services, task protection, agent state submission and every other unbound operation return UnknownOperationException with HTTP 501. RunTask records 1 to 10 tasks (the documented per-call quota) of an ACTIVE task definition revision that lists FARGATE in requiresCompatibilities (otherwise ClientException), in an existing cluster of the Region (otherwise ClusterNotFoundException). Each task is PROVISIONING with desiredStatus RUNNING for 2 seconds of the engine clock (a simulator choice; AWS documents no duration) and is then STOPPED with stopCode TaskFailedToStart and a stoppedReason saying that the simulator has no container runtime; its containers go from PENDING to STOPPED. No task is ever PENDING or RUNNING, so cluster runningTasksCount and pendingTasksCount stay 0. Nothing runs in the background: states are derived on read. StopTask before the failure stops the task at once with stopCode UserInitiated and the given reason and deletes its tags, as StopTask documents; StopTask on a stopped task changes nothing. Only Fargate capacity exists: launchType FARGATE, or a strategy of the FARGATE and FARGATE_SPOT capacity providers associated with the cluster (at most 20 items, one base, a positive weight when there are several; tasks are assigned base first, then by weight), or the cluster's default strategy. Without either, the EC2 launch type applies; EC2 and EXTERNAL answer InvalidParameterException \"No Container Instances were found in your cluster.\" and MANAGED_INSTANCES is refused. networkConfiguration.awsvpcConfiguration with 1 to 16 subnets and at most 5 security groups is required; subnet and security group IDs are not resolved and no attachment is reported. platformVersion accepts LATEST (the default) and 1.4.0 and answers PlatformUnknownException otherwise. RunTask refuses with InvalidParameterException, before writing anything: placement constraints and strategies, volume configurations, referenceId, enableExecuteCommand or enableECSManagedTags set to true, propagateTags SERVICE, startedBy outside 128 letters, numbers, hyphens, forward slashes and underscores, overrides longer than 8192 characters (measured as compact JSON), container overrides that name no container of the task definition or carry environmentFiles, inference accelerator overrides, tag keys or values starting with aws: in any case, duplicate tag keys, and control characters in any string. Task overrides are stored and echoed but run nothing; their taskRoleArn and executionRoleArn need iam:PassRole (a bare role name is completed in the simulator account). propagateTags TASK_DEFINITION copies the revision's tags. RunTask is authorized as ecs:RunTask on the resolved revision ARN (family:* when the family has no ACTIVE revision), plus ecs:TagResource on each new task ARN when the request has tags. A RunTask clientToken (1 to 64 characters in the ASCII range 33 to 126) replays the tasks it created while any of them is retained; the same token with other parameters answers ConflictException with their ARNs in resourceIds. A stopped task stays visible to DescribeTasks, ListTasks and tag operations for exactly one hour after it stopped (DescribeTasks documents at least one hour) and is deleted by the next RunTask in its cluster after that. A cluster retains at most 1000 tasks (a simulator limit; InvalidParameterException beyond). DescribeTasks takes 1 to 100 task IDs or ARNs, answers MISSING failures for unknown, expired or other-cluster tasks and returns tags only with include TAGS. ListTasks defaults to desiredStatus RUNNING (PROVISIONING tasks), PENDING matches nothing, startedBy must be the only filter, a serviceName must name a retained service and matches no task, a containerInstance matches no task, and maxResults is 1 to 100 with a default of 100 and a nextToken bound to the operation, Region and filters. Services keep desiredCount 0: a service scheduler that cannot start tasks cannot honour more, so desiredCount above 0 is refused with InvalidParameterException and a missing desiredCount too (it is required for REPLICA). runningCount and pendingCount are 0 and each service has one PRIMARY deployment (id ecs-svc/ and 19 digits) with rolloutState COMPLETED; taskDefinition, networkConfiguration, platformVersion and forceNewDeployment replace it with a new deployment, as UpdateService documents, and other members do not. The service scheduler writes no events. Services require a Fargate placement and awsvpc network configuration as tasks do, the ECS deployment controller, the REPLICA strategy (DAEMON is refused for Fargate) and ROLLING deployments; deploymentConfiguration defaults to maximumPercent 200 and minimumHealthyPercent 100 (the documented REPLICA defaults) and alarms, bake time, lifecycle hooks, linear and canary settings are refused. Load balancers, service registries, Service Connect, placement, EBS volumes, VPC Lattice, role, healthCheckGracePeriodSeconds, ECS Exec and ECS managed tags are refused (an empty list is accepted). UpdateService changes a capacity provider strategy only to another non-empty Fargate strategy. Service names are unique among the ACTIVE services of a cluster (InvalidParameterException); a CreateService clientToken (1 to 36 characters) with the same parameters returns the existing service. A cluster holds at most 5000 ACTIVE services (the documented quota). DeleteService makes a service INACTIVE at once because it never has tasks to drain, so DRAINING never occurs and force has no further effect; an INACTIVE service is not listed, stays describable for one hour (a simulator choice) and its name can be reused, which replaces the record. UpdateService on an INACTIVE service answers ServiceNotActiveException and DeleteService ServiceNotFoundException. DescribeServices takes 1 to 10 names or ARNs and answers MISSING failures. ListServices lists ACTIVE services, maxResults 1 to 100 with a default of 10; every service is customer managed, so resourceManagementType ECS matches none. CreateService is authorized on the service ARN, plus ecs:TagResource with tags; iam:PassRole never arises because role, load balancer, EBS and VPC Lattice members are refused. Operations that model AccessDeniedException (RunTask, CreateService, UpdateService) answer a denial with HTTP 400 as their API reference pages list; the others answer HTTP 403, the common error. Every task and service operation is authorized on the ARN the request names before the cluster, task or service is looked up, and ListTasks and ListServices on *. DeleteCluster answers ClusterContainsServicesException while an ACTIVE service exists and ClusterContainsTasksException while a task has not stopped, and otherwise deletes the cluster's INACTIVE services and stopped tasks with it. DescribeClusters reports activeServicesCount from stored services. Clusters accept only the AWS-managed FARGATE and FARGATE_SPOT capacity providers; Service Connect namespaces do not exist. A missing clusterName creates the default cluster and DescribeClusters without clusters describes it. Creating a live cluster name again is refused. DescribeClusters and DescribeTaskDefinition always return settings, configuration and tags, and failures name the identifier as supplied. RegisterTaskDefinition stores each family revision under its own ARN. DescribeTaskDefinition accepts a family (latest ACTIVE revision), family:revision or ARN. Deregistration requires a revision and retains it for numbering. Describe omits inactive revisions without a referencing workload. ListTaskDefinitions defaults to ACTIVE and filters by the full family name. Explicit INACTIVE listing is unsupported because the simulator does not track live task or service references. A region retains up to 200 task definition revisions including inactive ones. CloudFormation CreateStack registers task definitions in the same store. Ref and GetAtt TaskDefinitionArn return the revision ARN. DeleteStack retires the owned revision unless DeletionPolicy is Retain. Fargate task definitions must use awsvpc networking and a documented Linux task CPU and memory combination.",
   "title": "Amazon Elastic Container Service (simulator catalog)",
   "version": "2014-11-13"
  },
@@ -1839,19 +4016,28 @@
       "schema": {
        "enum": [
         "AmazonEC2ContainerServiceV20141113.CreateCluster",
+        "AmazonEC2ContainerServiceV20141113.CreateService",
         "AmazonEC2ContainerServiceV20141113.DeleteCluster",
+        "AmazonEC2ContainerServiceV20141113.DeleteService",
         "AmazonEC2ContainerServiceV20141113.DeregisterTaskDefinition",
         "AmazonEC2ContainerServiceV20141113.DescribeClusters",
+        "AmazonEC2ContainerServiceV20141113.DescribeServices",
         "AmazonEC2ContainerServiceV20141113.DescribeTaskDefinition",
+        "AmazonEC2ContainerServiceV20141113.DescribeTasks",
         "AmazonEC2ContainerServiceV20141113.ListClusters",
+        "AmazonEC2ContainerServiceV20141113.ListServices",
         "AmazonEC2ContainerServiceV20141113.ListTagsForResource",
         "AmazonEC2ContainerServiceV20141113.ListTaskDefinitions",
+        "AmazonEC2ContainerServiceV20141113.ListTasks",
         "AmazonEC2ContainerServiceV20141113.PutClusterCapacityProviders",
         "AmazonEC2ContainerServiceV20141113.RegisterTaskDefinition",
+        "AmazonEC2ContainerServiceV20141113.RunTask",
+        "AmazonEC2ContainerServiceV20141113.StopTask",
         "AmazonEC2ContainerServiceV20141113.TagResource",
         "AmazonEC2ContainerServiceV20141113.UntagResource",
         "AmazonEC2ContainerServiceV20141113.UpdateCluster",
-        "AmazonEC2ContainerServiceV20141113.UpdateClusterSettings"
+        "AmazonEC2ContainerServiceV20141113.UpdateClusterSettings",
+        "AmazonEC2ContainerServiceV20141113.UpdateService"
        ],
        "type": "string"
       }
@@ -1865,8 +4051,16 @@
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.CreateCluster",
          "value": {}
         },
+        "CreateService": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.CreateService",
+         "value": {}
+        },
         "DeleteCluster": {
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.DeleteCluster",
+         "value": {}
+        },
+        "DeleteService": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.DeleteService",
          "value": {}
         },
         "DeregisterTaskDefinition": {
@@ -1877,12 +4071,24 @@
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.DescribeClusters",
          "value": {}
         },
+        "DescribeServices": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.DescribeServices",
+         "value": {}
+        },
         "DescribeTaskDefinition": {
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.DescribeTaskDefinition",
          "value": {}
         },
+        "DescribeTasks": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.DescribeTasks",
+         "value": {}
+        },
         "ListClusters": {
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.ListClusters",
+         "value": {}
+        },
+        "ListServices": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.ListServices",
          "value": {}
         },
         "ListTagsForResource": {
@@ -1893,12 +4099,24 @@
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.ListTaskDefinitions",
          "value": {}
         },
+        "ListTasks": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.ListTasks",
+         "value": {}
+        },
         "PutClusterCapacityProviders": {
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.PutClusterCapacityProviders",
          "value": {}
         },
         "RegisterTaskDefinition": {
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.RegisterTaskDefinition",
+         "value": {}
+        },
+        "RunTask": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.RunTask",
+         "value": {}
+        },
+        "StopTask": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.StopTask",
          "value": {}
         },
         "TagResource": {
@@ -1915,6 +4133,10 @@
         },
         "UpdateClusterSettings": {
          "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.UpdateClusterSettings",
+         "value": {}
+        },
+        "UpdateService": {
+         "summary": "X-Amz-Target: AmazonEC2ContainerServiceV20141113.UpdateService",
          "value": {}
         }
        },
@@ -1937,10 +4159,10 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation for CreateService, RunTask, UpdateService."
      },
      "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "AccessDeniedException from local identity policy evaluation for CreateCluster, DeleteCluster, DeleteService, DeregisterTaskDefinition, DescribeClusters, DescribeServices, DescribeTaskDefinition, DescribeTasks, ListClusters, ListServices, ListTagsForResource, ListTaskDefinitions, ListTasks, PutClusterCapacityProviders, RegisterTaskDefinition, StopTask, TagResource, UntagResource, UpdateCluster, UpdateClusterSettings."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."
@@ -1961,7 +4183,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon EC2 Container Service API (2014-11-13). Every other official operation returns HTTP 501 UnknownOperationException. Clusters and task definitions are configuration metadata: no container instance, task, service, task set or Fargate capacity is started, so cluster counts stay 0. RunTask, StartTask, CreateService and other workload APIs return UnknownOperationException with HTTP 501. Clusters accept only the AWS-managed FARGATE and FARGATE_SPOT capacity providers; Service Connect namespaces do not exist. A missing clusterName creates the default cluster and DescribeClusters without clusters describes it. Creating a live cluster name again is refused. DescribeClusters and DescribeTaskDefinition always return settings, configuration and tags, and failures name the identifier as supplied. RegisterTaskDefinition stores each family revision under its own ARN. DescribeTaskDefinition accepts a family (latest ACTIVE revision), family:revision or ARN. Deregistration requires a revision and retains it for numbering. Describe omits inactive revisions without a referencing workload. ListTaskDefinitions defaults to ACTIVE and filters by the full family name. Explicit INACTIVE listing is unsupported because the simulator does not track live task or service references. A region retains up to 200 task definition revisions including inactive ones. CloudFormation CreateStack registers task definitions in the same store. Ref and GetAtt TaskDefinitionArn return the revision ARN. DeleteStack retires the owned revision unless DeletionPolicy is Retain. Fargate task definitions must use awsvpc networking and a documented Linux task CPU and memory combination.",
+   "description": "Bounded simulator subset of the official Amazon EC2 Container Service API (2014-11-13). Every other official operation returns HTTP 501 UnknownOperationException. No container runtime exists: no image is pulled and no container, container instance, network interface or Fargate capacity is started. RunTask, StopTask, DescribeTasks, ListTasks, CreateService, DescribeServices, ListServices, UpdateService and DeleteService are native; StartTask, task sets, container instances, attributes, account settings, capacity provider CRUD, service deployments and revisions, ECS Exec, Express gateway services, task protection, agent state submission and every other unbound operation return UnknownOperationException with HTTP 501. RunTask records 1 to 10 tasks (the documented per-call quota) of an ACTIVE task definition revision that lists FARGATE in requiresCompatibilities (otherwise ClientException), in an existing cluster of the Region (otherwise ClusterNotFoundException). Each task is PROVISIONING with desiredStatus RUNNING for 2 seconds of the engine clock (a simulator choice; AWS documents no duration) and is then STOPPED with stopCode TaskFailedToStart and a stoppedReason saying that the simulator has no container runtime; its containers go from PENDING to STOPPED. No task is ever PENDING or RUNNING, so cluster runningTasksCount and pendingTasksCount stay 0. Nothing runs in the background: states are derived on read. StopTask before the failure stops the task at once with stopCode UserInitiated and the given reason and deletes its tags, as StopTask documents; StopTask on a stopped task changes nothing. Only Fargate capacity exists: launchType FARGATE, or a strategy of the FARGATE and FARGATE_SPOT capacity providers associated with the cluster (at most 20 items, one base, a positive weight when there are several; tasks are assigned base first, then by weight), or the cluster's default strategy. Without either, the EC2 launch type applies; EC2 and EXTERNAL answer InvalidParameterException \"No Container Instances were found in your cluster.\" and MANAGED_INSTANCES is refused. networkConfiguration.awsvpcConfiguration with 1 to 16 subnets and at most 5 security groups is required; subnet and security group IDs are not resolved and no attachment is reported. platformVersion accepts LATEST (the default) and 1.4.0 and answers PlatformUnknownException otherwise. RunTask refuses with InvalidParameterException, before writing anything: placement constraints and strategies, volume configurations, referenceId, enableExecuteCommand or enableECSManagedTags set to true, propagateTags SERVICE, startedBy outside 128 letters, numbers, hyphens, forward slashes and underscores, overrides longer than 8192 characters (measured as compact JSON), container overrides that name no container of the task definition or carry environmentFiles, inference accelerator overrides, tag keys or values starting with aws: in any case, duplicate tag keys, and control characters in any string. Task overrides are stored and echoed but run nothing; their taskRoleArn and executionRoleArn need iam:PassRole (a bare role name is completed in the simulator account). propagateTags TASK_DEFINITION copies the revision's tags. RunTask is authorized as ecs:RunTask on the resolved revision ARN (family:* when the family has no ACTIVE revision), plus ecs:TagResource on each new task ARN when the request has tags. A RunTask clientToken (1 to 64 characters in the ASCII range 33 to 126) replays the tasks it created while any of them is retained; the same token with other parameters answers ConflictException with their ARNs in resourceIds. A stopped task stays visible to DescribeTasks, ListTasks and tag operations for exactly one hour after it stopped (DescribeTasks documents at least one hour) and is deleted by the next RunTask in its cluster after that. A cluster retains at most 1000 tasks (a simulator limit; InvalidParameterException beyond). DescribeTasks takes 1 to 100 task IDs or ARNs, answers MISSING failures for unknown, expired or other-cluster tasks and returns tags only with include TAGS. ListTasks defaults to desiredStatus RUNNING (PROVISIONING tasks), PENDING matches nothing, startedBy must be the only filter, a serviceName must name a retained service and matches no task, a containerInstance matches no task, and maxResults is 1 to 100 with a default of 100 and a nextToken bound to the operation, Region and filters. Services keep desiredCount 0: a service scheduler that cannot start tasks cannot honour more, so desiredCount above 0 is refused with InvalidParameterException and a missing desiredCount too (it is required for REPLICA). runningCount and pendingCount are 0 and each service has one PRIMARY deployment (id ecs-svc/ and 19 digits) with rolloutState COMPLETED; taskDefinition, networkConfiguration, platformVersion and forceNewDeployment replace it with a new deployment, as UpdateService documents, and other members do not. The service scheduler writes no events. Services require a Fargate placement and awsvpc network configuration as tasks do, the ECS deployment controller, the REPLICA strategy (DAEMON is refused for Fargate) and ROLLING deployments; deploymentConfiguration defaults to maximumPercent 200 and minimumHealthyPercent 100 (the documented REPLICA defaults) and alarms, bake time, lifecycle hooks, linear and canary settings are refused. Load balancers, service registries, Service Connect, placement, EBS volumes, VPC Lattice, role, healthCheckGracePeriodSeconds, ECS Exec and ECS managed tags are refused (an empty list is accepted). UpdateService changes a capacity provider strategy only to another non-empty Fargate strategy. Service names are unique among the ACTIVE services of a cluster (InvalidParameterException); a CreateService clientToken (1 to 36 characters) with the same parameters returns the existing service. A cluster holds at most 5000 ACTIVE services (the documented quota). DeleteService makes a service INACTIVE at once because it never has tasks to drain, so DRAINING never occurs and force has no further effect; an INACTIVE service is not listed, stays describable for one hour (a simulator choice) and its name can be reused, which replaces the record. UpdateService on an INACTIVE service answers ServiceNotActiveException and DeleteService ServiceNotFoundException. DescribeServices takes 1 to 10 names or ARNs and answers MISSING failures. ListServices lists ACTIVE services, maxResults 1 to 100 with a default of 10; every service is customer managed, so resourceManagementType ECS matches none. CreateService is authorized on the service ARN, plus ecs:TagResource with tags; iam:PassRole never arises because role, load balancer, EBS and VPC Lattice members are refused. Operations that model AccessDeniedException (RunTask, CreateService, UpdateService) answer a denial with HTTP 400 as their API reference pages list; the others answer HTTP 403, the common error. Every task and service operation is authorized on the ARN the request names before the cluster, task or service is looked up, and ListTasks and ListServices on *. DeleteCluster answers ClusterContainsServicesException while an ACTIVE service exists and ClusterContainsTasksException while a task has not stopped, and otherwise deletes the cluster's INACTIVE services and stopped tasks with it. DescribeClusters reports activeServicesCount from stored services. Clusters accept only the AWS-managed FARGATE and FARGATE_SPOT capacity providers; Service Connect namespaces do not exist. A missing clusterName creates the default cluster and DescribeClusters without clusters describes it. Creating a live cluster name again is refused. DescribeClusters and DescribeTaskDefinition always return settings, configuration and tags, and failures name the identifier as supplied. RegisterTaskDefinition stores each family revision under its own ARN. DescribeTaskDefinition accepts a family (latest ACTIVE revision), family:revision or ARN. Deregistration requires a revision and retains it for numbering. Describe omits inactive revisions without a referencing workload. ListTaskDefinitions defaults to ACTIVE and filters by the full family name. Explicit INACTIVE listing is unsupported because the simulator does not track live task or service references. A region retains up to 200 task definition revisions including inactive ones. CloudFormation CreateStack registers task definitions in the same store. Ref and GetAtt TaskDefinitionArn return the revision ARN. DeleteStack retires the owned revision unless DeletionPolicy is Retain. Fargate task definitions must use awsvpc networking and a documented Linux task CPU and memory combination.",
    "name": "Amazon Elastic Container Service"
   }
  ],

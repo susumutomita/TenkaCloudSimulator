@@ -40,6 +40,30 @@
     ],
     "type": "object"
    },
+   "GetSolNetworkInstanceMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastModified": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "createdAt",
+     "lastModified"
+    ],
+    "type": "object"
+   },
    "GetSolNetworkPackageMetadata": {
     "additionalProperties": false,
     "properties": {
@@ -64,6 +88,18 @@
     "required": [
      "createdAt",
      "lastModified"
+    ],
+    "type": "object"
+   },
+   "LcmOperationInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "nsLcmOpOccId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "nsLcmOpOccId"
     ],
     "type": "object"
    },
@@ -124,6 +160,83 @@
     "type": "object"
    },
    "ListSolFunctionPackageMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastModified": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "createdAt",
+     "lastModified"
+    ],
+    "type": "object"
+   },
+   "ListSolNetworkInstanceInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "metadata": {
+      "$ref": "#/components/schemas/ListSolNetworkInstanceMetadata"
+     },
+     "nsInstanceDescription": {
+      "type": "string"
+     },
+     "nsInstanceName": {
+      "type": "string"
+     },
+     "nsState": {
+      "enum": [
+       "INSTANTIATED",
+       "NOT_INSTANTIATED",
+       "UPDATED",
+       "IMPAIRED",
+       "UPDATE_FAILED",
+       "STOPPED",
+       "DELETED",
+       "INSTANTIATE_IN_PROGRESS",
+       "INTENT_TO_UPDATE_IN_PROGRESS",
+       "UPDATE_IN_PROGRESS",
+       "TERMINATE_IN_PROGRESS"
+      ],
+      "type": "string"
+     },
+     "nsdId": {
+      "type": "string"
+     },
+     "nsdInfoId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "id",
+     "metadata",
+     "nsInstanceDescription",
+     "nsInstanceName",
+     "nsState",
+     "nsdId",
+     "nsdInfoId"
+    ],
+    "type": "object"
+   },
+   "ListSolNetworkInstanceMetadata": {
     "additionalProperties": false,
     "properties": {
      "createdAt": {
@@ -249,6 +362,24 @@
     },
     "type": "object"
    },
+   "PutSolFunctionPackageContentMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "vnfd": {
+      "$ref": "#/components/schemas/FunctionArtifactMeta"
+     }
+    },
+    "type": "object"
+   },
+   "PutSolNetworkPackageContentMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "nsd": {
+      "$ref": "#/components/schemas/NetworkArtifactMeta"
+     }
+    },
+    "type": "object"
+   },
    "ToscaOverride": {
     "additionalProperties": false,
     "properties": {
@@ -260,11 +391,29 @@
      }
     },
     "type": "object"
+   },
+   "ValidateSolFunctionPackageContentMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "vnfd": {
+      "$ref": "#/components/schemas/FunctionArtifactMeta"
+     }
+    },
+    "type": "object"
+   },
+   "ValidateSolNetworkPackageContentMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "nsd": {
+      "$ref": "#/components/schemas/NetworkArtifactMeta"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Telco Network Builder API (2008-10-21). Every other official operation returns HTTP 501 UnknownOperationException. Function and network packages are empty CREATED metadata: package content upload, validation and descriptor retrieval return UnknownOperationException with HTTP 501, so no CSAR archive, VNFD or NSD is parsed and descriptor members stay absent. Packages stay DISABLED and NOT_IN_USE because their content is never onboarded; enabling one is refused, so every package can be deleted. Package updates do not change metadata.lastModified. Network instances, function instances and network operations (instantiate, update, terminate, cancel) return UnknownOperationException with HTTP 501, so no network or infrastructure is deployed.",
+  "description": "Bounded simulator subset of the official AWS Telco Network Builder API (2008-10-21). Every other official operation returns HTTP 501 UnknownOperationException. Packages are onboarded, stored and served back, and network instances are records only: no network is instantiated, updated or terminated, no EKS cluster, VPC, Helm release or hook runs, and InstantiateSolNetworkInstance, UpdateSolNetworkInstance, TerminateSolNetworkInstance, the network operation APIs, CancelSolNetworkOperation and the function instance APIs return UnknownOperationException with HTTP 501. A network instance is therefore always NOT_INSTANTIATED and can be deleted, following the ETSI SOL005 rule that only a non-instantiated instance is deleted. PutSol*PackageContent and ValidateSol*PackageContent accept a .zip CSAR within the 256 KiB catalog request bound, of at most 1000 entries, with no absolute or parent paths. The descriptor is the Entry-Definitions file of TOSCA-Metadata/TOSCA.meta, or else the only .yaml file (a simulator rule), read up to 64 KiB of UTF-8 text. It must be one YAML mapping with tosca_definitions_version tnb_simple_yaml_1_0: a VNFD holds one tosca.nodes.AWS.VNF node with descriptor_id, descriptor_version, descriptor_name and provider plus AWS.Artifacts.Helm nodes whose implementation is a directory of the package; an NSD holds one tosca.nodes.AWS.NS node and only the node types the NSD template page lists, and every vnfds descriptor_id must be carried by an onboarded function package of the Region. Properties not named here are kept but not checked. A refused upload changes nothing (no ERROR state is recorded), and onboarded content cannot be replaced. Simulator rules where the documentation found is silent: vnfProductName is the VNFD descriptor_name, topology_template inputs become the package overrides, a VNFD descriptor_id is carried by one function package per Region, only an ONBOARDED package can be ENABLED, and a network instance needs an ONBOARDED and ENABLED network package. A package is IN_USE while a network package or instance refers to it, and DeleteSol*Package needs a DISABLED (documented) and NOT_IN_USE package. Quotas are the documented per-Region limits of 200 function packages, 40 network packages and 800 network instances; exceeding one answers ServiceQuotaExceededException with HTTP 402. Lists hold at most 100 items by default, Regions are labels on one local store, and tag keys are refused when they start with aws: or hold control characters. The sources read and every simulator decision are listed in docs/aws-tnb.md.",
   "title": "AWS Telco Network Builder (simulator catalog)",
   "version": "2008-10-21"
  },
@@ -677,6 +826,638 @@
     ]
    }
   },
+  "/sol/nsd/v1/ns_descriptors/{nsdInfoId}/nsd": {
+   "get": {
+    "operationId": "tnbGetSolNetworkPackageDescriptor",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nsdInfoId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSolNetworkPackageDescriptor",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
+  "/sol/nsd/v1/ns_descriptors/{nsdInfoId}/nsd_content": {
+   "get": {
+    "operationId": "tnbGetSolNetworkPackageContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Accept",
+      "schema": {
+       "enum": [
+        "application/zip"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nsdInfoId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSolNetworkPackageContent",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   },
+   "put": {
+    "operationId": "tnbPutSolNetworkPackageContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Content-Type",
+      "schema": {
+       "enum": [
+        "application/zip"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nsdInfoId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "metadata": {
+           "$ref": "#/components/schemas/PutSolNetworkPackageContentMetadata"
+          },
+          "nsdId": {
+           "type": "string"
+          },
+          "nsdName": {
+           "type": "string"
+          },
+          "nsdVersion": {
+           "type": "string"
+          },
+          "vnfPkgIds": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutSolNetworkPackageContent",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
+  "/sol/nsd/v1/ns_descriptors/{nsdInfoId}/nsd_content/validate": {
+   "put": {
+    "operationId": "tnbValidateSolNetworkPackageContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Content-Type",
+      "schema": {
+       "enum": [
+        "application/zip"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nsdInfoId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "metadata": {
+           "$ref": "#/components/schemas/ValidateSolNetworkPackageContentMetadata"
+          },
+          "nsdId": {
+           "type": "string"
+          },
+          "nsdName": {
+           "type": "string"
+          },
+          "nsdVersion": {
+           "type": "string"
+          },
+          "vnfPkgIds": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ValidateSolNetworkPackageContent",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
+  "/sol/nslcm/v1/ns_instances": {
+   "get": {
+    "operationId": "tnbListSolNetworkInstances",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_results",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextpage_opaque_marker",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "networkInstances": {
+           "items": {
+            "$ref": "#/components/schemas/ListSolNetworkInstanceInfo"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSolNetworkInstances",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   },
+   "post": {
+    "operationId": "tnbCreateSolNetworkInstance",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "nsDescription": {
+          "maxLength": 255,
+          "minLength": 0,
+          "type": "string"
+         },
+         "nsName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "nsdInfoId": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "nsName",
+         "nsdInfoId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "nsInstanceName": {
+           "type": "string"
+          },
+          "nsdInfoId": {
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 0,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSolNetworkInstance",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
+  "/sol/nslcm/v1/ns_instances/{nsInstanceId}": {
+   "delete": {
+    "operationId": "tnbDeleteSolNetworkInstance",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nsInstanceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSolNetworkInstance",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   },
+   "get": {
+    "operationId": "tnbGetSolNetworkInstance",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nsInstanceId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "lcmOpInfo": {
+           "$ref": "#/components/schemas/LcmOperationInfo"
+          },
+          "metadata": {
+           "$ref": "#/components/schemas/GetSolNetworkInstanceMetadata"
+          },
+          "nsInstanceDescription": {
+           "type": "string"
+          },
+          "nsInstanceName": {
+           "type": "string"
+          },
+          "nsState": {
+           "enum": [
+            "INSTANTIATED",
+            "NOT_INSTANTIATED",
+            "UPDATED",
+            "IMPAIRED",
+            "UPDATE_FAILED",
+            "STOPPED",
+            "DELETED",
+            "INSTANTIATE_IN_PROGRESS",
+            "INTENT_TO_UPDATE_IN_PROGRESS",
+            "UPDATE_IN_PROGRESS",
+            "TERMINATE_IN_PROGRESS"
+           ],
+           "type": "string"
+          },
+          "nsdId": {
+           "type": "string"
+          },
+          "nsdInfoId": {
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 0,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSolNetworkInstance",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
   "/sol/vnfpkgm/v1/vnf_packages": {
    "get": {
     "operationId": "tnbListSolFunctionPackages",
@@ -1081,6 +1862,314 @@
     ]
    }
   },
+  "/sol/vnfpkgm/v1/vnf_packages/{vnfPkgId}/package_content": {
+   "get": {
+    "operationId": "tnbGetSolFunctionPackageContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Accept",
+      "schema": {
+       "enum": [
+        "application/zip"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "vnfPkgId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSolFunctionPackageContent",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   },
+   "put": {
+    "operationId": "tnbPutSolFunctionPackageContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Content-Type",
+      "schema": {
+       "enum": [
+        "application/zip"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "vnfPkgId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "metadata": {
+           "$ref": "#/components/schemas/PutSolFunctionPackageContentMetadata"
+          },
+          "vnfProductName": {
+           "type": "string"
+          },
+          "vnfProvider": {
+           "type": "string"
+          },
+          "vnfdId": {
+           "type": "string"
+          },
+          "vnfdVersion": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutSolFunctionPackageContent",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
+  "/sol/vnfpkgm/v1/vnf_packages/{vnfPkgId}/package_content/validate": {
+   "put": {
+    "operationId": "tnbValidateSolFunctionPackageContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Content-Type",
+      "schema": {
+       "enum": [
+        "application/zip"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "vnfPkgId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "metadata": {
+           "$ref": "#/components/schemas/ValidateSolFunctionPackageContentMetadata"
+          },
+          "vnfProductName": {
+           "type": "string"
+          },
+          "vnfProvider": {
+           "type": "string"
+          },
+          "vnfdId": {
+           "type": "string"
+          },
+          "vnfdVersion": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ValidateSolFunctionPackageContent",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
+  "/sol/vnfpkgm/v1/vnf_packages/{vnfPkgId}/vnfd": {
+   "get": {
+    "operationId": "tnbGetSolFunctionPackageDescriptor",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "tnb"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Accept",
+      "schema": {
+       "enum": [
+        "text/plain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "vnfPkgId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSolFunctionPackageDescriptor",
+    "tags": [
+     "AWS Telco Network Builder"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "tnbUntagResource",
@@ -1292,7 +2381,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Telco Network Builder API (2008-10-21). Every other official operation returns HTTP 501 UnknownOperationException. Function and network packages are empty CREATED metadata: package content upload, validation and descriptor retrieval return UnknownOperationException with HTTP 501, so no CSAR archive, VNFD or NSD is parsed and descriptor members stay absent. Packages stay DISABLED and NOT_IN_USE because their content is never onboarded; enabling one is refused, so every package can be deleted. Package updates do not change metadata.lastModified. Network instances, function instances and network operations (instantiate, update, terminate, cancel) return UnknownOperationException with HTTP 501, so no network or infrastructure is deployed.",
+   "description": "Bounded simulator subset of the official AWS Telco Network Builder API (2008-10-21). Every other official operation returns HTTP 501 UnknownOperationException. Packages are onboarded, stored and served back, and network instances are records only: no network is instantiated, updated or terminated, no EKS cluster, VPC, Helm release or hook runs, and InstantiateSolNetworkInstance, UpdateSolNetworkInstance, TerminateSolNetworkInstance, the network operation APIs, CancelSolNetworkOperation and the function instance APIs return UnknownOperationException with HTTP 501. A network instance is therefore always NOT_INSTANTIATED and can be deleted, following the ETSI SOL005 rule that only a non-instantiated instance is deleted. PutSol*PackageContent and ValidateSol*PackageContent accept a .zip CSAR within the 256 KiB catalog request bound, of at most 1000 entries, with no absolute or parent paths. The descriptor is the Entry-Definitions file of TOSCA-Metadata/TOSCA.meta, or else the only .yaml file (a simulator rule), read up to 64 KiB of UTF-8 text. It must be one YAML mapping with tosca_definitions_version tnb_simple_yaml_1_0: a VNFD holds one tosca.nodes.AWS.VNF node with descriptor_id, descriptor_version, descriptor_name and provider plus AWS.Artifacts.Helm nodes whose implementation is a directory of the package; an NSD holds one tosca.nodes.AWS.NS node and only the node types the NSD template page lists, and every vnfds descriptor_id must be carried by an onboarded function package of the Region. Properties not named here are kept but not checked. A refused upload changes nothing (no ERROR state is recorded), and onboarded content cannot be replaced. Simulator rules where the documentation found is silent: vnfProductName is the VNFD descriptor_name, topology_template inputs become the package overrides, a VNFD descriptor_id is carried by one function package per Region, only an ONBOARDED package can be ENABLED, and a network instance needs an ONBOARDED and ENABLED network package. A package is IN_USE while a network package or instance refers to it, and DeleteSol*Package needs a DISABLED (documented) and NOT_IN_USE package. Quotas are the documented per-Region limits of 200 function packages, 40 network packages and 800 network instances; exceeding one answers ServiceQuotaExceededException with HTTP 402. Lists hold at most 100 items by default, Regions are labels on one local store, and tag keys are refused when they start with aws: or hold control characters. The sources read and every simulator decision are listed in docs/aws-tnb.md.",
    "name": "AWS Telco Network Builder"
   }
  ],

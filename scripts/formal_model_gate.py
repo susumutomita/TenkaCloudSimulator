@@ -10237,6 +10237,51 @@ REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
     'tools/console/bundle-inputs.json',
 }
 
+# AWS Cloud WAN policy versions and VPC attachments: numbering, LIVE execution, edges in use and refusal frames.
+BASE_MODELS.add('CloudWANPolicyAttachments')
+BASE_INVARIANTS['CloudWANPolicyAttachments'] = {
+    'TypeOK',
+    'Numbering',
+    'DeletedStaysDeleted',
+    'LiveExecuted',
+    'ReadyNewerThanLive',
+    'EdgesInUse',
+    'AttachmentTransitions',
+    'FailedWriteFrame',
+}
+REQUIRED_MUTANTS['CloudWANPolicyAttachments'] = {
+    'UnknownOutcome',
+    'VersionOverQuota',
+    'ReuseVersionNumber',
+    'ExecuteAnyVersion',
+    'KeepOlderReady',
+    'DeleteLiveVersion',
+    'ExecuteDropsUsedEdge',
+    'AttachWithoutEdge',
+    'AcceptAnyAttachment',
+    'WriteWithoutPermission',
+}
+REQUIRED_SOURCE_SCOPES['CloudWANPolicyAttachments'] = {
+    'internal/aws/catalog/cloudwan.go',
+    'internal/aws/catalog/cloudwan_policy.go',
+    'internal/aws/catalog/cloudwan_test.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/networkmanager.json',
+    'internal/server/apidocs/catalog/networkmanager.json',
+    'test/e2e/catalog_fixtures/networkmanager.json',
+    'test/e2e/cloudwan_core_network.py',
+    'tools/console/src/cloud-wan.jsx',
+    'tools/console/src/cloud-wan.mjs',
+    'tools/console/test/cloud-wan.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('GuardDutyFindings')
 BASE_INVARIANTS['GuardDutyFindings'] = {
     'TypeOK',
@@ -13764,6 +13809,479 @@ REQUIRED_SOURCE_SCOPES['EKSClusterLifecycle'] = {
     'tools/console/bundle-inputs.json',
     'formal/EKSClusterLifecycle.tla',
     'formal/EKSClusterLifecycle.cfg',
+}
+BASE_MODELS.add('GameLiftAnywhereHosting')
+BASE_INVARIANTS['GameLiftAnywhereHosting'] = {
+    'TypeOK',
+    'NoOrphanComputes',
+    'FleetQuota',
+    'ComputeQuota',
+    'ReadableBuildsOnly',
+    'DeniedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['GameLiftAnywhereHosting'] = {
+    'SkipFleetQuota',
+    'SkipComputeQuota',
+    'KeepComputesOfDeletedFleet',
+    'RegisterWithoutFleet',
+    'StoreUnreadableBuild',
+    'SkipCreateFleetAuthorization',
+    'SkipRegisterAuthorization',
+    'SkipDeregisterAuthorization',
+    'SkipDeleteFleetAuthorization',
+    'SkipCreateBuildAuthorization',
+    'SkipDeleteBuildAuthorization',
+    'CreateFleetInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['GameLiftAnywhereHosting'] = {
+    'internal/aws/catalog/gamelift_hosting.go',
+    'internal/aws/catalog/gamelift_fleets.go',
+    'internal/aws/catalog/gamelift_hosting_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/models/gamelift.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/gamelift_s3.go',
+    'internal/aws/gamelift_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/gamelift.json',
+    'test/e2e/gamelift_hosting.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/gamelift-hosting.jsx',
+    'tools/console/src/gamelift-hosting.mjs',
+    'tools/console/test/gamelift-hosting.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+# Amazon Aurora clusters, snapshots and the RDS Data API local SQL subset.
+BASE_MODELS.add('AuroraClusterData')
+BASE_INVARIANTS['AuroraClusterData'] = {
+    'TypeOK',
+    'AuthorizationGate',
+    'RefusalFrame',
+    'PeerFrame',
+    'DataGate',
+    'DeleteGate',
+    'DataWithCluster',
+    'SnapshotGate',
+    'LegacyStays',
+    'InstanceBound',
+}
+REQUIRED_MUTANTS['AuroraClusterData'] = {
+    'IgnoreDenial',
+    'CommitRefusedRequest',
+    'WriteEveryRegion',
+    'SkipHttpEndpoint',
+    'SkipWriterReady',
+    'DeleteWithInstances',
+    'KeepDataOnDelete',
+    'SnapshotCreatingCluster',
+    'PromoteEarlierRecord',
+    'IgnoreInstanceQuota',
+    'UndocumentedStatus',
+}
+REQUIRED_SOURCE_SCOPES['AuroraClusterData'] = {
+    'internal/aws/catalog/aurora_lifecycle.go',
+    'internal/aws/catalog/aurora_data.go',
+    'internal/aws/catalog/aurora_sql.go',
+    'internal/aws/catalog/aurora_test.go',
+    'internal/aws/aurora_data_secret.go',
+    'internal/aws/aurora_data_secret_test.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/rds.json',
+    'internal/aws/catalog/models/rds-data.json',
+    'internal/aws/catalog/rds_instance_groups_test.go',
+    'internal/aws/catalog/services_records_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/rds.json',
+    'test/e2e/catalog_fixtures/rds-data.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/aurora_data_api.py',
+    'tools/console/src/aurora.jsx',
+    'tools/console/src/aurora.mjs',
+    'tools/console/test/aurora.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'formal/AuroraClusterData.tla',
+    'formal/AuroraClusterData.cfg',
+}
+
+# Amazon WorkSpaces directories and WorkSpaces: quota, deregistration, AutoStop actions, denials, termination and Region isolation.
+BASE_MODELS.add('WorkSpacesLifecycle')
+BASE_INVARIANTS['WorkSpacesLifecycle'] = {
+    'TypeOK',
+    'QuotaRespected',
+    'NoOrphans',
+    'AutoStopOnly',
+    'DeniedChangesNothing',
+    'TerminatedIsFinal',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['WorkSpacesLifecycle'] = {
+    'SkipWorkSpacesQuota',
+    'DeregisterWithLiveWorkSpaces',
+    'StopAlwaysOnWorkSpace',
+    'AcceptImplicitDeny',
+    'IgnoreExplicitDeny',
+    'RestartTerminatedWorkSpace',
+    'UseDirectoryAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['WorkSpacesLifecycle'] = {
+    'internal/aws/catalog/workspaces_native.go',
+    'internal/aws/catalog/workspaces_directory.go',
+    'internal/aws/catalog/workspaces_bundle.go',
+    'internal/aws/catalog/workspaces_lifecycle.go',
+    'internal/aws/catalog/workspaces_native_test.go',
+    'internal/aws/workspaces_references.go',
+    'internal/aws/workspaces_references_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/models/workspaces.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/workspaces.json',
+    'test/e2e/workspaces_lifecycle.py',
+    'tools/console/src/workspaces-native.jsx',
+    'tools/console/src/workspaces-native.mjs',
+    'tools/console/test/workspaces-native.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/aws/catalog/openapi_test.go',
+}
+
+
+# Telco Network Builder packages: onboarding, usage, enablement and network instance rules.
+BASE_MODELS.add('TNBPackageOnboarding')
+BASE_INVARIANTS['TNBPackageOnboarding'] = {
+    'TypeOK',
+    'EnabledOnboarded',
+    'UniqueVNFD',
+    'RefsResolved',
+    'FunctionUsage',
+    'NetworkUsage',
+    'InstanceTarget',
+    'InstanceQuota',
+    'DeletedClean',
+}
+REQUIRED_MUTANTS['TNBPackageOnboarding'] = {
+    'EnableCreatedPackage',
+    'ShareVNFDAcrossPackages',
+    'OnboardUnresolvedNSD',
+    'DeleteFunctionInUse',
+    'KeepFunctionUsageAfterNetworkDelete',
+    'SkipFunctionUsageOnOnboard',
+    'NetworkUnusedAfterAnyInstanceDelete',
+    'DeleteNetworkWithInstances',
+    'InstanceFromCreatedPackage',
+    'IgnoreInstanceQuota',
+    'DeleteKeepsDescriptor',
+}
+REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/tnb.json',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/tnb.go',
+    'internal/aws/catalog/tnb_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/tnb.json',
+    'test/e2e/tnb_packages.py',
+    'test/e2e/tnb_packages_console.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/tnb-packages.jsx',
+    'tools/console/src/tnb-packages.mjs',
+    'tools/console/test/tnb-packages.test.mjs',
+}
+BASE_MODELS.add('WorkMailMailboxes')
+BASE_INVARIANTS['WorkMailMailboxes'] = {
+    'TypeOK',
+    'UniqueAddress',
+    'EnabledHasDomainAddress',
+    'DeleteOnlyDisabled',
+    'RefusedFrame',
+    'UsersNeedActiveOrganization',
+    'DescribeAfterAuthorization',
+    'DescribeMatchesState',
+}
+REQUIRED_MUTANTS['WorkMailMailboxes'] = {
+    'RegisterForeignAddress',
+    'RegisterUsedAddress',
+    'DeregisterKeepsAddress',
+    'DeleteEnabledUser',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'UsersInCreatingOrganization',
+    'DeleteOrganizationKeepsUsers',
+    'DescribeBeforeAuthorization',
+    'DescribeReportsMissingUser',
+}
+REQUIRED_SOURCE_SCOPES['WorkMailMailboxes'] = {
+    'internal/aws/catalog/workmail_users.go',
+    'internal/aws/catalog/workmail_users_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/models/workmail.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/workmail.json',
+    'test/e2e/workmail_mailboxes.py',
+    'test/e2e/workmail_console.py',
+    'tools/console/src/workmail-users.jsx',
+    'tools/console/src/workmail-users.mjs',
+    'tools/console/test/workmail-users.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('BeanstalkConfigurationTemplates')
+BASE_INVARIANTS['BeanstalkConfigurationTemplates'] = {
+    'TypeOK',
+    'TemplateLimit',
+    'OnlyValidTemplates',
+    'RefusedFrame',
+    'OnlyLegitimateChanges',
+    'SettingsKeptAfterCreation',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['BeanstalkConfigurationTemplates'] = {
+    'SkipTemplateLimit',
+    'CopySkipsTemplateLimit',
+    'StoreInvalidTemplate',
+    'RefusedRequestWrites',
+    'AcceptWithoutPermission',
+    'ApplyFailedConfigurationUpdate',
+    'TemplateDeleteResetsEnvironment',
+    'TemplateUpdateReachesEnvironment',
+    'CreateIgnoresTemplate',
+    'TouchPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['BeanstalkConfigurationTemplates'] = {
+    'internal/aws/catalog/beanstalk_config.go',
+    'internal/aws/catalog/beanstalk_config_test.go',
+    'internal/aws/catalog/beanstalk_environments.go',
+    'internal/aws/catalog/beanstalk_environments_test.go',
+    'internal/aws/catalog/services_compute2.go',
+    'internal/aws/catalog/services_compute2_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/elasticbeanstalk.json',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/elasticbeanstalk.json',
+    'test/e2e/beanstalk_environments.py',
+    'tools/console/src/beanstalk-environments.jsx',
+    'tools/console/src/beanstalk-environments.mjs',
+    'tools/console/test/beanstalk-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/BeanstalkConfigurationTemplates.tla',
+    'formal/BeanstalkConfigurationTemplates.cfg',
+    'test/e2e/beanstalk_config_teams.py',
+    'test/e2e/beanstalk_config_browser.cjs',
+}
+
+
+# AWS Network Firewall firewalls: policy integrity, quota, protections, refusal frames and Region isolation.
+BASE_MODELS.add('NetworkFirewallFirewalls')
+BASE_INVARIANTS['NetworkFirewallFirewalls'] = {
+    'TypeOK',
+    'PolicyIntegrity',
+    'QuotaBound',
+    'FailedRequestFrame',
+    'DeleteProtection',
+    'PolicyChangeProtection',
+    'SubnetChangeProtection',
+    'CreateDefaultsProtected',
+    'AssociationCount',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
+    'TypeOKOutOfRange',
+    'DeleteUsedPolicy',
+    'CreateWithoutPolicy',
+    'IgnoreQuota',
+    'IgnoreDenial',
+    'IgnoreStaleToken',
+    'ResolveForeignArn',
+    'ForeignArnReachesPeer',
+    'DeleteProtectedFirewall',
+    'ChangeProtectedPolicy',
+    'ChangeProtectedSubnets',
+    'CreateUnprotected',
+    'StoredAssociationCount',
+}
+REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
+    'internal/aws/catalog/network_firewall.go',
+    'internal/aws/catalog/network_firewall_test.go',
+    'internal/aws/catalog/services_engine2.go',
+    'internal/aws/catalog/services_engine2_test.go',
+    'internal/aws/catalog/models/network-firewall.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/network-firewall.json',
+    'test/e2e/network_firewall_firewalls.py',
+    'formal/NetworkFirewallFirewalls.tla',
+    'formal/NetworkFirewallFirewalls.cfg',
+}
+
+# AWS Transform MGN inventory imports: live application membership, the
+# per-application quota, archive only after disconnect, never launchable,
+# unique user-provided IDs and refused rows that write nothing.
+BASE_MODELS.add('MGNInventory')
+BASE_INVARIANTS['MGNInventory'] = {
+    'TypeOK',
+    'MembershipLive',
+    'ApplicationQuota',
+    'ArchivedDisconnected',
+    'NeverLaunchable',
+    'UniqueNames',
+    'ServersNamed',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['MGNInventory'] = {
+    'IgnoreApplicationQuota',
+    'DeleteApplicationWithServers',
+    'ArchivePendingServer',
+    'RefusalWrites',
+    'DuplicateUserProvidedID',
+    'LaunchUnreplicatedServer',
+    'UnnamedImportedServer',
+    'UndocumentedDisconnectState',
+}
+REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
+    'internal/aws/catalog/mgn_servers.go',
+    'internal/aws/catalog/mgn_import.go',
+    'internal/aws/catalog/mgn_servers_test.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mgn.json',
+    'test/e2e/catalog_fixtures/mgn.json',
+    'test/e2e/mgn_import.py',
+    'tools/console/src/mgn.jsx',
+    'tools/console/src/mgn.mjs',
+    'tools/console/test/mgn.test.mjs',
+    'formal/MGNInventory.tla',
+    'formal/MGNInventory.cfg',
+}
+
+
+# ECS tasks and services: TaskFailedToStart lifecycle, desiredCount 0, refusal frame and cluster deletion guard.
+BASE_MODELS.add('ECSTaskServiceLifecycle')
+BASE_INVARIANTS['ECSTaskServiceLifecycle'] = {
+    'TypeOK',
+    'NeverRuns',
+    'StoppedHasCode',
+    'ProvisioningWindow',
+    'UserStopBeforeFailure',
+    'UserStopDropsTags',
+    'DesiredZero',
+    'RefusalChangesNothing',
+    'DeleteOnlyWhenIdle',
+    'PurgeOnlyExpired',
+}
+REQUIRED_MUTANTS['ECSTaskServiceLifecycle'] = {
+    'ClockPastBound',
+    'StartContainerWithoutRuntime',
+    'StopFailedTaskWithoutCode',
+    'ProvisionPastWindow',
+    'UserStopAfterFailure',
+    'KeepTagsOnUserStop',
+    'AcceptDesiredCount',
+    'RunDespiteDeny',
+    'RunInvalidInput',
+    'StopDespiteDeny',
+    'CreateServiceDespiteDeny',
+    'DeleteLiveCluster',
+    'PurgeRetainedTask',
+}
+REQUIRED_SOURCE_SCOPES['ECSTaskServiceLifecycle'] = {
+    'internal/aws/catalog/ecs_workload.go',
+    'internal/aws/catalog/ecs_tasks.go',
+    'internal/aws/catalog/ecs_services.go',
+    'internal/aws/catalog/ecs_workload_test.go',
+    'internal/aws/catalog/ecs_workload_boundaries_test.go',
+    'internal/aws/catalog/ecs_revisions_test.go',
+    'internal/aws/catalog/openapi_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ecs.json',
+    'test/e2e/catalog_fixtures/ecs.json',
+    'test/e2e/ecs_tasks_services.py',
+    'tools/console/src/ecs-workloads.jsx',
+    'tools/console/src/ecs-workloads.mjs',
+    'tools/console/test/ecs-workloads.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/ecs_workload_refusals_test.go',
+    'internal/aws/catalog/ecs_workload_faults_test.go',
+}
+
+
+# AWS IoT Core certificates, policy attachments and thing principals.
+BASE_MODELS.add('IoTCertificateAttachments')
+BASE_INVARIANTS['IoTCertificateAttachments'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'AttachmentsAreLive',
+    'RegionIsolation',
+    'PolicyLimit',
+    'ExclusiveThing',
+    'RevokedIsFinal',
+    'NoBusyDeletion',
+}
+REQUIRED_MUTANTS['IoTCertificateAttachments'] = {
+    'DetachPolicyAddsUnknownCertificate',
+    'GrantImplicitDeny',
+    'GrantExplicitDeny',
+    'DeletePolicyInUse',
+    'DeleteThingWithPrincipals',
+    'ForceDeleteKeepsPolicies',
+    'AttachPolicyToForeignCertificate',
+    'AttachForeignPrincipal',
+    'SkipPolicyQuota',
+    'ShareExclusiveCertificate',
+    'ReactivateRevokedCertificate',
+    'DeleteActiveCertificate',
+    'DeleteCertificateAttachedToThing',
+}
+REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
+    'internal/aws/catalog/iot_certificates.go',
+    'internal/aws/catalog/iot_certificates_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/iot.json',
+    'test/e2e/catalog_fixtures/iot.json',
+    'test/e2e/iot_certificates.py',
+    'tools/console/src/iot-certificates.jsx',
+    'tools/console/src/iot-certificates.mjs',
+    'tools/console/test/iot-certificates.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
 }
 
 

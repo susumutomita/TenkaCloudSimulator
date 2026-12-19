@@ -3056,6 +3056,17 @@ class FormalGateTests(unittest.TestCase):
             'A2IHumanLoops',
             'RedshiftDataStatements',
             'EKSClusterLifecycle',
+            'CloudWANPolicyAttachments',
+            'GameLiftAnywhereHosting',
+            'AuroraClusterData',
+            'WorkSpacesLifecycle',
+            'TNBPackageOnboarding',
+            'WorkMailMailboxes',
+            'BeanstalkConfigurationTemplates',
+            'NetworkFirewallFirewalls',
+            'MGNInventory',
+            'ECSTaskServiceLifecycle',
+            'IoTCertificateAttachments',
             'SiteWiseAssets',
         })
 
