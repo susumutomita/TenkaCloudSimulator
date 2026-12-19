@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2a8bd7fc7cfaf552ca79a9dd1d485544e459cf11",
+  "base_sha": "478152589c9fa01040f1c666246551e37cdae159",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "ee5def1a7cf5d057196e7c906556917f644178094aa5fa404e6c6a9f63c4ed91",
+      "sha256": "1539ebd9bf3e173bd7c0ba47f2489c09cfbf7c2058e0a1a699510c302d5be0bc",
       "disposition": "formal-infrastructure",
       "reason": "Adds the Clean Rooms panel unit test to the existing step that runs the native catalog service panel tests.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "db9376fc389443b9f8aa7a4340fa8c4c739885bd02c667539c6b2313430a9f73",
+      "sha256": "8f50c3eafbf22de99a43ae10e43c4f1bf1ccd5559676fbd4ceed62091e06c806",
       "disposition": "documentation",
       "reason": "One bullet linking the AWS Clean Rooms scope and limits page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "cc12908b2cee667074163749c816f6c5afff442eeecfb4b8d2de808b3f25ac88",
+      "sha256": "4ab05dcc553a9eb4eef481d74a937b3364f7276de34a22957a5df54c7c8f4100",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new AWS Clean Rooms bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "68895116c0d51ea1dd1ef6fdae943b32900da88f5cf7fe0211fd038dca894afd",
+      "sha256": "e643b82ea08907b1dab09ec1bb37fe7c24a9f3bdcf7e0d08ad35ef3e12040ce7",
       "disposition": "documentation",
       "reason": "One Japanese paragraph on the AWS Clean Rooms state, protected query and limits.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "8eaa1b7f3dbc368a7eb200ab50da2354e0525aad213c37a0f464d2fc8b117784",
+      "sha256": "3939e6ece18e145492b776e61c238d3fd9fd865a700badc145637f5709b59bf2",
       "disposition": "formal-infrastructure",
       "reason": "Registers CleanRoomsProtectedQuery with its properties, limits, source scope and mutants.",
       "models": []
@@ -334,7 +334,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "cc337d0dd6e087cdeb650f1df711b3050e91f1a445e82930ec3ef3faf7629f77",
+      "sha256": "83b48286e496ed73ffce422e69fae835789b6f97e84d2b05f313b66da4171f52",
       "disposition": "modeled",
       "reason": "Adds the CleanRoomsS3 bridge to the configuration and creates the Clean Rooms tables.",
       "models": [
@@ -1475,7 +1475,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "f86c899d55e20b273a6efd9e45f75ff58e1ee6e43cb8bd6947301cce7669b55a",
+      "sha256": "609126545ff980cb30a51396843ac20a3a1d485a102dd6144573b5f22d2e7e3d",
       "disposition": "modeled",
       "reason": "Selects the newly bound Clean Rooms operations.",
       "models": [
@@ -2383,7 +2383,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "4d11827aaeab9daf5060e1fd809efeb73fa360a18dee9c0ac27195f74337bc41",
+      "sha256": "d1fbab76b2230ee8fd9d7c421d462267cf4d422bfa7117feb7048705768371a5",
       "disposition": "modeled",
       "reason": "The generic tag limit becomes per service: Clean Rooms takes the TagMap maximum of 200 from its model, every other service keeps 50.",
       "models": [
@@ -3441,7 +3441,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "f052c73cfd577686a44221c02954ee26dcde992ed8e571f0dc666ea4cc4306c2",
+      "sha256": "d2d7c99a34c24740a301941791d4aef41127eea8e6bf9c3dfadcee1a0e8e54d3",
       "disposition": "modeled",
       "reason": "Regenerated API reference index for Clean Rooms.",
       "models": [
@@ -3702,7 +3702,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "8b0867fccf44354c25d21bd53f66ed89ebc7801ebe235482df5ce31e68b30428",
+      "sha256": "d32ca4f3ed780df4e45ed3ca98ef746725fb9d06b374cf4ed184b49b87c43c11",
       "disposition": "modeled",
       "reason": "Binds the local Clean Rooms S3 bridge into the catalog configuration.",
       "models": [
@@ -5160,7 +5160,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8ca71c4575e2b08f7aa12829678ac8b7ed9b2faf7c32d365c1952da74ac44a8d",
+      "sha256": "8e82e26717d9a71478ffbcbcdf0f52d2f866c1701617926126849486e6b7d007",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Clean Rooms memberships and protected query panel.",
       "models": [
@@ -6612,14 +6612,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f51f2aac27808147a994c6c016116c5a2a849a804d9ce4518874c875c1ac80ce",
+      "sha256": "5103ad0571227082912066585a9b3188cd1cd0c7c83a9a93bb3e4a70ffb6841a",
       "disposition": "formal-infrastructure",
       "reason": "Pins the CleanRoomsProtectedQuery invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "6947a8c760229c6000ed2e127b02d8233a3f2445569ae5333dced3e1fb0a2b7a",
+      "sha256": "d02eaac6b121054e0d9a0be8047e439d95def0990952ac75c59021a555345455",
       "disposition": "formal-infrastructure",
       "reason": "Names CleanRoomsProtectedQuery in the reviewed registry inventory.",
       "models": []
@@ -6674,7 +6674,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b009dab0f43eae58101a704d5fc4ec07cb2ed0e5c72395bf5e91418c4666d045",
+      "sha256": "31680eef97983e7793df3527672b5874d35e94ba9b144045bf4f3fefe7b03e7d",
       "disposition": "modeled",
       "reason": "Digest of the rebuilt console bundle.",
       "models": [
@@ -7397,7 +7397,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5f99293964b7d61b9c08d16deeb06c7b35b786d64d5851c9d403096b196dfed3",
+      "sha256": "3da348ed15d076ebe925c27fa97d2928fbc7e544200ea5f44454037076843f09",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt console bundle, now including the Clean Rooms panel.",
       "models": [
@@ -8120,7 +8120,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "128867086686f908ecf75c3b4e7bcb306823fee5906954fd7047d8d60c477961",
+      "sha256": "aadb862a150251ec0b7f5123bed0ef5baec92eb527d61b350b197881cc6ad1aa",
       "disposition": "modeled",
       "reason": "Shows the Clean Rooms panel when the service binds its operations.",
       "models": [

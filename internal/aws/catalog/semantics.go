@@ -51,6 +51,8 @@ type request struct {
 	ancestorRow *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
+	// docdbErr records a DocumentDB record whose lifecycle could not be read.
+	docdbErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -112,6 +114,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == personalizeModel {
+		if err := q.personalizeDependents(); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err
@@ -133,6 +140,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
 		return q.sarApplication()
+	}
+	if q.b.spec.Model == "rds" {
+		return q.docdbExecute()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -495,6 +505,11 @@ func (q *request) authorize(resource string) error {
 	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
+	if q.b.spec.Model == "fis" {
+		if err := q.fisAuthorizeActions(); err != nil {
+			return err
+		}
+	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
@@ -503,6 +518,9 @@ func (q *request) authorize(resource string) error {
 	}
 	if q.b.spec.Model == erModel && (q.op.Name == "CreateMatchingWorkflow" || q.op.Name == "UpdateMatchingWorkflow") {
 		return q.authorizeAction("iam:PassRole", erText(q.input["roleArn"]))
+	}
+	if q.b.spec.Model == "fis" {
+		return q.fisPassRole()
 	}
 	return nil
 }
@@ -1253,6 +1271,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
 	}
+	if err := q.docdbCreating(tx, r); err != nil {
+		return nil, err
+	}
 	if videoTime != 0 {
 		result, err := tx.ExecContext(q.ctx, "UPDATE aws_kinesisvideo_creation_clock SET last_ms=? WHERE singleton=1 AND last_ms<?", videoTime, videoTime)
 		if err != nil {
@@ -1544,6 +1565,9 @@ func (q *request) update() (map[string]any, error) {
 			return err
 		}
 		if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+			return err
+		}
+		if err := q.docdbUpdating(tx, r); err != nil {
 			return err
 		}
 		if r.Seq == 0 {
@@ -2102,6 +2126,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == "rds" {
+		q.docdbView(res, r, doc)
+	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
 	}
@@ -2127,6 +2154,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
 		q.lmDecorate(r.ARN, doc)
+	}
+	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
+		q.cgpDecorate(r.ARN, doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
@@ -2242,6 +2272,9 @@ func (q *request) tagged() (row, error) {
 		if !live {
 			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 		}
+	}
+	if q.b.spec.Model == "fis" && fisRetired(found, q.now()) {
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
 		var gone bool
