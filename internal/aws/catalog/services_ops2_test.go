@@ -252,7 +252,8 @@ func TestDatabaseMigrationLifecycle(t *testing.T) {
 		expect(t, call(c.op, c.in), 200, "")
 		expect(t, call(c.op, c.in), 400, "ResourceNotFoundFault")
 	}
-	expect(t, call("CreateEndpoint", map[string]any{"EndpointIdentifier": "e", "EndpointType": "source", "EngineName": "mysql"}), 501, "UnknownOperationException")
+	expect(t, call("CreateEndpoint", map[string]any{"EndpointIdentifier": "e", "EndpointType": "source", "EngineName": "mysql"}), 400, "ValidationException")
+	expect(t, call("TestConnection", map[string]any{"ReplicationInstanceArn": "arn:aws:dms:us-east-1:000000000000:rep:X", "EndpointArn": "arn:aws:dms:us-east-1:000000000000:endpoint:X"}), 501, "UnknownOperationException")
 }
 
 func TestCostExplorerLifecycle(t *testing.T) {
