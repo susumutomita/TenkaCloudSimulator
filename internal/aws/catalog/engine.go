@@ -71,6 +71,8 @@ type Config struct {
 	PersonalizeObject func(context.Context, *sql.Tx, PersonalizeObjectRequest) ([]byte, error)
 	// DataSyncS3 is the trusted local S3 and IAM bridge for DataSync executions.
 	DataSyncS3 *DataSyncObjects
+	// ForecastS3 is the trusted local IAM and S3 bridge for Forecast dataset imports.
+	ForecastS3 *ForecastObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -512,6 +514,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "forecast" {
+			if _, err := db.Exec(forecastImportSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -843,6 +850,9 @@ func bind(spec *Service) (*binding, error) {
 	}
 	if err == nil && spec.Model == "appsync" {
 		relaxAppSyncTemplatePattern(model)
+	}
+	if err == nil && spec.Model == "forecast" {
+		relaxForecastPatterns(model)
 	}
 	if err != nil {
 		return nil, err

@@ -3045,6 +3045,7 @@ class FormalGateTests(unittest.TestCase):
             'BraketQuantumTasks',
             'IoTJobExecutions',
             'AppConfigDeployments',
+            'ForecastDatasetImports',
         })
 
         for model in registry['models']:
