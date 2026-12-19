@@ -91,3 +91,30 @@ func (f *Fixture) beginInteractive(id string, expires, now time.Time) bool {
 	f.used = false
 	return true
 }
+
+// PrepareInteractive publishes the signing pin before the SP is provisioned.
+// Only the holder of the returned function can bind the SP, exactly once.
+// Until enrollment even a correctly signed request cannot start a flow.
+func PrepareInteractive(origin string, publish func(string) error) (*Fixture, func(ServiceProvider) error, error) {
+	if publish == nil {
+		return nil, nil, errors.New("missing private login code publisher")
+	}
+	mode := &interactiveLogin{publish: publish, requests: make(map[string]time.Time), sessions: make(map[string]*logoutSession)}
+	f, _, err := prepareFixture(origin, true, true, mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	enroll := func(sp ServiceProvider) error {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if !f.current(time.Now()) || f.acs != "" || sp.LogoutACS == "" {
+			return errors.New("registration requires an active unbound identity provider and signed logout")
+		}
+		if err := f.bind(sp); err != nil {
+			return err
+		}
+		f.view = f.newInteractiveView(sp, InteractiveOptions{ParallelSignIns: true})
+		return nil
+	}
+	return f, enroll, nil
+}

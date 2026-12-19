@@ -947,6 +947,8 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 		switch {
 		case errors.Is(err, ErrDataSyncStorageFull):
 			return fail("Transfer", "SimulatorStorageFull", "The local S3 store refused %s/%s.", dst.bucket, w.key)
+		case errors.Is(err, ErrDataSyncKeyInvalid):
+			return fail("Transfer", "SimulatorInvalidKey", "A destination key of %d bytes in bucket %s cannot be written: an S3 object key is printable UTF-8 of at most 1024 bytes.", len(w.key), dst.bucket)
 		case err != nil:
 			return nil, nil, err
 		}

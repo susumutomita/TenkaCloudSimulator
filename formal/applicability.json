@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "d222824163b34464371e75f476a3bdb8d822099c",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "f350dbb44cf6ae27947711fec42e78f7dd6a3a14c425549ce1e3da9e0a5e2089",
+      "sha256": "f6c4296847fa149b317b9152cc5e1f4307148849089d732f0134c1b8507043f7",
       "disposition": "formal-infrastructure",
       "reason": "#143: Appends tools/console/test/appstream-users.test.mjs to the existing native catalog panel test step; no other workflow change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "69b195b3b8e6e8f994d9ac89448348d9235bab48f792e50501af61b8227399bb",
+      "sha256": "3e43eb9542bb6b1b0d839138575eaa62632df8cd1f8c510df702cc4aefa93840",
       "disposition": "documentation",
       "reason": "#143: One line describing Amazon WorkSpaces Applications fleets, stacks and the user pool and linking its docs page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "057a8a6e89c14e10efe8834592a7b09d436a1c0de62cbfe310802dfde6929818",
+      "sha256": "6f2debf566245b113505a4f5562b67d136109334b58b2576a7dcdc669837ebee",
       "disposition": "documentation",
       "reason": "#143: Regenerated service table with the new appstream operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5e9550318f935a13e34953777a9ebcbe87b94ba0cef801faae7c63d835357b54",
+      "sha256": "7881ff7d87842e4aba41dfe92dc00727b7bf2bb98af752d22ffee38eda438732",
       "disposition": "documentation",
       "reason": "#143: One Japanese paragraph for the Amazon WorkSpaces Applications public contract.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "03efd452cb719293bb8a1b31d63a458f2cd8955158d34162018125e1e72c3ba6",
+      "sha256": "7da05ac9dcc92ddb8475630222369ee6e74b3328bd390d26088ffbc833be8351",
       "disposition": "formal-infrastructure",
       "reason": "#143: Registers AppStreamProvisioning with properties, limits, source_scope and twelve mutants; no other model changes.",
       "models": []
@@ -166,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "3baea7274d47995c5b0b57e70d771768f4b1d2eaf69e8b70b9fd3e9707b77c3d",
+      "sha256": "7dd45d4227d71274c1750a3608a2b3aa3f31425ae174e3f76bcb8cbe5aa067cf",
       "disposition": "modeled",
       "reason": "#143: Creates the appstream association and user pool tables; no other service changes.",
       "models": [
@@ -1409,7 +1409,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "6370fa4dab16789b21aa5b4d0f4ebfc00c5255ceb99ef82b43d2f7e705e714b3",
+      "sha256": "a9f34fe92e678389969dd47a6324e5aa8dcd50862ca7aaf73fe69e9055afc0c7",
       "disposition": "modeled",
       "reason": "#143: Selects the newly bound appstream operations.",
       "models": [
@@ -2436,7 +2436,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "376cb2361f90a60e93e04c85b1abc0ad1ca75e2b9aaf9b19ace248e279a9e244",
+      "sha256": "573440378cc81359f75db43e462c0c240d541ae0b8f6cbf71c02392eb1bcec71",
       "disposition": "modeled",
       "reason": "#143: Binds the fleet, association, session and user operations, adds TagOnCreate and the tag rules, the documented stack quota and the service Bounds.",
       "models": [
@@ -2482,7 +2482,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "0668d938dfa169a22b5f8ab387c33f3c5d8a0e5bf1d1dec921740884ad7fb1ce",
+      "sha256": "5ee48708dad83e96a75ae85c13495942da39ab6b7fd30cd3e3a67ed8ad250b49",
       "disposition": "modeled",
       "reason": "#143: Regenerated API reference index.",
       "models": [
@@ -2756,7 +2756,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "ebcb93bcf0fc6f626d8d756906a12a06d06c38b6f8a9de1a1de10e66d1549260",
+      "sha256": "85568aa255452bf0396e34e988b4395407fd4fed47442f974cd4aacc4a641f94",
       "disposition": "modeled",
       "reason": "#143: Rebuilt console bundle with the WorkSpaces Applications user pool panel.",
       "models": [
@@ -4275,14 +4275,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "140ecb693f6f4d22d0704ba583d6202df0ef363c2ec79467c59a0494ccb033ed",
+      "sha256": "eaf558d7ac25e0e7e12bf7acbd0c3addbc30523a29d925d0f052987d124be482",
       "disposition": "formal-infrastructure",
       "reason": "#143: Appends the AppStreamProvisioning base model, invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "8adc265b7d5a8e2f53b61bbc06d43c62956e5c452a81246dc1d754737b95102f",
+      "sha256": "9293b115be5aa7f76bed515ee0c06ef3f0c43601264aaf291fd269c4158b923b",
       "disposition": "formal-infrastructure",
       "reason": "#143: Adds AppStreamProvisioning to the expected registry id set.",
       "models": []
@@ -4329,7 +4329,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "cfad618012195d213032beb5468f00fe0e8f5e0b167b6e653500e935a61e6757",
+      "sha256": "2e3ca38bc17bafd4410201eb9af647cc521b029e9f982c485e96b1e24bec0d72",
       "disposition": "modeled",
       "reason": "#143: Regenerated bundle digests for the new panel.",
       "models": [
@@ -5119,7 +5119,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "123c030bdfef2802c475d7559bb8e0b85e9feb93bb577ad75a9605866b1a306d",
+      "sha256": "c09dc734350bfc1f5b2bfed6b3f1f47725dead3eea45a2cfa5e14655cee812c1",
       "disposition": "modeled",
       "reason": "#143: Regenerated bundle inputs for the new panel.",
       "models": [
@@ -5923,7 +5923,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "0fd6bceaf2680de655e4fda3d6f1cd4a8dbd4f937579bc5a941a52b2e94a16eb",
+      "sha256": "e7328b715a0a7e6398d71ea341e7724360121a59e430523cf114a06d3b868b4c",
       "disposition": "modeled",
       "reason": "#143: Registers the WorkSpaces Applications user pool panel; no other panel changes.",
       "models": [
