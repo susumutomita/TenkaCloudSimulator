@@ -101,6 +101,8 @@ import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import IoTCertificates from './iot-certificates.jsx';
 import {iotCertificateOperations} from './iot-certificates.mjs';
+import MediaConnectFlows from './mediaconnect-flows.jsx';
+import {mcFlowOperations} from './mediaconnect-flows.mjs';
 import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
 import GlobalAcceleratorListeners from './global-accelerator.jsx';
@@ -1140,6 +1142,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
    {service.model==='iot' && iotCertificateOperations.every(op=>service.operations.includes(op)) && <IoTCertificates key={region} region={region} request={request}/>}
    {service.model==='qbusiness' && qBusinessOperations.every(op=>service.operations.includes(op)) && <QBusinessDocuments key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='mediaconnect' && mcFlowOperations.every(op=>service.operations.includes(op)) && <MediaConnectFlows key={region} region={region} request={request}/>}
    {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
    {service.model==='opensearch' && ['DescribeDomain','CreateIndex','GetIndex','UpdateIndex','DeleteIndex'].every(op=>service.operations.includes(op)) && <OpenSearchIndexes key={region} region={region} request={request}/>}
    {service.model==='eks' && eksPanelOperations.every(op=>service.operations.includes(op)) && <EKSClusters key={region} region={region} request={request}/>}

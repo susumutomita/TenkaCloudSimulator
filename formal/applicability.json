@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "8dd76c90754ab5dfb36d178fda1ff444759f4633",
+  "base_sha": "aefbae01862cf809d8541cd6e272f5b29d81f6f4",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "8ab0db1f4b72f1a391f148fc41d0b6709c932adac39d8481de8a01f81e63f85a",
+      "sha256": "cb16546f4aceea047b2e2255821908557cde363de63df2219d28cc9538608e92",
       "disposition": "formal-infrastructure",
       "reason": "#223: Appends the MediaPackage console helper test to the existing native catalog panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "39dcca8b5b5314649ac84bb59520e7b82f85f95f593ac8e3a2c21f6384870464",
+      "sha256": "f42fa9a550018798486cee14be0c63f45196177e9a0048d7986c7e1b35bf2f27",
       "disposition": "documentation",
       "reason": "#223: One README line for MediaPackage origin endpoints and VOD packaging configurations with the DRM and egress limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b725fb90e17ef6cab371268ad6a6617ba36a50a44bdb29a99c56e088866b6f63",
+      "sha256": "ebf227cbead87b4830f1b4ad96ca278e3c0eb7414abcaa2b0d4b49be19be77f4",
       "disposition": "documentation",
       "reason": "#223: Regenerated service table rows with the new MediaPackage and MediaPackage VOD Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8d31d149d2e2c63253b205c0d2275b9b6a899fbd116def56c0552a4d7e1a2eea",
+      "sha256": "cd4cf2bece8a55ca59a6599acb6f80e12dfa7db5c89671e1ab2a76592eef5730",
       "disposition": "documentation",
       "reason": "#223: One Japanese paragraph describing the MediaPackage subset and its limits.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "cca4a2e761c28cb776e01f9886aaf6e4dfced0b4c7f9776b47bc47fba861700e",
+      "sha256": "bd27f6d17599a2e71a89d8522da7becec80e6c15c5a8e9f6286b7de20c42fbc6",
       "disposition": "formal-infrastructure",
       "reason": "#223: Registers MediaPackageOrigins with its properties, limits, source scope and seventeen mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "23b577b5a661857697c7fbf51e50a1b5f091f0b85009d1ef9c096227b5865e70",
+      "sha256": "74332a2b2e667dfb4324f276baef54889dd174ed682bfbb375e0f0c37b9f461a",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -1422,7 +1422,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "a5eefd48793d3ce71b88152bd5632530d96e986820e62e35ffedc909faad1cf7",
+      "sha256": "86ce01230b51dc5128a62eab03ad53891ed4c4b2472a1f243106681a701a10b5",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -1599,7 +1599,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "d2358de8fa3ad480dd2fc2b0cd693fd88d6f4697967119ed5833e9c70e6e05b4",
+      "sha256": "4106f7f58162c776eaa528f0767cd23ec2f6ae7e4a9eff5b0d5540c097e82d3f",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -3614,7 +3614,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "8a4f7f775df96f810de92e0b12651bf568d3d6ef8c4652233aee4f8e20fba347",
+      "sha256": "d0a13b46f0076ce43c07fadf97fc22ad2ba46daceba9fcda8b5e0e564b705e84",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -3902,7 +3902,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8300dcce05a4d5b8b0a2eb6f485fa8b6f3cddab65217af5f5e71866a877c7e70",
+      "sha256": "d680037d774e20321a0c4463e1a4f508f9eb69387f1011461ff243f9906a532e",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -5435,14 +5435,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c837c680c05a8ce4ebc339b18542b72c91db84cd073060a81bc4246f25f8b852",
+      "sha256": "b130b37a0a851552181a3b29867e6cab8929b11335fcfdeefe9ed1ac69d796ef",
       "disposition": "formal-infrastructure",
       "reason": "#223: Requires the MediaPackageOrigins invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "c98ede69bcd5125865b88d1f4805e3c437846878cccd78e241d7863be8996283",
+      "sha256": "b84eae7f22a223807b8c218db6f25a62eabe03d51be4a114394de54e85f8adbe",
       "disposition": "formal-infrastructure",
       "reason": "#223: Adds MediaPackageOrigins to the expected registry ids.",
       "models": []
@@ -5515,7 +5515,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "65c5781649d613dad3092899cfd8d3339f3336db1a7ccf871d9b3d3e60eb88cc",
+      "sha256": "2cfbd17d7560338f7b00961ebb400fdd30c47036890f48f6e0e88bc890da036b",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -6319,7 +6319,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "6d3c1f0fde3f3e0f2c4435c3a03353097d8d6bb81e1fb5199ab74a738eaef78a",
+      "sha256": "21c4003f56b261bcd114b2d729691fab06da0f788e2cc58a56b324bda011753c",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -7123,7 +7123,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "6272191ded72c2bddab121a448cd3c469d7d76abc62b61232e1201a21c5b1cea",
+      "sha256": "f22f67488685552038c577ab942dceadd3955edaa6065b5570a39b81fd6b3b3f",
       "disposition": "modeled",
       "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
