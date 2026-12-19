@@ -23,7 +23,17 @@
   {"op": "tag_resource", "args": {"ResourceArn": "arn:aws:appconfig:us-east-1:000000000000:application/${app}", "Tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "arn:aws:appconfig:us-east-1:000000000000:application/${app}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:appconfig:us-east-1:000000000000:application/${app}"}, "expect": {"Tags": {"team": "a"}}},
-  {"op": "start_deployment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}", "DeploymentStrategyId": "${strategy}", "ConfigurationProfileId": "${profile}", "ConfigurationVersion": "1"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_hosted_configuration_version", "args": {"ApplicationId": "${app}", "ConfigurationProfileId": "${profile}", "Content": "{\"limit\":1}", "ContentType": "application/json", "VersionLabel": "v1", "Description": "first"}, "save": {"version": "VersionNumber"}, "expect": {"VersionNumber": 1, "VersionLabel": "v1", "ContentType": "application/json"}},
+  {"op": "get_hosted_configuration_version", "args": {"ApplicationId": "${app}", "ConfigurationProfileId": "${profile}", "VersionNumber": "${version}"}, "expect": {"Description": "first"}},
+  {"op": "list_hosted_configuration_versions", "args": {"ApplicationId": "${app}", "ConfigurationProfileId": "${profile}"}, "expect": {"Items#count": 1, "Items[0].VersionLabel": "v1"}},
+  {"op": "validate_configuration", "args": {"ApplicationId": "${app}", "ConfigurationProfileId": "${profile}", "ConfigurationVersion": "1"}},
+  {"op": "start_deployment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}", "DeploymentStrategyId": "${strategy}", "ConfigurationProfileId": "${profile}", "ConfigurationVersion": "v1"}, "save": {"deployment": "DeploymentNumber"}, "expect": {"State": "DEPLOYING", "DeploymentNumber": 1, "ConfigurationVersion": "1", "EventLog[0].EventType": "DEPLOYMENT_STARTED"}},
+  {"op": "get_deployment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}", "DeploymentNumber": "${deployment}"}, "expect": {"State": "DEPLOYING", "ConfigurationName": "settings"}},
+  {"op": "get_environment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}"}, "expect": {"State": "DEPLOYING"}},
+  {"op": "list_deployments", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}"}, "expect": {"Items#count": 1, "Items[0].State": "DEPLOYING"}},
+  {"op": "start_deployment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}", "DeploymentStrategyId": "${strategy}", "ConfigurationProfileId": "${profile}", "ConfigurationVersion": "1"}, "error": "ConflictException", "status": 409},
+  {"op": "stop_deployment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}", "DeploymentNumber": "${deployment}"}, "expect": {"State": "ROLLED_BACK"}},
+  {"op": "get_environment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}"}, "expect": {"State": "ROLLED_BACK"}},
   {"op": "delete_application", "args": {"ApplicationId": "${app}"}, "error": "BadRequestException"},
   {"op": "get_application", "args": {"ApplicationId": "zz99zz9"}, "error": "ResourceNotFoundException", "status": 404}
  ],
@@ -33,9 +43,12 @@
  ],
  "after_restart": [
   {"op": "get_environment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}"}, "expect": {"Description": "production"}},
-  {"op": "get_deployment_strategy", "args": {"DeploymentStrategyId": "${strategy}"}, "expect": {"DeploymentDurationInMinutes": 10}}
+  {"op": "get_deployment_strategy", "args": {"DeploymentStrategyId": "${strategy}"}, "expect": {"DeploymentDurationInMinutes": 10}},
+  {"op": "get_deployment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}", "DeploymentNumber": "${deployment}"}, "expect": {"State": "ROLLED_BACK"}},
+  {"op": "get_hosted_configuration_version", "args": {"ApplicationId": "${app}", "ConfigurationProfileId": "${profile}", "VersionNumber": "${version}"}}
  ],
  "cleanup": [
+  {"op": "delete_hosted_configuration_version", "args": {"ApplicationId": "${app}", "ConfigurationProfileId": "${profile}", "VersionNumber": "${version}"}},
   {"op": "delete_configuration_profile", "args": {"ApplicationId": "${app}", "ConfigurationProfileId": "${profile}"}},
   {"op": "delete_environment", "args": {"ApplicationId": "${app}", "EnvironmentId": "${env}", "DeletionProtectionCheck": "BYPASS"}},
   {"op": "delete_deployment_strategy", "args": {"DeploymentStrategyId": "${strategy}"}},

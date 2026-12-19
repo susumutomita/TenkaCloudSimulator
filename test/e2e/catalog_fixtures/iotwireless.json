@@ -146,10 +146,128 @@
    }
   },
   {
+   "op": "create_wireless_gateway",
+   "args": {
+    "Name": "roof",
+    "LoRaWAN": {
+     "GatewayEui": "a1b2c3d4e5f60708",
+     "RfRegion": "US915"
+    }
+   },
+   "save": {
+    "gateway": "Id"
+   }
+  },
+  {
+   "op": "get_wireless_gateway",
+   "args": {
+    "Identifier": "A1-B2-C3-D4-E5-F6-07-08",
+    "IdentifierType": "GatewayEui"
+   },
+   "expect": {
+    "Name": "roof",
+    "LoRaWAN.RfRegion": "US915"
+   }
+  },
+  {
+   "op": "update_wireless_gateway",
+   "args": {
+    "Id": "${gateway}",
+    "Description": "north roof",
+    "MaxEirp": 20.0
+   }
+  },
+  {
+   "op": "list_wireless_gateways",
+   "args": {},
+   "expect": {
+    "WirelessGatewayList#count": 1,
+    "WirelessGatewayList[0].Description": "north roof"
+   }
+  },
+  {
+   "op": "get_wireless_gateway_statistics",
+   "args": {
+    "WirelessGatewayId": "${gateway}"
+   },
+   "expect": {
+    "ConnectionStatus": "Disconnected"
+   }
+  },
+  {
    "op": "create_wireless_device",
    "args": {
     "Type": "LoRaWAN",
+    "Name": "sensor",
+    "DestinationName": "uplinks",
+    "LoRaWAN": {
+     "DevEui": "0011223344556677",
+     "DeviceProfileId": "${deviceProfile}",
+     "ServiceProfileId": "${serviceProfile}"
+    }
+   },
+   "save": {
+    "device": "Id"
+   }
+  },
+  {
+   "op": "get_wireless_device",
+   "args": {
+    "Identifier": "${device}",
+    "IdentifierType": "WirelessDeviceId"
+   },
+   "expect": {
+    "DestinationName": "uplinks",
+    "LoRaWAN.DevEui": "0011223344556677"
+   }
+  },
+  {
+   "op": "test_wireless_device",
+   "args": {
+    "Id": "${device}"
+   },
+   "expect_contains": {
+    "Result": "routed to destination uplinks"
+   }
+  },
+  {
+   "op": "get_wireless_device_statistics",
+   "args": {
+    "WirelessDeviceId": "${device}"
+   },
+   "expect": {
+    "LoRaWAN.DevEui": "0011223344556677"
+   }
+  },
+  {
+   "op": "update_wireless_device",
+   "args": {
+    "Id": "${device}",
+    "Description": "cold store"
+   }
+  },
+  {
+   "op": "list_wireless_devices",
+   "args": {
     "DestinationName": "uplinks"
+   },
+   "expect": {
+    "WirelessDeviceList#count": 1
+   }
+  },
+  {
+   "op": "delete_destination",
+   "args": {
+    "Name": "uplinks"
+   },
+   "error": "ConflictException"
+  },
+  {
+   "op": "send_data_to_wireless_device",
+   "args": {
+    "Id": "${device}",
+    "TransmitMode": 0,
+    "PayloadData": "SGVsbG8="
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -176,6 +294,13 @@
    "expect": {
     "DeviceProfileList#count": 0
    }
+  },
+  {
+   "op": "list_wireless_devices",
+   "args": {},
+   "expect": {
+    "WirelessDeviceList#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -187,9 +312,31 @@
    "expect": {
     "Description": "LoRaWAN uplinks"
    }
+  },
+  {
+   "op": "get_wireless_device",
+   "args": {
+    "Identifier": "0011223344556677",
+    "IdentifierType": "DevEui"
+   },
+   "expect": {
+    "Name": "sensor"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_wireless_device",
+   "args": {
+    "Id": "${device}"
+   }
+  },
+  {
+   "op": "delete_wireless_gateway",
+   "args": {
+    "Id": "${gateway}"
+   }
+  },
   {
    "op": "delete_destination",
    "args": {
@@ -227,6 +374,13 @@
    "args": {},
    "expect": {
     "ServiceProfileList#count": 0
+   }
+  },
+  {
+   "op": "list_wireless_devices",
+   "args": {},
+   "expect": {
+    "WirelessDeviceList#count": 0
    }
   }
  ]

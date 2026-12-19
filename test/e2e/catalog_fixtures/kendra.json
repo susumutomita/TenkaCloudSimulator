@@ -1,5 +1,6 @@
 {
  "client": "kendra",
+ "denied_status": 400,
  "steps": [
   {"op": "create_index", "args": {"Name": "fixture-index", "RoleArn": "arn:aws:iam::000000000000:role/fixture-kendra", "Edition": "DEVELOPER_EDITION", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"index": "Id"}},
   {"op": "describe_index", "args": {"Id": "${index}"}, "expect": {"Status": "ACTIVE", "Edition": "DEVELOPER_EDITION", "IndexStatistics.TextDocumentStatistics.IndexedTextDocumentsCount": 0}},
@@ -13,7 +14,14 @@
   {"op": "untag_resource", "args": {"ResourceARN": "arn:aws:kendra:us-east-1:000000000000:index/${index}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "arn:aws:kendra:us-east-1:000000000000:index/${index}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "team"}},
   {"op": "create_data_source", "args": {"IndexId": "${index}", "Name": "refused-source", "Type": "S3", "Configuration": {"S3Configuration": {"BucketName": "fixture-docs"}}}, "error": "ValidationException", "status": 400},
-  {"op": "query", "args": {"IndexId": "${index}", "QueryText": "fixture"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "batch_put_document", "args": {"IndexId": "${index}", "Documents": [{"Id": "fixture-doc", "Title": "Fixture handbook", "ContentType": "PLAIN_TEXT", "Blob": "Fixture documents describe the local VPN client and its restart."}, {"Id": "fixture-leave", "ContentType": "PLAIN_TEXT", "Blob": "Annual leave is requested two weeks ahead."}]}, "expect": {"FailedDocuments#count": 0}},
+  {"op": "batch_get_document_status", "args": {"IndexId": "${index}", "DocumentInfoList": [{"DocumentId": "fixture-doc"}, {"DocumentId": "fixture-missing"}]}, "expect": {"DocumentStatusList[0].DocumentStatus": "INDEXED", "DocumentStatusList[1].DocumentStatus": "NOT_FOUND"}},
+  {"op": "describe_index", "args": {"Id": "${index}"}, "expect": {"IndexStatistics.TextDocumentStatistics.IndexedTextDocumentsCount": 2}},
+  {"op": "query", "args": {"IndexId": "${index}", "QueryText": "vpn client"}, "expect": {"TotalNumberOfResults": 1, "ResultItems#count": 1, "ResultItems[0].DocumentId": "fixture-doc", "ResultItems[0].DocumentTitle.Text": "Fixture handbook", "ResultItems[0].Type": "DOCUMENT"}},
+  {"op": "retrieve", "args": {"IndexId": "${index}", "QueryText": "annual leave"}, "expect": {"ResultItems#count": 1, "ResultItems[0].DocumentId": "fixture-leave", "ResultItems[0].Content": "Annual leave is requested two weeks ahead"}},
+  {"op": "batch_put_document", "args": {"IndexId": "${index}", "Documents": [{"Id": "fixture-html", "ContentType": "HTML", "Blob": "<p>refused</p>"}]}, "error": "ValidationException", "status": 400},
+  {"op": "query", "args": {"IndexId": "${index}", "QueryText": "refused"}, "expect": {"TotalNumberOfResults": 0}},
+  {"op": "start_data_source_sync_job", "args": {"Id": "${source}", "IndexId": "${index}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_index", "args": {"Id": "00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException", "status": 400}
  ],
  "isolation": [
@@ -21,9 +29,12 @@
  ],
  "after_restart": [
   {"op": "describe_index", "args": {"Id": "${index}"}, "expect": {"Description": "Fixture documents"}},
-  {"op": "describe_data_source", "args": {"Id": "${source}", "IndexId": "${index}"}, "expect": {"Description": "Pushed through the API"}}
+  {"op": "describe_data_source", "args": {"Id": "${source}", "IndexId": "${index}"}, "expect": {"Description": "Pushed through the API"}},
+  {"op": "query", "args": {"IndexId": "${index}", "QueryText": "restart"}, "expect": {"ResultItems#count": 1, "ResultItems[0].DocumentId": "fixture-doc"}}
  ],
  "cleanup": [
+  {"op": "batch_delete_document", "args": {"IndexId": "${index}", "DocumentIdList": ["fixture-doc", "fixture-leave"]}, "expect": {"FailedDocuments#count": 0}},
+  {"op": "batch_get_document_status", "args": {"IndexId": "${index}", "DocumentInfoList": [{"DocumentId": "fixture-doc"}]}, "expect": {"DocumentStatusList[0].DocumentStatus": "NOT_FOUND"}},
   {"op": "delete_data_source", "args": {"Id": "${source}", "IndexId": "${index}"}},
   {"op": "delete_index", "args": {"Id": "${index}"}},
   {"op": "list_indices", "args": {}, "expect": {"IndexConfigurationSummaryItems#count": 0}}

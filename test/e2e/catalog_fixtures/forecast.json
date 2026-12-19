@@ -13,20 +13,38 @@
   {"op": "untag_resource", "args": {"ResourceArn": "${dataset}", "TagKeys": ["env"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${dataset}"}, "expect": {"Tags#count": 1}},
   {"op": "create_dataset", "args": {"DatasetName": "fixture_sales", "Domain": "RETAIL", "DatasetType": "TARGET_TIME_SERIES", "Schema": {"Attributes": [{"AttributeName": "timestamp", "AttributeType": "timestamp"}]}}, "error": "ResourceAlreadyExistsException"},
-  {"op": "create_dataset_group", "args": {"DatasetGroupName": "fixture_other", "Domain": "RETAIL", "DatasetArns": ["${dataset}"]}, "error": "InvalidInputException"},
+  {"op": "create_dataset_group", "args": {"DatasetGroupName": "fixture_other", "Domain": "CUSTOM", "DatasetArns": ["${dataset}"]}, "error": "InvalidInputException"},
+  {"op": "update_dataset_group", "args": {"DatasetGroupArn": "${group}", "DatasetArns": ["${dataset}", "${related}"]}},
+  {"op": "describe_dataset_group", "args": {"DatasetGroupArn": "${group}"}, "expect": {"DatasetArns#count": 2}},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-forecast", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"forecast.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-forecast", "PolicyName": "read", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::forecast-fixture/*\"}]}"}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "forecast-fixture"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "forecast-fixture", "Key": "demand.csv", "Body": "2026-01-01 00:00:00,a,3\n2026-01-02 00:00:00,a,5\n2026-01-01 00:00:00,b,7\n"}},
+  {"op": "create_dataset_import_job", "args": {"DatasetImportJobName": "fixture_import", "DatasetArn": "${dataset}", "DataSource": {"S3Config": {"Path": "s3://forecast-fixture/demand.csv", "RoleArn": "arn:aws:iam::000000000000:role/fixture-forecast"}}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"job": "DatasetImportJobArn"}, "expect": {"DatasetImportJobArn": "arn:aws:forecast:us-east-1:000000000000:dataset-import-job/fixture_sales/fixture_import"}},
+  {"op": "describe_dataset_import_job", "args": {"DatasetImportJobArn": "${job}"}, "expect": {"Status": "ACTIVE", "FieldStatistics.demand.Count": 3, "FieldStatistics.demand.Max": "7", "FieldStatistics.item_id.CountDistinct": 2}},
+  {"op": "create_dataset_import_job", "args": {"DatasetImportJobName": "fixture_missing", "DatasetArn": "${dataset}", "DataSource": {"S3Config": {"Path": "s3://forecast-fixture/none.csv", "RoleArn": "arn:aws:iam::000000000000:role/fixture-forecast"}}}, "save": {"failed": "DatasetImportJobArn"}},
+  {"op": "describe_dataset_import_job", "args": {"DatasetImportJobArn": "${failed}"}, "expect": {"Status": "CREATE_FAILED"}},
+  {"op": "list_dataset_import_jobs", "args": {"Filters": [{"Key": "Status", "Value": "ACTIVE", "Condition": "IS"}]}, "expect": {"DatasetImportJobs#count": 1}},
+  {"op": "create_dataset_import_job", "args": {"DatasetImportJobName": "fixture_parquet", "DatasetArn": "${dataset}", "Format": "PARQUET", "DataSource": {"S3Config": {"Path": "s3://forecast-fixture/demand.csv", "RoleArn": "arn:aws:iam::000000000000:role/fixture-forecast"}}}, "error": "InvalidInputException"},
+  {"op": "delete_dataset", "args": {"DatasetArn": "${dataset}"}, "error": "ResourceInUseException"},
+  {"op": "create_predictor", "args": {"PredictorName": "p", "ForecastHorizon": 7, "InputDataConfig": {"DatasetGroupArn": "${group}"}, "FeaturizationConfig": {"ForecastFrequency": "D"}}, "error": "UnknownOperationException", "status": 501},
   {"op": "tag_resource", "args": {"ResourceArn": "${dataset}", "Tags": [{"Key": "aws:reserved", "Value": "x"}]}, "error": "InvalidInputException"},
   {"op": "describe_dataset", "args": {"DatasetArn": "arn:aws:forecast:us-east-1:000000000000:dataset/missing"}, "error": "ResourceNotFoundException", "status": 400}
  ],
  "isolation": [
   {"op": "list_datasets", "args": {}, "expect": {"Datasets#count": 0}},
-  {"op": "list_dataset_groups", "args": {}, "expect": {"DatasetGroups#count": 0}}
+  {"op": "list_dataset_groups", "args": {}, "expect": {"DatasetGroups#count": 0}},
+  {"op": "list_dataset_import_jobs", "args": {}, "expect": {"DatasetImportJobs#count": 0}}
  ],
  "after_restart": [
   {"op": "describe_dataset", "args": {"DatasetArn": "${dataset}"}, "expect": {"Status": "ACTIVE"}},
-  {"op": "describe_dataset_group", "args": {"DatasetGroupArn": "${group}"}, "expect": {"DatasetGroupName": "fixture_group"}}
+  {"op": "describe_dataset_group", "args": {"DatasetGroupArn": "${group}"}, "expect": {"DatasetGroupName": "fixture_group", "DatasetArns#count": 2}},
+  {"op": "describe_dataset_import_job", "args": {"DatasetImportJobArn": "${job}"}, "expect": {"Status": "ACTIVE"}}
  ],
  "cleanup": [
   {"op": "delete_dataset_group", "args": {"DatasetGroupArn": "${group}"}},
+  {"op": "delete_dataset_import_job", "args": {"DatasetImportJobArn": "${job}"}},
+  {"op": "delete_dataset_import_job", "args": {"DatasetImportJobArn": "${failed}"}},
   {"op": "delete_dataset", "args": {"DatasetArn": "${related}"}},
   {"op": "delete_dataset", "args": {"DatasetArn": "${dataset}"}},
   {"op": "list_datasets", "args": {}, "expect": {"Datasets#count": 0}}

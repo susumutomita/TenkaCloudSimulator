@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "e0fd12ec2db6f2809f3be69305e35f756d269992",
+  "base_sha": "a7d2aeebcfed8fcc459aeddfe2b0ae02cd523530",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "dd61489b471bd15f64b888665f26f39816e261dfc9f3bde2ad15e207672569bd",
+      "sha256": "9d915d0ba0155f22b4343d66bb2a9b84275b7dec2d2e6e8ff1996d5368765bee",
       "disposition": "formal-infrastructure",
       "reason": "#157: Registers the GreengrassDeployments model, its invariants, mutants and source scope, or runs the new console unit test; no other model or step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "17c165b8cc4315f7c9e8b3e61607d6f83e2b347a64d7f824220045685e839407",
+      "sha256": "79b1bb312857af069ffcaa98e0ea7624c69698cb9a3381702c6003601c93a74a",
       "disposition": "documentation",
       "reason": "#157: Documents the Greengrass V2 component, deployment, core device and connectivity scope, its IAM targets, quotas and limits, and the retired V1 API.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0d7dd04caccb44d34e628d0f3aeeb57fa2aeff5ef92cbbe656006623ec5e48b5",
+      "sha256": "54d6f2b575346c43fb864945d2d3da447b4ab094f7eb4f5f9ff6d61b3bfce3ea",
       "disposition": "documentation",
       "reason": "#157: Documents the Greengrass V2 component, deployment, core device and connectivity scope, its IAM targets, quotas and limits, and the retired V1 API.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ba42e027584e4a55ebde025f46acab00709c500e34fffec9baf1d84ed31f2577",
+      "sha256": "193da540050d6d8cb57a578942c3184aa4a3249e884c3467726fdf2c54be4cb6",
       "disposition": "documentation",
       "reason": "#157: Documents the Greengrass V2 component, deployment, core device and connectivity scope, its IAM targets, quotas and limits, and the retired V1 API.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "ee0f2015f774d079febfe4925b0d5aa7737db41d3f0c6be9114fe2be1184d861",
+      "sha256": "335d30a48eab369b2d3c4cf8feea5702a69bf2f8682c8a823a1420bb98499e00",
       "disposition": "formal-infrastructure",
       "reason": "#157: Registers the GreengrassDeployments model, its invariants, mutants and source scope, or runs the new console unit test; no other model or step changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "686927534cd7a9e16d102357324002771486d99d0f6e513521cfc3292b17d318",
+      "sha256": "78cfa02ba58da79b66bb0d9a7ba11c8bd30ecae5fa776b0281dce6486543c446",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -1337,7 +1337,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "790e4ac04552f7bbf075520681a71053e4bcc04a5d3edac33a426dc2da4881d9",
+      "sha256": "264c8ac6b0c36032814e92573f52425d083f62b05819795581c4c1dd46008b5c",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -1415,7 +1415,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "01c38331d756784705ca053bf4239879a573b660b4adb960a77fa51a32aaf3f2",
+      "sha256": "2d25902d6a34bd786b1c40f2dac7d2e199f4550c09e56c4c5411bd9bebd5013d",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -2321,7 +2321,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "8f4cc445eee3eb0348b2d249f70ace9bcaa6de93be235c7a76b603a75a9e930f",
+      "sha256": "ffa124347fa25b2ba6c67c8abe3f9ba81a7d80d07c97248c7dd72f14500f95e8",
       "disposition": "modeled",
       "reason": "#157: Checks iam:PassRole on the role before the Greengrass V2 service role association is stored; the listed models govern the shared catalog authorization path.",
       "models": [
@@ -3188,7 +3188,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "fecb8fce9006580daa7036ab9850a71880688fbbc1cca37ea9d1d8e4fce4240e",
+      "sha256": "74ac96241c8ad89f53c0dff36f476fd6bcd7dbc8ce0ba5efa3305b30ab72fbd7",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -3236,7 +3236,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "0158969b019ff24cf965fecd9e998f6b0677ba3ad7d165f84e2c1fa6a05b1ff7",
+      "sha256": "f970919b80dc75b4ce85c84ee49e7f74f417276a2fef589d9de1da3a10294c83",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -3497,7 +3497,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "d262ac64be239cb5f1751c421ea7afe8d3e64270f2359ccb4670af05cae46a66",
+      "sha256": "697b9e44d3852c1de21c3e95bf5054a8797e62e0596dfa6c156943bc0cf8bf80",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -4963,14 +4963,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "28d89616119d0e8658cbd5e267cb81f7cdc47fbfbd35ca2c07809a265b4cc252",
+      "sha256": "c595806da4f63ac42e235d36145af224a9220758069b53503ced38f04a2d8fd6",
       "disposition": "formal-infrastructure",
       "reason": "#157: Registers the GreengrassDeployments model, its invariants, mutants and source scope, or runs the new console unit test; no other model or step changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "7c751be8be016ba94e7a9ab60e3d9182993e71bfd32787f5bc4ad3538c19e787",
+      "sha256": "beeb516f9bc967c0746eb966ec339669e6a35573afdb6d88a17100fa47d4215a",
       "disposition": "formal-infrastructure",
       "reason": "#157: Registers the GreengrassDeployments model, its invariants, mutants and source scope, or runs the new console unit test; no other model or step changes.",
       "models": []
@@ -5021,7 +5021,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d7fc6501c31959a1cd632f90af0737783390d82e15026fe8d65b5268fe01d96c",
+      "sha256": "a9b2e7a85f57617b637dadaf8edbd67dcb4be1d415760bf4f963e022895e687f",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -5758,7 +5758,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "bf009d0a84e313e5179599e9bb80db713fb6bb1f583f3b8b9c207f4dfe634e48",
+      "sha256": "17218645ec4e9ddb644732129d819fa5f2f180f667d0429fccd896605af302ef",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -6495,7 +6495,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "46f1c358806e089c306f7ef0a1ea86bf82455da049b90246d1ee5cf7a2d885f5",
+      "sha256": "7f5bfdb815f510fa46c86590704be8aabf4636e8a3931fd0bda84fa4ca27d7ad",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
