@@ -14553,3 +14553,53 @@ REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# AWS Elemental MediaConnect flows, sources and outputs.
+BASE_MODELS.add('MediaConnectFlows')
+BASE_INVARIANTS['MediaConnectFlows'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'NeverStarted',
+    'ChildrenHaveLiveFlow',
+    'SourceBounds',
+    'OutputLimit',
+    'FlowQuota',
+    'PrimaryIsSource',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaConnectFlows'] = {
+    'RemoveOutputLosesOwner',
+    'GrantImplicitDeny',
+    'GrantExplicitDeny',
+    'CreateFlowSkipsDependentActions',
+    'DeleteFlowSkipsDependentActions',
+    'StartFlowServed',
+    'DeleteFlowKeepsChildren',
+    'RemoveLastSource',
+    'SkipSourceQuota',
+    'SkipOutputQuota',
+    'SkipFlowQuota',
+    'RemovePrimarySource',
+    'PrimaryFromAnotherFlow',
+    'DeleteFlowKeepsPrimary',
+    'AddOutputToPeerFlow',
+}
+REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'internal/aws/catalog/mediaconnect_flows.go',
+    'internal/aws/catalog/mediaconnect_flows_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mediaconnect.json',
+    'test/e2e/catalog_fixtures/mediaconnect.json',
+    'tools/console/src/mediaconnect-flows.jsx',
+    'tools/console/src/mediaconnect-flows.mjs',
+    'tools/console/test/mediaconnect-flows.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
