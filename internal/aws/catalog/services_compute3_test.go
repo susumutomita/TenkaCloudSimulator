@@ -574,9 +574,9 @@ func TestServerlessRepositoryApplicationsAndPolicies(t *testing.T) {
 	expect(t, h.rest("serverlessrepo", "DELETE", path, nil), 404, "NotFoundException")
 	expect(t, h.rest("serverlessrepo", "GET", policyPath, nil), 404, "NotFoundException")
 
-	// Unbound operations answer 501.
-	expect(t, h.rest("serverlessrepo", "GET", path+"/dependencies", nil), 501, "UnknownOperationException")
-	expect(t, h.rest("serverlessrepo", "POST", path+"/unshare", map[string]any{"organizationId": "o-1"}), 501, "UnknownOperationException")
+	// The CloudFormation hand-off stays unbound and answers 501.
+	expect(t, h.rest("serverlessrepo", "POST", path+"/templates", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("serverlessrepo", "POST", path+"/changesets", map[string]any{"stackName": "s"}), 501, "UnknownOperationException")
 }
 
 func TestBatchDocumentedCreateConfigurationConstraints(t *testing.T) {

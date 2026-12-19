@@ -54,7 +54,9 @@ var LocalDataSyncS3 = &catalog.DataSyncObjects{
 		if err := dataSyncBucket(ctx, tx, bucket); err != nil {
 			return nil, err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT key,content_type,data FROM objects WHERE bucket=? AND substr(key,1,?)=? ORDER BY key LIMIT ?", bucket, len(prefix), prefix, limit+1)
+		// SQLite counts the characters of a TEXT value but the bytes of a BLOB,
+		// and len(prefix) counts bytes, so both sides are compared as bytes.
+		rows, err := tx.QueryContext(ctx, "SELECT key,content_type,data FROM objects WHERE bucket=? AND substr(CAST(key AS BLOB),1,?)=CAST(? AS BLOB) ORDER BY key LIMIT ?", bucket, len(prefix), prefix, limit+1)
 		if err != nil {
 			return nil, err
 		}
@@ -83,6 +85,13 @@ var LocalDataSyncS3 = &catalog.DataSyncObjects{
 	Write: func(ctx context.Context, tx *sql.Tx, bucket, key, contentType, class string, data []byte) error {
 		if err := dataSyncBucket(ctx, tx, bucket); err != nil {
 			return err
+		}
+		// The key is the destination prefix plus the source key's remainder,
+		// and s3PutClassTx stores any key, so the rule of the S3 handlers is
+		// applied here: an object the S3 API could not read or delete must not
+		// be written.
+		if !validS3Key(key) {
+			return catalog.ErrDataSyncKeyInvalid
 		}
 		sum := md5.Sum(data)
 		_, err := s3PutClassTx(&s3RequestTx{Tx: tx, context: ctx}, bucket, key, contentType, data, "", "", `"`+hex.EncodeToString(sum[:])+`"`, class)
