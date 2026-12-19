@@ -521,6 +521,57 @@ func TestAppFlowCreateFlowForgottenClientTokenCreatesAnotherFlow(t *testing.T) {
 	expect(t, h.rest("appflow", "POST", "/describe-flow", map[string]any{"flowName": "ct3"}), 404, "ResourceNotFoundException")
 }
 
+// A tokened create drops token rows at two ages: AppFlow rows at the 8 hours
+// AppFlow keeps a clientToken, every other service's rows at 24 hours. Neither
+// rule reaches the other's rows, and neither drops a row inside its window.
+func TestAppFlowTokenPurgeDropsOnlyAppFlowRowsAtEightHours(t *testing.T) {
+	h := newHarness(t, appFlow, appFabric)
+	flow := func(name, token string) reply {
+		f := runnableFlow(name)
+		f["clientToken"] = token
+		return h.rest("appflow", "POST", "/create-flow", f)
+	}
+	// AppFabric keeps one app bundle per Region, so a replayed token answers
+	// the stored bundle and a forgotten one would be refused as a second bundle.
+	bundle := func(region, token string) string {
+		t.Helper()
+		r := afCall(h, region, "POST", "/appbundles", map[string]any{"clientToken": token})
+		expect(t, r, 201, "")
+		return str(afMap(r.body["appBundle"])["arn"])
+	}
+	const first, second, third = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	stored := bundle("us-east-1", first)
+	expect(t, flow("early", "c-1"), 200, "")
+
+	// One hour later, inside both windows: a tokened create of either service
+	// drops no row, so both tokens still replay.
+	h.now = h.now.Add(time.Hour)
+	expect(t, flow("later", "c-2"), 200, "")
+	expect(t, flow("early", "c-1"), 200, "")
+	bundle("ap-northeast-1", second)
+	expect(t, flow("early", "c-1"), 200, "")
+	if again := bundle("us-east-1", first); again != stored {
+		t.Fatalf("an AppFabric token 1 hour old answered %s, stored %s", again, stored)
+	}
+
+	// Nine hours after the first requests the AppFlow token c-1 is forgotten,
+	// while the AppFabric token of the same age replays after a tokened create
+	// of AppFlow and after one of AppFabric.
+	h.now = h.now.Add(8 * time.Hour)
+	expect(t, flow("third", "c-3"), 200, "")
+	if again := bundle("us-east-1", first); again != stored {
+		t.Fatalf("an AppFabric token 9 hours old answered %s after an AppFlow create, stored %s", again, stored)
+	}
+	expect(t, afRest(h, "POST", "/appbundles/"+afID(stored)+"/appauthorizations", map[string]any{"clientToken": third, "app": "OKTA", "authType": "apiKey",
+		"credential": afAPIKey, "tenant": map[string]any{"tenantIdentifier": "o", "tenantDisplayName": "o"}}), 201, "")
+	if again := bundle("us-east-1", first); again != stored {
+		t.Fatalf("an AppFabric token 9 hours old answered %s after an AppFabric create, stored %s", again, stored)
+	}
+	// c-1 no longer stands for its request, whose flow name is taken; c-3 replays.
+	expect(t, flow("early", "c-1"), 409, "ConflictException")
+	expect(t, flow("third", "c-3"), 200, "")
+}
+
 func TestAppFlowUnboundOperationsStayUnavailable(t *testing.T) {
 	h := appFlowHarness(t)
 	for path, body := range map[string]map[string]any{

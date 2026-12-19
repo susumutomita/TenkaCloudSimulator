@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "6b5a4d83b818cf0b53e72405b85fde1c678dc814",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "4084f3e630f3374aba10e9bbf1b759fc280e87688ecf716a1f759050f310df52",
+      "sha256": "c1e948b871b7cd959479e3d7df2dc1e2c793ea82cb223345b329c294a2790776",
       "disposition": "formal-infrastructure",
       "reason": "Appends the HealthImaging image sets panel unit test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "89fab796f15ff3c9772b931f02ea8426c20aa22e10b5f51066081b39bf137870",
+      "sha256": "931fd1be35a9818a8f8ccd9c2297adbff3e33e5a7b0e79cac031979619057b8c",
       "disposition": "documentation",
       "reason": "Adds one bullet that describes the AWS HealthImaging subset and links its page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "67f30d2c93a7a837be71b93b6966a24ecd58bf94afcc8afa5b3a5aca484dae38",
+      "sha256": "98d073db3709733ff3a7a652d961b0316a369c395ec4c125b95d23593f75f31c",
       "disposition": "documentation",
       "reason": "Regenerated service table with the AWS HealthImaging row, its operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "cca9d1d01342e24cc00c67ae703110f0d2cf746ed42019af85152e1243c0034b",
+      "sha256": "7ff7399cdaa5c5deabf14d49970d79c0f43655020188a5f1bd97eb0f20a1bb2f",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the HealthImaging DICOM import storage, job atomicity and limits.",
       "models": []
@@ -91,14 +91,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "abd8d508f099754169c59f4bef5ba8edd3adc467b109946fcb864ed01abd8885",
+      "sha256": "1ca60cacc3d0d8c63b455e7d378add5c73836143b03b713b73236607a5f46546",
       "disposition": "formal-infrastructure",
       "reason": "Registers the HealthImagingImports model with its properties, bounds, limits, source scope and eleven mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "5baea64e17622271d150b782faecbd5157a335ac8282ebdb5e7acfeed7b46625",
+      "sha256": "3e26896df731795bc78f2f02957b6edacae6e7206bd370a84979c3dd4b82c37e",
       "disposition": "modeled",
       "reason": "Adds the MedicalImagingS3 configuration member, creates the HealthImaging job and version tables when medical-imaging is bound, and refuses HealthImaging requests in a Region without an endpoint; no other service changes. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -1483,7 +1483,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "8bdc19b45242b3283d88cf936ab86f6b5ee2789a6136cc0facde0d3265611207",
+      "sha256": "3ff8c6e7acbb04280e51101a7f4e98ddc11e333f61e9fe26733e07bc1d4e048b",
       "disposition": "modeled",
       "reason": "Adds medical-imaging to the services whose reference marks X-Simulator-Service required; one condition. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -1678,7 +1678,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "a97f3aa3f45c6bacf4847bc9d7023bc72efde25cfc564e6d4723caf5a720cd73",
+      "sha256": "be3adaa31a91930ae324c12a80d35c604e679d5561fd9974b0cfd90bf0f6297e",
       "disposition": "modeled",
       "reason": "Generated: records the sixteen bound HealthImaging operations; no other service changes. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -2711,7 +2711,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "e2ace5f346d1afabf2aba3127b08e1b578c734c1655cdbd385b0ab12b60496d1",
+      "sha256": "18606c661d15bf2ae1a19914db2842e311cbd4c509d403820c1f3a0b70ef8c7b",
       "disposition": "modeled",
       "reason": "Evaluates the HealthImaging data store status on read and in the ListDatastores filter; no other service changes. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -3638,7 +3638,7 @@
     },
     {
       "path": "internal/aws/catalog/services_health.go",
-      "sha256": "035e22c54f7f7efc9383fec46e2b716e8e5a4f3aec6333bd7cade895d279b9e3",
+      "sha256": "c36582e430b1e655c63302e8011b4deaf48497371929d71fa6c9b6d16b7102c4",
       "disposition": "modeled",
       "reason": "Rewrites the AWS HealthImaging entry: data store quota, tag authorization on create, image set resource, native operations and bounds. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -3697,7 +3697,7 @@
     },
     {
       "path": "internal/aws/catalog/services_health_test.go",
-      "sha256": "57cc37375be36c9a187039e4f8d4bd05057fb51964d98e83e3ae7acb96e72c9d",
+      "sha256": "3e0e4c531cac787511bacd310a57c7f3f1471e2d3ec392ef9fcbc0b63cdb48d9",
       "disposition": "modeled",
       "reason": "Updates the HealthImaging data store limit to the documented 100 and the 501 checks to CopyImageSet and GetImageFrame. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -3789,7 +3789,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "44371df1d910f9eb4a4d7a468e7fc880aaf02e38b3721902b663f5d3964d89eb",
+      "sha256": "017c3858cfcc61cb00901584ec47c83d3e430b70386f6d34f209691d5b6d8125",
       "disposition": "modeled",
       "reason": "Generated API reference index with the updated medical-imaging entry; no other entry changes. Only the medical-imaging entry changes, so the bound models are unaffected.",
       "models": [
@@ -4070,7 +4070,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "f7a64fbd20830506cf7ef2e17e21bf1472ebf46e4d83c2473579326d52940b2f",
+      "sha256": "564c1acfc84e1f8d33ad362470de1d9df3e407c94aab972eb070a039f11c145a",
       "disposition": "modeled",
       "reason": "Passes the local HealthImaging S3 bridge to the catalog engine; one line. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -5570,7 +5570,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "73968f953ab85fce38d17ba617f9a34089525ecd1d46f8c8e6c4f743045cb6da",
+      "sha256": "ebd9453927e2a0b840acb573ab5329f01277f5f082d827eb5b507090628d798f",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the HealthImaging image sets panel. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -7107,21 +7107,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "285202e35cec4afbe1ca6ac90fc0440f38151dcec63028f51230567d8b6e3c92",
+      "sha256": "1f95ae688c738e9e75401d7a5b8eed2b92d8fa6249927b7f3fae10af8f44e952",
       "disposition": "formal-infrastructure",
       "reason": "Registers HealthImagingImports as a base model with its invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "aaf94b563423b064bed3a377956c1d7510eb68439eb19ba429d277314ba4079a",
+      "sha256": "bdc3f79c9266e9ab2954b06b87fb3a3859ea34ee25ec6e07736931a2278abb06",
       "disposition": "formal-infrastructure",
       "reason": "Adds HealthImagingImports to the expected set of registry ids.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "7cd025116b5ae0c7ad1fa03e227ee6d50a474f851f7d810c70466169dc4e961a",
+      "sha256": "fd1faa63ba9d0a1ce1c7281867da1f135e1a5355020690db3f81b04867485177",
       "disposition": "modeled",
       "reason": "Adds the medical-imaging hook that builds buckets, the data access role and synthetic DICOM objects at run time; no other fixture changes. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -7455,7 +7455,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a35ad7e688f3c96cbae38b4de71d4f4e41c7fc79b21f98212edd660504591903",
+      "sha256": "ae653899b714ecac02b17e26a7b3398691c06265dcf8d5a54ed57ba0311a7af2",
       "disposition": "modeled",
       "reason": "Regenerated bundle digests for the rebuilt console. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -8263,7 +8263,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ff9b758cc44f9118a5d987ce3a7b71229a92e9b8a0542e49dbc065dbdd476e5f",
+      "sha256": "4301212adaf2efdfb072e6668bf256e3dbacbbf259940dd9016f9905c2feb164",
       "disposition": "modeled",
       "reason": "Regenerated bundle inputs with the HealthImaging panel sources. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
@@ -9071,7 +9071,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "e405420d97a031edaa3a551827fb7a3eb428d11eaf8d78600b9f1208c5e74358",
+      "sha256": "3df79dba833e3dec4220f50aaeee5a03b010016db5c53916f333f1d7a56194cc",
       "disposition": "modeled",
       "reason": "Shows the HealthImaging image sets panel when the service binds its operations; one import pair and one line. The behaviour is checked by HealthImagingImports (imports only on an ACTIVE data store, failed jobs leave no image set version or result file, one job per client token, the image set limit, optimistic versions, force for protected attributes of non-primary image sets, reverts copying the named version and deletion rules); DICOM parsing, metadata contents, search, the S3 and IAM bridges, the wire, SQLite and the console are covered by native, fixture, e2e and console tests, not by the model.",
       "models": [
