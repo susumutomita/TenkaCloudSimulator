@@ -388,6 +388,16 @@ func erMatchID(workflow, source, id string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// A surviving group can retain the ID derived from a deleted member.
+// Reusing that member's key for an unrelated record must not join the groups.
+func erUnusedMatchID(workflow, source, id string, used map[string]bool) string {
+	candidate := erMatchID(workflow, source, id)
+	for attempt := 1; used[candidate]; attempt++ {
+		candidate = erMatchID(workflow, source, fmt.Sprintf("%s\x00%d", id, attempt))
+	}
+	return candidate
+}
+
 // erGenerateCheck refuses the processing types that need background work.
 func erGenerateCheck(input map[string]any) error {
 	if kind := erText(input["processingType"]); kind != "" && kind != "CONSISTENT" {
@@ -480,7 +490,11 @@ func erGenerateMatchID(q *request) (map[string]any, error) {
 			}
 		}
 		if len(matched) == 0 {
-			fresh.matchID = erMatchID(arn, sourceARN, uniqueID)
+			used := make(map[string]bool, len(stored))
+			for _, record := range stored {
+				used[record.matchID] = true
+			}
+			fresh.matchID = erUnusedMatchID(arn, sourceARN, uniqueID, used)
 		} else {
 			// The group holding the earliest submitted record of all merged groups
 			// survives; that record is the founder of its group.

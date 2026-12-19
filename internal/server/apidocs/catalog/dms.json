@@ -10,6 +10,42 @@
     },
     "type": "object"
    },
+   "ComputeConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "DnsNameServers": {
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "MaxCapacityUnits": {
+      "type": "integer"
+     },
+     "MinCapacityUnits": {
+      "type": "integer"
+     },
+     "MultiAZ": {
+      "type": "boolean"
+     },
+     "PreferredMaintenanceWindow": {
+      "type": "string"
+     },
+     "ReplicationSubnetGroupId": {
+      "type": "string"
+     },
+     "VpcSecurityGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "CreateDataProviderMessage": {
     "additionalProperties": false,
     "properties": {
@@ -46,6 +82,144 @@
     "properties": {
      "DataProvider": {
       "$ref": "#/components/schemas/DataProvider"
+     }
+    },
+    "type": "object"
+   },
+   "CreateEndpointMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "type": "string"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DmsTransferSettings": {
+      "$ref": "#/components/schemas/DmsTransferSettings"
+     },
+     "DocDbSettings": {
+      "$ref": "#/components/schemas/DocDbSettings"
+     },
+     "DynamoDbSettings": {
+      "$ref": "#/components/schemas/DynamoDbSettings"
+     },
+     "ElasticsearchSettings": {
+      "$ref": "#/components/schemas/ElasticsearchSettings"
+     },
+     "EndpointIdentifier": {
+      "type": "string"
+     },
+     "EndpointType": {
+      "enum": [
+       "source",
+       "target"
+      ],
+      "type": "string"
+     },
+     "EngineName": {
+      "type": "string"
+     },
+     "ExternalTableDefinition": {
+      "type": "string"
+     },
+     "ExtraConnectionAttributes": {
+      "type": "string"
+     },
+     "GcpMySQLSettings": {
+      "$ref": "#/components/schemas/GcpMySQLSettings"
+     },
+     "IBMDb2Settings": {
+      "$ref": "#/components/schemas/IBMDb2Settings"
+     },
+     "KafkaSettings": {
+      "$ref": "#/components/schemas/KafkaSettings"
+     },
+     "KinesisSettings": {
+      "$ref": "#/components/schemas/KinesisSettings"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "MicrosoftSQLServerSettings": {
+      "$ref": "#/components/schemas/MicrosoftSQLServerSettings"
+     },
+     "MongoDbSettings": {
+      "$ref": "#/components/schemas/MongoDbSettings"
+     },
+     "MySQLSettings": {
+      "$ref": "#/components/schemas/MySQLSettings"
+     },
+     "NeptuneSettings": {
+      "$ref": "#/components/schemas/NeptuneSettings"
+     },
+     "OracleSettings": {
+      "$ref": "#/components/schemas/OracleSettings"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "PostgreSQLSettings": {
+      "$ref": "#/components/schemas/PostgreSQLSettings"
+     },
+     "RedisSettings": {
+      "$ref": "#/components/schemas/RedisSettings"
+     },
+     "RedshiftSettings": {
+      "$ref": "#/components/schemas/RedshiftSettings"
+     },
+     "ResourceIdentifier": {
+      "type": "string"
+     },
+     "S3Settings": {
+      "$ref": "#/components/schemas/S3Settings"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "SslMode": {
+      "enum": [
+       "none",
+       "require",
+       "verify-ca",
+       "verify-full"
+      ],
+      "type": "string"
+     },
+     "SybaseSettings": {
+      "$ref": "#/components/schemas/SybaseSettings"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TimestreamSettings": {
+      "$ref": "#/components/schemas/TimestreamSettings"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "EndpointIdentifier",
+     "EndpointType",
+     "EngineName"
+    ],
+    "type": "object"
+   },
+   "CreateEndpointResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Endpoint": {
+      "$ref": "#/components/schemas/Endpoint"
      }
     },
     "type": "object"
@@ -200,6 +374,144 @@
     },
     "type": "object"
    },
+   "CreateReplicationConfigMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeConfig": {
+      "$ref": "#/components/schemas/ComputeConfig"
+     },
+     "ReplicationConfigIdentifier": {
+      "type": "string"
+     },
+     "ReplicationSettings": {
+      "type": "string"
+     },
+     "ReplicationType": {
+      "enum": [
+       "full-load",
+       "cdc",
+       "full-load-and-cdc"
+      ],
+      "type": "string"
+     },
+     "ResourceIdentifier": {
+      "type": "string"
+     },
+     "SourceEndpointArn": {
+      "type": "string"
+     },
+     "SupplementalSettings": {
+      "type": "string"
+     },
+     "TableMappings": {
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TargetEndpointArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationConfigIdentifier",
+     "SourceEndpointArn",
+     "TargetEndpointArn",
+     "ComputeConfig",
+     "ReplicationType",
+     "TableMappings"
+    ],
+    "type": "object"
+   },
+   "CreateReplicationConfigResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationConfig": {
+      "$ref": "#/components/schemas/ReplicationConfig"
+     }
+    },
+    "type": "object"
+   },
+   "CreateReplicationInstanceMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocatedStorage": {
+      "type": "integer"
+     },
+     "AutoMinorVersionUpgrade": {
+      "type": "boolean"
+     },
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "DnsNameServers": {
+      "type": "string"
+     },
+     "EngineVersion": {
+      "type": "string"
+     },
+     "KerberosAuthenticationSettings": {
+      "$ref": "#/components/schemas/KerberosAuthenticationSettings"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "MultiAZ": {
+      "type": "boolean"
+     },
+     "NetworkType": {
+      "type": "string"
+     },
+     "PreferredMaintenanceWindow": {
+      "type": "string"
+     },
+     "PubliclyAccessible": {
+      "type": "boolean"
+     },
+     "ReplicationInstanceClass": {
+      "maxLength": 30,
+      "type": "string"
+     },
+     "ReplicationInstanceIdentifier": {
+      "type": "string"
+     },
+     "ReplicationSubnetGroupIdentifier": {
+      "type": "string"
+     },
+     "ResourceIdentifier": {
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "VpcSecurityGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ReplicationInstanceIdentifier",
+     "ReplicationInstanceClass"
+    ],
+    "type": "object"
+   },
+   "CreateReplicationInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationInstance": {
+      "$ref": "#/components/schemas/ReplicationInstance"
+     }
+    },
+    "type": "object"
+   },
    "CreateReplicationSubnetGroupMessage": {
     "additionalProperties": false,
     "properties": {
@@ -234,6 +546,80 @@
     "properties": {
      "ReplicationSubnetGroup": {
       "$ref": "#/components/schemas/ReplicationSubnetGroup"
+     }
+    },
+    "type": "object"
+   },
+   "CreateReplicationTaskMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "CdcStartPosition": {
+      "type": "string"
+     },
+     "CdcStartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CdcStopPosition": {
+      "type": "string"
+     },
+     "MigrationType": {
+      "enum": [
+       "full-load",
+       "cdc",
+       "full-load-and-cdc"
+      ],
+      "type": "string"
+     },
+     "ReplicationInstanceArn": {
+      "type": "string"
+     },
+     "ReplicationTaskIdentifier": {
+      "type": "string"
+     },
+     "ReplicationTaskSettings": {
+      "type": "string"
+     },
+     "ResourceIdentifier": {
+      "type": "string"
+     },
+     "SourceEndpointArn": {
+      "type": "string"
+     },
+     "TableMappings": {
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TargetEndpointArn": {
+      "type": "string"
+     },
+     "TaskData": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationTaskIdentifier",
+     "SourceEndpointArn",
+     "TargetEndpointArn",
+     "ReplicationInstanceArn",
+     "MigrationType",
+     "TableMappings"
+    ],
+    "type": "object"
+   },
+   "CreateReplicationTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationTask": {
+      "$ref": "#/components/schemas/ReplicationTask"
      }
     },
     "type": "object"
@@ -367,6 +753,27 @@
     },
     "type": "object"
    },
+   "DeleteEndpointMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "EndpointArn"
+    ],
+    "type": "object"
+   },
+   "DeleteEndpointResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Endpoint": {
+      "$ref": "#/components/schemas/Endpoint"
+     }
+    },
+    "type": "object"
+   },
    "DeleteEventSubscriptionMessage": {
     "additionalProperties": false,
     "properties": {
@@ -430,6 +837,48 @@
     },
     "type": "object"
    },
+   "DeleteReplicationConfigMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationConfigArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationConfigArn"
+    ],
+    "type": "object"
+   },
+   "DeleteReplicationConfigResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationConfig": {
+      "$ref": "#/components/schemas/ReplicationConfig"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteReplicationInstanceMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationInstanceArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationInstanceArn"
+    ],
+    "type": "object"
+   },
+   "DeleteReplicationInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationInstance": {
+      "$ref": "#/components/schemas/ReplicationInstance"
+     }
+    },
+    "type": "object"
+   },
    "DeleteReplicationSubnetGroupMessage": {
     "additionalProperties": false,
     "properties": {
@@ -445,6 +894,27 @@
    "DeleteReplicationSubnetGroupResponse": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "DeleteReplicationTaskMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationTaskArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationTaskArn"
+    ],
+    "type": "object"
+   },
+   "DeleteReplicationTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationTask": {
+      "$ref": "#/components/schemas/ReplicationTask"
+     }
+    },
     "type": "object"
    },
    "DescribeDataProvidersMessage": {
@@ -471,6 +941,39 @@
      "DataProviders": {
       "items": {
        "$ref": "#/components/schemas/DataProvider"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEndpointsMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEndpointsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Endpoints": {
+      "items": {
+       "$ref": "#/components/schemas/Endpoint"
       },
       "type": "array"
      },
@@ -582,6 +1085,72 @@
     },
     "type": "object"
    },
+   "DescribeReplicationConfigsMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeReplicationConfigsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "ReplicationConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/ReplicationConfig"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeReplicationInstancesMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeReplicationInstancesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "ReplicationInstances": {
+      "items": {
+       "$ref": "#/components/schemas/ReplicationInstance"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "DescribeReplicationSubnetGroupsMessage": {
     "additionalProperties": false,
     "properties": {
@@ -615,6 +1184,171 @@
     },
     "type": "object"
    },
+   "DescribeReplicationTableStatisticsMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     },
+     "ReplicationConfigArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationConfigArn"
+    ],
+    "type": "object"
+   },
+   "DescribeReplicationTableStatisticsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "ReplicationConfigArn": {
+      "type": "string"
+     },
+     "ReplicationTableStatistics": {
+      "items": {
+       "$ref": "#/components/schemas/TableStatistics"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeReplicationTasksMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     },
+     "WithoutSettings": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeReplicationTasksResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "ReplicationTasks": {
+      "items": {
+       "$ref": "#/components/schemas/ReplicationTask"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeReplicationsMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeReplicationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "Replications": {
+      "items": {
+       "$ref": "#/components/schemas/Replication"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeTableStatisticsMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     },
+     "ReplicationTaskArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationTaskArn"
+    ],
+    "type": "object"
+   },
+   "DescribeTableStatisticsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "ReplicationTaskArn": {
+      "type": "string"
+     },
+     "TableStatistics": {
+      "items": {
+       "$ref": "#/components/schemas/TableStatistics"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DmsTransferSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "BucketName": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DocDbDataProviderSettings": {
     "additionalProperties": false,
     "properties": {
@@ -637,6 +1371,222 @@
        "verify-ca",
        "verify-full"
       ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DocDbSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DocsToInvestigate": {
+      "type": "integer"
+     },
+     "ExtractDocId": {
+      "type": "boolean"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "NestingLevel": {
+      "enum": [
+       "none",
+       "one"
+      ],
+      "type": "string"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "ReplicateShardCollections": {
+      "type": "boolean"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "UseUpdateLookUp": {
+      "type": "boolean"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DynamoDbSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceAccessRoleArn"
+    ],
+    "type": "object"
+   },
+   "ElasticsearchSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointUri": {
+      "type": "string"
+     },
+     "ErrorRetryDuration": {
+      "type": "integer"
+     },
+     "FullLoadErrorPercentage": {
+      "type": "integer"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "UseNewMappingType": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ServiceAccessRoleArn",
+     "EndpointUri"
+    ],
+    "type": "object"
+   },
+   "Endpoint": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "type": "string"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DmsTransferSettings": {
+      "$ref": "#/components/schemas/DmsTransferSettings"
+     },
+     "DocDbSettings": {
+      "$ref": "#/components/schemas/DocDbSettings"
+     },
+     "DynamoDbSettings": {
+      "$ref": "#/components/schemas/DynamoDbSettings"
+     },
+     "ElasticsearchSettings": {
+      "$ref": "#/components/schemas/ElasticsearchSettings"
+     },
+     "EndpointArn": {
+      "type": "string"
+     },
+     "EndpointIdentifier": {
+      "type": "string"
+     },
+     "EndpointType": {
+      "enum": [
+       "source",
+       "target"
+      ],
+      "type": "string"
+     },
+     "EngineDisplayName": {
+      "type": "string"
+     },
+     "EngineName": {
+      "type": "string"
+     },
+     "ExternalId": {
+      "type": "string"
+     },
+     "ExternalTableDefinition": {
+      "type": "string"
+     },
+     "ExtraConnectionAttributes": {
+      "type": "string"
+     },
+     "GcpMySQLSettings": {
+      "$ref": "#/components/schemas/GcpMySQLSettings"
+     },
+     "IBMDb2Settings": {
+      "$ref": "#/components/schemas/IBMDb2Settings"
+     },
+     "IsReadOnly": {
+      "type": "boolean"
+     },
+     "KafkaSettings": {
+      "$ref": "#/components/schemas/KafkaSettings"
+     },
+     "KinesisSettings": {
+      "$ref": "#/components/schemas/KinesisSettings"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "LakehouseSettings": {
+      "$ref": "#/components/schemas/LakehouseSettings"
+     },
+     "MicrosoftSQLServerSettings": {
+      "$ref": "#/components/schemas/MicrosoftSQLServerSettings"
+     },
+     "MongoDbSettings": {
+      "$ref": "#/components/schemas/MongoDbSettings"
+     },
+     "MySQLSettings": {
+      "$ref": "#/components/schemas/MySQLSettings"
+     },
+     "NeptuneSettings": {
+      "$ref": "#/components/schemas/NeptuneSettings"
+     },
+     "OracleSettings": {
+      "$ref": "#/components/schemas/OracleSettings"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "PostgreSQLSettings": {
+      "$ref": "#/components/schemas/PostgreSQLSettings"
+     },
+     "RedisSettings": {
+      "$ref": "#/components/schemas/RedisSettings"
+     },
+     "RedshiftSettings": {
+      "$ref": "#/components/schemas/RedshiftSettings"
+     },
+     "S3Settings": {
+      "$ref": "#/components/schemas/S3Settings"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "SslMode": {
+      "enum": [
+       "none",
+       "require",
+       "verify-ca",
+       "verify-full"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "type": "string"
+     },
+     "SybaseSettings": {
+      "$ref": "#/components/schemas/SybaseSettings"
+     },
+     "TimestreamSettings": {
+      "$ref": "#/components/schemas/TimestreamSettings"
+     },
+     "Username": {
       "type": "string"
      }
     },
@@ -698,6 +1648,106 @@
      "Name",
      "Values"
     ],
+    "type": "object"
+   },
+   "GcpMySQLSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterConnectScript": {
+      "type": "string"
+     },
+     "CleanSourceMetadataOnMismatch": {
+      "type": "boolean"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "EventsPollInterval": {
+      "type": "integer"
+     },
+     "MaxFileSize": {
+      "type": "integer"
+     },
+     "ParallelLoadThreads": {
+      "type": "integer"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "ServerTimezone": {
+      "type": "string"
+     },
+     "TargetDbType": {
+      "enum": [
+       "specific-database",
+       "multiple-databases"
+      ],
+      "type": "string"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IBMDb2Settings": {
+    "additionalProperties": false,
+    "properties": {
+     "CurrentLsn": {
+      "type": "string"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "KeepCsvFiles": {
+      "type": "boolean"
+     },
+     "LoadTimeout": {
+      "type": "integer"
+     },
+     "MaxFileSize": {
+      "type": "integer"
+     },
+     "MaxKBytesPerRead": {
+      "type": "integer"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "SetDataCaptureChanges": {
+      "type": "boolean"
+     },
+     "Username": {
+      "type": "string"
+     },
+     "WriteBufferSize": {
+      "type": "integer"
+     }
+    },
     "type": "object"
    },
    "IbmDb2LuwDataProviderSettings": {
@@ -809,6 +1859,163 @@
     },
     "type": "object"
    },
+   "KafkaSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "Broker": {
+      "type": "string"
+     },
+     "IncludeControlDetails": {
+      "type": "boolean"
+     },
+     "IncludeNullAndEmpty": {
+      "type": "boolean"
+     },
+     "IncludePartitionValue": {
+      "type": "boolean"
+     },
+     "IncludeTableAlterOperations": {
+      "type": "boolean"
+     },
+     "IncludeTransactionDetails": {
+      "type": "boolean"
+     },
+     "MessageFormat": {
+      "enum": [
+       "json",
+       "json-unformatted"
+      ],
+      "type": "string"
+     },
+     "MessageMaxBytes": {
+      "type": "integer"
+     },
+     "NoHexPrefix": {
+      "type": "boolean"
+     },
+     "PartitionIncludeSchemaTable": {
+      "type": "boolean"
+     },
+     "SaslMechanism": {
+      "enum": [
+       "scram-sha-512",
+       "plain"
+      ],
+      "type": "string"
+     },
+     "SaslPassword": {
+      "type": "string"
+     },
+     "SaslUsername": {
+      "type": "string"
+     },
+     "SecurityProtocol": {
+      "enum": [
+       "plaintext",
+       "ssl-authentication",
+       "ssl-encryption",
+       "sasl-ssl"
+      ],
+      "type": "string"
+     },
+     "SslCaCertificateArn": {
+      "type": "string"
+     },
+     "SslClientCertificateArn": {
+      "type": "string"
+     },
+     "SslClientKeyArn": {
+      "type": "string"
+     },
+     "SslClientKeyPassword": {
+      "type": "string"
+     },
+     "SslEndpointIdentificationAlgorithm": {
+      "enum": [
+       "none",
+       "https"
+      ],
+      "type": "string"
+     },
+     "Topic": {
+      "type": "string"
+     },
+     "UseLargeIntegerValue": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "KerberosAuthenticationSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "KeyCacheSecretIamArn": {
+      "type": "string"
+     },
+     "KeyCacheSecretId": {
+      "type": "string"
+     },
+     "Krb5FileContents": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KinesisSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "IncludeControlDetails": {
+      "type": "boolean"
+     },
+     "IncludeNullAndEmpty": {
+      "type": "boolean"
+     },
+     "IncludePartitionValue": {
+      "type": "boolean"
+     },
+     "IncludeTableAlterOperations": {
+      "type": "boolean"
+     },
+     "IncludeTransactionDetails": {
+      "type": "boolean"
+     },
+     "MessageFormat": {
+      "enum": [
+       "json",
+       "json-unformatted"
+      ],
+      "type": "string"
+     },
+     "NoHexPrefix": {
+      "type": "boolean"
+     },
+     "PartitionIncludeSchemaTable": {
+      "type": "boolean"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "StreamArn": {
+      "type": "string"
+     },
+     "UseLargeIntegerValue": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "LakehouseSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Arn"
+    ],
+    "type": "object"
+   },
    "MariaDbDataProviderSettings": {
     "additionalProperties": false,
     "properties": {
@@ -834,6 +2041,81 @@
        "verify-ca",
        "verify-full"
       ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MicrosoftSQLServerSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AuthenticationMethod": {
+      "enum": [
+       "password",
+       "kerberos"
+      ],
+      "type": "string"
+     },
+     "BcpPacketSize": {
+      "type": "integer"
+     },
+     "ControlTablesFileGroup": {
+      "type": "string"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "ForceLobLookup": {
+      "type": "boolean"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "QuerySingleAlwaysOnNode": {
+      "type": "boolean"
+     },
+     "ReadBackupOnly": {
+      "type": "boolean"
+     },
+     "SafeguardPolicy": {
+      "enum": [
+       "rely-on-sql-server-replication-agent",
+       "exclusive-automatic-truncation",
+       "shared-automatic-truncation"
+      ],
+      "type": "string"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "TlogAccessMode": {
+      "enum": [
+       "BackupOnly",
+       "PreferBackup",
+       "PreferTlog",
+       "TlogOnly"
+      ],
+      "type": "string"
+     },
+     "TrimSpaceInChar": {
+      "type": "boolean"
+     },
+     "UseBcpFullLoad": {
+      "type": "boolean"
+     },
+     "UseThirdPartyBackupDevice": {
+      "type": "boolean"
+     },
+     "Username": {
       "type": "string"
      }
     },
@@ -953,6 +2235,136 @@
     "properties": {
      "DataProvider": {
       "$ref": "#/components/schemas/DataProvider"
+     }
+    },
+    "type": "object"
+   },
+   "ModifyEndpointMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "type": "string"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DmsTransferSettings": {
+      "$ref": "#/components/schemas/DmsTransferSettings"
+     },
+     "DocDbSettings": {
+      "$ref": "#/components/schemas/DocDbSettings"
+     },
+     "DynamoDbSettings": {
+      "$ref": "#/components/schemas/DynamoDbSettings"
+     },
+     "ElasticsearchSettings": {
+      "$ref": "#/components/schemas/ElasticsearchSettings"
+     },
+     "EndpointArn": {
+      "type": "string"
+     },
+     "EndpointIdentifier": {
+      "type": "string"
+     },
+     "EndpointType": {
+      "enum": [
+       "source",
+       "target"
+      ],
+      "type": "string"
+     },
+     "EngineName": {
+      "type": "string"
+     },
+     "ExactSettings": {
+      "type": "boolean"
+     },
+     "ExternalTableDefinition": {
+      "type": "string"
+     },
+     "ExtraConnectionAttributes": {
+      "type": "string"
+     },
+     "GcpMySQLSettings": {
+      "$ref": "#/components/schemas/GcpMySQLSettings"
+     },
+     "IBMDb2Settings": {
+      "$ref": "#/components/schemas/IBMDb2Settings"
+     },
+     "KafkaSettings": {
+      "$ref": "#/components/schemas/KafkaSettings"
+     },
+     "KinesisSettings": {
+      "$ref": "#/components/schemas/KinesisSettings"
+     },
+     "MicrosoftSQLServerSettings": {
+      "$ref": "#/components/schemas/MicrosoftSQLServerSettings"
+     },
+     "MongoDbSettings": {
+      "$ref": "#/components/schemas/MongoDbSettings"
+     },
+     "MySQLSettings": {
+      "$ref": "#/components/schemas/MySQLSettings"
+     },
+     "NeptuneSettings": {
+      "$ref": "#/components/schemas/NeptuneSettings"
+     },
+     "OracleSettings": {
+      "$ref": "#/components/schemas/OracleSettings"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "PostgreSQLSettings": {
+      "$ref": "#/components/schemas/PostgreSQLSettings"
+     },
+     "RedisSettings": {
+      "$ref": "#/components/schemas/RedisSettings"
+     },
+     "RedshiftSettings": {
+      "$ref": "#/components/schemas/RedshiftSettings"
+     },
+     "S3Settings": {
+      "$ref": "#/components/schemas/S3Settings"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "SslMode": {
+      "enum": [
+       "none",
+       "require",
+       "verify-ca",
+       "verify-full"
+      ],
+      "type": "string"
+     },
+     "SybaseSettings": {
+      "$ref": "#/components/schemas/SybaseSettings"
+     },
+     "TimestreamSettings": {
+      "$ref": "#/components/schemas/TimestreamSettings"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "EndpointArn"
+    ],
+    "type": "object"
+   },
+   "ModifyEndpointResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Endpoint": {
+      "$ref": "#/components/schemas/Endpoint"
      }
     },
     "type": "object"
@@ -1089,6 +2501,56 @@
     },
     "type": "object"
    },
+   "ModifyReplicationConfigMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeConfig": {
+      "$ref": "#/components/schemas/ComputeConfig"
+     },
+     "ReplicationConfigArn": {
+      "type": "string"
+     },
+     "ReplicationConfigIdentifier": {
+      "type": "string"
+     },
+     "ReplicationSettings": {
+      "type": "string"
+     },
+     "ReplicationType": {
+      "enum": [
+       "full-load",
+       "cdc",
+       "full-load-and-cdc"
+      ],
+      "type": "string"
+     },
+     "SourceEndpointArn": {
+      "type": "string"
+     },
+     "SupplementalSettings": {
+      "type": "string"
+     },
+     "TableMappings": {
+      "type": "string"
+     },
+     "TargetEndpointArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationConfigArn"
+    ],
+    "type": "object"
+   },
+   "ModifyReplicationConfigResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationConfig": {
+      "$ref": "#/components/schemas/ReplicationConfig"
+     }
+    },
+    "type": "object"
+   },
    "ModifyReplicationSubnetGroupMessage": {
     "additionalProperties": false,
     "properties": {
@@ -1116,6 +2578,60 @@
     "properties": {
      "ReplicationSubnetGroup": {
       "$ref": "#/components/schemas/ReplicationSubnetGroup"
+     }
+    },
+    "type": "object"
+   },
+   "ModifyReplicationTaskMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "CdcStartPosition": {
+      "type": "string"
+     },
+     "CdcStartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CdcStopPosition": {
+      "type": "string"
+     },
+     "MigrationType": {
+      "enum": [
+       "full-load",
+       "cdc",
+       "full-load-and-cdc"
+      ],
+      "type": "string"
+     },
+     "ReplicationTaskArn": {
+      "type": "string"
+     },
+     "ReplicationTaskIdentifier": {
+      "type": "string"
+     },
+     "ReplicationTaskSettings": {
+      "type": "string"
+     },
+     "TableMappings": {
+      "type": "string"
+     },
+     "TaskData": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationTaskArn"
+    ],
+    "type": "object"
+   },
+   "ModifyReplicationTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationTask": {
+      "$ref": "#/components/schemas/ReplicationTask"
      }
     },
     "type": "object"
@@ -1165,6 +2681,138 @@
     },
     "type": "object"
    },
+   "MongoDbSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AuthMechanism": {
+      "enum": [
+       "default",
+       "mongodb_cr",
+       "scram_sha_1"
+      ],
+      "type": "string"
+     },
+     "AuthSource": {
+      "type": "string"
+     },
+     "AuthType": {
+      "enum": [
+       "no",
+       "password"
+      ],
+      "type": "string"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DocsToInvestigate": {
+      "type": "string"
+     },
+     "ExtractDocId": {
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "NestingLevel": {
+      "enum": [
+       "none",
+       "one"
+      ],
+      "type": "string"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "ReplicateShardCollections": {
+      "type": "boolean"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "UseUpdateLookUp": {
+      "type": "boolean"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MySQLSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterConnectScript": {
+      "type": "string"
+     },
+     "AuthenticationMethod": {
+      "enum": [
+       "password",
+       "iam"
+      ],
+      "type": "string"
+     },
+     "CleanSourceMetadataOnMismatch": {
+      "type": "boolean"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "EventsPollInterval": {
+      "type": "integer"
+     },
+     "ExecuteTimeout": {
+      "type": "integer"
+     },
+     "MaxFileSize": {
+      "type": "integer"
+     },
+     "ParallelLoadThreads": {
+      "type": "integer"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "ServerTimezone": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "TargetDbType": {
+      "enum": [
+       "specific-database",
+       "multiple-databases"
+      ],
+      "type": "string"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "MySqlDataProviderSettings": {
     "additionalProperties": false,
     "properties": {
@@ -1193,6 +2841,37 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "NeptuneSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorRetryDuration": {
+      "type": "integer"
+     },
+     "IamAuthEnabled": {
+      "type": "boolean"
+     },
+     "MaxFileSize": {
+      "type": "integer"
+     },
+     "MaxRetryCount": {
+      "type": "integer"
+     },
+     "S3BucketFolder": {
+      "type": "string"
+     },
+     "S3BucketName": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "S3BucketName",
+     "S3BucketFolder"
+    ],
     "type": "object"
    },
    "OracleDataProviderSettings": {
@@ -1243,6 +2922,261 @@
     },
     "type": "object"
    },
+   "OracleSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessAlternateDirectly": {
+      "type": "boolean"
+     },
+     "AddSupplementalLogging": {
+      "type": "boolean"
+     },
+     "AdditionalArchivedLogDestId": {
+      "type": "integer"
+     },
+     "AllowSelectNestedTables": {
+      "type": "boolean"
+     },
+     "ArchivedLogDestId": {
+      "type": "integer"
+     },
+     "ArchivedLogsOnly": {
+      "type": "boolean"
+     },
+     "AsmPassword": {
+      "type": "string"
+     },
+     "AsmServer": {
+      "type": "string"
+     },
+     "AsmUser": {
+      "type": "string"
+     },
+     "AuthenticationMethod": {
+      "enum": [
+       "password",
+       "kerberos"
+      ],
+      "type": "string"
+     },
+     "CharLengthSemantics": {
+      "enum": [
+       "default",
+       "char",
+       "byte"
+      ],
+      "type": "string"
+     },
+     "ConvertTimestampWithZoneToUTC": {
+      "type": "boolean"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DirectPathNoLog": {
+      "type": "boolean"
+     },
+     "DirectPathParallelLoad": {
+      "type": "boolean"
+     },
+     "EnableHomogenousTablespace": {
+      "type": "boolean"
+     },
+     "ExtraArchivedLogDestIds": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "FailTasksOnLobTruncation": {
+      "type": "boolean"
+     },
+     "NumberDatatypeScale": {
+      "type": "integer"
+     },
+     "OpenTransactionWindow": {
+      "type": "integer"
+     },
+     "OraclePathPrefix": {
+      "type": "string"
+     },
+     "ParallelAsmReadThreads": {
+      "type": "integer"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "ReadAheadBlocks": {
+      "type": "integer"
+     },
+     "ReadTableSpaceName": {
+      "type": "boolean"
+     },
+     "ReplacePathPrefix": {
+      "type": "boolean"
+     },
+     "RetryInterval": {
+      "type": "integer"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerOracleAsmAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerOracleAsmSecretId": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "SecurityDbEncryption": {
+      "type": "string"
+     },
+     "SecurityDbEncryptionName": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "SpatialDataOptionToGeoJsonFunctionName": {
+      "type": "string"
+     },
+     "StandbyDelayTime": {
+      "type": "integer"
+     },
+     "TrimSpaceInChar": {
+      "type": "boolean"
+     },
+     "UseAlternateFolderForOnline": {
+      "type": "boolean"
+     },
+     "UseBFile": {
+      "type": "boolean"
+     },
+     "UseDirectPathFullLoad": {
+      "type": "boolean"
+     },
+     "UseLogminerReader": {
+      "type": "boolean"
+     },
+     "UsePathPrefix": {
+      "type": "string"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PostgreSQLSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterConnectScript": {
+      "type": "string"
+     },
+     "AuthenticationMethod": {
+      "enum": [
+       "password",
+       "iam"
+      ],
+      "type": "string"
+     },
+     "BabelfishDatabaseName": {
+      "type": "string"
+     },
+     "CaptureDdls": {
+      "type": "boolean"
+     },
+     "DatabaseMode": {
+      "enum": [
+       "default",
+       "babelfish"
+      ],
+      "type": "string"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DdlArtifactsSchema": {
+      "type": "string"
+     },
+     "DisableUnicodeSourceFilter": {
+      "type": "boolean"
+     },
+     "ExecuteTimeout": {
+      "type": "integer"
+     },
+     "FailTasksOnLobTruncation": {
+      "type": "boolean"
+     },
+     "HeartbeatEnable": {
+      "type": "boolean"
+     },
+     "HeartbeatFrequency": {
+      "type": "integer"
+     },
+     "HeartbeatSchema": {
+      "type": "string"
+     },
+     "MapBooleanAsBoolean": {
+      "type": "boolean"
+     },
+     "MapJsonbAsClob": {
+      "type": "boolean"
+     },
+     "MapLongVarcharAs": {
+      "enum": [
+       "wstring",
+       "clob",
+       "nclob"
+      ],
+      "type": "string"
+     },
+     "MaxFileSize": {
+      "type": "integer"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "PluginName": {
+      "enum": [
+       "no-preference",
+       "test-decoding",
+       "pglogical"
+      ],
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "SlotName": {
+      "type": "string"
+     },
+     "TrimSpaceInChar": {
+      "type": "boolean"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "PostgreSqlDataProviderSettings": {
     "additionalProperties": false,
     "properties": {
@@ -1276,6 +3210,121 @@
     },
     "type": "object"
    },
+   "PremigrationAssessmentStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "AssessmentProgress": {
+      "$ref": "#/components/schemas/ReplicationTaskAssessmentRunProgress"
+     },
+     "FailOnAssessmentFailure": {
+      "type": "boolean"
+     },
+     "LastFailureMessage": {
+      "type": "string"
+     },
+     "PremigrationAssessmentRunArn": {
+      "type": "string"
+     },
+     "PremigrationAssessmentRunCreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResultEncryptionMode": {
+      "type": "string"
+     },
+     "ResultKmsKeyArn": {
+      "type": "string"
+     },
+     "ResultLocationBucket": {
+      "type": "string"
+     },
+     "ResultLocationFolder": {
+      "type": "string"
+     },
+     "ResultStatistic": {
+      "$ref": "#/components/schemas/ReplicationTaskAssessmentRunResultStatistic"
+     },
+     "Status": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisionData": {
+    "additionalProperties": false,
+    "properties": {
+     "DateNewProvisioningDataAvailable": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DateProvisioned": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "IsNewProvisioningAvailable": {
+      "type": "boolean"
+     },
+     "ProvisionState": {
+      "type": "string"
+     },
+     "ProvisionedCapacityUnits": {
+      "type": "integer"
+     },
+     "ReasonForNewProvisioningData": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RedisSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AuthPassword": {
+      "type": "string"
+     },
+     "AuthType": {
+      "enum": [
+       "none",
+       "auth-role",
+       "auth-token"
+      ],
+      "type": "string"
+     },
+     "AuthUserName": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "SslCaCertificateArn": {
+      "type": "string"
+     },
+     "SslSecurityProtocol": {
+      "enum": [
+       "plaintext",
+       "ssl-encryption"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerName",
+     "Port"
+    ],
+    "type": "object"
+   },
    "RedshiftDataProviderSettings": {
     "additionalProperties": false,
     "properties": {
@@ -1293,6 +3342,450 @@
      },
      "ServerName": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RedshiftSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptAnyDate": {
+      "type": "boolean"
+     },
+     "AfterConnectScript": {
+      "type": "string"
+     },
+     "BucketFolder": {
+      "type": "string"
+     },
+     "BucketName": {
+      "type": "string"
+     },
+     "CaseSensitiveNames": {
+      "type": "boolean"
+     },
+     "CompUpdate": {
+      "type": "boolean"
+     },
+     "ConnectionTimeout": {
+      "type": "integer"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "DateFormat": {
+      "type": "string"
+     },
+     "EmptyAsNull": {
+      "type": "boolean"
+     },
+     "EncryptionMode": {
+      "enum": [
+       "sse-s3",
+       "sse-kms"
+      ],
+      "type": "string"
+     },
+     "ExplicitIds": {
+      "type": "boolean"
+     },
+     "FileTransferUploadStreams": {
+      "type": "integer"
+     },
+     "LoadTimeout": {
+      "type": "integer"
+     },
+     "MapBooleanAsBoolean": {
+      "type": "boolean"
+     },
+     "MaxFileSize": {
+      "type": "integer"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "RemoveQuotes": {
+      "type": "boolean"
+     },
+     "ReplaceChars": {
+      "type": "string"
+     },
+     "ReplaceInvalidChars": {
+      "type": "string"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "ServerSideEncryptionKmsKeyId": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "TimeFormat": {
+      "type": "string"
+     },
+     "TrimBlanks": {
+      "type": "boolean"
+     },
+     "TruncateColumns": {
+      "type": "boolean"
+     },
+     "Username": {
+      "type": "string"
+     },
+     "WriteBufferSize": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Replication": {
+    "additionalProperties": false,
+    "properties": {
+     "CdcStartPosition": {
+      "type": "string"
+     },
+     "CdcStartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CdcStopPosition": {
+      "type": "string"
+     },
+     "FailureMessages": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "IsReadOnly": {
+      "type": "boolean"
+     },
+     "PremigrationAssessmentStatuses": {
+      "items": {
+       "$ref": "#/components/schemas/PremigrationAssessmentStatus"
+      },
+      "type": "array"
+     },
+     "ProvisionData": {
+      "$ref": "#/components/schemas/ProvisionData"
+     },
+     "RecoveryCheckpoint": {
+      "type": "string"
+     },
+     "ReplicationConfigArn": {
+      "type": "string"
+     },
+     "ReplicationConfigIdentifier": {
+      "type": "string"
+     },
+     "ReplicationCreateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReplicationDeprovisionTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReplicationLastStopTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReplicationStats": {
+      "$ref": "#/components/schemas/ReplicationStats"
+     },
+     "ReplicationType": {
+      "enum": [
+       "full-load",
+       "cdc",
+       "full-load-and-cdc"
+      ],
+      "type": "string"
+     },
+     "ReplicationUpdateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SourceEndpointArn": {
+      "type": "string"
+     },
+     "StartReplicationType": {
+      "type": "string"
+     },
+     "Status": {
+      "type": "string"
+     },
+     "StopReason": {
+      "type": "string"
+     },
+     "TargetEndpointArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeConfig": {
+      "$ref": "#/components/schemas/ComputeConfig"
+     },
+     "IsReadOnly": {
+      "type": "boolean"
+     },
+     "ReplicationConfigArn": {
+      "type": "string"
+     },
+     "ReplicationConfigCreateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReplicationConfigIdentifier": {
+      "type": "string"
+     },
+     "ReplicationConfigUpdateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReplicationSettings": {
+      "type": "string"
+     },
+     "ReplicationType": {
+      "enum": [
+       "full-load",
+       "cdc",
+       "full-load-and-cdc"
+      ],
+      "type": "string"
+     },
+     "SourceEndpointArn": {
+      "type": "string"
+     },
+     "SupplementalSettings": {
+      "type": "string"
+     },
+     "TableMappings": {
+      "type": "string"
+     },
+     "TargetEndpointArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationInstance": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocatedStorage": {
+      "type": "integer"
+     },
+     "AutoMinorVersionUpgrade": {
+      "type": "boolean"
+     },
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "DnsNameServers": {
+      "type": "string"
+     },
+     "EngineVersion": {
+      "type": "string"
+     },
+     "FreeUntil": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "InstanceCreateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "KerberosAuthenticationSettings": {
+      "$ref": "#/components/schemas/KerberosAuthenticationSettings"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "MultiAZ": {
+      "type": "boolean"
+     },
+     "NetworkType": {
+      "type": "string"
+     },
+     "PendingModifiedValues": {
+      "$ref": "#/components/schemas/ReplicationPendingModifiedValues"
+     },
+     "PreferredMaintenanceWindow": {
+      "type": "string"
+     },
+     "PubliclyAccessible": {
+      "type": "boolean"
+     },
+     "ReplicationInstanceArn": {
+      "type": "string"
+     },
+     "ReplicationInstanceClass": {
+      "maxLength": 30,
+      "type": "string"
+     },
+     "ReplicationInstanceIdentifier": {
+      "type": "string"
+     },
+     "ReplicationInstanceIpv6Addresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ReplicationInstancePrivateIpAddress": {
+      "type": "string"
+     },
+     "ReplicationInstancePrivateIpAddresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ReplicationInstancePublicIpAddress": {
+      "type": "string"
+     },
+     "ReplicationInstancePublicIpAddresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ReplicationInstanceStatus": {
+      "type": "string"
+     },
+     "ReplicationSubnetGroup": {
+      "$ref": "#/components/schemas/ReplicationSubnetGroup"
+     },
+     "SecondaryAvailabilityZone": {
+      "type": "string"
+     },
+     "VpcSecurityGroups": {
+      "items": {
+       "$ref": "#/components/schemas/VpcSecurityGroupMembership"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationPendingModifiedValues": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocatedStorage": {
+      "type": "integer"
+     },
+     "EngineVersion": {
+      "type": "string"
+     },
+     "MultiAZ": {
+      "type": "boolean"
+     },
+     "NetworkType": {
+      "type": "string"
+     },
+     "ReplicationInstanceClass": {
+      "maxLength": 30,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationStats": {
+    "additionalProperties": false,
+    "properties": {
+     "ElapsedTimeMillis": {
+      "type": "integer"
+     },
+     "FreshStartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FullLoadFinishDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FullLoadProgressPercent": {
+      "type": "integer"
+     },
+     "FullLoadStartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StopDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "TablesErrored": {
+      "type": "integer"
+     },
+     "TablesLoaded": {
+      "type": "integer"
+     },
+     "TablesLoading": {
+      "type": "integer"
+     },
+     "TablesQueued": {
+      "type": "integer"
      }
     },
     "type": "object"
@@ -1330,6 +3823,350 @@
     },
     "type": "object"
    },
+   "ReplicationTask": {
+    "additionalProperties": false,
+    "properties": {
+     "CdcStartPosition": {
+      "type": "string"
+     },
+     "CdcStopPosition": {
+      "type": "string"
+     },
+     "LastFailureMessage": {
+      "type": "string"
+     },
+     "MigrationType": {
+      "enum": [
+       "full-load",
+       "cdc",
+       "full-load-and-cdc"
+      ],
+      "type": "string"
+     },
+     "RecoveryCheckpoint": {
+      "type": "string"
+     },
+     "ReplicationInstanceArn": {
+      "type": "string"
+     },
+     "ReplicationTaskArn": {
+      "type": "string"
+     },
+     "ReplicationTaskCreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReplicationTaskIdentifier": {
+      "type": "string"
+     },
+     "ReplicationTaskSettings": {
+      "type": "string"
+     },
+     "ReplicationTaskStartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReplicationTaskStats": {
+      "$ref": "#/components/schemas/ReplicationTaskStats"
+     },
+     "SourceEndpointArn": {
+      "type": "string"
+     },
+     "Status": {
+      "type": "string"
+     },
+     "StopReason": {
+      "type": "string"
+     },
+     "TableMappings": {
+      "type": "string"
+     },
+     "TargetEndpointArn": {
+      "type": "string"
+     },
+     "TargetReplicationInstanceArn": {
+      "type": "string"
+     },
+     "TaskData": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationTaskAssessmentRunProgress": {
+    "additionalProperties": false,
+    "properties": {
+     "IndividualAssessmentCompletedCount": {
+      "type": "integer"
+     },
+     "IndividualAssessmentCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationTaskAssessmentRunResultStatistic": {
+    "additionalProperties": false,
+    "properties": {
+     "Cancelled": {
+      "type": "integer"
+     },
+     "Error": {
+      "type": "integer"
+     },
+     "Failed": {
+      "type": "integer"
+     },
+     "Passed": {
+      "type": "integer"
+     },
+     "Skipped": {
+      "type": "integer"
+     },
+     "Warning": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicationTaskStats": {
+    "additionalProperties": false,
+    "properties": {
+     "ElapsedTimeMillis": {
+      "type": "integer"
+     },
+     "FreshStartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FullLoadFinishDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FullLoadProgressPercent": {
+      "type": "integer"
+     },
+     "FullLoadStartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StopDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "TablesErrored": {
+      "type": "integer"
+     },
+     "TablesLoaded": {
+      "type": "integer"
+     },
+     "TablesLoading": {
+      "type": "integer"
+     },
+     "TablesQueued": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "S3Settings": {
+    "additionalProperties": false,
+    "properties": {
+     "AddColumnName": {
+      "type": "boolean"
+     },
+     "AddTrailingPaddingCharacter": {
+      "type": "boolean"
+     },
+     "BucketFolder": {
+      "type": "string"
+     },
+     "BucketName": {
+      "type": "string"
+     },
+     "CannedAclForObjects": {
+      "enum": [
+       "none",
+       "private",
+       "public-read",
+       "public-read-write",
+       "authenticated-read",
+       "aws-exec-read",
+       "bucket-owner-read",
+       "bucket-owner-full-control"
+      ],
+      "type": "string"
+     },
+     "CdcInsertsAndUpdates": {
+      "type": "boolean"
+     },
+     "CdcInsertsOnly": {
+      "type": "boolean"
+     },
+     "CdcMaxBatchInterval": {
+      "type": "integer"
+     },
+     "CdcMinFileSize": {
+      "type": "integer"
+     },
+     "CdcPath": {
+      "type": "string"
+     },
+     "CompressionType": {
+      "enum": [
+       "none",
+       "gzip"
+      ],
+      "type": "string"
+     },
+     "CsvDelimiter": {
+      "type": "string"
+     },
+     "CsvNoSupValue": {
+      "type": "string"
+     },
+     "CsvNullValue": {
+      "type": "string"
+     },
+     "CsvRowDelimiter": {
+      "type": "string"
+     },
+     "DataFormat": {
+      "enum": [
+       "csv",
+       "parquet"
+      ],
+      "type": "string"
+     },
+     "DataPageSize": {
+      "type": "integer"
+     },
+     "DatePartitionDelimiter": {
+      "enum": [
+       "SLASH",
+       "UNDERSCORE",
+       "DASH",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "DatePartitionEnabled": {
+      "type": "boolean"
+     },
+     "DatePartitionSequence": {
+      "enum": [
+       "YYYYMMDD",
+       "YYYYMMDDHH",
+       "YYYYMM",
+       "MMYYYYDD",
+       "DDMMYYYY"
+      ],
+      "type": "string"
+     },
+     "DatePartitionTimezone": {
+      "type": "string"
+     },
+     "DictPageSizeLimit": {
+      "type": "integer"
+     },
+     "EnableStatistics": {
+      "type": "boolean"
+     },
+     "EncodingType": {
+      "enum": [
+       "plain",
+       "plain-dictionary",
+       "rle-dictionary"
+      ],
+      "type": "string"
+     },
+     "EncryptionMode": {
+      "enum": [
+       "sse-s3",
+       "sse-kms"
+      ],
+      "type": "string"
+     },
+     "ExpectedBucketOwner": {
+      "type": "string"
+     },
+     "ExternalTableDefinition": {
+      "type": "string"
+     },
+     "GlueCatalogGeneration": {
+      "type": "boolean"
+     },
+     "IgnoreHeaderRows": {
+      "type": "integer"
+     },
+     "IncludeOpForFullLoad": {
+      "type": "boolean"
+     },
+     "MaxFileSize": {
+      "type": "integer"
+     },
+     "ParquetTimestampInMillisecond": {
+      "type": "boolean"
+     },
+     "ParquetVersion": {
+      "enum": [
+       "parquet-1-0",
+       "parquet-2-0"
+      ],
+      "type": "string"
+     },
+     "PreserveTransactions": {
+      "type": "boolean"
+     },
+     "Rfc4180": {
+      "type": "boolean"
+     },
+     "RowGroupLength": {
+      "type": "integer"
+     },
+     "ServerSideEncryptionKmsKeyId": {
+      "type": "string"
+     },
+     "ServiceAccessRoleArn": {
+      "type": "string"
+     },
+     "TimestampColumnName": {
+      "type": "string"
+     },
+     "UseCsvNoSupValue": {
+      "type": "boolean"
+     },
+     "UseTaskStartTimeForFullLoadTimestamp": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "SCApplicationAttributes": {
     "additionalProperties": false,
     "properties": {
@@ -1338,6 +4175,132 @@
      },
      "S3BucketRoleArn": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartReplicationMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "CdcStartPosition": {
+      "type": "string"
+     },
+     "CdcStartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CdcStopPosition": {
+      "type": "string"
+     },
+     "PremigrationAssessmentSettings": {
+      "type": "string"
+     },
+     "ReplicationConfigArn": {
+      "type": "string"
+     },
+     "StartReplicationType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationConfigArn",
+     "StartReplicationType"
+    ],
+    "type": "object"
+   },
+   "StartReplicationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Replication": {
+      "$ref": "#/components/schemas/Replication"
+     }
+    },
+    "type": "object"
+   },
+   "StartReplicationTaskMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "CdcStartPosition": {
+      "type": "string"
+     },
+     "CdcStartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CdcStopPosition": {
+      "type": "string"
+     },
+     "ReplicationTaskArn": {
+      "type": "string"
+     },
+     "StartReplicationTaskType": {
+      "enum": [
+       "start-replication",
+       "resume-processing",
+       "reload-target"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationTaskArn",
+     "StartReplicationTaskType"
+    ],
+    "type": "object"
+   },
+   "StartReplicationTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationTask": {
+      "$ref": "#/components/schemas/ReplicationTask"
+     }
+    },
+    "type": "object"
+   },
+   "StopReplicationMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationConfigArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationConfigArn"
+    ],
+    "type": "object"
+   },
+   "StopReplicationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Replication": {
+      "$ref": "#/components/schemas/Replication"
+     }
+    },
+    "type": "object"
+   },
+   "StopReplicationTaskMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationTaskArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ReplicationTaskArn"
+    ],
+    "type": "object"
+   },
+   "StopReplicationTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicationTask": {
+      "$ref": "#/components/schemas/ReplicationTask"
      }
     },
     "type": "object"
@@ -1387,6 +4350,135 @@
     },
     "type": "object"
    },
+   "SybaseSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DatabaseName": {
+      "type": "string"
+     },
+     "Password": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "SecretsManagerAccessRoleArn": {
+      "type": "string"
+     },
+     "SecretsManagerSecretId": {
+      "type": "string"
+     },
+     "ServerName": {
+      "type": "string"
+     },
+     "Username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TableStatistics": {
+    "additionalProperties": false,
+    "properties": {
+     "AppliedDdls": {
+      "type": "integer"
+     },
+     "AppliedDeletes": {
+      "type": "integer"
+     },
+     "AppliedInserts": {
+      "type": "integer"
+     },
+     "AppliedUpdates": {
+      "type": "integer"
+     },
+     "Ddls": {
+      "type": "integer"
+     },
+     "Deletes": {
+      "type": "integer"
+     },
+     "FullLoadCondtnlChkFailedRows": {
+      "type": "integer"
+     },
+     "FullLoadEndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FullLoadErrorRows": {
+      "type": "integer"
+     },
+     "FullLoadReloaded": {
+      "type": "boolean"
+     },
+     "FullLoadRows": {
+      "type": "integer"
+     },
+     "FullLoadStartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Inserts": {
+      "type": "integer"
+     },
+     "LastUpdateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResyncProgress": {
+      "type": "number"
+     },
+     "ResyncRowsAttempted": {
+      "type": "integer"
+     },
+     "ResyncRowsFailed": {
+      "type": "integer"
+     },
+     "ResyncRowsSucceeded": {
+      "type": "integer"
+     },
+     "ResyncState": {
+      "type": "string"
+     },
+     "SchemaName": {
+      "type": "string"
+     },
+     "TableName": {
+      "type": "string"
+     },
+     "TableState": {
+      "type": "string"
+     },
+     "Updates": {
+      "type": "integer"
+     },
+     "ValidationFailedRecords": {
+      "type": "integer"
+     },
+     "ValidationPendingRecords": {
+      "type": "integer"
+     },
+     "ValidationState": {
+      "type": "string"
+     },
+     "ValidationStateDetails": {
+      "type": "string"
+     },
+     "ValidationSuspendedRecords": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -1401,11 +4493,49 @@
      }
     },
     "type": "object"
+   },
+   "TimestreamSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "CdcInsertsAndUpdates": {
+      "type": "boolean"
+     },
+     "DatabaseName": {
+      "type": "string"
+     },
+     "EnableMagneticStoreWrites": {
+      "type": "boolean"
+     },
+     "MagneticDuration": {
+      "type": "integer"
+     },
+     "MemoryDuration": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "DatabaseName",
+     "MemoryDuration",
+     "MagneticDuration"
+    ],
+    "type": "object"
+   },
+   "VpcSecurityGroupMembership": {
+    "additionalProperties": false,
+    "properties": {
+     "Status": {
+      "type": "string"
+     },
+     "VpcSecurityGroupId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Database Migration Service API (2016-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Replication subnet groups, event subscriptions, data providers, instance profiles and migration projects are stored configuration records: no replication instance, replication task, endpoint, connection, assessment, schema conversion or migration exists, and nothing connects to any database. Endpoints (which carry database credentials), certificates, tagging (AddTagsToResource, RemoveTagsFromResource and ListTagsForResource), replication instances and tasks, serverless replication configurations, Fleet Advisor, metadata models, recommendations and every Start, Stop, Reload, Refresh, Test and Apply operation return UnknownOperationException with HTTP 501. The Filters member of the Describe operations is refused except DescribeEventSubscriptions SubscriptionName; Describe operations return every stored record, and an unknown SubscriptionName returns an empty list instead of a not-found fault. Event subscription categories, source identifiers and SNS topics, subnet IDs, security groups, KMS keys, roles and Availability Zones are stored without being checked, and no notification is sent. A replication subnet group needs two or more subnet IDs and reports no VpcId; the Availability Zone coverage of the subnets is not checked. Data provider settings hold the server name, port, database name and SSL mode as supplied and are never contacted; ModifyDataProvider accepts Settings only with ExactSettings set to true, which replaces the stored settings, because the merge form is not implemented. Instance profiles report no network address. A migration project must name its instance profile by ARN, and the profile must exist; its source and target data provider descriptors must name data providers by ARN and are not resolved, so the descriptors report DataProviderArn without DataProviderName, and the project reports InstanceProfileArn without InstanceProfileName. SecretsManagerSecretId values are stored as references and never read. Deleting an instance profile or data provider does not check the projects that use it. Tags are not stored: the official DMS tag structure carries a third ResourceArn member that the catalog tag model cannot represent, so the Tags member of the create operations is refused. Record counts are local limits, not Service Quotas.",
+  "description": "Bounded simulator subset of the official AWS Database Migration Service API (2016-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Replication subnet groups, event subscriptions, data providers, instance profiles and migration projects are stored configuration records that nothing connects to. Replication instances, Amazon S3 endpoints, replication tasks and DMS Serverless replication configurations are served natively and run one bounded full load between two local S3 buckets (see the next items). Certificates, tagging (AddTagsToResource, RemoveTagsFromResource and ListTagsForResource), ModifyReplicationInstance, RebootReplicationInstance, MoveReplicationTask, ReloadTables, ReloadReplicationTables, TestConnection, DescribeConnections, assessments, Fleet Advisor, metadata models, recommendations, data migrations and every other operation of the model return UnknownOperationException with HTTP 501. Endpoints: only EngineName s3 is accepted; every other engine, the database connection members (Username, Password, ServerName, Port, DatabaseName, ExtraConnectionAttributes), KmsKeyId, CertificateArn, SslMode other than none, Tags and every other engine settings structure are refused with ValidationException. S3Settings must hold ServiceAccessRoleArn (an IAM role ARN of the local account) and BucketName; the accepted settings are BucketFolder, CsvDelimiter (one character, default a comma), CsvRowDelimiter (only the default line feed), CompressionType (only none), DataFormat (only csv), Rfc4180 (only true), CsvNullValue, and for a source ExternalTableDefinition (required) and IgnoreHeaderRows (0 or 1), for a target AddColumnName and IncludeOpForFullLoad (not both true). Any other S3 setting is refused. Defaults are returned as the S3Settings reference documents them. The top-level ServiceAccessRoleArn and ExternalTableDefinition replace the S3Settings members; supplied together with them they must be equal, or the request is refused before authorization. ModifyEndpoint merges S3Settings into the stored ones, or replaces them when ExactSettings is true, and refuses a change of EndpointType or EngineName. CreateEndpoint and ModifyEndpoint check iam:PassRole on the service access role (the service authorization reference lists it as a dependent action); the role is resolved only when a task runs. Endpoints are active at once and never contacted when created. DeleteEndpoint refuses with InvalidResourceStateFault while a task or replication configuration uses the endpoint. ExternalTableDefinition is one JSON object with TableCount and Tables (1 to 10 tables, the simulator's limit); each table has TableName, TableOwner (the schema), TablePath, TableColumnsTotal and TableColumns (1 to 100 columns, the simulator's limit) with ColumnName, ColumnType, ColumnLength, ColumnNullable, ColumnIsPk, ColumnPrecision and ColumnScale; counts may be numbers or numeric strings. Column types INT1, INT2, INT4, INT8, UINT1 to UINT8, REAL4, REAL8, NUMERIC (precision 1 to 38, scale 0 to 31), STRING (ColumnLength required, compared in bytes), BOOLEAN (true, false, 1 or 0 in any case, the simulator's choice), DATE (YYYY-MM-DD) and DATETIME (YYYY-MM-DD HH:MM:SS with up to nine fraction digits) are validated per value; BYTE, TIME, BLOB, CLOB and ColumnDateFormat are refused. ColumnNullable and ColumnIsPk are stored and not enforced, because an S3 target holds no constraints. Replication instances: CreateReplicationInstance accepts ReplicationInstanceIdentifier (stored lowercase), ReplicationInstanceClass (dms.\u003cfamily\u003e.\u003csize\u003e, not checked against the class list), AllocatedStorage (1 to 30000), EngineVersion (3.5.4, the default, or 3.6.1; 3.5.3 and 3.6.0 are past the no-new-instance dates of the DMS release notes and are refused), AutoMinorVersionUpgrade (default true), PubliclyAccessible (default true) and ResourceIdentifier. MultiAZ true, Availability Zone, subnet group, security groups, maintenance window, KMS key, DNS servers, network type, Kerberos settings and Tags are refused. An instance is available at once, has no address and runs nothing itself: a task's full load runs in the simulator process. DeleteReplicationInstance refuses with InvalidResourceStateFault while tasks use the instance and then removes the record, returning it with status deleting. Replication tasks: MigrationType must be full-load (cdc and full-load-and-cdc are refused: no change data is captured); TableMappings holds selection rules only (rule-type selection with numeric unique rule-id, unique rule-name, object-locator schema-name and table-name, table-type table, rule-action include, exclude or explicit, optional load-order), with % as the only wildcard, and needs one including rule; ReplicationTaskSettings must be absent or an empty JSON object; CdcStartTime, CdcStartPosition, CdcStopPosition, TaskData and Tags are refused. CreateReplicationTask checks dms:CreateReplicationTask on the replication instance and both endpoints, the resources the service authorization reference lists; it names no role, so no iam:PassRole is checked. A task is ready at once. StartReplicationTask runs the whole full load inside the request and answers the final state: stopped with Stop Reason FULL_LOAD_ONLY_FINISHED when at least one table loaded, failed with Stop Reason FATAL_ERROR and LastFailureMessage when none did; a task is never in the starting or running state, so StopReplicationTask always answers InvalidResourceStateFault and ModifyReplicationTask and DeleteReplicationTask are always allowed. start-replication is refused with InvalidResourceStateFault after the first run, and resume-processing and reload-target before it, as the StartReplicationTaskType reference allows only start-replication for a first run; resume-processing loads only the tables the checkpoint does not record as Table completed, as the StartReplicationTaskType reference describes for full-load tasks; reload-target loads every selected table again. ElapsedTimeMillis is 0 because the engine clock does not advance during a request. The full load reads, for each selected table, the objects directly under \u003cBucketFolder\u003e/\u003cTablePath\u003e of the source bucket in key order (nested folders are skipped; at most 16 objects per table and 8 MiB per run, the simulator's limits) and writes \u003cBucketFolder\u003e/\u003cschema\u003e/\u003ctable\u003e/LOAD00000001.csv to the target bucket as one object, with an AddColumnName header row or an IncludeOpForFullLoad I column when set; a table with no rows writes no object, and a reload overwrites the object without deleting others. Source text must be UTF-8 CSV without byte order mark, NUL or carriage return, quoted as RFC 4180, with one field per defined column in every record but a skipped header; an empty value (or CsvNullValue when set) is null and is written as an empty value (or the target CsvNullValue); other values are written as read, with RFC 4180 quoting where the target delimiter, a quote or a line break requires it. S3 is reached only with each endpoint's ServiceAccessRoleArn, which must be a local IAM role that trusts dms.amazonaws.com and whose policy allows s3:ListBucket on the source bucket, s3:GetObject on each source object and s3:PutObject on the target object; buckets must be in the request Region; bucket policies, KMS, versioning rules and ExpectedBucketOwner are not evaluated. Every table runs in a savepoint: a refusal or a data error rolls back that table's writes and records it as Table error with the message, the others still load. DescribeTableStatistics and DescribeReplicationTableStatistics serve FullLoadRows, the table state (Table completed or Table error), start, end and last update times, and zero for the change counters; validation and resync fields are not served. DMS Serverless: CreateReplicationConfig accepts ReplicationType full-load only, the same TableMappings, ReplicationSettings absent or empty, and ComputeConfig MaxCapacityUnits (required) and MinCapacityUnits (default 1) from the documented DCU values with MultiAZ stored; other ComputeConfig members, SupplementalSettings and Tags are refused. The identifier follows the task identifier rule (the simulator's choice). Each configuration has one replication, listed by DescribeReplications with status created until its first start (the status strings are lowercase, the simulator's choice: the guide shows both cases). StartReplication runs the full load inside the request like a task: the first run must use start-replication and later runs reload-target; resume-processing is refused as not applicable to a full-load replication, as the StartReplication reference states; PremigrationAssessmentSettings and CDC positions are refused. StopReplication always answers InvalidResourceStateFault. ModifyReplicationConfig is allowed only while the replication is created or failed, as its reference states, merges the supplied ComputeConfig members over the stored ones before validating them, and checks the type of a new source or target endpoint; ProvisionData, deprovisioning and the 48-hour resume window are not modeled. Describe operations accept the documented filter names (DescribeReplicationConfigs takes replication-config-arn and replication-config-id, the names DescribeReplications documents), page in creation order with MaxRecords 20 to 100 (default 100; DescribeTableStatistics 20 to 500) and an opaque Marker bound to the Region and filters (a statistics Marker also to the run it pages, so a later run refuses it); DescribeReplicationConfigs, DescribeReplications and DescribeReplicationTableStatistics accept 1 to 100 or 1 to 500 because their references state no range. A Describe call that matches nothing answers ResourceNotFoundFault, as the EndpointDeleted, ReplicationInstanceDeleted and ReplicationTaskDeleted waiters of the official model expect of a filtered call; for an unfiltered call on an empty Region the same answer is the simulator's choice, not verified. Documented quotas per Region are enforced inside the write transaction with ResourceQuotaExceededFault: 60 replication instances, 1000 endpoints, 600 tasks, 200 tasks per instance and 100 serverless replications; the quota of 100 endpoints per instance is not enforced. Validation refusals answer ValidationException (HTTP 400), as the other DMS operations of this catalog do. Identifiers are unique per Region as written, except replication instance identifiers, which are stored lowercase; endpoint, task and replication configuration identifiers are limited to 255 characters (the simulator's limit: the references state none). Records live in the service's own tables, survive a restart and are isolated per Region; an ARN of another Region or account is ResourceNotFoundFault. The Filters member of the Describe operations is refused except DescribeEventSubscriptions SubscriptionName; Describe operations return every stored record, and an unknown SubscriptionName returns an empty list instead of a not-found fault. Event subscription categories, source identifiers and SNS topics, subnet IDs, security groups, KMS keys, roles and Availability Zones are stored without being checked, and no notification is sent. A replication subnet group needs two or more subnet IDs and reports no VpcId; the Availability Zone coverage of the subnets is not checked. Data provider settings hold the server name, port, database name and SSL mode as supplied and are never contacted; ModifyDataProvider accepts Settings only with ExactSettings set to true, which replaces the stored settings, because the merge form is not implemented. Instance profiles report no network address. A migration project must name its instance profile by ARN, and the profile must exist; its source and target data provider descriptors must name data providers by ARN and are not resolved, so the descriptors report DataProviderArn without DataProviderName, and the project reports InstanceProfileArn without InstanceProfileName. SecretsManagerSecretId values are stored as references and never read. Deleting an instance profile or data provider does not check the projects that use it. Tags are not stored: the official DMS tag structure carries a third ResourceArn member that the catalog tag model cannot represent, so the Tags member of the create operations is refused. Record counts are local limits, not Service Quotas.",
   "title": "AWS Database Migration Service (simulator catalog)",
   "version": "2016-01-01"
  },
@@ -1423,25 +4553,47 @@
       "schema": {
        "enum": [
         "AmazonDMSv20160101.CreateDataProvider",
+        "AmazonDMSv20160101.CreateEndpoint",
         "AmazonDMSv20160101.CreateEventSubscription",
         "AmazonDMSv20160101.CreateInstanceProfile",
         "AmazonDMSv20160101.CreateMigrationProject",
+        "AmazonDMSv20160101.CreateReplicationConfig",
+        "AmazonDMSv20160101.CreateReplicationInstance",
         "AmazonDMSv20160101.CreateReplicationSubnetGroup",
+        "AmazonDMSv20160101.CreateReplicationTask",
         "AmazonDMSv20160101.DeleteDataProvider",
+        "AmazonDMSv20160101.DeleteEndpoint",
         "AmazonDMSv20160101.DeleteEventSubscription",
         "AmazonDMSv20160101.DeleteInstanceProfile",
         "AmazonDMSv20160101.DeleteMigrationProject",
+        "AmazonDMSv20160101.DeleteReplicationConfig",
+        "AmazonDMSv20160101.DeleteReplicationInstance",
         "AmazonDMSv20160101.DeleteReplicationSubnetGroup",
+        "AmazonDMSv20160101.DeleteReplicationTask",
         "AmazonDMSv20160101.DescribeDataProviders",
+        "AmazonDMSv20160101.DescribeEndpoints",
         "AmazonDMSv20160101.DescribeEventSubscriptions",
         "AmazonDMSv20160101.DescribeInstanceProfiles",
         "AmazonDMSv20160101.DescribeMigrationProjects",
+        "AmazonDMSv20160101.DescribeReplicationConfigs",
+        "AmazonDMSv20160101.DescribeReplicationInstances",
         "AmazonDMSv20160101.DescribeReplicationSubnetGroups",
+        "AmazonDMSv20160101.DescribeReplicationTableStatistics",
+        "AmazonDMSv20160101.DescribeReplicationTasks",
+        "AmazonDMSv20160101.DescribeReplications",
+        "AmazonDMSv20160101.DescribeTableStatistics",
         "AmazonDMSv20160101.ModifyDataProvider",
+        "AmazonDMSv20160101.ModifyEndpoint",
         "AmazonDMSv20160101.ModifyEventSubscription",
         "AmazonDMSv20160101.ModifyInstanceProfile",
         "AmazonDMSv20160101.ModifyMigrationProject",
-        "AmazonDMSv20160101.ModifyReplicationSubnetGroup"
+        "AmazonDMSv20160101.ModifyReplicationConfig",
+        "AmazonDMSv20160101.ModifyReplicationSubnetGroup",
+        "AmazonDMSv20160101.ModifyReplicationTask",
+        "AmazonDMSv20160101.StartReplication",
+        "AmazonDMSv20160101.StartReplicationTask",
+        "AmazonDMSv20160101.StopReplication",
+        "AmazonDMSv20160101.StopReplicationTask"
        ],
        "type": "string"
       }
@@ -1453,6 +4605,10 @@
        "examples": {
         "CreateDataProvider": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.CreateDataProvider",
+         "value": {}
+        },
+        "CreateEndpoint": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.CreateEndpoint",
          "value": {}
         },
         "CreateEventSubscription": {
@@ -1467,12 +4623,28 @@
          "summary": "X-Amz-Target: AmazonDMSv20160101.CreateMigrationProject",
          "value": {}
         },
+        "CreateReplicationConfig": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.CreateReplicationConfig",
+         "value": {}
+        },
+        "CreateReplicationInstance": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.CreateReplicationInstance",
+         "value": {}
+        },
         "CreateReplicationSubnetGroup": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.CreateReplicationSubnetGroup",
          "value": {}
         },
+        "CreateReplicationTask": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.CreateReplicationTask",
+         "value": {}
+        },
         "DeleteDataProvider": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.DeleteDataProvider",
+         "value": {}
+        },
+        "DeleteEndpoint": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DeleteEndpoint",
          "value": {}
         },
         "DeleteEventSubscription": {
@@ -1487,12 +4659,28 @@
          "summary": "X-Amz-Target: AmazonDMSv20160101.DeleteMigrationProject",
          "value": {}
         },
+        "DeleteReplicationConfig": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DeleteReplicationConfig",
+         "value": {}
+        },
+        "DeleteReplicationInstance": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DeleteReplicationInstance",
+         "value": {}
+        },
         "DeleteReplicationSubnetGroup": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.DeleteReplicationSubnetGroup",
          "value": {}
         },
+        "DeleteReplicationTask": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DeleteReplicationTask",
+         "value": {}
+        },
         "DescribeDataProviders": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeDataProviders",
+         "value": {}
+        },
+        "DescribeEndpoints": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeEndpoints",
          "value": {}
         },
         "DescribeEventSubscriptions": {
@@ -1507,12 +4695,40 @@
          "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeMigrationProjects",
          "value": {}
         },
+        "DescribeReplicationConfigs": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeReplicationConfigs",
+         "value": {}
+        },
+        "DescribeReplicationInstances": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeReplicationInstances",
+         "value": {}
+        },
         "DescribeReplicationSubnetGroups": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeReplicationSubnetGroups",
          "value": {}
         },
+        "DescribeReplicationTableStatistics": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeReplicationTableStatistics",
+         "value": {}
+        },
+        "DescribeReplicationTasks": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeReplicationTasks",
+         "value": {}
+        },
+        "DescribeReplications": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeReplications",
+         "value": {}
+        },
+        "DescribeTableStatistics": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.DescribeTableStatistics",
+         "value": {}
+        },
         "ModifyDataProvider": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.ModifyDataProvider",
+         "value": {}
+        },
+        "ModifyEndpoint": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.ModifyEndpoint",
          "value": {}
         },
         "ModifyEventSubscription": {
@@ -1527,8 +4743,32 @@
          "summary": "X-Amz-Target: AmazonDMSv20160101.ModifyMigrationProject",
          "value": {}
         },
+        "ModifyReplicationConfig": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.ModifyReplicationConfig",
+         "value": {}
+        },
         "ModifyReplicationSubnetGroup": {
          "summary": "X-Amz-Target: AmazonDMSv20160101.ModifyReplicationSubnetGroup",
+         "value": {}
+        },
+        "ModifyReplicationTask": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.ModifyReplicationTask",
+         "value": {}
+        },
+        "StartReplication": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.StartReplication",
+         "value": {}
+        },
+        "StartReplicationTask": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.StartReplicationTask",
+         "value": {}
+        },
+        "StopReplication": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.StopReplication",
+         "value": {}
+        },
+        "StopReplicationTask": {
+         "summary": "X-Amz-Target: AmazonDMSv20160101.StopReplicationTask",
          "value": {}
         }
        },
@@ -1575,7 +4815,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Database Migration Service API (2016-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Replication subnet groups, event subscriptions, data providers, instance profiles and migration projects are stored configuration records: no replication instance, replication task, endpoint, connection, assessment, schema conversion or migration exists, and nothing connects to any database. Endpoints (which carry database credentials), certificates, tagging (AddTagsToResource, RemoveTagsFromResource and ListTagsForResource), replication instances and tasks, serverless replication configurations, Fleet Advisor, metadata models, recommendations and every Start, Stop, Reload, Refresh, Test and Apply operation return UnknownOperationException with HTTP 501. The Filters member of the Describe operations is refused except DescribeEventSubscriptions SubscriptionName; Describe operations return every stored record, and an unknown SubscriptionName returns an empty list instead of a not-found fault. Event subscription categories, source identifiers and SNS topics, subnet IDs, security groups, KMS keys, roles and Availability Zones are stored without being checked, and no notification is sent. A replication subnet group needs two or more subnet IDs and reports no VpcId; the Availability Zone coverage of the subnets is not checked. Data provider settings hold the server name, port, database name and SSL mode as supplied and are never contacted; ModifyDataProvider accepts Settings only with ExactSettings set to true, which replaces the stored settings, because the merge form is not implemented. Instance profiles report no network address. A migration project must name its instance profile by ARN, and the profile must exist; its source and target data provider descriptors must name data providers by ARN and are not resolved, so the descriptors report DataProviderArn without DataProviderName, and the project reports InstanceProfileArn without InstanceProfileName. SecretsManagerSecretId values are stored as references and never read. Deleting an instance profile or data provider does not check the projects that use it. Tags are not stored: the official DMS tag structure carries a third ResourceArn member that the catalog tag model cannot represent, so the Tags member of the create operations is refused. Record counts are local limits, not Service Quotas.",
+   "description": "Bounded simulator subset of the official AWS Database Migration Service API (2016-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Replication subnet groups, event subscriptions, data providers, instance profiles and migration projects are stored configuration records that nothing connects to. Replication instances, Amazon S3 endpoints, replication tasks and DMS Serverless replication configurations are served natively and run one bounded full load between two local S3 buckets (see the next items). Certificates, tagging (AddTagsToResource, RemoveTagsFromResource and ListTagsForResource), ModifyReplicationInstance, RebootReplicationInstance, MoveReplicationTask, ReloadTables, ReloadReplicationTables, TestConnection, DescribeConnections, assessments, Fleet Advisor, metadata models, recommendations, data migrations and every other operation of the model return UnknownOperationException with HTTP 501. Endpoints: only EngineName s3 is accepted; every other engine, the database connection members (Username, Password, ServerName, Port, DatabaseName, ExtraConnectionAttributes), KmsKeyId, CertificateArn, SslMode other than none, Tags and every other engine settings structure are refused with ValidationException. S3Settings must hold ServiceAccessRoleArn (an IAM role ARN of the local account) and BucketName; the accepted settings are BucketFolder, CsvDelimiter (one character, default a comma), CsvRowDelimiter (only the default line feed), CompressionType (only none), DataFormat (only csv), Rfc4180 (only true), CsvNullValue, and for a source ExternalTableDefinition (required) and IgnoreHeaderRows (0 or 1), for a target AddColumnName and IncludeOpForFullLoad (not both true). Any other S3 setting is refused. Defaults are returned as the S3Settings reference documents them. The top-level ServiceAccessRoleArn and ExternalTableDefinition replace the S3Settings members; supplied together with them they must be equal, or the request is refused before authorization. ModifyEndpoint merges S3Settings into the stored ones, or replaces them when ExactSettings is true, and refuses a change of EndpointType or EngineName. CreateEndpoint and ModifyEndpoint check iam:PassRole on the service access role (the service authorization reference lists it as a dependent action); the role is resolved only when a task runs. Endpoints are active at once and never contacted when created. DeleteEndpoint refuses with InvalidResourceStateFault while a task or replication configuration uses the endpoint. ExternalTableDefinition is one JSON object with TableCount and Tables (1 to 10 tables, the simulator's limit); each table has TableName, TableOwner (the schema), TablePath, TableColumnsTotal and TableColumns (1 to 100 columns, the simulator's limit) with ColumnName, ColumnType, ColumnLength, ColumnNullable, ColumnIsPk, ColumnPrecision and ColumnScale; counts may be numbers or numeric strings. Column types INT1, INT2, INT4, INT8, UINT1 to UINT8, REAL4, REAL8, NUMERIC (precision 1 to 38, scale 0 to 31), STRING (ColumnLength required, compared in bytes), BOOLEAN (true, false, 1 or 0 in any case, the simulator's choice), DATE (YYYY-MM-DD) and DATETIME (YYYY-MM-DD HH:MM:SS with up to nine fraction digits) are validated per value; BYTE, TIME, BLOB, CLOB and ColumnDateFormat are refused. ColumnNullable and ColumnIsPk are stored and not enforced, because an S3 target holds no constraints. Replication instances: CreateReplicationInstance accepts ReplicationInstanceIdentifier (stored lowercase), ReplicationInstanceClass (dms.\u003cfamily\u003e.\u003csize\u003e, not checked against the class list), AllocatedStorage (1 to 30000), EngineVersion (3.5.4, the default, or 3.6.1; 3.5.3 and 3.6.0 are past the no-new-instance dates of the DMS release notes and are refused), AutoMinorVersionUpgrade (default true), PubliclyAccessible (default true) and ResourceIdentifier. MultiAZ true, Availability Zone, subnet group, security groups, maintenance window, KMS key, DNS servers, network type, Kerberos settings and Tags are refused. An instance is available at once, has no address and runs nothing itself: a task's full load runs in the simulator process. DeleteReplicationInstance refuses with InvalidResourceStateFault while tasks use the instance and then removes the record, returning it with status deleting. Replication tasks: MigrationType must be full-load (cdc and full-load-and-cdc are refused: no change data is captured); TableMappings holds selection rules only (rule-type selection with numeric unique rule-id, unique rule-name, object-locator schema-name and table-name, table-type table, rule-action include, exclude or explicit, optional load-order), with % as the only wildcard, and needs one including rule; ReplicationTaskSettings must be absent or an empty JSON object; CdcStartTime, CdcStartPosition, CdcStopPosition, TaskData and Tags are refused. CreateReplicationTask checks dms:CreateReplicationTask on the replication instance and both endpoints, the resources the service authorization reference lists; it names no role, so no iam:PassRole is checked. A task is ready at once. StartReplicationTask runs the whole full load inside the request and answers the final state: stopped with Stop Reason FULL_LOAD_ONLY_FINISHED when at least one table loaded, failed with Stop Reason FATAL_ERROR and LastFailureMessage when none did; a task is never in the starting or running state, so StopReplicationTask always answers InvalidResourceStateFault and ModifyReplicationTask and DeleteReplicationTask are always allowed. start-replication is refused with InvalidResourceStateFault after the first run, and resume-processing and reload-target before it, as the StartReplicationTaskType reference allows only start-replication for a first run; resume-processing loads only the tables the checkpoint does not record as Table completed, as the StartReplicationTaskType reference describes for full-load tasks; reload-target loads every selected table again. ElapsedTimeMillis is 0 because the engine clock does not advance during a request. The full load reads, for each selected table, the objects directly under \u003cBucketFolder\u003e/\u003cTablePath\u003e of the source bucket in key order (nested folders are skipped; at most 16 objects per table and 8 MiB per run, the simulator's limits) and writes \u003cBucketFolder\u003e/\u003cschema\u003e/\u003ctable\u003e/LOAD00000001.csv to the target bucket as one object, with an AddColumnName header row or an IncludeOpForFullLoad I column when set; a table with no rows writes no object, and a reload overwrites the object without deleting others. Source text must be UTF-8 CSV without byte order mark, NUL or carriage return, quoted as RFC 4180, with one field per defined column in every record but a skipped header; an empty value (or CsvNullValue when set) is null and is written as an empty value (or the target CsvNullValue); other values are written as read, with RFC 4180 quoting where the target delimiter, a quote or a line break requires it. S3 is reached only with each endpoint's ServiceAccessRoleArn, which must be a local IAM role that trusts dms.amazonaws.com and whose policy allows s3:ListBucket on the source bucket, s3:GetObject on each source object and s3:PutObject on the target object; buckets must be in the request Region; bucket policies, KMS, versioning rules and ExpectedBucketOwner are not evaluated. Every table runs in a savepoint: a refusal or a data error rolls back that table's writes and records it as Table error with the message, the others still load. DescribeTableStatistics and DescribeReplicationTableStatistics serve FullLoadRows, the table state (Table completed or Table error), start, end and last update times, and zero for the change counters; validation and resync fields are not served. DMS Serverless: CreateReplicationConfig accepts ReplicationType full-load only, the same TableMappings, ReplicationSettings absent or empty, and ComputeConfig MaxCapacityUnits (required) and MinCapacityUnits (default 1) from the documented DCU values with MultiAZ stored; other ComputeConfig members, SupplementalSettings and Tags are refused. The identifier follows the task identifier rule (the simulator's choice). Each configuration has one replication, listed by DescribeReplications with status created until its first start (the status strings are lowercase, the simulator's choice: the guide shows both cases). StartReplication runs the full load inside the request like a task: the first run must use start-replication and later runs reload-target; resume-processing is refused as not applicable to a full-load replication, as the StartReplication reference states; PremigrationAssessmentSettings and CDC positions are refused. StopReplication always answers InvalidResourceStateFault. ModifyReplicationConfig is allowed only while the replication is created or failed, as its reference states, merges the supplied ComputeConfig members over the stored ones before validating them, and checks the type of a new source or target endpoint; ProvisionData, deprovisioning and the 48-hour resume window are not modeled. Describe operations accept the documented filter names (DescribeReplicationConfigs takes replication-config-arn and replication-config-id, the names DescribeReplications documents), page in creation order with MaxRecords 20 to 100 (default 100; DescribeTableStatistics 20 to 500) and an opaque Marker bound to the Region and filters (a statistics Marker also to the run it pages, so a later run refuses it); DescribeReplicationConfigs, DescribeReplications and DescribeReplicationTableStatistics accept 1 to 100 or 1 to 500 because their references state no range. A Describe call that matches nothing answers ResourceNotFoundFault, as the EndpointDeleted, ReplicationInstanceDeleted and ReplicationTaskDeleted waiters of the official model expect of a filtered call; for an unfiltered call on an empty Region the same answer is the simulator's choice, not verified. Documented quotas per Region are enforced inside the write transaction with ResourceQuotaExceededFault: 60 replication instances, 1000 endpoints, 600 tasks, 200 tasks per instance and 100 serverless replications; the quota of 100 endpoints per instance is not enforced. Validation refusals answer ValidationException (HTTP 400), as the other DMS operations of this catalog do. Identifiers are unique per Region as written, except replication instance identifiers, which are stored lowercase; endpoint, task and replication configuration identifiers are limited to 255 characters (the simulator's limit: the references state none). Records live in the service's own tables, survive a restart and are isolated per Region; an ARN of another Region or account is ResourceNotFoundFault. The Filters member of the Describe operations is refused except DescribeEventSubscriptions SubscriptionName; Describe operations return every stored record, and an unknown SubscriptionName returns an empty list instead of a not-found fault. Event subscription categories, source identifiers and SNS topics, subnet IDs, security groups, KMS keys, roles and Availability Zones are stored without being checked, and no notification is sent. A replication subnet group needs two or more subnet IDs and reports no VpcId; the Availability Zone coverage of the subnets is not checked. Data provider settings hold the server name, port, database name and SSL mode as supplied and are never contacted; ModifyDataProvider accepts Settings only with ExactSettings set to true, which replaces the stored settings, because the merge form is not implemented. Instance profiles report no network address. A migration project must name its instance profile by ARN, and the profile must exist; its source and target data provider descriptors must name data providers by ARN and are not resolved, so the descriptors report DataProviderArn without DataProviderName, and the project reports InstanceProfileArn without InstanceProfileName. SecretsManagerSecretId values are stored as references and never read. Deleting an instance profile or data provider does not check the projects that use it. Tags are not stored: the official DMS tag structure carries a third ResourceArn member that the catalog tag model cannot represent, so the Tags member of the create operations is refused. Record counts are local limits, not Service Quotas.",
    "name": "AWS Database Migration Service"
   }
  ],

@@ -1,0 +1,65 @@
+diff --git a/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/edge.rs b/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/edge.rs
+index d136d3241475446a2a4e562074830123f5c7e22e..315af2ddf444f5d175b0c72a373a3a15c5767705 100644
+--- a/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/edge.rs
++++ b/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/edge.rs
+@@ -3680 +3680,3 @@ async fn attempt_origin<Eng: Send + Sync + 'static>(
+-        let principal = origin_access::acting_principal(ctx, access, read_timeout).await;
++        // Only the origin leg determines S3's SecureTransport condition.
++        let secure = request.uri().scheme_str() == Some(SECURE_SCHEME);
++        let principal = origin_access::acting_principal(ctx, access, secure, read_timeout).await;
+diff --git a/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/origin_access.rs b/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/origin_access.rs
+index 2e4a1ee95be3b738aded58fdad69912401becdaf..811ab9485bcbab8e6e56f20d21b9ad46c3e26adf 100644
+--- a/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/origin_access.rs
++++ b/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31/src/service/origin_access.rs
+@@ -127,0 +128,3 @@ const SOURCE_ACCOUNT_CONDITION_KEY: &str = "aws:SourceAccount";
++/// The transport used for the resolved origin request.
++const SECURE_TRANSPORT_KEY: &str = "aws:SecureTransport";
++
+@@ -134,2 +137,5 @@ const SOURCE_ACCOUNT_CONDITION_KEY: &str = "aws:SourceAccount";
+-const ORIGIN_REQUEST_CONDITION_KEYS: [&str; 2] =
+-    [SOURCE_ARN_CONDITION_KEY, SOURCE_ACCOUNT_CONDITION_KEY];
++const ORIGIN_REQUEST_CONDITION_KEYS: [&str; 3] = [
++    SOURCE_ARN_CONDITION_KEY,
++    SOURCE_ACCOUNT_CONDITION_KEY,
++    SECURE_TRANSPORT_KEY,
++];
+@@ -825,0 +832 @@ pub async fn acting_principal(
++    secure: bool,
+@@ -845 +852 @@ pub async fn acting_principal(
+-        .find(|principal| admits(&document, access, principal, object))
++        .find(|principal| admits(&document, access, principal, object, secure))
+@@ -858 +865,7 @@ pub async fn acting_principal(
+-fn admits(document: &str, access: &OriginAccess, principal: &str, object: &S3Object) -> bool {
++fn admits(
++    document: &str,
++    access: &OriginAccess,
++    principal: &str,
++    object: &S3Object,
++    secure: bool,
++) -> bool {
+@@ -868,0 +882 @@ fn admits(document: &str, access: &OriginAccess, principal: &str, object: &S3Obj
++        (SECURE_TRANSPORT_KEY.to_string(), secure.to_string()),
+@@ -1586 +1600 @@ mod tests {
+-            let granted = admits(&document, &subject, SERVICE_PRINCIPAL, object);
++            let granted = admits(&document, &subject, SERVICE_PRINCIPAL, object, true);
+@@ -1593,0 +1608,20 @@ mod tests {
++    #[test]
++    fn canonical_identity_grant_respects_the_origin_transport() {
++        let subject = access("archive.s3.eu-west-1.amazonaws.com", "s3:GetObject", "file");
++        let object = subject.s3_object.as_ref().expect("S3 read");
++        for denied in [true, false] {
++            let document = ::serde_json::json!({
++                "Version": "2012-10-17",
++                "Statement": [
++                    {"Effect":"Allow","Principal":{"CanonicalUser":"reader"},
++                     "Action":"s3:GetObject","Resource":"arn:aws:s3:::archive/*"},
++                    {"Effect":"Deny","Principal":"*","Action":"s3:*","Resource":"*",
++                     "Condition":{"Bool":{"aws:SecureTransport":denied.to_string()}}}
++                ]
++            }).to_string();
++            assert!(!admits(&document, &subject, "reader", object, denied));
++            assert!(admits(&document, &subject, "reader", object, !denied));
++            assert!(!admits(&document, &subject, "other", object, !denied));
++        }
++    }
++
