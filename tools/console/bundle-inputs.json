@@ -44475,6 +44475,82 @@
       ],
       "format": "esm"
     },
+    "src/workmail-users.mjs": {
+      "bytes": 8594,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/workmail-users.jsx": {
+      "bytes": 6160,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/workmail-users.mjs",
+          "kind": "import-statement",
+          "original": "./workmail-users.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/detective-members.mjs": {
       "bytes": 8037,
       "imports": [],
@@ -48428,7 +48504,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 116373,
+      "bytes": 116634,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49014,6 +49090,16 @@
           "path": "src/outposts-sites.jsx",
           "kind": "import-statement",
           "original": "./outposts-sites.jsx"
+        },
+        {
+          "path": "src/workmail-users.jsx",
+          "kind": "import-statement",
+          "original": "./workmail-users.jsx"
+        },
+        {
+          "path": "src/workmail-users.mjs",
+          "kind": "import-statement",
+          "original": "./workmail-users.mjs"
         },
         {
           "path": "src/detective-members.jsx",
@@ -54110,7 +54196,7 @@
           "bytesInOutput": 5106
         },
         "src/ec2-vpc-security-groups.jsx": {
-          "bytesInOutput": 22239
+          "bytesInOutput": 22243
         },
         "src/ec2-security-group-tags.mjs": {
           "bytesInOutput": 3522
@@ -54119,10 +54205,10 @@
           "bytesInOutput": 12534
         },
         "src/ec2-native-route-tables.mjs": {
-          "bytesInOutput": 10347
+          "bytesInOutput": 10351
         },
         "src/ec2-route-table-tags.mjs": {
-          "bytesInOutput": 3135
+          "bytesInOutput": 3139
         },
         "src/ec2-vpc-network-acls.jsx": {
           "bytesInOutput": 9963
@@ -54635,7 +54721,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 75517
+          "bytesInOutput": 75624
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55195,6 +55281,12 @@
         "src/outposts-sites.mjs": {
           "bytesInOutput": 1587
         },
+        "src/workmail-users.jsx": {
+          "bytesInOutput": 5219
+        },
+        "src/workmail-users.mjs": {
+          "bytesInOutput": 4715
+        },
         "src/detective-members.jsx": {
           "bytesInOutput": 6441
         },
@@ -55631,7 +55723,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4703456
+      "bytes": 4713509
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

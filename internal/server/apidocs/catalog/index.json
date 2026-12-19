@@ -1409,7 +1409,7 @@
  {
   "model": "workmail",
   "official": 92,
-  "operations": 23,
+  "operations": 32,
   "protocol": "json",
   "title": "Amazon WorkMail"
  },

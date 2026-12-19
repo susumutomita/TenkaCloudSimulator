@@ -14005,3 +14005,44 @@ REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
     'tools/console/src/tnb-packages.mjs',
     'tools/console/test/tnb-packages.test.mjs',
 }
+BASE_MODELS.add('WorkMailMailboxes')
+BASE_INVARIANTS['WorkMailMailboxes'] = {
+    'TypeOK',
+    'UniqueAddress',
+    'EnabledHasDomainAddress',
+    'DeleteOnlyDisabled',
+    'RefusedFrame',
+    'UsersNeedActiveOrganization',
+    'DescribeAfterAuthorization',
+    'DescribeMatchesState',
+}
+REQUIRED_MUTANTS['WorkMailMailboxes'] = {
+    'RegisterForeignAddress',
+    'RegisterUsedAddress',
+    'DeregisterKeepsAddress',
+    'DeleteEnabledUser',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'UsersInCreatingOrganization',
+    'DeleteOrganizationKeepsUsers',
+    'DescribeBeforeAuthorization',
+    'DescribeReportsMissingUser',
+}
+REQUIRED_SOURCE_SCOPES['WorkMailMailboxes'] = {
+    'internal/aws/catalog/workmail_users.go',
+    'internal/aws/catalog/workmail_users_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/models/workmail.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/workmail.json',
+    'test/e2e/workmail_mailboxes.py',
+    'test/e2e/workmail_console.py',
+    'tools/console/src/workmail-users.jsx',
+    'tools/console/src/workmail-users.mjs',
+    'tools/console/test/workmail-users.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

@@ -118,6 +118,8 @@ import PersonalizeWorkflow from './personalize.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
 import GuardDutyFindings from './guardduty-findings.jsx';
 import OutpostsSites from './outposts-sites.jsx';
+import WorkMailUsers from './workmail-users.jsx';
+import {workMailPanel} from './workmail-users.mjs';
 import DetectiveMembers from './detective-members.jsx';
 import PaymentCryptography, {PaymentCryptographyData} from './payment-cryptography.jsx';
 import {PAYMENT_OPERATIONS} from './payment-cryptography.mjs';
@@ -1093,6 +1095,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='keyspaces' && ['ListKeyspaces','ListTables','ListTypes','GetTable','GetType','UpdateTable','CreateKeyspace'].every(op=>service.operations.includes(op)) && <KeyspacesSchema key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sso-admin' && ['ListInstances','ListPermissionSets','CreateAccountAssignment','DeleteAccountAssignment','ListAccountAssignments','ListAccountAssignmentCreationStatus','ListAccountAssignmentDeletionStatus'].every(op=>service.operations.includes(op)) && <IdentityCenterAssignments key={region} region={region} request={request}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {workMailPanel(service) && <WorkMailUsers key={'workmail-'+region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='outposts' && ['ListAssets','ListAssetInstances'].every(op=>service.operations.includes(op)) && <OutpostsAssets key={'assets-'+region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&

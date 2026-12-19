@@ -3061,6 +3061,7 @@ class FormalGateTests(unittest.TestCase):
             'AuroraClusterData',
             'WorkSpacesLifecycle',
             'TNBPackageOnboarding',
+            'WorkMailMailboxes',
         })
 
         for model in registry['models']:
