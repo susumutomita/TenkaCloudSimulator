@@ -134,7 +134,7 @@ test('a newly selected model needs its own review or explicit issue-backed dispo
   const selection = {...nativeSelection, [id]: [witness]};
   assert.match(regressionProblems(selection, routes, debt).join('\n'), /Unreviewed model:unreviewed-model-test/);
   const tracked = {kind: 'model', id, witness, issue: 1, disposition: 'reference-only', reason: 'No named console surface.'};
-  const explicit = {...debt, tracked: [tracked]};
+  const explicit = {...debt, tracked: [...debt.tracked, tracked]};
   assert.deepEqual(regressionProblems(selection, routes, explicit), []);
   const audit = auditAWSNavigation({routeIds: [...routes.keys()], nativeSelection: selection});
   assert.ok(audit.unmappedModels.includes(id));
@@ -153,7 +153,7 @@ test('a new child cannot inherit the product review, and a changed path cannot i
   // A reviewed SDK model is not also a reviewed dedicated route for that ID.
   assert.match(regressionProblems(nativeSelection, new Map(routes).set('glue', '/glue'), debt).join('\n'),
     /Unreviewed route:glue:\/glue/);
-  assert.deepEqual(regressionProblems(nativeSelection, observed, {...debt, tracked: [tracked]}), []);
+  assert.deepEqual(regressionProblems(nativeSelection, observed, {...debt, tracked: [...debt.tracked, tracked]}), []);
   assert.throws(() => regressionProblems(nativeSelection, observed, {...debt, tracked: [{...tracked, path: '/parameters'}]}), /exact registered path/);
   const moved = new Map(routes).set('simpledb', '/new-simpledb-route-test');
   const problems = regressionProblems(nativeSelection, moved, debt).join('\n');

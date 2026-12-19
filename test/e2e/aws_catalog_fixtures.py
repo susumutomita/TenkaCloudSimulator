@@ -286,6 +286,18 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'efs':
                     from efs_mount_targets import native_network
                     saved.update(native_network(a))
+                if model == 'comprehend':
+                    from comprehend_classification import fixture_values
+                    saved.update(fixture_values(a))
+                if model in ('personalize', 'personalize-runtime'):
+                    from personalize_popularity import fixture_values
+                    saved.update(fixture_values())
+                if model == 'storagegateway':
+                    from storagegateway_appliance import fixture_values
+                    saved.update(fixture_values(a))
+                if model == 'braket':
+                    from braket_quantum_tasks import fixture_values
+                    saved.update(fixture_values(a))
                 if model == 'lexv2-runtime':
                     # The runtime client cannot build a bot: the hook builds one with the models client.
                     from lex_conversation import fixture_values

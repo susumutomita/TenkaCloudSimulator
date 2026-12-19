@@ -180,7 +180,7 @@ func connectChild(kind, shape, summary, path string, limit int, idMember, arnMem
 	for key, value := range generate {
 		values[key] = value
 	}
-	return &Resource{Kind: kind, Shape: shape, Summary: summary, ID: "uuid", Unique: true, Limit: limit, Parent: "instance", ParentMember: "InstanceId",
+	return &Resource{Kind: kind, Shape: shape, Summary: summary, ID: "uuid", Unique: true, Limit: limit, Parent: "instance", ParentMember: "InstanceId", TagOnCreate: "TagResource",
 		ARN: "arn:{partition}:connect:{region}:{account}:instance/{parent}/" + path + "/{id}", ARNMember: arnMember, IDMember: idMember, NameMember: nameMember, Generate: values}
 }
 
@@ -205,21 +205,22 @@ var connect = &Service{
 	Model: "connect", Title: "Amazon Connect", IAMPrefix: "connect", Issues: []int{86},
 	Resources: []*Resource{
 		{Kind: "instance", Shape: "Instance", Summary: "InstanceSummary", ID: "uuid", Unique: true, Limit: 5, Cascade: true,
-			ARN: "arn:{partition}:connect:{region}:{account}:instance/{id}", ARNMember: "Arn", IDMember: "Id", NameMember: "InstanceAlias",
-			Generate: map[string]any{"CreatedTime": "$now", "InstanceStatus": "CREATION_IN_PROGRESS"}},
+			ARN: "arn:{partition}:connect:{region}:{account}:instance/{id}", ARNMember: "Arn", IDMember: "Id", NameMember: "InstanceAlias", TagOnCreate: "TagResource",
+			Generate: map[string]any{"CreatedTime": "$now", "InstanceStatus": "ACTIVE"}},
 		connectChild("hoursOfOperation", "HoursOfOperation", "HoursOfOperationSummary", "operating-hours", 100, "HoursOfOperationId", "HoursOfOperationArn", "Name", nil),
 		connectChild("queue", "Queue", "QueueSummary", "queue", 100, "QueueId", "QueueArn", "Name", map[string]any{"Status": "ENABLED", "QueueType": "STANDARD"}),
 		connectChild("quickConnect", "QuickConnect", "QuickConnectSummary", "transfer-destination", 100, "QuickConnectId", "QuickConnectARN", "Name",
 			map[string]any{"QuickConnectType": "QUEUE"}),
 		connectChild("agentStatus", "AgentStatus", "AgentStatusSummary", "agent-state", 50, "AgentStatusId", "AgentStatusARN", "Name",
 			map[string]any{"Type": "CUSTOM", "State": "ENABLED"}),
+		connectFlowResource(),
 	},
 	Ops: []Op{
 		{Name: "CreateInstance", Kind: Create, Resource: "instance", Check: connectInstance},
 		{Name: "DescribeInstance", Kind: Read, Resource: "instance", Lookup: "InstanceId"},
 		{Name: "ListInstances", Kind: List, Resource: "instance"},
 		{Name: "DeleteInstance", Kind: Delete, Resource: "instance", Lookup: "InstanceId", Accept: []string{"ClientToken"}},
-		{Name: "CreateHoursOfOperation", Kind: Create, Resource: "hoursOfOperation", Parent: "InstanceId"},
+		{Name: "CreateHoursOfOperation", Kind: Create, Resource: "hoursOfOperation", Parent: "InstanceId", Check: connectTagKeys},
 		{Name: "DescribeHoursOfOperation", Kind: Read, Resource: "hoursOfOperation", Parent: "InstanceId", Lookup: "HoursOfOperationId"},
 		{Name: "ListHoursOfOperations", Kind: List, Resource: "hoursOfOperation", Parent: "InstanceId"},
 		connectUpdate("UpdateHoursOfOperation", "hoursOfOperation", "HoursOfOperationId", "Name", "Description", "TimeZone", "Config"),
@@ -238,26 +239,75 @@ var connect = &Service{
 		connectUpdate("UpdateQuickConnectName", "quickConnect", "QuickConnectId", "Name", "Description"),
 		connectConfigUpdate(),
 		{Name: "DeleteQuickConnect", Kind: Delete, Resource: "quickConnect", Parent: "InstanceId", Lookup: "QuickConnectId"},
-		{Name: "CreateAgentStatus", Kind: Create, Resource: "agentStatus", Parent: "InstanceId"},
+		{Name: "CreateAgentStatus", Kind: Create, Resource: "agentStatus", Parent: "InstanceId", Check: connectTagKeys},
 		{Name: "DescribeAgentStatus", Kind: Read, Resource: "agentStatus", Parent: "InstanceId", Lookup: "AgentStatusId"},
 		{Name: "ListAgentStatuses", Kind: List, Resource: "agentStatus", Parent: "InstanceId"},
 		connectUpdate("UpdateAgentStatus", "agentStatus", "AgentStatusId", "Name", "Description", "State", "DisplayOrder"),
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "CreateContactFlow", Kind: Create, Resource: "contactFlow", Parent: "InstanceId", Check: connectFlowCheck},
+		{Name: "DescribeContactFlow", Kind: Read, Resource: "contactFlow", Parent: "InstanceId", Lookup: "ContactFlowId", Check: connectFlowCheck},
+		{Name: "ListContactFlows", Kind: List, Resource: "contactFlow", Parent: "InstanceId"},
+		connectFlowUpdate("UpdateContactFlowName", "Name", "Description"),
+		connectFlowContent(),
+		{Name: "DeleteContactFlow", Kind: Delete, Resource: "contactFlow", Parent: "InstanceId", Lookup: "ContactFlowId", Check: connectFlowCheck},
+		{Name: "StartTaskContact", Kind: Native, Handle: connectContactHandle},
+		{Name: "DescribeContact", Kind: Native, Handle: connectContactHandle},
+		{Name: "StopContact", Kind: Native, Handle: connectContactHandle},
+		{Name: "GetContactAttributes", Kind: Native, Handle: connectContactHandle},
+		{Name: "UpdateContactAttributes", Kind: Native, Handle: connectContactHandle},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: connectTagKeys},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Instances, hours of operation, queues, quick connects and agent statuses are stored records: no contact center runs, so nothing is answered, routed, dialed, recorded or transcribed, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, contact flows, prompts, rules, phone numbers, contacts, metrics and every other official operation return UnknownOperationException with HTTP 501.",
-		"Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. An instance stays in status CREATION_IN_PROGRESS, as the other provisioned records of this catalog do, and reports no InstanceAccessUrl or ServiceRole. The instance alias must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, a cascade the official operation does not document.",
-		"Hours of operation, queue, quick connect and agent status names are unique within an instance as the DuplicateResourceException documents; 100 hours of operation, queues and quick connects and 50 agent statuses per instance are simulator limits. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist.",
-		"Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. List operations refuse the QueueTypes, QuickConnectTypes and AgentStatusTypes filters.",
-		"Tags apply to the instance and the four child kinds by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id and agent-state/id).",
+		"Instances, hours of operation, queues, quick connects, agent statuses and flows are stored records, and task contacts run their flow inside the simulator. No telephony, chat, email, agent, routing profile, recording or transcription exists: nothing is answered, dialed, routed to an agent or recorded, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, prompts, rules, phone numbers, task templates, voice, chat and outbound contacts, contact search, tagging of contacts, flow versions, flow modules, UpdateContactFlowMetadata, metrics and every other official operation return UnknownOperationException with HTTP 501.",
+		"Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. A new instance is ACTIVE at once (the simulator has no provisioning delay) and reports no InstanceAccessUrl or ServiceRole. Instances stored by earlier simulator versions keep their stored CREATION_IN_PROGRESS status and cannot start task contacts. The instance alias follows the model pattern ^(?!d-)([\\da-zA-Z]+)([-]*[\\da-zA-Z])*$, checked in code because Go cannot compile the lookahead, and must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, its flows and contacts included, a cascade the official operation does not document.",
+		"Hours of operation, queue, quick connect, agent status and flow names are unique within an instance as the DuplicateResourceException documents (case-sensitive); 100 hours of operation, queues, quick connects and flows per instance are the documented default quotas and 50 agent statuses per instance a simulator limit. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist.",
+		"Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. ListQueues, ListQuickConnects and ListAgentStatuses refuse their QueueTypes, QuickConnectTypes and AgentStatusTypes filters.",
+		"Flows (CreateContactFlow, DescribeContactFlow, ListContactFlows with its ContactFlowTypes filter, UpdateContactFlowName, UpdateContactFlowContent, DeleteContactFlow) are looked up by ID or by the flow's own ARN (another Region, account or instance names nothing), never by name, and report FlowContentSha256, State ACTIVE and LastModifiedTime. Content is 1 to 256000 characters as documented and at most 48 KiB, a simulator storage limit. A flow created SAVED is stored without validation; a flow created PUBLISHED, or without Status (no default is documented; the simulator publishes), and every UpdateContactFlowContent is validated as Flow language version 2019-10-30 and then published, and a refusal is InvalidContactFlowException with up to ten problems. The $SAVED alias and flow versions are refused with InvalidRequestException.",
+		"Published content may hold at most 250 actions with unique identifiers of at most 50 characters, and only the action types UpdateContactAttributes (TargetContact Current, static values), Compare (a $.Attributes.<key> value with the eight documented operators and one string operand each), UpdateContactTargetQueue (a static QueueId of the instance), TransferContactToQueue and DisconnectParticipant, with the errors each action page documents. Transitions must name actions of the flow and, as a simulator rule, never lead back to an earlier action, so a run takes at most 250 steps. Other action types, JSONPath values, related contacts, agent queues and members not listed are reported as problems.",
+		"StartTaskContact needs ContactFlowId (ID or ARN) of a PUBLISHED CONTACT_FLOW flow in an ACTIVE instance (InvalidRequestException otherwise) and refuses PreviousContactId, RelatedContactId, References, ScheduledTime, TaskTemplateId, QuickConnectId and SegmentAttributes with InvalidRequestException. It runs the flow once inside the request: attributes are set all or none (over 32,768 bytes takes the error branch), Compare takes the first true condition (a missing attribute matches none), a missing queue takes NoMatchingError, and TransferContactToQueue queues the task unless the queue already holds MaxContacts active tasks (QueueAtCapacity); the queue's status is not consulted. A queued task stays active; a flow that ends otherwise ends the contact with DisconnectReason CONTACT_FLOW_DISCONNECT. An error without a matching branch ends the flow.",
+		"Task contacts report Channel TASK, InitiationMethod API, InitialContactId equal to the contact ID, QueueInfo, the initiation, enqueue, disconnect and last update timestamps, DisconnectReason and Attributes. StopContact ends an active task with DisconnectReason API and refuses DisconnectReason (campaigns only); an ended or unknown contact answers ContactNotFoundException (HTTP 410). An active task ends with DisconnectReason EXPIRED 7 days after initiation, the documented default maximum task duration, evaluated when the contact is read. Contacts are deleted 24 months after initiation as documented; the rows are removed by the next StartTaskContact of the instance. GetContactAttributes and UpdateContactAttributes read and merge attributes of ongoing and completed contacts, keys of letters, digits, dash and underscore, at most 32,768 bytes in all (InvalidParameterException).",
+		"Each instance holds at most 2,500 active tasks (the documented default quota) and, as a simulator limit, 10,000 stored contacts; both answer ServiceQuotaExceededException (HTTP 402). A ClientToken replays its contact while that contact is retained; reused with other parameters it answers InvalidRequestException, a simulator choice since the reference documents no idempotency error. StartTaskContact is authorized on the flow ARN and on the new contact ARN; the contact operations on the contact ARN (instance/<id>/contact/<id>) before anything is read.",
+		"Tags apply to the instance, the four child kinds and flows by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id, agent-state/id and contact-flow/id). Tag keys follow the model pattern ^(?!aws:)[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$ of 1 to 128 characters, checked in code because Go cannot compile the lookahead. Every create with tags also requires connect:TagResource on the new resource, as the service authorization reference lists.",
 	},
+}
+
+// connectFlowResource declares Amazon Connect flows. The list summary names
+// the type, state and status ContactFlowType, ContactFlowState and
+// ContactFlowStatus; the create output names the identity ContactFlowId and
+// ContactFlowArn.
+func connectFlowResource() *Resource {
+	res := connectChild("contactFlow", "ContactFlow", "ContactFlowSummary", "contact-flow", 100, "ContactFlowId", "ContactFlowArn", "Name",
+		map[string]any{"State": "ACTIVE"})
+	res.IdentityOnly = true
+	res.InitDocument, res.ProjectResponse = connectFlowInit, connectFlowSummary
+	return res
+}
+
+// connectFlowUpdate binds one partial update of a flow, looked up by its ID.
+func connectFlowUpdate(name string, fields ...string) Op {
+	op := connectUpdate(name, "contactFlow", "ContactFlowId", fields...)
+	op.Check, op.CheckUpdate = connectFlowCheck, connectFlowRename
+	return op
+}
+
+// connectFlowContent binds UpdateContactFlowContent, which validates and
+// publishes the new content.
+func connectFlowContent() Op {
+	op := connectFlowUpdate("UpdateContactFlowContent", "Content")
+	op.Check, op.Merged = connectFlowContentCheck, connectFlowContentMerged
+	return op
 }
 
 func connectInstance(input map[string]any) error {
 	if _, ok := input["DirectoryId"]; ok {
 		return Failure("InvalidRequestException", "DirectoryId is not supported: no directory exists in the simulator.")
+	}
+	if err := connectTagKeys(input); err != nil {
+		return err
+	}
+	if alias, ok := input["InstanceAlias"].(string); ok && !connectAlias(alias) {
+		return Failure("InvalidRequestException", "InstanceAlias must match ^(?!d-)([\\da-zA-Z]+)([-]*[\\da-zA-Z])*$.")
 	}
 	if input["IdentityManagementType"] != "CONNECT_MANAGED" {
 		return Failure("InvalidRequestException", "IdentityManagementType must be CONNECT_MANAGED: no identity provider or directory exists in the simulator.")
@@ -268,6 +318,9 @@ func connectInstance(input map[string]any) error {
 // connectQueue refuses the members that name a claimed phone number or an
 // email address, neither of which the simulator holds.
 func connectQueue(input map[string]any) error {
+	if err := connectTagKeys(input); err != nil {
+		return err
+	}
 	if _, ok := input["OutboundEmailConfig"]; ok {
 		return Failure("InvalidRequestException", "OutboundEmailConfig is not supported: no email address exists in the simulator.")
 	}
@@ -281,6 +334,9 @@ func connectQueue(input map[string]any) error {
 
 // connectQuickConnect keeps quick connects to queue destinations.
 func connectQuickConnect(input map[string]any) error {
+	if err := connectTagKeys(input); err != nil {
+		return err
+	}
 	config, _ := input["QuickConnectConfig"].(map[string]any)
 	if config == nil {
 		return nil
