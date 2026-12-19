@@ -174,6 +174,12 @@ func (b *binding) openAPI() map[string]any {
 			routeHeader["example"] = service
 			routeSchema["default"] = service
 		}
+		if b.spec.Model == "chatbot" {
+			// Chatbot's REST paths are routed by the header for unsigned Send.
+			routeHeader["required"] = true
+			routeHeader["example"] = service
+			routeSchema["default"] = service
+		}
 		for _, op := range ops {
 			official := m.Operations[op.Name]
 			pathPart, _, _ := strings.Cut(official.HTTP.RequestURI, "?")
@@ -259,6 +265,9 @@ func (b *binding) openAPI() map[string]any {
 								"Body":    map[string]any{"Text": map[string]string{"Data": "Hello from the local inbox."}},
 							}},
 						}
+					}
+					if b.spec.Model == "chatbot" && (op.Name == "DescribeChimeWebhookConfigurations" || op.Name == "ListCustomActions") {
+						media["example"] = map[string]any{}
 					}
 					operation["requestBody"] = map[string]any{"content": map[string]any{"application/json": media}}
 				}

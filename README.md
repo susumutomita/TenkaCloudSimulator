@@ -34,6 +34,8 @@ Amazon GuardDuty generates sample findings of seven documented types, archives n
 
 AWS Resource Explorer searches the resources stored in your simulator at request time, honouring the view filter, the index Region and type, and IAM, and refuses any query outside a documented syntax subset. [Search scope and syntax](docs/aws-resource-explorer.md)
 
+Amazon Q Developer in chat applications (AWS Chatbot) stores Amazon Chime webhook configurations and custom actions, and records the messages published to a configuration's local SNS topics in an operator-readable sink instead of posting to any chat client; Slack, Microsoft Teams, guardrails and associations return 501. [Chat configurations and the local sink](docs/aws-chatbot.md)
+
 AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
 
 ## Start and sign in

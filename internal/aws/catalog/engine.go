@@ -336,6 +336,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "chatbot" {
+			if _, err := db.Exec(chatbotSinkSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == gaModel {
 			if _, err := db.Exec(gaSchema); err != nil {
 				return nil, err

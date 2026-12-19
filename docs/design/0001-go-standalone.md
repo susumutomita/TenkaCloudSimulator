@@ -523,6 +523,10 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 
 料金プランと既存の顧客ルールは同じ SQLite に保存する。複数ルールの関連付けは一つの IAM 判定スナップショットを使い、所属・プランのルール数・各ルールの関連プラン数を同じトランザクションで公開する。既存のルールは関連付けるまで件数 0 のまま読み取れる。請求グループと固定額の明細を実 Organizations の世代に結び付け、当月の対象となる CUR 観測と料金プランからグループの訓練用 USD を計算する。[操作と検証範囲](../billing-conductor-pricing.md)
 
+### Amazon Q Developer in chat applications のローカル通知
+
+Amazon Q Developer in chat applications（旧 AWS Chatbot）は Amazon Chime Webhook 構成とカスタムアクションを保存し、外部のチャットには何も送らない。ネイティブ SNS が `Publish` を記録するとき、同じトランザクションで、そのトピック ARN を `SnsTopicArns` に持つ Chime Webhook 構成ごとに受信記録を残す。発行が失敗すれば記録も残らない。チームのオペレーターは `/_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications` で新しい 100 件を読める。構成の作成と更新は `IamRoleArn` に対する `iam:PassRole` を、タグ付きの作成は `chatbot:TagResource` を検査する。Slack と Microsoft Teams の構成、ガードレール、関連付けは外部の OAuth 認可が必要なため 501 を返す。[構成とローカル受信先](../aws-chatbot.md)
+
 ### Resource Explorer の検索
 
 Resource Explorer の `Search` と `ListResources` は、リクエスト時に同じ SQLite の読み取りトランザクションで保存済みのカタログリソースを読み、インデックスの Region と種別（LOCAL は自 Region、AGGREGATOR はインデックスを持つ全 Region、グローバルリソースはどちらにも含む）とビューのフィルターを適用して返す。バックグラウンドの索引付けはなく、存在しないリソースは返さない。クエリは文書化した部分集合（`service:`、`region:`、`resourcetype:`、`accountid:`、`id:`、`tag:`、`tag.key:`、`tag.value:`、否定、前方一致）だけを受け付け、自由入力のキーワードなど範囲外は `ValidationException` で拒否し、空や部分的な結果を返さない。S3・DynamoDB・IAM・EC2 など独自ストアを持つサービスは索引対象外である。認可はビューに対する `resource-explorer-2:Search` を読み取り前に評価する。[範囲と構文](../aws-resource-explorer.md)

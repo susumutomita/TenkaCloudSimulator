@@ -40228,6 +40228,77 @@
       ],
       "format": "esm"
     },
+    "src/chatbot-notifications.mjs": {
+      "bytes": 3190,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/chatbot-notifications.jsx": {
+      "bytes": 3459,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/chatbot-notifications.mjs",
+          "kind": "import-statement",
+          "original": "./chatbot-notifications.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/mq-brokers.mjs": {
       "bytes": 1894,
       "imports": [],
@@ -45789,7 +45860,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 105706,
+      "bytes": 105844,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46000,6 +46071,11 @@
           "path": "src/resource-explorer-search.jsx",
           "kind": "import-statement",
           "original": "./resource-explorer-search.jsx"
+        },
+        {
+          "path": "src/chatbot-notifications.jsx",
+          "kind": "import-statement",
+          "original": "./chatbot-notifications.jsx"
         },
         {
           "path": "src/mq-brokers.jsx",
@@ -51641,10 +51717,10 @@
           "bytesInOutput": 14510
         },
         "node_modules/@cloudscape-design/components/top-navigation/index.js": {
-          "bytesInOutput": 211
+          "bytesInOutput": 212
         },
         "node_modules/@cloudscape-design/components/top-navigation/internal.js": {
-          "bytesInOutput": 4489
+          "bytesInOutput": 4490
         },
         "node_modules/@cloudscape-design/components/internal/components/menu-dropdown/index.js": {
           "bytesInOutput": 1223
@@ -51731,7 +51807,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 69580
+          "bytesInOutput": 69644
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -51945,6 +52021,12 @@
         },
         "src/resource-explorer-search.mjs": {
           "bytesInOutput": 1357
+        },
+        "src/chatbot-notifications.jsx": {
+          "bytesInOutput": 2795
+        },
+        "src/chatbot-notifications.mjs": {
+          "bytesInOutput": 1617
         },
         "src/mq-brokers.jsx": {
           "bytesInOutput": 4564
@@ -52514,7 +52596,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4314276
+      "bytes": 4318754
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

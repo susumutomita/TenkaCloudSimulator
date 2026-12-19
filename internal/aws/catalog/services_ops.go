@@ -51,10 +51,10 @@ var chatbot = &Service{
 	Resources: []*Resource{
 		{Kind: "chimeWebhookConfiguration", Shape: "ChimeWebhookConfiguration", ID: "name",
 			ARN:       "arn:{partition}:chatbot::{account}:chat-configuration/chime-webhook/{name}",
-			ARNMember: "ChatConfigurationArn", NameMember: "ConfigurationName", Unique: true, Limit: 50,
+			ARNMember: "ChatConfigurationArn", NameMember: "ConfigurationName", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"State": "ENABLED"}},
 		{Kind: "customAction", Shape: "CustomAction", ID: "name", ARN: "arn:{partition}:chatbot::{account}:custom-action/{name}",
-			ARNMember: "CustomActionArn", NameMember: "ActionName", Unique: true, Limit: 50},
+			ARNMember: "CustomActionArn", NameMember: "ActionName", Unique: true, Limit: 50, TagOnCreate: "TagResource"},
 		{Kind: "accountPreferences", Shape: "AccountPreferences", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:chatbot::{account}:account-preferences", NameMember: "UserAuthorizationRequired"},
 	},
@@ -76,8 +76,10 @@ var chatbot = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Amazon Chime webhook configurations, custom actions and account preferences are stored metadata: no SNS topic is subscribed, no message is posted to any webhook or chat channel, no command or custom action runs and no role is assumed.",
-		"WebhookUrl is accepted but neither stored nor contacted, as AWS never returns it; SNS topic and role ARNs are not checked. Slack and Microsoft Teams configurations, workspace and user identities and associations return UnknownOperationException with HTTP 501 because they need OAuth authorization with an external chat system.",
+		"Amazon Chime webhook configurations, custom actions and account preferences are stored in the team's database. Nothing is ever posted to Amazon Chime or any chat client, no command or custom action runs and no role is assumed: WebhookUrl is checked against the model pattern but neither stored nor contacted, as AWS never returns it.",
+		"Local notification sink: when the simulator's own SNS service records a Publish to a topic, the same transaction records one delivery for every stored Amazon Chime webhook configuration whose SnsTopicArns names that exact topic ARN (any Region); a refused or failed publication records none, and a configuration whose stored document cannot be read fails the publication. No SNS subscription is created, so ListSubscriptionsByTopic does not show one. Deliveries start when the topic is named and stop when an update removes it; earlier deliveries are kept until the configuration is deleted. The team operator reads the newest 100 deliveries of a configuration, with the message, subject, topic and publication time, at GET /_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications (a simulator endpoint, not an AWS API), and truncated says whether older ones exist. SNS topic ARNs are not checked for existence, as the API reference does not say they must exist; a topic of another account or one that does not exist simply never delivers.",
+		"CreateChimeWebhookConfiguration and UpdateChimeWebhookConfiguration check iam:PassRole on IamRoleArn (on an update only when IamRoleArn is supplied), and CreateChimeWebhookConfiguration and CreateCustomAction with Tags check chatbot:TagResource, as the service authorization reference lists; the role is not assumed. AccessDeniedException is HTTP 403 as the Common Errors page lists.",
+		"Slack and Microsoft Teams channel configurations, workspaces, teams and user identities, and therefore guardrail policies (GuardrailPolicyArns exists only on Slack and Teams configurations), return UnknownOperationException with HTTP 501: they need a workspace or team authorized through OAuth with the external chat service. AssociateToConfiguration, DisassociateFromConfiguration and ListAssociations also return 501, because custom actions are available only in Slack and Microsoft Teams configurations (custom actions page of the admin guide).",
 		"GetAccountPreferences omits preferences that were never updated instead of reporting service defaults.",
 	},
 }
