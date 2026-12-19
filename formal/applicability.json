@@ -126,7 +126,7 @@
     },
     {
       "path": "internal/aws/catalog/appstream_users.go",
-      "sha256": "fb6717d59f443330589f264a3071efd04654861a10cd0a4aa807402c62c6198c",
+      "sha256": "763bb580af7600ae7b7d3eb95427bc78186a319bcd7ef79229dc4ddcec194f46",
       "disposition": "modeled",
       "reason": "#143: Native user pool and user-stack assignments checked by AppStreamProvisioning.",
       "models": [
@@ -146,7 +146,7 @@
     },
     {
       "path": "internal/aws/catalog/appstream_users_test.go",
-      "sha256": "f50c17cb8392c25fa364c7192d99b8b8bc9355cdc9db2e2f39df15ceb23f0c30",
+      "sha256": "e451c90ea9cfe5a906f4920d688a4cd9c29ae2ecfd33e0b75c8873a2a4343a37",
       "disposition": "modeled",
       "reason": "#143: Go tests of the user pool and user-stack assignments AppStreamProvisioning models.",
       "models": [
