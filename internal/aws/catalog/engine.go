@@ -166,6 +166,9 @@ type Config struct {
 	// CleanRoomsS3 makes one Glue or S3 access of a protected query inside the
 	// caller's transaction. A *CleanRoomsS3Error fails the query.
 	CleanRoomsS3 func(context.Context, *sql.Tx, CleanRoomsS3Request) ([]CleanRoomsS3Object, error)
+	// BraketResult writes one Amazon Braket quantum task result file into the
+	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
+	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
 }
 
 // binding joins one reviewed specification with its official model.

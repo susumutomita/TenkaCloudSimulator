@@ -44020,6 +44020,72 @@
       ],
       "format": "esm"
     },
+    "src/braket-tasks.mjs": {
+      "bytes": 2517,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/braket-tasks.jsx": {
+      "bytes": 5324,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/braket-tasks.mjs",
+          "kind": "import-statement",
+          "original": "./braket-tasks.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/flink-applications.mjs": {
       "bytes": 6812,
       "imports": [],
@@ -46941,7 +47007,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 110548,
+      "bytes": 110770,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -47482,6 +47548,11 @@
           "path": "src/comprehend-classification.jsx",
           "kind": "import-statement",
           "original": "./comprehend-classification.jsx"
+        },
+        {
+          "path": "src/braket-tasks.jsx",
+          "kind": "import-statement",
+          "original": "./braket-tasks.jsx"
         },
         {
           "path": "src/flink-applications.jsx",
@@ -51364,7 +51435,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62790
+          "bytesInOutput": 62791
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -52639,7 +52710,7 @@
           "bytesInOutput": 12899
         },
         "src/cloudwatch-ai-ops.jsx": {
-          "bytesInOutput": 4744
+          "bytesInOutput": 4745
         },
         "src/cloudwatch-ai-ops.mjs": {
           "bytesInOutput": 5333
@@ -52993,7 +53064,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 72373
+          "bytesInOutput": 72525
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -53517,6 +53588,12 @@
         "src/comprehend-classification.mjs": {
           "bytesInOutput": 1418
         },
+        "src/braket-tasks.jsx": {
+          "bytesInOutput": 4050
+        },
+        "src/braket-tasks.mjs": {
+          "bytesInOutput": 1333
+        },
         "src/flink-applications.jsx": {
           "bytesInOutput": 7342
         },
@@ -53863,7 +53940,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4494962
+      "bytes": 4500499
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

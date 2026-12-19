@@ -3042,6 +3042,7 @@ class FormalGateTests(unittest.TestCase):
             'CleanRoomsProtectedQuery',
             'NeptuneGraphLifecycle',
             'LocationGeofenceEvents',
+            'BraketQuantumTasks',
         })
 
         for model in registry['models']:
