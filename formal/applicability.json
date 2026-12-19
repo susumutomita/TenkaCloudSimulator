@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "10569cb08f1e8edc0f4d00e7392e343d7847005f",
+  "base_sha": "d9e172d9c92edee551f728402f2d35d1684dc71f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "62516ad6d9a16cc3a0226c1fc6fc4d476ec93fbe903194b3a6374effcbdd4b89",
+      "sha256": "d9544fa61f63410b402334cf035c1faf805112b7795e7f5131152e5064d970ce",
       "disposition": "formal-infrastructure",
       "reason": "Adds tools/console/test/forecast-imports.test.mjs to the existing \"Check native catalog service panels\" command line; no other change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "cd7cfad06d5f08107b87e6ac270abf321db974ae901c0b4aef1f1c2058be4f91",
+      "sha256": "b88e23c53d152e6620b7a821a24561ca0058bd9b1f2bcfba07c3f968c545a89c",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon Forecast operations and limits page (#169).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b8bba383f07358a9b714682f246812d4b60f63242b29d4f505c030733c7d36fe",
+      "sha256": "c0e4c49617674e9c4adef0aef828c6b2d05bab29d29240bf38bc83b508bbb5b5",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Forecast operations now bound and the rewritten Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "728f01e493e40325559edd9d771d0a399b3e926c7d51f87e3e010e75f3e360e4",
+      "sha256": "e8d7235295ab9dfca63a8c92d7a1925d435072e7f8a07c126c0ae9102c992604",
       "disposition": "documentation",
       "reason": "One Japanese paragraph on Forecast dataset imports, dataset group composition and the unserved training.",
       "models": []
@@ -85,14 +85,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "2e7607dddb0b5f519076f8c58d8614c9a9e45b04e8aac559cc68661b358e498d",
+      "sha256": "2fcd01cd4f7a4d2613f5bfa700041c6b2335c5aff7a1e805132261e8556a9a8c",
       "disposition": "formal-infrastructure",
       "reason": "Registers ForecastDatasetImports with its bounds, properties, limits, source scope and thirteen mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "6b645e4838e25f00d94126992f6aac174f6f55b32a0c0dbdb6f34a871bf0d086",
+      "sha256": "3a5687db247764dead75546d3c36ce4cd4e18e40598aca4aa75b57606a6a4478",
       "disposition": "modeled",
       "reason": "Adds the ForecastS3 bridge field, creates the Forecast data table and replaces the Forecast patterns the published model gets wrong at bind time; no other change.",
       "models": [
@@ -1277,7 +1277,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "1d7d9c8f9ed2a4eda3725de2110a8de7766ed7397c094e7eed6ca41bb461dbbf",
+      "sha256": "826519e3b0a56bdf6bb590d299b0c5690f5b5526cc67d3e2538cffae986bc4cd",
       "disposition": "modeled",
       "reason": "Regenerated selection: the newly bound Forecast operations.",
       "models": [
@@ -2184,7 +2184,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml2.go",
-      "sha256": "da966a3f4363fba5f2605262ef6799a8bd721a8029d55961d7297c2c4f62b159",
+      "sha256": "5a096007cb49c03623030f23b3a930e2e9cd361c872f03fbc3c1a1ef7a9e0d6a",
       "disposition": "modeled",
       "reason": "Binds the Forecast native operations, documented quotas, TagResource on create, dataset group composition, the in-use dataset check, the DataFrequency rule and the rewritten Bounds.",
       "models": [
@@ -2226,7 +2226,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml2_test.go",
-      "sha256": "6e980c13c464e91745b2d903b040ac2e55ad914627285e6a0186cd385ae7f881",
+      "sha256": "17a5e26c4a5b92d75a008298ad20791a5f8c83e2855af09b020e1e3abf89b366",
       "disposition": "modeled",
       "reason": "Updates the existing Forecast test to the documented DataFrequency forms, dataset group composition and the newly bound operations.",
       "models": [
@@ -2302,7 +2302,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "9a159efaa7436cbc848661ef70a2b863397d059c4ba8dd46ad5d4d4d630a644f",
+      "sha256": "9394bacb379c8f674cc31c75f5064d4bac3124819a51fb028012795397883899",
       "disposition": "modeled",
       "reason": "Regenerated API reference index for the Forecast operations.",
       "models": [
@@ -2563,7 +2563,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "daee6da3fb5d09a011d64600af130137b55db63c34ad0624333397c08264aec5",
+      "sha256": "d35288665c4362f4d0b45cb78700822bf5ca3e50ceb1518439cae6cff8fb498b",
       "disposition": "modeled",
       "reason": "Wires the Forecast S3 bridge into the catalog configuration; no other change.",
       "models": [
@@ -4020,7 +4020,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "0c9d96d8b21dff7cc845b97b028253603a7211317492129b34373d3ae65b69c9",
+      "sha256": "ad5de2b220cfc5e56e0d30a680dc97622f92096a34fb32af46ab823610755abf",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Forecast panel.",
       "models": [
@@ -5487,14 +5487,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b11e9588930383b54c727fc273800aea79aa857a4c05d13febbb1d00b29df7d5",
+      "sha256": "5667cdb47a102f30aa23cc829062efc778f66cf992d7905eb55425d87a34dd0f",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ForecastDatasetImports base model, invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "ec6756c3bf6d5224baf9110e6b4755f0c4d86cf07fde7b211a552e0fd8ead997",
+      "sha256": "88baa143121e18e25fe4c6c1eaa0fbd8c0a3938339b4739d503b97b9a86d787e",
       "disposition": "formal-infrastructure",
       "reason": "Adds ForecastDatasetImports to the explicit set of registry ids.",
       "models": []
@@ -5547,7 +5547,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "c02689759f701694e422bef408a2d2ff44ab31390b67905210bc71966f9d4908",
+      "sha256": "9e27cd4ac11e3595e45c292c9e9ae029ec7bb37a6b369d55caaca0b8ea0d9cc7",
       "disposition": "modeled",
       "reason": "Regenerated bundle digests.",
       "models": [
@@ -6285,7 +6285,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "bc8e160f8220764a7637e73150493fa5181ad2b14b7b80d8b240b5995045144c",
+      "sha256": "a24084cac3cdac2655e57fc29790d6efd688b757e9945dfb946b57a25ccff755",
       "disposition": "modeled",
       "reason": "Regenerated bundle inputs with the Forecast panel sources.",
       "models": [
@@ -7023,7 +7023,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "29b049ead947907b0acce6199ae3c6e398d4eb7c5852124d881c1ed290aded86",
+      "sha256": "25d6aff9cf67776414334e6238536c777d5a7ee7dd21f52863a176b9ebd446ea",
       "disposition": "modeled",
       "reason": "Mounts the Forecast panel when its operations are served; no other change.",
       "models": [
