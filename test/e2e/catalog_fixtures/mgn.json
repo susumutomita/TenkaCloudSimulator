@@ -24,21 +24,47 @@
   {"op": "update_replication_configuration_template", "args": {"replicationConfigurationTemplateID": "${replication}", "bandwidthThrottling": 50}, "expect": {"bandwidthThrottling": 50, "stagingAreaTags.purpose": "staging", "tags.team": "a"}},
   {"op": "describe_replication_configuration_templates", "args": {}, "expect": {"items#count": 1, "items[0].stagingAreaSubnetId": "subnet-0a1b2c3d4e5f60718"}},
   {"op": "describe_launch_configuration_templates", "args": {"launchConfigurationTemplateIDs": ["lct-00000000000000000"]}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "update_wave", "args": {"waveID": "wave-00000000000000000", "name": "missing"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "update_wave", "args": {"waveID": "wave-00000000000000000", "name": "missing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "mgn-fixture-inventory"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "mgn-fixture-inventory", "Key": "servers.csv", "Body": "mgn:server:user-provided-id,mgn:app:name,mgn:launch:boot-mode\nfx-web-1,fx-imported,UEFI\n"}},
+  {"op": "start_import", "args": {"s3BucketSource": {"s3Bucket": "mgn-fixture-inventory", "s3Key": "servers.csv"}}, "save": {"import": "importTask.importID"}, "expect": {"importTask.status": "SUCCEEDED", "importTask.summary.servers.createdCount": 1}},
+  {"op": "list_imports", "args": {"filters": {"importIDs": ["${import}"]}}, "expect": {"items#count": 1, "items[0].s3BucketSource.s3Key": "servers.csv"}},
+  {"op": "list_import_errors", "args": {"importID": "${import}"}, "expect": {"items#count": 0}},
+  {"op": "describe_source_servers", "args": {"filters": {"lifeCycleStates": ["PENDING_INSTALLATION"]}}, "save": {"server": "items[0].sourceServerID", "imported": "items[0].applicationID"}, "expect": {"items#count": 1, "items[0].userProvidedID": "fx-web-1"}},
+  {"op": "get_launch_configuration", "args": {"sourceServerID": "${server}"}, "expect": {"bootMode": "UEFI"}},
+  {"op": "update_launch_configuration", "args": {"sourceServerID": "${server}", "bootMode": "LEGACY_BIOS"}, "expect": {"bootMode": "LEGACY_BIOS"}},
+  {"op": "get_replication_configuration", "args": {"sourceServerID": "${server}"}, "expect": {"sourceServerID": "${server}"}},
+  {"op": "update_replication_configuration", "args": {"sourceServerID": "${server}", "bandwidthThrottling": 25}, "expect": {"bandwidthThrottling": 25}},
+  {"op": "update_source_server", "args": {"sourceServerID": "${server}"}, "expect": {"userProvidedID": "fx-web-1"}},
+  {"op": "change_server_life_cycle_state", "args": {"sourceServerID": "${server}", "lifeCycle": {"state": "READY_FOR_TEST"}}, "error": "ConflictException", "status": 409},
+  {"op": "disassociate_source_servers", "args": {"applicationID": "${imported}", "sourceServerIDs": ["${server}"]}},
+  {"op": "associate_source_servers", "args": {"applicationID": "${app}", "sourceServerIDs": ["${server}"]}},
+  {"op": "associate_applications", "args": {"waveID": "${wave}", "applicationIDs": ["${app}"]}},
+  {"op": "disassociate_applications", "args": {"waveID": "${wave}", "applicationIDs": ["${app}"]}},
+  {"op": "disconnect_from_service", "args": {"sourceServerID": "${server}"}, "expect": {"lifeCycle.state": "DISCONNECTED"}},
+  {"op": "mark_as_archived", "args": {"sourceServerID": "${server}"}, "expect": {"isArchived": true}}
  ],
  "isolation": [
   {"op": "list_applications", "args": {}, "expect": {"items#count": 0}},
-  {"op": "describe_replication_configuration_templates", "args": {}, "expect": {"items#count": 0}}
+  {"op": "describe_replication_configuration_templates", "args": {}, "expect": {"items#count": 0}},
+  {"op": "describe_source_servers", "args": {"filters": {}}, "expect": {"items#count": 0}}
  ],
  "after_restart": [
-  {"op": "list_waves", "args": {}, "expect": {"items#count": 1, "items[0].name": "wave 1"}}
+  {"op": "list_waves", "args": {}, "expect": {"items#count": 1, "items[0].name": "wave 1"}},
+  {"op": "describe_source_servers", "args": {"filters": {"sourceServerIDs": ["${server}"]}}, "expect": {"items#count": 1, "items[0].isArchived": true}}
  ],
  "cleanup": [
+  {"op": "delete_source_server", "args": {"sourceServerID": "${server}"}},
+  {"op": "delete_application", "args": {"applicationID": "${imported}"}},
   {"op": "delete_replication_configuration_template", "args": {"replicationConfigurationTemplateID": "${replication}"}},
   {"op": "delete_launch_configuration_template", "args": {"launchConfigurationTemplateID": "${launch}"}},
   {"op": "delete_connector", "args": {"connectorID": "${connector}"}},
   {"op": "delete_wave", "args": {"waveID": "${wave}"}},
   {"op": "delete_application", "args": {"applicationID": "${app}"}},
-  {"op": "list_applications", "args": {}, "expect": {"items#count": 0}}
- ]
+  {"op": "list_applications", "args": {}, "expect": {"items#count": 0}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "mgn-fixture-inventory", "Key": "servers.csv"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "mgn-fixture-inventory"}},
+  {"op": "describe_source_servers", "args": {"filters": {"sourceServerIDs": ["${server}"]}}, "expect": {"items#count": 0}}
+ ],
+ "not_exercised": {"ChangeServerLifeCycleState": "No source server ever replicates, so every valid request is refused with ConflictException (exercised as a refusal above)."}
 }
