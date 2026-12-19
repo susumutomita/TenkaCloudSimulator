@@ -206,12 +206,15 @@ func TestRDSClusterRecordLifecycle(t *testing.T) {
 	}
 	expectFault(t, h.query("DescribeDBClusters", "DBClusterIdentifier", "missing"), 404, "DBClusterNotFoundFault")
 
+	// An Aurora cluster is modified once its lifecycle reports it available.
+	h.now = h.now.Add(auroraTransition)
+	expectFault(t, h.query("ModifyDBCluster", "DBClusterIdentifier", "aurora-one", "EngineVersion", "8.0.mysql_aurora.3.05.2", "AllowMajorVersionUpgrade", "true"), 400, "InvalidParameterValue")
 	modified := h.query("ModifyDBCluster", "DBClusterIdentifier", "aurora-one", "ApplyImmediately", "true", "BackupRetentionPeriod", "5", "DeletionProtection", "false",
-		"OptionGroupName", "default:aurora", "EngineVersion", "8.0.mysql_aurora.3.05.2", "AllowMajorVersionUpgrade", "true")
+		"OptionGroupName", "default:aurora")
 	noConnection(t, modified)
 	changed := modified.result(t, "ModifyDBCluster").get("DBCluster")
-	if nodeText(changed, "BackupRetentionPeriod") != "5" || nodeText(changed, "EngineVersion") != "8.0.mysql_aurora.3.05.2" ||
-		nodeText(changed, "DBClusterOptionGroupMemberships", "DBClusterOptionGroup", "DBClusterOptionGroupName") != "default:aurora" || nodeText(changed, "Status") != "creating" {
+	if nodeText(changed, "BackupRetentionPeriod") != "5" ||
+		nodeText(changed, "DBClusterOptionGroupMemberships", "DBClusterOptionGroup", "DBClusterOptionGroupName") != "default:aurora" || nodeText(changed, "Status") != "available" {
 		t.Fatalf("modify %s", modified.raw)
 	}
 	expectFault(t, h.query("ModifyDBCluster", "DBClusterIdentifier", "missing", "BackupRetentionPeriod", "5"), 404, "DBClusterNotFoundFault")
@@ -262,8 +265,10 @@ func TestRDSClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 
 func TestRDSRecordsLeaveRunningDatabaseOperationsUnbound(t *testing.T) {
 	h := newHarness(t, rds)
-	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster", "StartDBCluster", "StopDBCluster",
-		"CreateDBSnapshot", "CreateDBClusterSnapshot", "RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
+	// StartDBCluster, StopDBCluster and the DB cluster snapshot operations are
+	// bound for DocumentDB (docdb_lifecycle_test.go) and Aurora.
+	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster",
+		"CreateDBSnapshot", "RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
 		"CreateDBInstanceReadReplica", "PromoteReadReplica", "BacktrackDBCluster", "SwitchoverReadReplica", "SwitchoverGlobalCluster", "CreateGlobalCluster",
 		"CreateDBProxy", "ModifyDBParameterGroup", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions", "DescribeDBLogFiles"} {
 		expectFault(t, h.query(action, "DBInstanceIdentifier", "db1"), 501, "UnknownOperationException")
