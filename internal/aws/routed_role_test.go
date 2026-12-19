@@ -1,0 +1,101 @@
+package aws
+
+import (
+	"bytes"
+	"crypto/tls"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestRoutedRoleIssuer(t *testing.T) {
+	const key, token = "ExampleRole01", "synthetic-only-session"
+	now := time.Now().UTC().Truncate(time.Second)
+	state := &emulatorRoleGrants{until: make(map[[32]byte]time.Time)}
+	role := func(expires time.Time) []byte {
+		return fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>", key, token, expires.Format(time.RFC3339))
+	}
+	if state.remember(nil, now) || state.remember(role(now), now) || state.remember(role(now.Add(13*time.Hour)), now) {
+		t.Fatal("accepted invalid grant")
+	}
+	invalidGrant := bytes.Replace(role(now.Add(time.Minute)), []byte("<Expiration>"), []byte("<Expiration>invalid</Expiration><Expiration>"), 1)
+	if state.remember(invalidGrant, now) || !state.remember(role(now.Add(time.Minute)), now) ||
+		state.remember(role(now.Add(time.Hour)), now) || state.issued(key, token, now.Add(time.Minute)) {
+		t.Fatal("incorrect grant lifetime")
+	}
+	original := signedSTSRequest(key, "synthetic signing input", token, now)
+	original.URL = &url.URL{Path: "/"}
+	original.TLS = &tls.ConnectionState{}
+	var count atomic.Int32
+	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count.Add(1)
+		if r.Header.Get("Authorization") != original.Header.Get("Authorization") || r.Host != original.Host || r.Header.Get("X-Amz-Security-Token") != token {
+			t.Error("caller signature or role was replaced")
+		}
+		http.Error(w, "issuer denied", 403)
+	}))
+	defer issuer.Close()
+	router := &ServiceRoutes{roles: state, external: map[string]bool{"sts": true}, emulator: &localEmulator{host: issuer.Listener.Addr().String(), transport: issuer.Client().Transport.(*http.Transport)}}
+	defer router.Close()
+	for _, invalid := range []func(r *http.Request){
+		func(r *http.Request) { r.Header.Set("X-Amz-Security-Token", "unissued") },
+		func(r *http.Request) { r.Header.Set("Cookie", "browser=yes") },
+		func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "operator") },
+		func(r *http.Request) { r.TLS = nil },
+		func(r *http.Request) { r.Host = "unrelated.invalid" },
+		func(r *http.Request) { r.Host = "127.0.0.1:invalid" },
+		func(r *http.Request) { r.Host = "127.0.0.1:0" },
+	} {
+		check := original.Clone(t.Context())
+		invalid(check)
+		w := httptest.NewRecorder()
+		if !router.ForwardEmulatorRole(w, check) || w.Code != 403 || count.Load() != 0 {
+			t.Fatal("unbound or mixed identity reached the delegated issuer")
+		}
+	}
+	if _, err := parseRequestSignature(original, router); err == nil {
+		t.Fatal("emulator-issued role admitted as native")
+	}
+	w := httptest.NewRecorder()
+	if !router.ForwardEmulatorRole(w, original) || w.Code != 403 || w.Body.String() != "issuer denied\n" || count.Load() != 1 {
+		t.Fatal("issuer refusal not preserved")
+	}
+	native := signedSTSRequest("TCSIMOPERATOR", "synthetic", token, now)
+	if router.ForwardEmulatorRole(httptest.NewRecorder(), native) {
+		t.Fatal("native role sent to external owner")
+	}
+}
+
+func TestRoutedRoleConfiguration(t *testing.T) {
+	for _, flags := range [][]string{{"sts.assumed-roles=tenka"}, {"sts.assumed-roles=aws-emulator", "iam=tenka"}, {"sts.assumed-roles=aws-emulator", "sts.assumed-roles=aws-emulator"}} {
+		if _, err := NewServiceRoutes(flags, ""); err == nil {
+			t.Fatal("unbound issuer")
+		}
+	}
+	s := &routedStacks{edge: true, plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
+	if !s.reserved("wafv2", "us-east-1", nil) || !s.reserved("cloudformation", "us-east-1", []byte("StackName=stackA")) || s.reserved("cloudformation", "us-east-1", []byte("StackName=stackB")) {
+		t.Fatal("resource owner mismatch")
+	}
+}
+
+func TestRoutedRoleCompositeReads(t *testing.T) {
+	p := &routedPlan{region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA", physical: map[string]string{"Dataset": "groupA"}}
+	s := &routedStacks{plans: map[string]*routedPlan{"idA": p}}
+	denied := func(query string) bool { return s.reserved("cloudformation", p.region, []byte(query)) }
+	if denied("Action=ListStacks") || denied("Action=DescribeStackResources&PhysicalResourceId=groupB") {
+		t.Fatal("unrelated reads blocked")
+	}
+	p.failed = true
+	for _, query := range []string{
+		"Action=DescribeStacks", "Action=ListStacks", "Action=DescribeStackResources&PhysicalResourceId=groupA",
+		"Action=DescribeChangeSet&ChangeSetName=changeA", "Action=ListStacks&Action=DeleteStack",
+	} {
+		if !denied(query) || s.reserved("cloudformation", "us-west-2", []byte("Action=ListStacks")) {
+			t.Fatal("composite read scope", query)
+		}
+	}
+}

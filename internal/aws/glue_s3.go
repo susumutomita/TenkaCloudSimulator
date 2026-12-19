@@ -18,7 +18,9 @@ import (
 // must allow s3:GetObject on the source or s3:PutObject on the target. The
 // bucket must live in the job's Region. It checks the role, not the caller,
 // as AWS does when the service runs the job. The caller owns the transaction.
-// Missing roles, buckets, objects and denied access are *catalog.GlueObjectError.
+// Missing roles, buckets, objects, denied access, an output key S3 does not
+// serve and a write the store refuses are *catalog.GlueObjectError; any other
+// error is a fault of the store and is returned as it is.
 func LocalGlueObject(ctx context.Context, tx *sql.Tx, req catalog.GlueObjectRequest) ([]byte, error) {
 	deny := func(format string, args ...any) ([]byte, error) {
 		return nil, &catalog.GlueObjectError{Message: fmt.Sprintf(format, args...)}
@@ -62,12 +64,25 @@ func LocalGlueObject(ctx context.Context, tx *sql.Tx, req catalog.GlueObjectRequ
 		if core.Evaluate(policy, "s3:PutObject", resource) != "allowed" {
 			return deny("Access denied: role %s may not write %s.", name, resource)
 		}
+		// The key is the job's prefix plus the run's object name. s3PutTx stores
+		// any key, so the rule of the S3 handlers is applied here: an object the
+		// S3 API could not read or delete must not be written.
+		if !validS3Key(req.Key) {
+			return deny("The output key of %d bytes cannot be written: an S3 object key is printable UTF-8 of at most 1024 bytes.", len(req.Key))
+		}
 		if len(req.Data) > core.MaxObjectBytes {
 			return deny("The output exceeds the object size limit.")
 		}
 		sum := md5.Sum(req.Data)
 		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, req.Bucket, req.Key, "text/csv", req.Data, "", "*", `"`+hex.EncodeToString(sum[:])+`"`); err != nil {
-			return deny("Writing %s failed: the object cannot be stored.", resource)
+			// Only a refusal of the store (an existing object, the retained
+			// storage limit) fails the run. Any other error, and the store's
+			// own InternalError, is a storage fault and fails the start.
+			var refused *core.Error
+			if errors.As(err, &refused) && refused.Code != "InternalError" {
+				return deny("Writing %s failed: %s", resource, refused.Message)
+			}
+			return nil, err
 		}
 		return nil, nil
 	}

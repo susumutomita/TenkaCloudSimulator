@@ -16,21 +16,54 @@
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${appsArn}"}, "expect": {"TagList": [{"Key": "k", "Value": "v"}]}},
   {"op": "put_apps_list", "args": {"AppsList": {"ListId": "${apps}", "ListName": "fixture-apps", "AppsList": []}}, "error": "InvalidInputException"},
   {"op": "get_apps_list", "args": {"ListId": "${apps}", "DefaultList": true}, "error": "ResourceNotFoundException"},
-  {"op": "put_policy", "args": {"Policy": {"PolicyName": "p", "SecurityServicePolicyData": {"Type": "WAFV2"}, "ResourceType": "AWS::ElasticLoadBalancingV2::LoadBalancer", "ExcludeResourceTags": false, "RemediationEnabled": false}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "put_policy", "args": {"Policy": {"PolicyName": "p", "SecurityServicePolicyData": {"Type": "WAFV2"}, "ResourceType": "AWS::ElasticLoadBalancingV2::LoadBalancer", "ExcludeResourceTags": false, "RemediationEnabled": false}}, "error": "InvalidInputException"},
+  {"op": "put_policy", "args": {"Policy": {"PolicyName": "p", "SecurityServicePolicyData": {"Type": "SHIELD_ADVANCED"}, "ResourceType": "AWS::ElasticLoadBalancingV2::LoadBalancer", "ExcludeResourceTags": false, "RemediationEnabled": false}}, "error": "InvalidOperationException"},
+  {"op": "get_admin_account", "args": {}, "error": "ResourceNotFoundException"},
+  {"op": "associate_admin_account", "args": {"AdminAccount": "000000000000"}, "error": "InvalidOperationException"},
+  {"op": "disassociate_admin_account", "args": {}, "error": "ResourceNotFoundException"},
+  {"op": "list_policies", "args": {}, "error": "InvalidOperationException"},
+  {"op": "get_policy", "args": {"PolicyId": "00000000-0000-4000-8000-000000000000"}, "error": "InvalidOperationException"},
+  {"op": "delete_policy", "args": {"PolicyId": "00000000-0000-4000-8000-000000000000"}, "error": "InvalidOperationException"},
+  {"op": "list_compliance_status", "args": {"PolicyId": "00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException"},
+  {"op": "get_compliance_detail", "args": {"PolicyId": "00000000-0000-4000-8000-000000000000", "MemberAccount": "000000000000"}, "error": "InvalidOperationException"},
+  {"op": "list_member_accounts", "args": {}, "error": "UnknownOperationException", "status": 501},
+  {"client": "organizations", "op": "create_organization", "args": {}},
+  {"client": "shield", "op": "create_subscription", "args": {}},
+  {"op": "associate_admin_account", "args": {"AdminAccount": "123456789012"}, "error": "InvalidInputException"},
+  {"op": "associate_admin_account", "args": {"AdminAccount": "000000000000"}},
+  {"op": "associate_admin_account", "args": {"AdminAccount": "000000000000"}, "error": "InvalidOperationException"},
+  {"op": "get_admin_account", "args": {}, "expect": {"AdminAccount": "000000000000", "RoleStatus": "READY"}},
+  {"op": "put_policy", "args": {"Policy": {"PolicyName": "fixture-policy", "SecurityServicePolicyData": {"Type": "SHIELD_ADVANCED", "ManagedServiceData": "{\"type\":\"SHIELD_ADVANCED\"}"}, "ResourceType": "AWS::ElasticLoadBalancingV2::LoadBalancer", "ExcludeResourceTags": false, "RemediationEnabled": true}, "TagList": [{"Key": "team", "Value": "a"}]}, "save": {"policy": "Policy.PolicyId", "policyArn": "PolicyArn", "policyToken": "Policy.PolicyUpdateToken"}, "expect": {"PolicyArn": "arn:aws:fms:us-east-1:000000000000:policy/${policy}", "Policy.PolicyStatus": "ACTIVE", "Policy.ResourceTagLogicalOperator": "AND", "Policy.DeleteUnusedFMManagedResources": false}},
+  {"op": "put_policy", "args": {"Policy": {"PolicyId": "${policy}", "PolicyUpdateToken": "1:stale", "PolicyName": "fixture-policy", "SecurityServicePolicyData": {"Type": "SHIELD_ADVANCED"}, "ResourceType": "AWS::ElasticLoadBalancingV2::LoadBalancer", "ExcludeResourceTags": false, "RemediationEnabled": true}}, "error": "InvalidInputException"},
+  {"op": "put_policy", "args": {"Policy": {"PolicyId": "${policy}", "PolicyUpdateToken": "${policyToken}", "PolicyName": "fixture-renamed", "SecurityServicePolicyData": {"Type": "SHIELD_ADVANCED"}, "ResourceType": "AWS::ElasticLoadBalancingV2::LoadBalancer", "ExcludeResourceTags": false, "RemediationEnabled": false}}, "expect": {"Policy.PolicyName": "fixture-renamed"}},
+  {"op": "get_policy", "args": {"PolicyId": "${policy}"}, "expect": {"Policy.PolicyName": "fixture-renamed", "PolicyArn": "${policyArn}"}},
+  {"op": "list_policies", "args": {}, "expect": {"PolicyList#count": 1, "PolicyList[0].PolicyArn": "${policyArn}", "PolicyList[0].SecurityServiceType": "SHIELD_ADVANCED"}},
+  {"op": "list_compliance_status", "args": {"PolicyId": "${policy}"}, "expect": {"PolicyComplianceStatusList#count": 1, "PolicyComplianceStatusList[0].MemberAccount": "000000000000", "PolicyComplianceStatusList[0].EvaluationResults[0].ComplianceStatus": "COMPLIANT", "PolicyComplianceStatusList[0].EvaluationResults[0].ViolatorCount": 0}},
+  {"op": "get_compliance_detail", "args": {"PolicyId": "${policy}", "MemberAccount": "000000000000"}, "expect": {"PolicyComplianceDetail.Violators#count": 0, "PolicyComplianceDetail.EvaluationLimitExceeded": false}},
+  {"op": "get_compliance_detail", "args": {"PolicyId": "${policy}", "MemberAccount": "123456789012"}, "error": "ResourceNotFoundException"},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${policyArn}"}, "expect": {"TagList": [{"Key": "team", "Value": "a"}]}},
   {"op": "get_protocols_list", "args": {"ListId": "00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
+  {"op": "get_admin_account", "args": {}, "error": "ResourceNotFoundException"},
   {"op": "list_apps_lists", "args": {"MaxResults": 10}, "expect": {"AppsLists#count": 0}}
  ],
  "after_restart": [
   {"op": "get_apps_list", "args": {"ListId": "${apps}"}, "expect": {"AppsList.ListName": "fixture-apps"}},
-  {"op": "get_resource_set", "args": {"Identifier": "${set}"}, "expect": {"ResourceSet.ResourceTypeList": ["AWS::EC2::Instance"]}}
+  {"op": "get_resource_set", "args": {"Identifier": "${set}"}, "expect": {"ResourceSet.ResourceTypeList": ["AWS::EC2::Instance"]}},
+  {"op": "get_admin_account", "args": {}, "expect": {"AdminAccount": "000000000000"}},
+  {"op": "get_policy", "args": {"PolicyId": "${policy}"}, "expect": {"Policy.PolicyName": "fixture-renamed", "Policy.RemediationEnabled": false}}
  ],
  "cleanup": [
   {"op": "delete_apps_list", "args": {"ListId": "${apps}"}},
   {"op": "delete_protocols_list", "args": {"ListId": "${protocols}"}},
   {"op": "delete_resource_set", "args": {"Identifier": "${set}"}},
   {"op": "list_apps_lists", "args": {"MaxResults": 10}, "expect": {"AppsLists#count": 0}},
-  {"op": "list_resource_sets", "args": {}, "expect": {"ResourceSets#count": 0}}
+  {"op": "list_resource_sets", "args": {}, "expect": {"ResourceSets#count": 0}},
+  {"op": "delete_policy", "args": {"PolicyId": "${policy}"}},
+  {"op": "get_policy", "args": {"PolicyId": "${policy}"}, "error": "ResourceNotFoundException"},
+  {"op": "disassociate_admin_account", "args": {}},
+  {"op": "get_admin_account", "args": {}, "error": "ResourceNotFoundException"},
+  {"client": "organizations", "op": "delete_organization", "args": {}}
  ]
 }

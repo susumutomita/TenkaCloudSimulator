@@ -14,7 +14,13 @@
   {"op": "tag_resource", "args": {"resourceArn": "${wsArn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${wsArn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${wsArn}"}, "expect": {"tags": {"team": "a"}}},
-  {"op": "describe_alert_manager_definition", "args": {"workspaceId": "${ws}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_alert_manager_definition", "args": {"workspaceId": "${ws}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_alert_manager_definition", "args": {"workspaceId": "${ws}", "data": "alertmanager_config: |\n  route:\n    receiver: default\n  receivers:\n    - name: default\n      sns_configs:\n        - topic_arn: arn:aws:sns:us-east-1:000000000000:alerts\n"}, "expect": {"status.statusCode": "ACTIVE"}},
+  {"op": "create_alert_manager_definition", "args": {"workspaceId": "${ws}", "data": "alertmanager_config: |\n  route:\n    receiver: default\n  receivers:\n    - name: default\n      sns_configs:\n        - topic_arn: arn:aws:sns:us-east-1:000000000000:alerts\n"}, "error": "ConflictException", "status": 409},
+  {"op": "put_alert_manager_definition", "args": {"workspaceId": "${ws}", "data": "alertmanager_config: |\n  route:\n    receiver: default\n  receivers:\n    - name: default\n      webhook_configs:\n        - topic_arn: arn:aws:sns:us-east-1:000000000000:alerts\n"}, "error": "ValidationException", "status": 400},
+  {"op": "put_alert_manager_definition", "args": {"workspaceId": "${ws}", "data": "alertmanager_config: |\n  route:\n    receiver: default\n  receivers:\n    - name: default\n      sns_configs:\n        - topic_arn: arn:aws:sns:us-east-1:000000000000:alerts\n"}, "expect": {"status.statusCode": "ACTIVE"}},
+  {"op": "describe_alert_manager_definition", "args": {"workspaceId": "${ws}"}, "expect": {"alertManagerDefinition.status.statusCode": "ACTIVE"}},
+  {"op": "describe_logging_configuration", "args": {"workspaceId": "${ws}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_workspace", "args": {"workspaceId": "ws-missing"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
@@ -22,9 +28,11 @@
  ],
  "after_restart": [
   {"op": "describe_workspace", "args": {"workspaceId": "${ws}"}, "expect": {"workspace.alias": "renamed"}},
-  {"op": "describe_rule_groups_namespace", "args": {"workspaceId": "${ws}", "name": "fixture-rules"}, "expect": {"ruleGroupsNamespace.name": "fixture-rules"}}
+  {"op": "describe_rule_groups_namespace", "args": {"workspaceId": "${ws}", "name": "fixture-rules"}, "expect": {"ruleGroupsNamespace.name": "fixture-rules"}},
+  {"op": "describe_alert_manager_definition", "args": {"workspaceId": "${ws}"}, "expect": {"alertManagerDefinition.status.statusCode": "ACTIVE"}}
  ],
  "cleanup": [
+  {"op": "delete_alert_manager_definition", "args": {"workspaceId": "${ws}"}},
   {"op": "delete_rule_groups_namespace", "args": {"workspaceId": "${ws}", "name": "fixture-rules"}},
   {"op": "delete_workspace", "args": {"workspaceId": "${ws}"}},
   {"op": "list_workspaces", "args": {}, "expect": {"workspaces#count": 0}}

@@ -65,5 +65,6 @@ The behaviour of AWS is not documented, so these are the simulator's choices: th
 
 * `go test ./internal/aws/catalog -run TestDataPipeline` (wire shapes, refusals without side effects, limits, restart, Region isolation, authorization, pagination, concurrency) and `go test ./internal/aws -run TestDataPipeline` (the S3 and IAM bridge on the real tables).
 * The catalog fixture `test/e2e/catalog_fixtures/datapipeline.json` runs the whole SDK lifecycle, a restart and a second team through `test/e2e/aws_catalog_fixtures.py datapipeline`.
+* `node --test tools/console/test/datapipeline.test.mjs` checks the console panel's helpers and its selection rule: while a detail load or a write runs, the table's rows cannot be selected, so a definition is never shown or saved under another pipeline.
 * `test/e2e/datapipeline_copy.py` drives a copy through the SDK and the Cloudscape console and checks it after a restart. It needs Playwright and is run by hand; CI does not run it.
 * The finite model `formal/DataPipelineCopyRun.tla` checks the activation, due-time, cancellation, write-once and permission rules; it is bounded model checking, not an implementation proof.

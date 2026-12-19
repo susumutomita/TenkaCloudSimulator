@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "422b988b89cdead8e0c1ba1e90b615486a0ace0f",
+  "base_sha": "31d445f26ed46d219b7e3bcd3295ee9769b32434",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "4c45dc7c4351d4176971c8faaa7f53fff253c2ab6c1a4361cb7608dd2917c33f",
+      "sha256": "087a0da6082ba2b723a9c5cbe976f45f93164e52563f8eb43638024efa43cbe1",
       "disposition": "formal-infrastructure",
       "reason": "Appends the FIS experiments panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "6140e00dc25d286acb47a4e7d27e737bcf8aec038c7050e713e9b905d9041035",
+      "sha256": "278d57734c1defbac129812c454cd87b3e388178d8ea7bbf23bb1d96f070d417",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the AWS Fault Injection Service page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "972ac3c152a75c63dcd7ddea15dfeb513b65e2a246b0b99195c58af6dc622703",
+      "sha256": "4daad7272f993215a0ae028bba405c73c880296b395b61ade503fc3b61921141",
       "disposition": "documentation",
       "reason": "Regenerated service table: the FIS row lists the experiment operations and the new bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "268274d0b463468507d958ee16367136d6054f8640939970835c2928708fa4d6",
+      "sha256": "eb35518fbede7bca9f99ab47337c8bfa97a5cd9f1fdbae0ee8d381140c771045",
       "disposition": "documentation",
       "reason": "Adds one paragraph on FIS experiments and the Kinesis throttling fault.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "3a5294c75566674a39a6c59f2d7972531b152b6be8c5825aa54f5f70a0c09c04",
+      "sha256": "f161ac47ba3670fed94a167c4c9d39dc39b12a493659e1fb4789faf3836b5c9f",
       "disposition": "formal-infrastructure",
       "reason": "Registers the FISExperimentFault model with its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "a374491ebd28de80763eab3546cd8dea8bda6c2c44a8747fe9394c9ed612286d",
+      "sha256": "11e734f12bd58ef98e381c676780817183d086097e1f6aa6e7eaef9ccbab32f2",
       "disposition": "modeled",
       "reason": "Creates the aws_fis_faults table and its delete trigger when the FIS or Kinesis service is bound; no other service changes.",
       "models": [
@@ -1110,7 +1110,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "0710544b3a0b19cbac8d6d9cf0e1ad79634c0aab53cb394e05c9340854c5795f",
+      "sha256": "5dc2cb8a780a33b831fe878af58c9095b6b2431fb02786294baa0afc95e5c6a7",
       "disposition": "modeled",
       "reason": "FIS only: the served reference of each REST operation also lists the HTTP statuses of the operation's modeled errors (402 ServiceQuotaExceededException, 409 ConflictException); other services are unchanged.",
       "models": [
@@ -1231,7 +1231,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "8991cb4c233378b919527dda7ae4fb9d4dd9616c2ed81e37de38b93289b2cfad",
+      "sha256": "bb99f8240d83bb25ca79907a5c850e74ce9506bf658f989f418f9336be70122e",
       "disposition": "modeled",
       "reason": "Adds the five experiment operations to the fis selection; no other service changes.",
       "models": [
@@ -1954,7 +1954,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "08d316b7912cc56bd192942024c370554430f6796055719e8344c0b96b554292",
+      "sha256": "fb06f2bafef7c666bad3d81e9b2ce0a16aafe3186ef6b74db49981ac18805d9e",
       "disposition": "modeled",
       "reason": "FIS only: a template write is also authorized on its action ARNs and on iam:PassRole for the role it names, and tag operations treat an experiment past its retention as missing.",
       "models": [
@@ -2735,7 +2735,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "07c1e447a59b993a9a5d01a074a8acb1ed42dc4af655c8ea7625e7c2f304172b",
+      "sha256": "9d0ff778f8595b492cf3b6a0424176e2a5a03da9367c92c57707edf733aadbea",
       "disposition": "modeled",
       "reason": "FIS specification only: binds the experiment operations, applies the documented template quotas and defaults, and rewrites the bounds.",
       "models": [
@@ -2939,7 +2939,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops_test.go",
-      "sha256": "ed4faabe677cf044f3e859069f637fbad8aaa7bd8d6d9e1dfa2406ec999cbdde",
+      "sha256": "7687a0a1cb109ad4e30eb89f43d2eb40665232e9b6e7dccaf266068e724d9599",
       "disposition": "modeled",
       "reason": "The existing FIS lifecycle test expects the option update to succeed and StartExperiment to refuse an unsupported action instead of answering 501.",
       "models": [
@@ -3016,7 +3016,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "25c6e40b26bcafb205d59d1fbb9e677b6e7b7850ef3b9930b57e6813b48360f7",
+      "sha256": "1b1bfaf7f2e0cac086e21f3a452a6b50ae12c7de551846e31c8bfa1b12d066c7",
       "disposition": "modeled",
       "reason": "Regenerated index: the FIS entry lists its new operation count and bounds.",
       "models": [
@@ -3277,7 +3277,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "fe30fdf58df7b0184b96b73f7f8aa2838c9c6d567af947564d691165b244ce86",
+      "sha256": "6315108483f849f4275dce590d7a98261db6d599d643e28fba73a93cdb8feacf",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the FIS experiments panel.",
       "models": [
@@ -4575,14 +4575,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "78a10e666b9770de7dfe44400f9c1e637056cd00348592b3076eafe783b11513",
+      "sha256": "6869bf6649ea102697da2a48e41f669b9960e11c316c2b15e72c3e23d4d2e8e7",
       "disposition": "formal-infrastructure",
       "reason": "Registers FISExperimentFault: base invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "83d1cabf94ad35bee31a91a47087f71ac7e258fc8268476f427af4e15f5cfc62",
+      "sha256": "b723f2585ee80a3c0e8c33dff7ddb000d678503206eda46608da95bdba75cc6c",
       "disposition": "formal-infrastructure",
       "reason": "Adds FISExperimentFault to the expected set of registry ids.",
       "models": []
@@ -4629,7 +4629,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0dfcf9614980d521fd63a205ff0808217c181df5c18aea9fa0440858c1ef33ce",
+      "sha256": "8377a9b5cb17a69dbdebd59f823ae9f7990768cb3eed2359eb95da3a4940300b",
       "disposition": "modeled",
       "reason": "Regenerated digests of the rebuilt console bundle.",
       "models": [
@@ -5198,7 +5198,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "1bac22009ed34a1e6f1e6368016af6ac53591634196f6eebe7e5b7592b82048d",
+      "sha256": "e126e0c0c7031e93516fdeeccd3104dd72f287424fc8b44e89ab24eefeab4564",
       "disposition": "modeled",
       "reason": "Regenerated bundle inputs: adds the two FIS panel sources.",
       "models": [
@@ -5767,7 +5767,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "2274d58db1b0cddaffe6e15e1ca10a9aa791470ae09cd7084230d80695e8fc26",
+      "sha256": "dbc35a5eda22c05ff81b694db2b049ae05dbc4e3d730c235d35b24ffa65db61c",
       "disposition": "modeled",
       "reason": "Registers the FIS experiments panel for the fis model; no other panel changes.",
       "models": [

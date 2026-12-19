@@ -202,9 +202,19 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	if principal == "" {
 		principal = core.Administrator
 	}
-	if g.Identities != nil {
+	identity, sdk := SDKIdentityFromContext(r.Context())
+	if sdk {
+		principal = identity.Principal
+	}
+	if sdk || g.Identities != nil {
 		action, resource := permission(r)
-		decision, err := g.Identities.DecisionContext(r.Context(), principal, action, resource)
+		var decision string
+		var err error
+		if sdk {
+			decision, err = g.sdkDecision(r, principal, action, resource)
+		} else {
+			decision, err = g.Identities.DecisionContext(r.Context(), principal, action, resource)
+		}
 		if err != nil {
 			fail(w, r, "InternalError", "Identity state could not be read.")
 			return
@@ -257,7 +267,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if object && key != "" {
-		if len(key) > 1024 || !validText(key) {
+		if !validS3Key(key) {
 			fail(w, r, "InvalidArgument", "Object keys must be valid printable UTF-8, at most 1024 bytes.")
 			return
 		}
