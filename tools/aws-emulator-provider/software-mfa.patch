@@ -1,0 +1,194 @@
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs
+index aaefbb67460e311ca816506c2dc9e40a65fb642d..a30fd5bf564049b1fa60b93e91d86342a6715fea 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs
+@@ -430,0 +431,41 @@ pub(super) async fn create(
++/// CreateUserPool only accepts SMS-based MFA. A software-only pool gets the
++/// declared mode together with its factor in SetUserPoolMfaConfig, before
++/// CloudFormation can release the new physical ID to any dependent client.
++fn software_only_mode(properties: &Value) -> Option<&str> {
++    let factors = properties.get("EnabledMfas")?.as_array()?;
++    if factors.len() != 1 || factors[0].as_str() != Some("SOFTWARE_TOKEN_MFA") {
++        return None;
++    }
++    properties
++        .get("MfaConfiguration")?
++        .as_str()
++        .filter(|mode| matches!(*mode, "ON" | "OPTIONAL"))
++}
++
++async fn confirm_software_mfa(
++    ctx: &smithy_server_runtime::OperationContext<'_>,
++    region: &str,
++    id: &str,
++    expected: &str,
++) -> Result<(), Refusal> {
++    let reply = call_cognito_idp(
++        ctx,
++        region,
++        "GetUserPoolMfaConfig",
++        &serde_json::json!({USER_POOL_ID: id}),
++    )
++    .await?;
++    if reply["MfaConfiguration"].as_str() != Some(expected)
++        || reply["SoftwareTokenMfaConfiguration"]["Enabled"].as_bool() != Some(true)
++        || !reply["SmsMfaConfiguration"].is_null()
++        || !reply["EmailMfaConfiguration"].is_null()
++    {
++        return Err(Refusal {
++            code: MISSING_PROPERTY.to_string(),
++            message: "Cognito did not confirm the requested software-only MFA configuration"
++                .to_string(),
++        });
++    }
++    Ok(())
++}
++
+@@ -445,0 +487,4 @@ async fn create_pool(
++    let software_mode = software_only_mode(&resource.properties);
++    if software_mode.is_some() {
++        request.remove("MfaConfiguration");
++    }
+@@ -465 +510,22 @@ async fn create_pool(
+-    apply_mfa_configuration(ctx, region, &resource.properties, &user_pool_id).await?;
++    let configured =
++        apply_mfa_configuration(ctx, region, &resource.properties, &user_pool_id).await;
++    if let Some(mode) = software_mode {
++        let confirmed = match configured {
++            Ok(()) => confirm_software_mfa(ctx, region, &user_pool_id, mode).await,
++            Err(error) => Err(error),
++        };
++        if let Err(error) = confirmed {
++            // This ID came directly from this create. It has not been returned
++            // to the stack, so the normal physical-ID rollback cannot own it.
++            call_cognito_idp(
++                ctx,
++                region,
++                "DeleteUserPool",
++                &serde_json::json!({USER_POOL_ID: &user_pool_id}),
++            )
++            .await?;
++            return Err(error);
++        }
++    } else {
++        configured?;
++    }
+@@ -800,0 +867,3 @@ pub(super) async fn update(
++            if let Some(mode) = software_only_mode(declared) {
++                confirm_software_mfa(ctx, region, &resource.physical_resource_id, mode).await?;
++            }
+@@ -1549,0 +1619,19 @@ mod tests {
++    #[test]
++    fn only_explicit_totp_defers_the_create_mode() {
++        for mode in ["ON", "OPTIONAL"] {
++            let properties =
++                serde_json::json!({"EnabledMfas":["SOFTWARE_TOKEN_MFA"],"MfaConfiguration":mode});
++            assert_eq!(software_only_mode(&properties), Some(mode));
++        }
++        for properties in [
++            serde_json::json!({"MfaConfiguration":"ON"}),
++            serde_json::json!({"MfaConfiguration":"ON","EnabledMfas":["SMS_MFA"]}),
++            serde_json::json!({"MfaConfiguration":"ON","EnabledMfas":["SMS_MFA","SOFTWARE_TOKEN_MFA"]}),
++            serde_json::json!({"MfaConfiguration":"OFF","EnabledMfas":["SOFTWARE_TOKEN_MFA"]}),
++            serde_json::json!({"MfaConfiguration":"UNKNOWN","EnabledMfas":["SOFTWARE_TOKEN_MFA"]}),
++            serde_json::json!({"MfaConfiguration":"OPTIONAL","EnabledMfas":[]}),
++        ] {
++            assert_eq!(software_only_mode(&properties), None);
++        }
++    }
++
+diff --git a/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/src/ops/update_user_pool.rs b/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/src/ops/update_user_pool.rs
+index d2ea40fa393be4c78c0d13793b3aa2e9b808edaf..1056a71821f3549c1f9753d6319fdd78a22beb52 100644
+--- a/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/src/ops/update_user_pool.rs
++++ b/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/src/ops/update_user_pool.rs
+@@ -447,4 +447,21 @@ impl<Eng: ::std::marker::Send + ::std::marker::Sync + 'static> smithy_server_run
+-        let stored_pool = state
+-            .lock()
+-            .pool(&input.user_pool_id)
+-            .map(|pool| (pool.mfa_configuration.clone(), pool.user_pool_tier.clone()));
++        // SetUserPoolMfaConfig can already have installed a software-only
++        // factor. An update preserving that exact mode and factor does not
++        // need SMS. Neither a request claiming a factor nor an OFF pool
++        // can establish this condition.
++        let preserves_software_mfa = |pool: &crate::state::UserPool| {
++            input.sms_configuration.is_none()
++                && input.sms_authentication_message.is_none()
++                && pool.mfa_configuration == mfa_configuration
++                && pool.mfa_configuration != crate::state::MFA_OFF
++                && pool.mfa_factors_offered().software_token
++                && pool.to_sms_mfa_config().is_none()
++                && pool.email_mfa_configuration.is_none()
++        };
++        let (stored_pool, software_mfa) = {
++            let store = state.lock();
++            let pool = store.pool(&input.user_pool_id);
++            (
++                pool.map(|pool| (pool.mfa_configuration.clone(), pool.user_pool_tier.clone())),
++                pool.is_some_and(preserves_software_mfa),
++            )
++        };
+@@ -467,10 +484 @@ impl<Eng: ::std::marker::Send + ::std::marker::Sync + 'static> smithy_server_run
+-        // A pool write configures only the SMS second factor, so an update that
+-        // would leave the pool on an MFA mode with no `SmsConfiguration` to send
+-        // that factor through is refused rather than leaving sign-ins asking for
+-        // a factor nothing was configured to send
+-        // ([`crate::state::mfa_mode_without_sms_second_factor`], the same
+-        // question `CreateUserPool` asks of the same values; both members are
+-        // ones this update replaces). Asked after the pool's own move is judged,
+-        // because a request that may not turn MFA on at all is told so rather
+-        // than told to supply the factor of a mode it may not reach.
+-        if crate::state::mfa_mode_without_sms_second_factor(
++        let missing_sms = crate::state::mfa_mode_without_sms_second_factor(
+@@ -479 +487,2 @@ impl<Eng: ::std::marker::Send + ::std::marker::Sync + 'static> smithy_server_run
+-        ) {
++        );
++        if missing_sms && !software_mfa {
+@@ -572,0 +582,8 @@ impl<Eng: ::std::marker::Send + ::std::marker::Sync + 'static> smithy_server_run
++        // Other services were consulted without the store lock. Check the
++        // factor again under the write lock before changing any pool member.
++        if missing_sms && !preserves_software_mfa(pool) {
++            return Err(invalid_parameter(
++                crate::state::MFA_MODE_SMS_SECOND_FACTOR_MESSAGE.to_string(),
++            ));
++        }
++
+diff --git a/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/tests/all/user_pool_mfa_delivery_and_domain_prefix.rs b/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/tests/all/user_pool_mfa_delivery_and_domain_prefix.rs
+index 90d6eba5bd1602df1187ffab4d647ab13eff9e6f..fddfc39f15b615367680a4f9ba0c781cf84574da 100644
+--- a/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/tests/all/user_pool_mfa_delivery_and_domain_prefix.rs
++++ b/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/tests/all/user_pool_mfa_delivery_and_domain_prefix.rs
+@@ -627,0 +628,35 @@ async fn a_prefix_domain_carries_no_reserved_word() {
++
++#[tokio::test]
++async fn a_pool_update_preserves_an_enabled_software_factor_without_sms() {
++    let router = router();
++    for mode in ["ON", "OPTIONAL"] {
++        let created = ok(
++            &router,
++            "CreateUserPool",
++            &json!({"PoolName":format!("software-{mode}")}),
++        )
++        .await;
++        let id = &created["UserPool"]["Id"];
++        let update = json!({
++            "UserPoolId":id, "MfaConfiguration":mode, "AutoVerifiedAttributes":["email"]
++        });
++        let (status, _) = call(&router, "UpdateUserPool", &update).await;
++        assert_eq!(status, 400, "an update alone cannot enable a factor");
++        let mfa = json!({
++            "UserPoolId":id, "MfaConfiguration":mode,
++            "SoftwareTokenMfaConfiguration":{"Enabled":true}
++        });
++        ok(&router, "SetUserPoolMfaConfig", &mfa).await;
++        ok(&router, "UpdateUserPool", &update).await;
++        let read = json!({"UserPoolId":id});
++        let after = ok(&router, "GetUserPoolMfaConfig", &read).await;
++        assert_eq!(after["MfaConfiguration"], mode);
++        assert_eq!(after["SoftwareTokenMfaConfiguration"]["Enabled"], true);
++        assert!(after["SmsMfaConfiguration"].is_null());
++        let mut phone = update.clone();
++        phone["AutoVerifiedAttributes"] = json!(["phone_number"]);
++        let (status, _) = call(&router, "UpdateUserPool", &phone).await;
++        assert_eq!(status, 400, "phone verification still requires delivery");
++        assert_eq!(ok(&router, "GetUserPoolMfaConfig", &read).await, after);
++    }
++}

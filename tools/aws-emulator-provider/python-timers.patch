@@ -1,0 +1,93 @@
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs
+index 00d9de4a29f9c4cb5e53bac6f4f556cd2b286931..e9c183fac9b1f4a13028ad7c33ba9945c9930f71 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs
+@@ -90,0 +91 @@ import logging
++import threading
+@@ -1435,0 +1437,68 @@ def _syntax_frames(error):
++# Guest threads execute cooperatively. Starting a timer as an ordinary thread
++# would block its caller in Event.wait and fire it before cancel() can run.
++# Queue the wait itself, then use the bounded guest thread for the callback.
++_timers = []
++_timer_offset = 0.0
++
++
++def _timer_now():
++    return time.monotonic() + _timer_offset
++
++
++def _timer_wait(seconds, until=None):
++    global _timer_offset
++    end = _timer_now() + seconds
++    while until is None or until in _timers:
++        timer = min(_timers, key=lambda t: t._due, default=None)
++        next_tick = end if timer is None else min(timer._due, end)
++        delay = next_tick - _timer_now()
++        if delay > 0:
++            _host.sleep(delay)
++            # A bounded guest wait may consume less host time than guest time.
++            _timer_offset += max(0.0, next_tick - _timer_now())
++        if timer is None or timer._due > end:
++            break
++        _timers.remove(timer)
++        timer._deliver()
++
++
++class _Timer(threading.Timer):
++    _due = None
++
++    def start(self):
++        if self._due is not None:
++            raise RuntimeError("threads can only be started once")
++        if len(_timers) >= 64:
++            raise RuntimeError("can't start new thread")
++        self._due = _timer_now() + max(0.0, self.interval)
++        if not self.finished.is_set():
++            _timers.append(self)
++            if self.interval <= 0:
++                _timer_wait(0)
++
++    def _deliver(self):
++        # The wait has already elapsed. Delegate the body, its identity and
++        # exception reporting to the same thread runtime as Thread.start.
++        interval = self.interval
++        try:
++            self.interval = 0
++            super().start()
++        finally:
++            self.interval = interval
++
++    def cancel(self):
++        if self in _timers:
++            _timers.remove(self)
++        super().cancel()
++
++    def join(self, timeout=None):
++        if self._due is None:
++            raise RuntimeError("cannot join thread before it is started")
++        if self in _timers:
++            wait = max(0.0, self._due - _timer_now())
++            _timer_wait(wait if timeout is None else max(0.0, min(timeout, wait)), self)
++
++    def is_alive(self):
++        return self in _timers or super().is_alive()
++
++
+@@ -1437 +1506,4 @@ def _bounded_sleep(seconds):
+-    return _host.sleep(float(seconds))
++    seconds = float(seconds)
++    if not _timers or seconds < 0:
++        return _host.sleep(seconds)
++    _timer_wait(seconds)
+@@ -1599,0 +1672 @@ def _prepare(request, library):
++    threading.Timer = _Timer
+@@ -1770,0 +1844,2 @@ def _invoke(deadline_epoch_ms):
++        if _timers:
++            _timer_wait(0)
+@@ -1972,0 +2048 @@ def _main_invoke(deadline_epoch_ms):
++    global _timer_offset
+@@ -1982,0 +2059,4 @@ def _main_invoke(deadline_epoch_ms):
++    finally:
++        for timer in list(_timers):
++            timer.cancel()
++        _timer_offset = 0.0
