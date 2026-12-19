@@ -1,11 +1,256 @@
 {
  "components": {
   "schemas": {
+   "AudioConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "channels": {
+      "type": "integer"
+     },
+     "codec": {
+      "type": "string"
+     },
+     "sampleRate": {
+      "type": "integer"
+     },
+     "targetBitrate": {
+      "type": "integer"
+     },
+     "track": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BatchError": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Channel": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "authorized": {
+      "type": "boolean"
+     },
+     "containerFormat": {
+      "enum": [
+       "TS",
+       "FRAGMENTED_MP4"
+      ],
+      "type": "string"
+     },
+     "ingestEndpoint": {
+      "type": "string"
+     },
+     "insecureIngest": {
+      "type": "boolean"
+     },
+     "latencyMode": {
+      "enum": [
+       "NORMAL",
+       "LOW"
+      ],
+      "type": "string"
+     },
+     "multitrackInputConfiguration": {
+      "$ref": "#/components/schemas/MultitrackInputConfiguration"
+     },
+     "name": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "playbackRestrictionPolicyArn": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "playbackUrl": {
+      "type": "string"
+     },
+     "preset": {
+      "enum": [
+       "HIGHER_BANDWIDTH_DELIVERY",
+       "CONSTRAINED_BANDWIDTH_DELIVERY"
+      ],
+      "type": "string"
+     },
+     "recordingConfigurationArn": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "srt": {
+      "$ref": "#/components/schemas/Srt"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "BASIC",
+       "STANDARD",
+       "ADVANCED_SD",
+       "ADVANCED_HD"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChannelSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "authorized": {
+      "type": "boolean"
+     },
+     "insecureIngest": {
+      "type": "boolean"
+     },
+     "latencyMode": {
+      "enum": [
+       "NORMAL",
+       "LOW"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "playbackRestrictionPolicyArn": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "preset": {
+      "enum": [
+       "HIGHER_BANDWIDTH_DELIVERY",
+       "CONSTRAINED_BANDWIDTH_DELIVERY"
+      ],
+      "type": "string"
+     },
+     "recordingConfigurationArn": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "BASIC",
+       "STANDARD",
+       "ADVANCED_SD",
+       "ADVANCED_HD"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DestinationConfiguration": {
     "additionalProperties": false,
     "properties": {
      "s3": {
       "$ref": "#/components/schemas/S3DestinationConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "IngestConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "audio": {
+      "$ref": "#/components/schemas/AudioConfiguration"
+     },
+     "video": {
+      "$ref": "#/components/schemas/VideoConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "IngestConfigurations": {
+    "additionalProperties": false,
+    "properties": {
+     "audioConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/AudioConfiguration"
+      },
+      "type": "array"
+     },
+     "videoConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/VideoConfiguration"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "audioConfigurations",
+     "videoConfigurations"
+    ],
+    "type": "object"
+   },
+   "MultitrackInputConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "maximumResolution": {
+      "enum": [
+       "SD",
+       "HD",
+       "FULL_HD"
+      ],
+      "type": "string"
+     },
+     "policy": {
+      "enum": [
+       "ALLOW",
+       "REQUIRE"
+      ],
+      "type": "string"
      }
     },
     "type": "object"
@@ -245,6 +490,267 @@
     ],
     "type": "object"
    },
+   "Srt": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint": {
+      "type": "string"
+     },
+     "passphrase": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Stream": {
+    "additionalProperties": false,
+    "properties": {
+     "channelArn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "health": {
+      "enum": [
+       "HEALTHY",
+       "STARVING",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "playbackUrl": {
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "state": {
+      "enum": [
+       "LIVE",
+       "OFFLINE"
+      ],
+      "type": "string"
+     },
+     "streamId": {
+      "maxLength": 26,
+      "minLength": 26,
+      "type": "string"
+     },
+     "viewerCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "StreamEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "eventTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StreamFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "health": {
+      "enum": [
+       "HEALTHY",
+       "STARVING",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StreamKey": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "channelArn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StreamKeySummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "channelArn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "StreamSession": {
+    "additionalProperties": false,
+    "properties": {
+     "channel": {
+      "$ref": "#/components/schemas/Channel"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ingestConfiguration": {
+      "$ref": "#/components/schemas/IngestConfiguration"
+     },
+     "ingestConfigurations": {
+      "$ref": "#/components/schemas/IngestConfigurations"
+     },
+     "recordingConfiguration": {
+      "$ref": "#/components/schemas/RecordingConfiguration"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "streamId": {
+      "maxLength": 26,
+      "minLength": 26,
+      "type": "string"
+     },
+     "truncatedEvents": {
+      "items": {
+       "$ref": "#/components/schemas/StreamEvent"
+      },
+      "maxItems": 500,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "StreamSessionSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "hasErrorEvent": {
+      "type": "boolean"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "streamId": {
+      "maxLength": 26,
+      "minLength": 26,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StreamSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "channelArn": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "health": {
+      "enum": [
+       "HEALTHY",
+       "STARVING",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "state": {
+      "enum": [
+       "LIVE",
+       "OFFLINE"
+      ],
+      "type": "string"
+     },
+     "streamId": {
+      "maxLength": 26,
+      "minLength": 26,
+      "type": "string"
+     },
+     "viewerCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "ThumbnailConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -281,26 +787,364 @@
      }
     },
     "type": "object"
+   },
+   "VideoConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "avcLevel": {
+      "type": "string"
+     },
+     "avcProfile": {
+      "type": "string"
+     },
+     "codec": {
+      "type": "string"
+     },
+     "encoder": {
+      "type": "string"
+     },
+     "level": {
+      "type": "string"
+     },
+     "profile": {
+      "type": "string"
+     },
+     "targetBitrate": {
+      "type": "integer"
+     },
+     "targetFramerate": {
+      "type": "integer"
+     },
+     "track": {
+      "type": "string"
+     },
+     "videoHeight": {
+      "type": "integer"
+     },
+     "videoWidth": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Interactive Video Service API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Playback restriction policies and recording configurations are stored records: no channel, stream key, stream, stream session or recording exists, no ingest or playback endpoint is created, nothing is written to Amazon S3, and a recording configuration is ACTIVE at once. CreateChannel and the other channel and stream key operations are not bound because the official CreateChannel output carries a stream key, a secret the catalog never generates; ImportPlaybackKeyPair and the playback key pair operations are not bound because they store key material. GetStream, GetStreamSession, ListStreams, ListStreamSessions, StopStream, PutMetadata and the viewer session revocation operations return UnknownOperationException with HTTP 501. A recording configuration needs an S3 destination; the bucket is stored by name and is not looked up or written to, and an in-use configuration is never refused deletion because no channel can reference it. Rendition and thumbnail settings are stored without producing renditions or thumbnails. Update operations replace the supplied members whole; limits per Region are simulator limits, not AWS quotas. TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
+  "description": "Bounded simulator subset of the official Amazon Interactive Video Service API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Channels and stream keys are native: CreateChannel, GetChannel, BatchGetChannel, ListChannels, UpdateChannel, DeleteChannel, CreateStreamKey, GetStreamKey, BatchGetStreamKey, ListStreamKeys and DeleteStreamKey keep them in SQLite. CreateChannel stores the channel and its one stream key atomically and returns the key with its value, a random secret of the simulator's own form sk_\u003cregion\u003e_\u003c36 letters and digits\u003e (AWS documents no format). Defaults follow the CreateChannel reference: type STANDARD, latencyMode LOW, containerFormat TS, authorized and insecureIngest false, preset empty except HIGHER_BANDWIDTH_DELIVERY for ADVANCED_SD and ADVANCED_HD, recording and playback restriction ARNs empty. preset given for BASIC or STANDARD, multitrack input on a non-STANDARD channel, enabled multitrack input without policy and maximumResolution, or with a containerFormat other than FRAGMENTED_MP4 answer ValidationException. A named recording configuration or playback restriction policy must exist in the Region (ResourceNotFoundException); UpdateChannel replaces only the supplied members. No ingest, transcoding or playback server exists. Channels report no ingestEndpoint, playbackUrl or srt endpoint rather than AWS hostnames, and no stream ever goes live: GetStream, StopStream and PutMetadata on an existing channel answer ChannelNotBroadcasting (HTTP 404), GetStreamSession answers ResourceNotFoundException, and ListStreams and ListStreamSessions return empty lists. PutMetadata refuses metadata over the documented 1 KB first. Channel names, tags and stream-key tags are stored; tag keys starting with aws: in any letter case and control characters are refused with ValidationException, here and on the generic creates. Documented quotas from the IVS service quotas page: 5,000 channels per Region and 1 stream key per channel (ServiceQuotaExceededException, HTTP 402; delete the key to create another), 3 playback restriction policies and 20 recording configurations per Region. BatchGetChannel and BatchGetStreamKey take 1 to 50 ARNs and report unknown ones as ResourceNotFoundException entries in errors. ListChannels pages 1 to 100 (default 100) and refuses more than one filter with ConflictException, as documented; ListStreamKeys pages 1 to 50 (default 1). Tokens are bound to the operation, Region and filters. API call rate quotas are not enforced. Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource. Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. ImportPlaybackKeyPair and the playback key pair operations, BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole. TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
   "title": "Amazon Interactive Video Service (simulator catalog)",
   "version": "2020-07-14"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/BatchGetChannel": {
+   "post": {
+    "operationId": "ivsBatchGetChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "arns": {
+          "items": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "arns"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "channels": {
+           "items": {
+            "$ref": "#/components/schemas/Channel"
+           },
+           "type": "array"
+          },
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/BatchError"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchGetChannel",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/BatchGetStreamKey": {
+   "post": {
+    "operationId": "ivsBatchGetStreamKey",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "arns": {
+          "items": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "arns"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/BatchError"
+           },
+           "type": "array"
+          },
+          "streamKeys": {
+           "items": {
+            "$ref": "#/components/schemas/StreamKey"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchGetStreamKey",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/CreateChannel": {
+   "post": {
+    "operationId": "ivsCreateChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "authorized": {
+          "type": "boolean"
+         },
+         "containerFormat": {
+          "enum": [
+           "TS",
+           "FRAGMENTED_MP4"
+          ],
+          "type": "string"
+         },
+         "insecureIngest": {
+          "type": "boolean"
+         },
+         "latencyMode": {
+          "enum": [
+           "NORMAL",
+           "LOW"
+          ],
+          "type": "string"
+         },
+         "multitrackInputConfiguration": {
+          "$ref": "#/components/schemas/MultitrackInputConfiguration"
+         },
+         "name": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "playbackRestrictionPolicyArn": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "preset": {
+          "enum": [
+           "HIGHER_BANDWIDTH_DELIVERY",
+           "CONSTRAINED_BANDWIDTH_DELIVERY"
+          ],
+          "type": "string"
+         },
+         "recordingConfigurationArn": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "type": {
+          "enum": [
+           "BASIC",
+           "STANDARD",
+           "ADVANCED_SD",
+           "ADVANCED_HD"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "channel": {
+           "$ref": "#/components/schemas/Channel"
+          },
+          "streamKey": {
+           "$ref": "#/components/schemas/StreamKey"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateChannel",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
   "/CreatePlaybackRestrictionPolicy": {
    "post": {
     "operationId": "ivsCreatePlaybackRestrictionPolicy",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -391,10 +1235,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -477,16 +1323,156 @@
     ]
    }
   },
+  "/CreateStreamKey": {
+   "post": {
+    "operationId": "ivsCreateStreamKey",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "channelArn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "channelArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "streamKey": {
+           "$ref": "#/components/schemas/StreamKey"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateStreamKey",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/DeleteChannel": {
+   "post": {
+    "operationId": "ivsDeleteChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "arn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteChannel",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
   "/DeletePlaybackRestrictionPolicy": {
    "post": {
     "operationId": "ivsDeletePlaybackRestrictionPolicy",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -539,10 +1525,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -589,16 +1577,146 @@
     ]
    }
   },
+  "/DeleteStreamKey": {
+   "post": {
+    "operationId": "ivsDeleteStreamKey",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "arn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteStreamKey",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/GetChannel": {
+   "post": {
+    "operationId": "ivsGetChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "arn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "channel": {
+           "$ref": "#/components/schemas/Channel"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetChannel",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
   "/GetPlaybackRestrictionPolicy": {
    "post": {
     "operationId": "ivsGetPlaybackRestrictionPolicy",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -663,10 +1781,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -725,16 +1845,328 @@
     ]
    }
   },
+  "/GetStream": {
+   "post": {
+    "operationId": "ivsGetStream",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "channelArn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "channelArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "stream": {
+           "$ref": "#/components/schemas/Stream"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetStream",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/GetStreamKey": {
+   "post": {
+    "operationId": "ivsGetStreamKey",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "arn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "streamKey": {
+           "$ref": "#/components/schemas/StreamKey"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetStreamKey",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/GetStreamSession": {
+   "post": {
+    "operationId": "ivsGetStreamSession",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "channelArn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "streamId": {
+          "maxLength": 26,
+          "minLength": 26,
+          "type": "string"
+         }
+        },
+        "required": [
+         "channelArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "streamSession": {
+           "$ref": "#/components/schemas/StreamSession"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetStreamSession",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/ListChannels": {
+   "post": {
+    "operationId": "ivsListChannels",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filterByName": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "filterByPlaybackRestrictionPolicyArn": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "filterByRecordingConfigurationArn": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "channels": {
+           "items": {
+            "$ref": "#/components/schemas/ChannelSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListChannels",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
   "/ListPlaybackRestrictionPolicies": {
    "post": {
     "operationId": "ivsListPlaybackRestrictionPolicies",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -809,10 +2241,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -881,16 +2315,530 @@
     ]
    }
   },
+  "/ListStreamKeys": {
+   "post": {
+    "operationId": "ivsListStreamKeys",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "channelArn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "channelArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 0,
+           "type": "string"
+          },
+          "streamKeys": {
+           "items": {
+            "$ref": "#/components/schemas/StreamKeySummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListStreamKeys",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/ListStreamSessions": {
+   "post": {
+    "operationId": "ivsListStreamSessions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "channelArn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "channelArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 0,
+           "type": "string"
+          },
+          "streamSessions": {
+           "items": {
+            "$ref": "#/components/schemas/StreamSessionSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListStreamSessions",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/ListStreams": {
+   "post": {
+    "operationId": "ivsListStreams",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filterBy": {
+          "$ref": "#/components/schemas/StreamFilters"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 0,
+           "type": "string"
+          },
+          "streams": {
+           "items": {
+            "$ref": "#/components/schemas/StreamSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListStreams",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/PutMetadata": {
+   "post": {
+    "operationId": "ivsPutMetadata",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "channelArn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "metadata": {
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "channelArn",
+         "metadata"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutMetadata",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/StopStream": {
+   "post": {
+    "operationId": "ivsStopStream",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "channelArn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "channelArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StopStream",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
+  "/UpdateChannel": {
+   "post": {
+    "operationId": "ivsUpdateChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "ivs",
+       "enum": [
+        "ivs"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "arn": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "authorized": {
+          "type": "boolean"
+         },
+         "containerFormat": {
+          "enum": [
+           "TS",
+           "FRAGMENTED_MP4"
+          ],
+          "type": "string"
+         },
+         "insecureIngest": {
+          "type": "boolean"
+         },
+         "latencyMode": {
+          "enum": [
+           "NORMAL",
+           "LOW"
+          ],
+          "type": "string"
+         },
+         "multitrackInputConfiguration": {
+          "$ref": "#/components/schemas/MultitrackInputConfiguration"
+         },
+         "name": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "playbackRestrictionPolicyArn": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "preset": {
+          "enum": [
+           "HIGHER_BANDWIDTH_DELIVERY",
+           "CONSTRAINED_BANDWIDTH_DELIVERY"
+          ],
+          "type": "string"
+         },
+         "recordingConfigurationArn": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "type": {
+          "enum": [
+           "BASIC",
+           "STANDARD",
+           "ADVANCED_SD",
+           "ADVANCED_HD"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "channel": {
+           "$ref": "#/components/schemas/Channel"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateChannel",
+    "tags": [
+     "Amazon Interactive Video Service"
+    ]
+   }
+  },
   "/UpdatePlaybackRestrictionPolicy": {
    "post": {
     "operationId": "ivsUpdatePlaybackRestrictionPolicy",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "ivs",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "ivs",
        "enum": [
         "ivs"
        ],
@@ -982,7 +2930,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Interactive Video Service API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Playback restriction policies and recording configurations are stored records: no channel, stream key, stream, stream session or recording exists, no ingest or playback endpoint is created, nothing is written to Amazon S3, and a recording configuration is ACTIVE at once. CreateChannel and the other channel and stream key operations are not bound because the official CreateChannel output carries a stream key, a secret the catalog never generates; ImportPlaybackKeyPair and the playback key pair operations are not bound because they store key material. GetStream, GetStreamSession, ListStreams, ListStreamSessions, StopStream, PutMetadata and the viewer session revocation operations return UnknownOperationException with HTTP 501. A recording configuration needs an S3 destination; the bucket is stored by name and is not looked up or written to, and an in-use configuration is never refused deletion because no channel can reference it. Rendition and thumbnail settings are stored without producing renditions or thumbnails. Update operations replace the supplied members whole; limits per Region are simulator limits, not AWS quotas. TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
+   "description": "Bounded simulator subset of the official Amazon Interactive Video Service API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Channels and stream keys are native: CreateChannel, GetChannel, BatchGetChannel, ListChannels, UpdateChannel, DeleteChannel, CreateStreamKey, GetStreamKey, BatchGetStreamKey, ListStreamKeys and DeleteStreamKey keep them in SQLite. CreateChannel stores the channel and its one stream key atomically and returns the key with its value, a random secret of the simulator's own form sk_\u003cregion\u003e_\u003c36 letters and digits\u003e (AWS documents no format). Defaults follow the CreateChannel reference: type STANDARD, latencyMode LOW, containerFormat TS, authorized and insecureIngest false, preset empty except HIGHER_BANDWIDTH_DELIVERY for ADVANCED_SD and ADVANCED_HD, recording and playback restriction ARNs empty. preset given for BASIC or STANDARD, multitrack input on a non-STANDARD channel, enabled multitrack input without policy and maximumResolution, or with a containerFormat other than FRAGMENTED_MP4 answer ValidationException. A named recording configuration or playback restriction policy must exist in the Region (ResourceNotFoundException); UpdateChannel replaces only the supplied members. No ingest, transcoding or playback server exists. Channels report no ingestEndpoint, playbackUrl or srt endpoint rather than AWS hostnames, and no stream ever goes live: GetStream, StopStream and PutMetadata on an existing channel answer ChannelNotBroadcasting (HTTP 404), GetStreamSession answers ResourceNotFoundException, and ListStreams and ListStreamSessions return empty lists. PutMetadata refuses metadata over the documented 1 KB first. Channel names, tags and stream-key tags are stored; tag keys starting with aws: in any letter case and control characters are refused with ValidationException, here and on the generic creates. Documented quotas from the IVS service quotas page: 5,000 channels per Region and 1 stream key per channel (ServiceQuotaExceededException, HTTP 402; delete the key to create another), 3 playback restriction policies and 20 recording configurations per Region. BatchGetChannel and BatchGetStreamKey take 1 to 50 ARNs and report unknown ones as ResourceNotFoundException entries in errors. ListChannels pages 1 to 100 (default 100) and refuses more than one filter with ConflictException, as documented; ListStreamKeys pages 1 to 50 (default 1). Tokens are bound to the operation, Region and filters. API call rate quotas are not enforced. Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource. Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. ImportPlaybackKeyPair and the playback key pair operations, BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole. TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
    "name": "Amazon Interactive Video Service"
   }
  ],

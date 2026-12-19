@@ -737,7 +737,7 @@
  {
   "model": "ivs",
   "official": 35,
-  "operations": 9,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "Amazon Interactive Video Service"
  },
@@ -877,7 +877,7 @@
  {
   "model": "mediaconnect",
   "official": 82,
-  "operations": 15,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaConnect"
  },
@@ -891,21 +891,21 @@
  {
   "model": "medialive",
   "official": 123,
-  "operations": 23,
+  "operations": 31,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaLive"
  },
  {
   "model": "mediapackage",
   "official": 19,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaPackage"
  },
  {
   "model": "mediapackage-vod",
   "official": 17,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaPackage VOD"
  },
@@ -1419,6 +1419,13 @@
   "operations": 21,
   "protocol": "json",
   "title": "Amazon WorkSpaces"
+ },
+ {
+  "model": "workspaces-instances",
+  "official": 13,
+  "operations": 12,
+  "protocol": "json",
+  "title": "Amazon WorkSpaces Instances (WorkSpaces Core Managed Instances)"
  },
  {
   "model": "workspaces-thin-client",

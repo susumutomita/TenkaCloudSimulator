@@ -14553,6 +14553,240 @@ REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# AWS Elemental MediaConnect flows, sources and outputs.
+BASE_MODELS.add('MediaConnectFlows')
+BASE_INVARIANTS['MediaConnectFlows'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'NeverStarted',
+    'ChildrenHaveLiveFlow',
+    'SourceBounds',
+    'OutputLimit',
+    'FlowQuota',
+    'PrimaryIsSource',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaConnectFlows'] = {
+    'RemoveOutputLosesOwner',
+    'GrantImplicitDeny',
+    'GrantExplicitDeny',
+    'CreateFlowSkipsDependentActions',
+    'DeleteFlowSkipsDependentActions',
+    'StartFlowServed',
+    'DeleteFlowKeepsChildren',
+    'RemoveLastSource',
+    'SkipSourceQuota',
+    'SkipOutputQuota',
+    'SkipFlowQuota',
+    'RemovePrimarySource',
+    'PrimaryFromAnotherFlow',
+    'DeleteFlowKeepsPrimary',
+    'AddOutputToPeerFlow',
+}
+REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'internal/aws/catalog/mediaconnect_flows.go',
+    'internal/aws/catalog/mediaconnect_flows_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mediaconnect.json',
+    'test/e2e/catalog_fixtures/mediaconnect.json',
+    'tools/console/src/mediaconnect-flows.jsx',
+    'tools/console/src/mediaconnect-flows.mjs',
+    'tools/console/test/mediaconnect-flows.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('MediaPackageOrigins')
+BASE_INVARIANTS['MediaPackageOrigins'] = {
+    'TypeOK',
+    'NoOrphanEndpoints',
+    'NoOrphanConfigurations',
+    'EndpointQuota',
+    'ConfigQuota',
+    'NoDRMStored',
+    'DeniedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaPackageOrigins'] = {
+    'DeleteChannelWithEndpoints',
+    'EndpointWithoutChannel',
+    'DeleteGroupWithConfigs',
+    'ConfigWithoutGroup',
+    'SkipEndpointQuota',
+    'SkipConfigQuota',
+    'StoreEndpointDRM',
+    'StoreConfigDRM',
+    'SkipCreateChannelAuthorization',
+    'SkipDeleteChannelAuthorization',
+    'SkipCreateEndpointAuthorization',
+    'SkipDeleteEndpointAuthorization',
+    'SkipCreateGroupAuthorization',
+    'SkipDeleteGroupAuthorization',
+    'SkipCreateConfigAuthorization',
+    'SkipDeleteConfigAuthorization',
+    'CreateChannelInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
+    'internal/aws/catalog/mediapackage_endpoints.go',
+    'internal/aws/catalog/mediapackage_endpoints_test.go',
+    'internal/aws/catalog/services_media.go',
+    'internal/aws/catalog/services_media_test.go',
+    'internal/aws/catalog/models/mediapackage.json',
+    'internal/aws/catalog/models/mediapackage-vod.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/mediapackage.json',
+    'test/e2e/catalog_fixtures/mediapackage-vod.json',
+    'test/e2e/mediapackage_origins.py',
+    'tools/console/src/mediapackage-origins.jsx',
+    'tools/console/src/mediapackage-origins.mjs',
+    'tools/console/test/mediapackage-origins.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('WorkspacesInstancesLifecycle')
+BASE_INVARIANTS['WorkspacesInstancesLifecycle'] = {
+    'TypeOK',
+    'Forward',
+    'QuotaHolds',
+    'AttachedToAllocated',
+    'DeviceUnique',
+    'DeletedDetached',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['WorkspacesInstancesLifecycle'] = {
+    'CreateWhenDenied',
+    'CreateDespiteTagDeny',
+    'CreateAfterFailedCommit',
+    'IgnoreLiveQuota',
+    'IgnoreAllocatingQuota',
+    'DeleteDeallocated',
+    'KeepVolumesOnDelete',
+    'AssociateToAllocating',
+    'ShareDevice',
+    'DeleteAssociatedVolume',
+    'DisassociateWhenDenied',
+    'DisassociateAnotherInstancesVolume',
+}
+REQUIRED_SOURCE_SCOPES['WorkspacesInstancesLifecycle'] = {
+    'internal/aws/catalog/workspaces_instances.go',
+    'internal/aws/catalog/workspaces_instances_test.go',
+    'internal/aws/catalog/models/workspaces-instances.json',
+    'test/e2e/catalog_fixtures/workspaces-instances.json',
+    'test/e2e/workspaces_instances_workflow.py',
+    'tools/console/src/workspaces-instances.jsx',
+    'tools/console/src/workspaces-instances.mjs',
+    'tools/console/test/workspaces-instances.test.mjs',
+}
+
+
+# IVS channels and stream keys: one key per channel, reference guard, refusal frame, authorized key deletion, never live.
+BASE_MODELS.add('IVSChannelStreamKeys')
+BASE_INVARIANTS['IVSChannelStreamKeys'] = {
+    'TypeOK',
+    'KeysBelongToChannels',
+    'OneKeyPerChannel',
+    'ReferencedRecordingExists',
+    'RefusalChangesNothing',
+    'OnlyAuthorizedKeysDeleted',
+    'NeverLive',
+}
+REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
+    'KeyForUnknownChannel',
+    'KeepKeysOfDeletedChannel',
+    'IgnoreKeyQuota',
+    'DeleteReferencedRecording',
+    'NameMissingRecording',
+    'CreateChannelDespiteDeny',
+    'CreateKeyDespiteDeny',
+    'DeleteReplacedKey',
+    'ReportLiveStream',
+}
+REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
+    'internal/aws/catalog/ivs_channels.go',
+    'internal/aws/catalog/ivs_channels_test.go',
+    'internal/aws/catalog/ivs_channels_faults_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ivs.json',
+    'test/e2e/catalog_fixtures/ivs.json',
+    'test/e2e/ivs_channels.py',
+    'tools/console/src/ivs-channels.jsx',
+    'tools/console/src/ivs-channels.mjs',
+    'tools/console/test/ivs-channels.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+
+# AWS Elemental MediaLive pull inputs, channel input attachments and schedules.
+BASE_MODELS.add('MediaLiveSchedule')
+BASE_INVARIANTS['MediaLiveSchedule'] = {
+    'TypeOK',
+    'AuthorizationGate',
+    'RefusalFrame',
+    'SingleAttachment',
+    'AttachmentsLocal',
+    'ClassPairing',
+    'FollowClosed',
+    'SwitchTargetsAttached',
+    'ScheduleWithChannel',
+    'ActionBound',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['MediaLiveSchedule'] = {
+    'IgnoreDenial',
+    'CommitRefusedRequest',
+    'AttachToTwoChannels',
+    'AttachAcrossRegions',
+    'PairAnyClass',
+    'DowngradeAttachedInput',
+    'DeleteFollowedAction',
+    'FollowMissingAction',
+    'SwitchToMissingAttachment',
+    'DropSwitchedAttachment',
+    'KeepScheduleOnChannelDelete',
+    'IgnoreActionLimit',
+    'DeleteForeignInput',
+    'UndocumentedChannelState',
+}
+REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
+    'internal/aws/catalog/medialive_inputs.go',
+    'internal/aws/catalog/medialive_schedule.go',
+    'internal/aws/catalog/medialive_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/medialive.json',
+    'test/e2e/catalog_fixtures/medialive.json',
+    'test/e2e/medialive_schedule.py',
+    'tools/console/src/medialive-schedule.jsx',
+    'tools/console/src/medialive-schedule.mjs',
+    'tools/console/test/medialive-schedule.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'formal/MediaLiveSchedule.tla',
+    'formal/MediaLiveSchedule.cfg',
+}
 BASE_MODELS.add('HealthImagingImports')
 BASE_INVARIANTS['HealthImagingImports'] = {
     'TypeOK',
