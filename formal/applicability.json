@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "5f7493b75a8d53003a539af1208b6b4d496d7b31",
+  "base_sha": "209adeac7d3d55881b1fa25a8c919e673ab1b736",
   "changes": [
     {
       "path": "internal/aws/catalog/appconfig.go",

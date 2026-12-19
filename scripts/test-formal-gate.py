@@ -3048,6 +3048,8 @@ class FormalGateTests(unittest.TestCase):
             'ForecastDatasetImports',
             'TwinMakerEntityGraph',
             'PushLocalSink',
+            'ConnectTaskContacts',
+            'KendraIndexDocuments',
         })
 
         for model in registry['models']:

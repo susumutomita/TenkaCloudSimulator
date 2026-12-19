@@ -13413,3 +13413,85 @@ REQUIRED_SOURCE_SCOPES['PushLocalSink'] = {
     'test/e2e/catalog_fixtures/pinpoint.json',
     'test/e2e/push_messaging.py',
 }
+BASE_MODELS.add('ConnectTaskContacts')
+BASE_INVARIANTS['ConnectTaskContacts'] = {
+    'TypeOK',
+    'ValidContentOnly',
+    'PublishedFlowOnly',
+    'QueueCapacity',
+    'FailedWriteFrame',
+    'StopOnlyActive',
+    'FlowEndsAtStart',
+}
+REQUIRED_MUTANTS['ConnectTaskContacts'] = {
+    'StartOnSavedFlow',
+    'IgnoreFlowDeny',
+    'IgnoreContactDeny',
+    'QueuePastCapacity',
+    'StopIgnoresDeny',
+    'StopExpiredTask',
+    'ExpireLate',
+    'StopRecordsFlowReason',
+    'PublishInvalidContent',
+}
+REQUIRED_SOURCE_SCOPES['ConnectTaskContacts'] = {
+    'internal/aws/catalog/connect_contacts.go',
+    'internal/aws/catalog/connect_flows.go',
+    'internal/aws/catalog/connect_contacts_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/connect.json',
+    'test/e2e/catalog_fixtures/connect.json',
+    'test/e2e/connect_tasks.py',
+    'tools/console/src/connect-tasks.jsx',
+    'tools/console/src/connect-tasks.mjs',
+    'tools/console/test/connect-tasks.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+# Amazon Kendra documents: authorized, valid, bounded ingestion, index cascade, isolation and exact query answers.
+BASE_MODELS.add('KendraIndexDocuments')
+BASE_INVARIANTS['KendraIndexDocuments'] = {
+    'TypeOK',
+    'QuotaBound',
+    'RefusedFrame',
+    'NoOrphanDocuments',
+    'IndexIsolation',
+    'QueryAnswersStored',
+}
+REQUIRED_MUTANTS['KendraIndexDocuments'] = {
+    'PutWithoutAuthorization',
+    'PutInvalidBatch',
+    'PutIntoMissingIndex',
+    'IgnoreQuota',
+    'DeleteWithoutAuthorization',
+    'DropIndexKeepsDocuments',
+    'DeleteFromEveryIndex',
+    'QueryWithoutAuthorization',
+    'QueryOtherIndex',
+    'QueryMissesDocuments',
+}
+REQUIRED_SOURCE_SCOPES['KendraIndexDocuments'] = {
+    'internal/aws/catalog/kendra_documents.go',
+    'internal/aws/catalog/kendra_search.go',
+    'internal/aws/catalog/kendra_test.go',
+    'internal/aws/catalog/kendra_boundaries_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/kendra.json',
+    'test/e2e/catalog_fixtures/kendra.json',
+    'test/e2e/kendra_documents.py',
+    'formal/KendraIndexDocuments.tla',
+    'formal/KendraIndexDocuments.cfg',
+    'internal/aws/catalog/kendra_faults_test.go',
+    'internal/aws/catalog/openapi_test.go',
+}

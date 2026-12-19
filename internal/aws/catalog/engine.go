@@ -656,6 +656,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "connect" {
+			if _, err := db.Exec(connectContactSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -718,6 +723,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == ngModel {
 			if _, err := db.Exec(ngSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "kendra" {
+			if _, err := db.Exec(kendraSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1561,7 +1571,7 @@ func accessDeniedIsBadRequest(model string) bool {
 	switch model {
 	// The IAM Identity Center API reference documents AccessDeniedException
 	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, fraudService, "keyspaces", fwModel, ssoModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, "kendra", fraudService, "keyspaces", fwModel, ssoModel:
 		return true
 	}
 	return false
