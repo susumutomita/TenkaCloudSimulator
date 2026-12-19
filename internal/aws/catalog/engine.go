@@ -171,6 +171,9 @@ type Config struct {
 	// BraketResult writes one Amazon Braket quantum task result file into the
 	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
 	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
+	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
+	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
+	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -783,6 +786,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["dms"] {
 		if _, err := db.Exec(dmsSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen[a2iModel] {
+		if _, err := db.Exec(a2iSchema); err != nil {
 			return nil, err
 		}
 	}

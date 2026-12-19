@@ -66,6 +66,8 @@ import {securityLakeOperations} from './security-lake.mjs';
 import DmsReplication from './dms-replication.jsx';
 import {dmsOperations} from './dms-replication.mjs';
 import StorageGatewayPanel from './storagegateway.jsx';
+import A2IHumanLoops from './a2i-human-loops.jsx';
+import {a2iOperations} from './a2i-human-loops.mjs';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import ElastiCacheCaches from './elasticache-caches.jsx';
@@ -1165,7 +1167,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
     <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
-    <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
+    <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='sagemaker-a2i-runtime' && a2iOperations.every(op=>service.operations.includes(op)) ?
+    <A2IHumanLoops key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
     <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='efs' && ['DescribeFileSystems','DescribeAccessPoints','DescribeMountTargets'].every(op=>service.operations.includes(op)) ?
     <EFSFileSystems key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
     <FlinkApplications key={region} region={region} request={request} t={t}/> : devopsGuruPanel(service) ?

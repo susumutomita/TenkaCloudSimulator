@@ -3053,6 +3053,7 @@ class FormalGateTests(unittest.TestCase):
             'LexDialogLifecycle',
             'IoTWirelessUplinkRouting',
             'DeviceFarmDevicePools',
+            'A2IHumanLoops',
         })
 
         for model in registry['models']:
