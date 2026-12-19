@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
+  "base_sha": "46b68f37c6d750e10868500f104fb3041c7f6bf3",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "77ffb5f9e25d0a79a088e3c13b865e970cf42f63d03c23b80e6f73d110958b31",
+      "sha256": "46874a973d30ac83e58e7e6f6ccb4545d016b6acc9a75e2f60fa239dc583c930",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Augmented AI console test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "9516dbae25e21321fe415a2ddad051916f270043d3032beed0b87517ecd28680",
+      "sha256": "5331be5c9ce85362019d0fe5475f1b419d91140d13b18fa364068a9334399f8b",
       "disposition": "documentation",
       "reason": "Adds one line linking the Amazon Augmented AI document.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f399611dc805b73f41cad67d7a83bf8006460a2fa41ec49b357c090bddba724d",
+      "sha256": "69e832447ac8c8be7abef44517546708cc0d6596ce1e0b4815e7c935b4ab792f",
       "disposition": "documentation",
       "reason": "Regenerated service table for the new Amazon Augmented AI Runtime service and the edited SageMaker bound.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "19f0a865547d42ec0f0e1ba365784531f2a73698bc74bb466edbd0b8c77007c1",
+      "sha256": "6bfe4c2359a8a2b0660fc4af81a95473b8424c2229ba528bb9415e28e18ca3e5",
       "disposition": "documentation",
       "reason": "Adds the Japanese design paragraph for Amazon Augmented AI human loops.",
       "models": []
@@ -91,7 +91,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "a5788dda9dfb88b06075f045403f520a183a44f3c76fb234133fbb7919dce398",
+      "sha256": "f0ea7eebf43cbd86091e2f410f1ec82f6264064cdac169618fa1bf2c6e39106c",
       "disposition": "formal-infrastructure",
       "reason": "Registers the A2IHumanLoops model with its properties, limits, source scope and fourteen mutants.",
       "models": []
@@ -202,7 +202,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "f57401a55c410058f9174b18c404f2e2f2f580c8cc467745ffd05fb5eff7ef8d",
+      "sha256": "90dbead7d9dfc55ff7e2e5ca38b8283ea0d54c14a0e144a24a9312d7d06ffda5",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -1328,7 +1328,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "43d3599e6fc392419886efd5067e98ede670c455efd5719d3a4a897157a4a4c9",
+      "sha256": "fb1b944a5f668cc0e52754af7e3c1988d2a546914023d9eddda78c93345e242c",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -2238,7 +2238,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "0e4c50281d5e0982e02475c2c3454973b80d9f9509e5f43561cb789f6920e178",
+      "sha256": "1ddf1525bbe0b70dd3a3d83e96c590283805e18e909aedbda8889e186ac28684",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -3123,7 +3123,7 @@
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "c6f74e56290d771ac765c9b437990ada2e612eed2273cb72695377c0725dbb7b",
+      "sha256": "dc013540dd5310e0ef7f8d8e2abc285f20594af09ad2114fec252a7b13a1683c",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -3425,7 +3425,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "545d7fb9f63e7916321c3e93e6d8e7e0d2b84872b8952c37222e611185a90647",
+      "sha256": "176280a07d0c1dbd54a56b2ee27b825a44b8a98b17f027abb9f9e73bd395722c",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -3562,7 +3562,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "2e57a7bb808a41e463cb6d9eec66795862dc881589854aae528065be7d89b126",
+      "sha256": "92272c246d39a54f9d024e08af286e5a3913670f676eb523ecd4ad62234ca5dd",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -3837,7 +3837,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "cdf0eb994488dff876ab0d8c4e7da165af39f34144ebf333d3804f9b3321f7e1",
+      "sha256": "343d718480ed341a58f0ef39dd8c28774409bb69663d8315b70cc6f5cd86f4e8",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -5297,7 +5297,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "2a50aa0cd93f08b88eb256e9bdc9c42e23eb4f7c07c620ac8711262eb4436c96",
+      "sha256": "2d6a2454ff8d4aa4addd77e9bd1bdef1bad537c8b842c39d5ce3491dda00c313",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -6767,14 +6767,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "dec8a0c9dafe061d7724b65215b996901ca711a13c81d5a6d3a2f395489c362b",
+      "sha256": "0fde4a2a1c60e515980b0f5260d5ec6dd7df08dec457961d28ce598f706377d2",
       "disposition": "formal-infrastructure",
       "reason": "Registers the A2IHumanLoops base invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "6029d04f273105bf519ad4bec0fa988d02af8a8d295c37fd7adbed69ea363829",
+      "sha256": "84f845c75d64c8ced4cbf4140019bf5e81c83af9fa25644927c0c87f4a7dbc39",
       "disposition": "formal-infrastructure",
       "reason": "Adds A2IHumanLoops to the expected registry ids.",
       "models": []
@@ -6833,7 +6833,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "4c32d8f2d1ed48fb786a893de5c16717744499424f47c565cc8a030303e8a918",
+      "sha256": "6d019dcb467b09e40019d769e9f85e64cb52a6a98be93ac9afb2c3c2be49530f",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -7574,7 +7574,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "66ca49318d74cc3200025fed8b9d7c115d6ec1ecebe4840afd540c8cc6471571",
+      "sha256": "f6a2c88be96871c571776263f9d049f0461a9f70f09f02d4f2178bff8cf451a3",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -8367,7 +8367,7 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "a6623664c84b8d5e19887c03c6bfac842cbf525c9bc7c18a93afba3997aeba77",
+      "sha256": "d5a03be0d97a81a49a36e8025c4cdff0e5b7b72a141bd97c481b1a7e658f59dd",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [
@@ -8433,7 +8433,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "4c9849537438648c39172095d74680384e0fe33c18365a56c59b8f8b02520515",
+      "sha256": "06cc1695ab158bdefb351becc809aa26bc45c2370078838d281bf6a115dbfc12",
       "disposition": "modeled",
       "reason": "#161: Implements, binds, tests, generates or presents the Amazon Augmented AI human loops (start, describe, list, stop, delete), the SageMaker flow definition checks they depend on and the operator synthetic reviewer completion whose lifecycle A2IHumanLoops checks; the wire, SQLite, S3 key layout, IAM and output bridge evaluation, Region isolation and console are covered by native, bridge, server, fixture, SDK script and console tests.",
       "models": [

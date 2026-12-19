@@ -3,13 +3,26 @@
  "steps": [
   {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "NOT_SUBSCRIBED"}},
   {"op": "put_account_settings", "args": {"notificationSubscriptionStatus": "SUBSCRIBED"}, "expect": {"accountSettings.notificationSubscriptionStatus": "SUBSCRIBED"}},
-  {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "SUBSCRIBED"}}
+  {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "SUBSCRIBED"}},
+  {"op": "list_reports", "args": {"maxResults": 2}, "expect": {"reports#count": 2, "reports[0].id": "report-AAAAAAAAAAAAAAAA", "reports[0].arn": "arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:3", "reports[0].state": "PUBLISHED", "reports[1].id": "report-BBBBBBBBBBBBBBBB"}, "save": {"next": "nextToken"}},
+  {"op": "list_reports", "args": {"maxResults": 2, "nextToken": "${next}"}, "expect": {"reports#count": 1, "reports[0].id": "report-CCCCCCCCCCCCCCCC"}},
+  {"op": "get_report_metadata", "args": {"reportId": "report-AAAAAAAAAAAAAAAA"}, "expect": {"reportDetails.version": 3, "reportDetails.category": "Training", "reportDetails.acceptanceType": "EXPLICIT"}},
+  {"op": "get_report_metadata", "args": {"reportId": "report-AAAAAAAAAAAAAAAA", "reportVersion": 2}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_report_metadata", "args": {"reportId": "report-ZZZZZZZZZZZZZZZZ"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_customer_agreements", "args": {"maxResults": 5}, "expect": {"customerAgreements#count": 1, "customerAgreements[0].id": "customer-agreement-0000000000000001", "customerAgreements[0].state": "ACTIVE", "customerAgreements[0].awsAccountId": "000000000000"}},
+  {"op": "list_reports", "args": {"nextToken": "not-a-token"}, "error": "ValidationException", "status": 400},
+  {"op": "get_term_for_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA", "termToken": "token"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
-  {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "NOT_SUBSCRIBED"}}
+  {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "NOT_SUBSCRIBED"}},
+  {"op": "list_reports", "args": {}, "expect": {"reports#count": 0}},
+  {"op": "list_customer_agreements", "args": {}, "expect": {"customerAgreements#count": 0}},
+  {"op": "get_report_metadata", "args": {"reportId": "report-AAAAAAAAAAAAAAAA"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "after_restart": [
-  {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "SUBSCRIBED"}}
+  {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "SUBSCRIBED"}},
+  {"op": "list_reports", "args": {"maxResults": 2, "nextToken": "${next}"}, "expect": {"reports#count": 1, "reports[0].id": "report-CCCCCCCCCCCCCCCC"}}
  ],
  "cleanup": [
   {"op": "put_account_settings", "args": {"notificationSubscriptionStatus": "NOT_SUBSCRIBED"}}

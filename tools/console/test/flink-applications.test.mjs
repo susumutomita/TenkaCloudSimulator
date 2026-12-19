@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {createInput, deleteApplication, errorMessage, flinkCall, flinkOperations, flinkPages, flinkRuntimes, flinkPanel, readBody, updateRole, validApplicationName, validRole} from '../src/flink-applications.mjs';
+import {createInput, deleteApplication, errorMessage, flinkCall, flinkOperations, flinkPages, flinkRuntimes, flinkPanel, readBody, updateRole, updateRuntime, upgradeTargets, validApplicationName, validRole} from '../src/flink-applications.mjs';
 
 // A fake request that records calls and answers from a script.
 function fake(answers) {
@@ -203,4 +203,39 @@ test('a stored SQL application shows no versions and no error alert, also after 
   assert.deepEqual(ui.alerts(), []);
   assert.equal(ui.versions(), 'Versions of stream: 1');
   assert.deepEqual(sent.splice(0), ['ListApplicationVersions stream']);
+});
+
+test('upgrade targets are the other Flink runtimes; Studio and SQL applications have none', () => {
+  assert.deepEqual(upgradeTargets('FLINK-1_15'), ['FLINK-1_20', 'FLINK-1_19', 'FLINK-1_18', 'FLINK-1_13']);
+  for (const target of upgradeTargets('FLINK-1_20')) assert.match(target, /^FLINK-/);
+  for (const closed of ['FLINK-1_6', 'FLINK-1_8', 'FLINK-1_11']) assert.equal(upgradeTargets('FLINK-1_20').includes(closed), false, closed);
+  for (const from of ['ZEPPELIN-FLINK-3_0', 'SQL-1_0', '', undefined]) assert.deepEqual(upgradeTargets(from), [], String(from));
+});
+
+test('an upgrade reads the current version and runtime and sends RuntimeEnvironmentUpdate', async () => {
+  const {request, calls} = fake({
+    DescribeApplication: () => ({body: {ApplicationDetail: {ApplicationName: 'app', ApplicationVersionId: 4, RuntimeEnvironment: 'FLINK-1_15'}}}),
+    UpdateApplication: input => ({body: {ApplicationDetail: {ApplicationName: 'app', ApplicationVersionId: input.CurrentApplicationVersionId + 1, RuntimeEnvironment: input.RuntimeEnvironmentUpdate}}}),
+  });
+  const detail = await updateRuntime(request, 'us-east-1', 'app', 'FLINK-1_20');
+  assert.equal(detail.RuntimeEnvironment, 'FLINK-1_20');
+  assert.deepEqual(calls.map(call => call.operation), ['DescribeApplication', 'UpdateApplication']);
+  assert.deepEqual(calls[1].input, {ApplicationName: 'app', CurrentApplicationVersionId: 4, RuntimeEnvironmentUpdate: 'FLINK-1_20'});
+  await assert.rejects(updateRuntime(request, 'us-east-1', 'app', 'FLINK-1_15'), /cannot be upgraded/);
+  await assert.rejects(updateRuntime(request, 'us-east-1', 'app', 'ZEPPELIN-FLINK-3_0'), /cannot be upgraded/);
+  await assert.rejects(updateRuntime(request, 'us-east-1', 'a b', 'FLINK-1_20'), /Invalid application name/);
+  assert.equal(calls.filter(call => call.operation === 'UpdateApplication').length, 1);
+});
+
+test('an upgrade of a Studio application is not sent, and an API refusal is reported', async () => {
+  const studio = fake({DescribeApplication: () => ({body: {ApplicationDetail: {ApplicationName: 'nb', ApplicationVersionId: 1, RuntimeEnvironment: 'ZEPPELIN-FLINK-3_0'}}})});
+  await assert.rejects(updateRuntime(studio.request, 'us-east-1', 'nb', 'FLINK-1_20'), /cannot be upgraded/);
+  assert.deepEqual(studio.calls.map(call => call.operation), ['DescribeApplication']);
+  const refused = fake({
+    DescribeApplication: () => ({body: {ApplicationDetail: {ApplicationName: 'app', ApplicationVersionId: 2, RuntimeEnvironment: 'FLINK-1_18'}}}),
+    UpdateApplication: () => ({status: 400, body: {__type: 'ConcurrentModificationException', message: 'CurrentApplicationVersionId 2 is not the current version 3 of the application.'}}),
+  });
+  await assert.rejects(updateRuntime(refused.request, 'us-east-1', 'app', 'FLINK-1_20'), /not the current version/);
+  const other = fake({DescribeApplication: () => ({body: {ApplicationDetail: {ApplicationName: 'other', ApplicationVersionId: 2, RuntimeEnvironment: 'FLINK-1_18'}}})});
+  await assert.rejects(updateRuntime(other.request, 'us-east-1', 'app', 'FLINK-1_20'), /Invalid application detail/);
 });
