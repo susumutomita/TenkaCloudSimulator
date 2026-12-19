@@ -51,6 +51,8 @@ type request struct {
 	ancestorRow *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
+	// docdbErr records a DocumentDB record whose lifecycle could not be read.
+	docdbErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -112,6 +114,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == personalizeModel {
+		if err := q.personalizeDependents(); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err
@@ -133,6 +140,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
 		return q.sarApplication()
+	}
+	if q.b.spec.Model == "rds" {
+		return q.docdbExecute()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -495,6 +505,11 @@ func (q *request) authorize(resource string) error {
 	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
+	if q.b.spec.Model == "fis" {
+		if err := q.fisAuthorizeActions(); err != nil {
+			return err
+		}
+	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
@@ -503,6 +518,9 @@ func (q *request) authorize(resource string) error {
 	}
 	if q.b.spec.Model == erModel && (q.op.Name == "CreateMatchingWorkflow" || q.op.Name == "UpdateMatchingWorkflow") {
 		return q.authorizeAction("iam:PassRole", erText(q.input["roleArn"]))
+	}
+	if q.b.spec.Model == "fis" {
+		return q.fisPassRole()
 	}
 	return nil
 }
@@ -1057,8 +1075,8 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 			tags = q.tagsFrom(inputShape.Members[tagsMember].Shape, value)
 		}
 	}
-	if len(tags) > maxTagsPerResource {
-		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(tags) > q.tagLimit() {
+		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	r := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, Parent: parentID(parent), ID: id, Name: name, Tags: tags}
 	r.ARN = q.formatARN(res, id, name, parent)
@@ -1251,6 +1269,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+		return nil, err
+	}
+	if err := q.docdbCreating(tx, r); err != nil {
 		return nil, err
 	}
 	if videoTime != 0 {
@@ -1544,6 +1565,9 @@ func (q *request) update() (map[string]any, error) {
 			return err
 		}
 		if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+			return err
+		}
+		if err := q.docdbUpdating(tx, r); err != nil {
 			return err
 		}
 		if r.Seq == 0 {
@@ -2107,6 +2131,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == "rds" {
+		q.docdbView(res, r, doc)
+	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
 	}
@@ -2132,6 +2159,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
 		q.lmDecorate(r.ARN, doc)
+	}
+	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
+		q.cgpDecorate(r.ARN, doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
@@ -2248,6 +2278,9 @@ func (q *request) tagged() (row, error) {
 			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 		}
 	}
+	if q.b.spec.Model == "fis" && fisRetired(found, q.now()) {
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
 		var gone bool
 		if err := q.e.store.db.QueryRow("SELECT "+appRunnerDeleted+" FROM aws_catalog_resources WHERE arn=?", q.appRunnerDeletedBefore(), found.ARN).Scan(&gone); err != nil {
@@ -2275,6 +2308,15 @@ func parentAlive(tx *sql.Tx, parent *row) error {
 	return nil
 }
 
+// tagLimit is the per-resource tag limit: the simulator's 50, or the TagMap
+// maximum of the official model for a service that serves it (Clean Rooms).
+func (q *request) tagLimit() int {
+	if q.b.spec.Model == crService {
+		return crTagLimit
+	}
+	return maxTagsPerResource
+}
+
 func (q *request) tag() (map[string]any, error) {
 	r, err := q.tagged()
 	if err != nil {
@@ -2300,8 +2342,8 @@ func (q *request) tag() (map[string]any, error) {
 			return nil, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 	}
-	if len(r.Tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(r.Tags) > q.tagLimit() {
+		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	if err := q.retireOwnedPrivateRDS(r); err != nil {
 		return nil, err

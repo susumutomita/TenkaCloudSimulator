@@ -177,7 +177,7 @@
  {
   "model": "braket",
   "official": 17,
-  "operations": 7,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Braket"
  },
@@ -226,7 +226,7 @@
  {
   "model": "cleanrooms",
   "official": 87,
-  "operations": 13,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS Clean Rooms"
  },
@@ -310,7 +310,7 @@
  {
   "model": "codeguruprofiler",
   "official": 23,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon CodeGuru Profiler"
  },
@@ -324,7 +324,7 @@
  {
   "model": "comprehend",
   "official": 85,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "Amazon Comprehend"
  },
@@ -457,7 +457,7 @@
  {
   "model": "dms",
   "official": 119,
-  "operations": 20,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS Database Migration Service"
  },
@@ -569,7 +569,7 @@
  {
   "model": "fis",
   "official": 26,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Fault Injection Service"
  },
@@ -828,7 +828,7 @@
  {
   "model": "location",
   "official": 60,
-  "operations": 28,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "Amazon Location Service"
  },
@@ -952,6 +952,13 @@
   "title": "Amazon Managed Workflows for Apache Airflow"
  },
  {
+  "model": "neptune-graph",
+  "official": 34,
+  "operations": 18,
+  "protocol": "rest-json",
+  "title": "Amazon Neptune Analytics"
+ },
+ {
   "model": "network-firewall",
   "official": 79,
   "operations": 18,
@@ -989,7 +996,7 @@
  {
   "model": "opensearch",
   "official": 82,
-  "operations": 4,
+  "operations": 8,
   "protocol": "rest-json",
   "title": "Amazon OpenSearch Service"
  },
@@ -1003,7 +1010,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 16,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },
@@ -1031,9 +1038,16 @@
  {
   "model": "personalize",
   "official": 71,
-  "operations": 20,
+  "operations": 35,
   "protocol": "json",
   "title": "Amazon Personalize"
+ },
+ {
+  "model": "personalize-runtime",
+  "official": 3,
+  "operations": 1,
+  "protocol": "rest-json",
+  "title": "Amazon Personalize Runtime"
  },
  {
   "model": "pinpoint",
@@ -1087,7 +1101,7 @@
  {
   "model": "rds",
   "official": 163,
-  "operations": 24,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon Relational Database Service"
  },
@@ -1185,7 +1199,7 @@
  {
   "model": "securitylake",
   "official": 31,
-  "operations": 4,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Security Lake"
  },
@@ -1269,7 +1283,7 @@
  {
   "model": "storagegateway",
   "official": 96,
-  "operations": 6,
+  "operations": 27,
   "protocol": "json",
   "title": "AWS Storage Gateway"
  },

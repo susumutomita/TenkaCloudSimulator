@@ -152,7 +152,7 @@ func acCompileSchema(text string) (*acSchema, error) {
 	if _, err := expand(root); err != nil {
 		return nil, err
 	}
-	for _, name := range sortedKeys(c.definitions) {
+	for _, name := range acSortedKeys(c.definitions) {
 		if _, err := expand(c.definitions[name]); err != nil {
 			return nil, err
 		}
@@ -324,7 +324,7 @@ func (c *acCompiler) compile(raw any, at string, depth int) (*acSchema, error) {
 	return s, nil
 }
 
-func sortedKeys(m map[string]*acSchema) []string {
+func acSortedKeys(m map[string]*acSchema) []string {
 	keys := make([]string, 0, len(m))
 	for key := range m {
 		keys = append(keys, key)
