@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "e0fd12ec2db6f2809f3be69305e35f756d269992",
+  "base_sha": "620169ae0811854b21227c64bc7719f5ab7f7879",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "be1b5f42c2ac251c9475fccfbfcbe9df27659fb76fde5846805306c3b3a88339",
+      "sha256": "3852d650b236d7f548f6b146cec277b1e825ea7310db377a74a7f02bec1ae97e",
       "disposition": "formal-infrastructure",
       "reason": "#129: appends tools/console/test/odb-clusters.test.mjs to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "6d4c8847b8f0fbf4ce9a76e9cdc4a78bdd9c2f6b920547b4a69de7f2a270c121",
+      "sha256": "1f67710ec3e40b112856acd07bb951a875d23a20730db9b9e7b3f3a4a5514ddc",
       "disposition": "documentation",
       "reason": "#129: one bullet for Oracle Database@AWS linking docs/aws-oracle-database.md.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "bf18b2c92474b67b136c1c5a7724118a8e0cc68fd6fe3f99c37b943a49ac4129",
+      "sha256": "c4c2e7b38576137f3c9ca775d5745113d5aa2f3c498daebe49ace94cc3e85b5b",
       "disposition": "documentation",
       "reason": "#129: regenerated service table with the new ODB operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "db768846950fd388392deafd2dfde02f24211006298525c1e6d3106f6a7e6e41",
+      "sha256": "ca002ac41c8845a8da26e67459955b0338e37b1b4500e2f98aae964e9491d1b7",
       "disposition": "documentation",
       "reason": "#129: one Japanese paragraph on the Oracle Database@AWS FAILED-only lifecycle.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "db0eabf18a7ee618d3647807cb3b22368f63c6ac9d706333c025015294ed0148",
+      "sha256": "dbe44211a95f083080677ed78ca002c17892f305708282e55f61400b3e0b649f",
       "disposition": "formal-infrastructure",
       "reason": "#129: registers OdbClusterLifecycle with its properties, limits, source scope and nine mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "3441f4639a816542914c95884c598bbb77f52751c9b55ae85bd9ba6541055b58",
+      "sha256": "534439b9ab4e04f203f5823968c5f3462e57e122a94d094145c98f244af8fe3b",
       "disposition": "modeled",
       "reason": "#129: adds odb to the models whose API reference documents AccessDeniedException as HTTP 400.",
       "models": [
@@ -1381,7 +1381,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "1664f442a9df7072780817947e966c973a915e9267f48a0a149519d64236535c",
+      "sha256": "78e8ccf1a768fca30729e83c4b093cbd8824f1378209530217031c0d571ba937",
       "disposition": "modeled",
       "reason": "#129: the expected list of models with a 400 denial now includes odb.",
       "models": [
@@ -1403,7 +1403,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "c2149845b64ebcbed25775baf4825aa1ccdd381ec2df26f3b874976e631d2317",
+      "sha256": "34decc9efd0837d89ea4b39632e136f6862e77980a5d2eab9afd433a43b083ed",
       "disposition": "modeled",
       "reason": "#129: adds odb to the models whose modeled error members are written, with the same reason default as EVS.",
       "models": [
@@ -1481,7 +1481,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "cd6974bbcebcef1ada0470707d0128483594bffed8ef9d048eef8adef93940a2",
+      "sha256": "463c740238ac56e981f8443ce3684449df5c8d9861bc2f39fff551ad6b0bced1",
       "disposition": "modeled",
       "reason": "#129: regenerated selection with the eight VM cluster operations.",
       "models": [
@@ -2510,7 +2510,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "576cf886fcc56e3f3c83f93ee9d9a38eee27c73279193c00f6729cf043f6cc37",
+      "sha256": "f4addbdc9dbdd84cc82def930f1e1eaab27ef2a985921a301c75db031869a8e2",
       "disposition": "modeled",
       "reason": "#129: routes odb requests through odbErrorFields so refusals carry their modeled members; no other service changes.",
       "models": [
@@ -3433,7 +3433,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data.go",
-      "sha256": "746d125fbbfcb473bb7aa14d0d5c39d864da7f2871544224161768a60bca5098",
+      "sha256": "6d01058c8a8779ed25f3b1c1e665578623bcd26320a41d481ce025d00b3dd085",
       "disposition": "modeled",
       "reason": "#129: binds the VM cluster operations, FAILED generation and legacy status projection, TagOnCreate, documented page size, subnet size and display name checks, in-use deletes and new Bounds.",
       "models": [
@@ -3561,7 +3561,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "a742fef056d8188e7d58cc2ebe66ae5b72a1b8021861a49f5eaa09bcbf8bcc46",
+      "sha256": "76eb033f8c535d6ba361353764ba41c325a01bb55b880740b759b3337d5eb54c",
       "disposition": "modeled",
       "reason": "#129: regenerated API reference index.",
       "models": [
@@ -3842,7 +3842,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "61d54fb81c984bfcb638d8ccbf9e8bef4297c33c4a853a606dadde4bb558d3b1",
+      "sha256": "79c8a8d8f59d36c40016dd469237b257113493027c10cab5adba10d686177aa7",
       "disposition": "modeled",
       "reason": "#129: regenerated console bundle with the VM cluster panel.",
       "models": [
@@ -5361,14 +5361,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "3a94cbcc2ed8a60af742f2f647d3f65d10c4272b8952a1d8e05a9440a1469389",
+      "sha256": "13e2c8cf677279883972966eb9e909d5e12f1c0c059a8c0c960761fe75f1b5a0",
       "disposition": "formal-infrastructure",
       "reason": "#129: appends the base invariants, required mutants and source scope of OdbClusterLifecycle.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "a7cf24f821adbd7183bcceabefd6d2a9063bc2abd781ea395fcf195efcdc4587",
+      "sha256": "43d225e0f58cf71704506e966a83ce6d169d2636e01a79d634a5bb736a92a4a6",
       "disposition": "formal-infrastructure",
       "reason": "#129: adds OdbClusterLifecycle to the expected registry ids.",
       "models": []
@@ -5419,7 +5419,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "384b039343cdce5f7807a8435c0cd07faa7c88d7e3507ddbb45e47644673f026",
+      "sha256": "596bf02e74748ff3a413519a6b93914a1fadc650d6586cb79bd54265f05ef515",
       "disposition": "modeled",
       "reason": "#129: regenerated bundle digests.",
       "models": [
@@ -6209,7 +6209,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c0a690f619a85c9d252a4eab5e1c200ae4f9c0e7774f4526bb176339314fa648",
+      "sha256": "21405eb20fdd9158e3b4f7d2de526423c5e754ddfca10e6be463f4c2c195ae42",
       "disposition": "modeled",
       "reason": "#129: regenerated bundle inputs including the VM cluster panel sources.",
       "models": [
@@ -6999,7 +6999,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ddbfb0e3975a026ccadb1dc12a3c5cad5e9faa571e2bca535fd65c03060686ca",
+      "sha256": "625ff86730f4e2d211c50eb5477d9256fbf78a53447e97d50bfc8cb585bfbc24",
       "disposition": "modeled",
       "reason": "#129: registers the Oracle Database@AWS VM cluster panel.",
       "models": [
