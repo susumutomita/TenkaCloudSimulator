@@ -926,7 +926,7 @@
  {
   "model": "medical-imaging",
   "official": 18,
-  "operations": 7,
+  "operations": 16,
   "protocol": "rest-json",
   "title": "AWS HealthImaging"
  },

@@ -76,6 +76,8 @@ type Config struct {
 	// GameLiftStreamsContent finds a GameLift Streams application's
 	// executable in the local S3 store inside the create transaction.
 	GameLiftStreamsContent GameLiftStreamsContent
+	// MedicalImagingS3 is the trusted local S3 and IAM bridge for HealthImaging import jobs.
+	MedicalImagingS3 *MedicalImagingObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -762,6 +764,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == miModel {
+			if _, err := db.Exec(miSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == evsModel {
 			if _, err := db.Exec(evsSchema); err != nil {
 				return nil, err
@@ -1388,6 +1395,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
+			}
+			if b.spec.Model == miModel && !miRegions[region] {
+				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
 			}
 			return region, nil
 		}

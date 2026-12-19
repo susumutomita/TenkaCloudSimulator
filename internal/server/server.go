@@ -228,6 +228,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.CodePipelineS3 = aws.LocalCodePipelineS3
 	catalogConfig.ForecastS3 = aws.LocalForecastS3
 	catalogConfig.GameLiftStreamsContent = aws.LocalGameLiftStreamsContent
+	catalogConfig.MedicalImagingS3 = aws.LocalMedicalImagingS3
 	if options.FirehoseS3Delivery {
 		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
 	}

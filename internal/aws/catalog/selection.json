@@ -2627,11 +2627,20 @@
   "medical-imaging": [
     "CreateDatastore",
     "DeleteDatastore",
+    "DeleteImageSet",
+    "GetDICOMImportJob",
     "GetDatastore",
+    "GetImageSet",
+    "GetImageSetMetadata",
+    "ListDICOMImportJobs",
     "ListDatastores",
+    "ListImageSetVersions",
     "ListTagsForResource",
+    "SearchImageSets",
+    "StartDICOMImportJob",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateImageSetMetadata"
   ],
   "memorydb": [
     "CreateACL",

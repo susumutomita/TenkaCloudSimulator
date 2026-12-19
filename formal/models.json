@@ -73290,6 +73290,179 @@
           "expect_invariant": "TypeOK"
         }
       ]
+    },
+    {
+      "id": "HealthImagingImports",
+      "model": "formal/HealthImagingImports.tla",
+      "config": "formal/HealthImagingImports.cfg",
+      "bounds": "One data store that is CREATING, ACTIVE or DELETED, two import jobs under two client tokens, an image set limit of one over two image set IDs with at most three versions each, imports that fail or complete by creating a primary or non-primary image set or adding a version to a primary one, metadata updates with any latestVersionId, protected attributes with and without force, reverts to any version, image set deletion and data store deletion.",
+      "properties": [
+        "TypeOK",
+        "DeletedDatastoreEmpty",
+        "ImageSetsNeedActive",
+        "ImageSetLimit",
+        "LiveHasVersions",
+        "FailedImportLeavesNothing",
+        "ResultsOnlyFromCompleted",
+        "TokenOneJob",
+        "OptimisticVersions",
+        "ProtectedNeedsForce",
+        "NonPrimaryImportedOnce",
+        "RevertCopiesTarget"
+      ],
+      "limits": "The finite model checks that imports run only on an ACTIVE data store and that a failed job leaves no image set version and no result files, that a client token names one job, the image set limit, that every version is based on the latest one (a stale latestVersionId is refused), that a protected attribute of a non-primary image set changes only with force, that later imports reach only primary image sets, that a revert copies the named version, that a deleted image set keeps no versions and that a data store is deleted only without image sets. It abstracts DICOM parsing and grouping, metadata contents, search, the S3 and IAM bridges, the token lifetime and purge, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/medicalimaging.go",
+        "internal/aws/catalog/medicalimaging_imagesets.go",
+        "internal/aws/catalog/medicalimaging_dicom.go",
+        "internal/aws/catalog/medicalimaging_dicom_test.go",
+        "internal/aws/catalog/medicalimaging_test.go",
+        "internal/aws/catalog/services_health.go",
+        "internal/aws/catalog/services_health_test.go",
+        "internal/aws/catalog/models/medical-imaging.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/medicalimaging_s3.go",
+        "internal/aws/medicalimaging_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/medical-imaging.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/healthimaging_import.py",
+        "tools/console/src/medicalimaging-imagesets.jsx",
+        "tools/console/src/medicalimaging-imagesets.mjs",
+        "tools/console/test/medicalimaging-imagesets.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/HealthImagingImports.tla",
+        "formal/HealthImagingImports.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ImportIntoCreatingDatastore",
+          "edits": [
+            {
+              "old": "  /\\ ds=\"ACTIVE\"\n  /\\ token[t]=0",
+              "new": "  /\\ ds#\"DELETED\"\n  /\\ token[t]=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImageSetsNeedActive"
+        },
+        {
+          "id": "IgnoreClientToken",
+          "edits": [
+            {
+              "old": "  /\\ token[t]=0\n",
+              "new": "  /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOneJob"
+        },
+        {
+          "id": "KeepFailedImport",
+          "edits": [
+            {
+              "old": "jobs'=[jobs EXCEPT ![j]=\"COMPLETED\"]",
+              "new": "jobs'=[jobs EXCEPT ![j]=\"FAILED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportLeavesNothing"
+        },
+        {
+          "id": "FailedJobWritesResults",
+          "edits": [
+            {
+              "old": "UNCHANGED <<live,primary,history,wrote>>",
+              "new": "wrote'=wrote \\cup {j} /\\ UNCHANGED <<live,primary,history>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultsOnlyFromCompleted"
+        },
+        {
+          "id": "ExceedImageSetLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(live) < MaxSets",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImageSetLimit"
+        },
+        {
+          "id": "AppendToNonPrimary",
+          "edits": [
+            {
+              "old": "                 /\\ primary[s]\n",
+              "new": "                 /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NonPrimaryImportedOnce"
+        },
+        {
+          "id": "AcceptStaleVersion",
+          "edits": [
+            {
+              "old": "  /\\ latest = Len(history[s])\n  /\\ (prot",
+              "new": "  /\\ latest <= Len(history[s])\n  /\\ (prot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OptimisticVersions"
+        },
+        {
+          "id": "EditProtectedWithoutForce",
+          "edits": [
+            {
+              "old": "(prot /\\ ~primary[s]) => force",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedNeedsForce"
+        },
+        {
+          "id": "RevertCopiesLatest",
+          "edits": [
+            {
+              "old": "content|->history[s][v].content",
+              "new": "content|->history[s][latest].content",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevertCopiesTarget"
+        },
+        {
+          "id": "DeleteImageSetKeepsVersions",
+          "edits": [
+            {
+              "old": "/\\ history'=[history EXCEPT ![s] = <<>>]",
+              "new": "/\\ UNCHANGED history",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveHasVersions"
+        },
+        {
+          "id": "DeleteNonEmptyDatastore",
+          "edits": [
+            {
+              "old": "  /\\ live = {}\n  /\\ ds'=\"DELETED\"",
+              "new": "  /\\ TRUE\n  /\\ ds'=\"DELETED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedDatastoreEmpty"
+        }
+      ]
     }
   ]
 }

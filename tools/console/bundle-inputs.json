@@ -44701,6 +44701,77 @@
       ],
       "format": "esm"
     },
+    "src/medicalimaging-imagesets.mjs": {
+      "bytes": 3777,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/medicalimaging-imagesets.jsx": {
+      "bytes": 6266,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/medicalimaging-imagesets.mjs",
+          "kind": "import-statement",
+          "original": "./medicalimaging-imagesets.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/entity-resolution.mjs": {
       "bytes": 4554,
       "imports": [],
@@ -49619,7 +49690,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 121790,
+      "bytes": 122095,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -50280,6 +50351,16 @@
           "path": "src/imagebuilder-builds.mjs",
           "kind": "import-statement",
           "original": "./imagebuilder-builds.mjs"
+        },
+        {
+          "path": "src/medicalimaging-imagesets.jsx",
+          "kind": "import-statement",
+          "original": "./medicalimaging-imagesets.jsx"
+        },
+        {
+          "path": "src/medicalimaging-imagesets.mjs",
+          "kind": "import-statement",
+          "original": "./medicalimaging-imagesets.mjs"
         },
         {
           "path": "src/entity-resolution.jsx",
@@ -55392,7 +55473,7 @@
           "bytesInOutput": 9372
         },
         "src/ec2-vpc-dns-attributes.mjs": {
-          "bytesInOutput": 4174
+          "bytesInOutput": 4182
         },
         "src/ec2-vpc-resource-map.jsx": {
           "bytesInOutput": 8281
@@ -55971,7 +56052,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 78251
+          "bytesInOutput": 78346
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -56546,6 +56627,12 @@
         "src/imagebuilder-builds.mjs": {
           "bytesInOutput": 2268
         },
+        "src/medicalimaging-imagesets.jsx": {
+          "bytesInOutput": 4304
+        },
+        "src/medicalimaging-imagesets.mjs": {
+          "bytesInOutput": 2022
+        },
         "src/entity-resolution.jsx": {
           "bytesInOutput": 8866
         },
@@ -57063,7 +57150,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4884300
+      "bytes": 4890729
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
