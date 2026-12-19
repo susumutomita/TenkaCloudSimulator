@@ -125,6 +125,8 @@ import {medicalPanel} from './comprehendmedical-jobs.mjs';
 import EVSEnvironments from './evs-environments.jsx';
 import {evsPanel} from './evs-environments.mjs';
 import AppConfigRollout from './appconfig-rollout.jsx';
+import ConnectTasks from './connect-tasks.jsx';
+import {connectPanel} from './connect-tasks.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -1092,6 +1094,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='securityhub' && ['DescribeHub','GetFindings','BatchUpdateFindings','ListMembers','DescribeStandards'].every(op=>service.operations.includes(op)) && <SecurityHubFindings key={region} region={region} request={request}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {service.model==='memorydb' && ['DescribeClusters','DescribeACLs','DeleteCluster'].every(op=>service.operations.includes(op)) && <MemoryDBClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {connectPanel(service) && <ConnectTasks key={region} region={region} request={request} t={t}/>}
    {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
    {service.model==='location' && ['ListGeofenceCollections','ListTrackers','PutGeofence','ListGeofences','BatchDeleteGeofence','BatchUpdateDevicePosition','ListDevicePositions','ListTrackerConsumers','AssociateTrackerConsumer','DisassociateTrackerConsumer','DescribeGeofenceCollection'].every(op=>service.operations.includes(op)) && <LocationTracking key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='forecast' && ['ListDatasets','ListDatasetGroups','DescribeDatasetGroup','UpdateDatasetGroup','CreateDatasetImportJob','DescribeDatasetImportJob','ListDatasetImportJobs','DeleteDatasetImportJob'].every(op=>service.operations.includes(op)) && <ForecastImports key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}

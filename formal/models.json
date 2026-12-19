@@ -68477,6 +68477,144 @@
           "expect_invariant": "NoOrphans"
         }
       ]
+    },
+    {
+      "id": "ConnectTaskContacts",
+      "model": "formal/ConnectTaskContacts.tla",
+      "config": "formal/ConnectTaskContacts.cfg",
+      "bounds": "One instance, three task contacts, one queue with capacity 1, a task duration of 2 and a clock horizon of 4; publish with valid or invalid content, start with independent flow and contact authorization and either attribute branch, stop with or without authorization, and clock ticks.",
+      "properties": [
+        "TypeOK",
+        "ValidContentOnly",
+        "PublishedFlowOnly",
+        "QueueCapacity",
+        "FailedWriteFrame",
+        "StopOnlyActive",
+        "FlowEndsAtStart"
+      ],
+      "limits": "The finite model checks that only validated content is published, that tasks start only on a published flow after both authorization checks, that the queue capacity bounds active queued tasks, that a denied request changes nothing, that expiry is evaluated against the clock on read and that StopContact ends only an active task. It abstracts the Flow language parser, contact attributes, the active task and stored contact quotas, retention, client tokens, Regions, the HTTP wire, SQLite and the console, which the Go tests in internal/aws/catalog/connect_contacts_test.go and the console unit test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/connect_contacts.go",
+        "internal/aws/catalog/connect_flows.go",
+        "internal/aws/catalog/connect_contacts_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/connect.json",
+        "test/e2e/catalog_fixtures/connect.json",
+        "test/e2e/connect_tasks.py",
+        "tools/console/src/connect-tasks.jsx",
+        "tools/console/src/connect-tasks.mjs",
+        "tools/console/test/connect-tasks.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "StartOnSavedFlow",
+          "edits": [
+            {
+              "old": "ok == flowAllowed /\\ contactAllowed /\\ published",
+              "new": "ok == flowAllowed /\\ contactAllowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedFlowOnly"
+        },
+        {
+          "id": "IgnoreFlowDeny",
+          "edits": [
+            {
+              "old": "ok == flowAllowed /\\ contactAllowed /\\ published",
+              "new": "ok == TRUE /\\ contactAllowed /\\ published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "IgnoreContactDeny",
+          "edits": [
+            {
+              "old": "ok == flowAllowed /\\ contactAllowed /\\ published",
+              "new": "ok == flowAllowed /\\ TRUE /\\ published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "QueuePastCapacity",
+          "edits": [
+            {
+              "old": "IF gold /\\ room",
+              "new": "IF gold /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueCapacity"
+        },
+        {
+          "id": "StopIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == permit /\\ Effective(c) = \"queued\"",
+              "new": "ok == TRUE /\\ Effective(c) = \"queued\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "StopExpiredTask",
+          "edits": [
+            {
+              "old": "ok == permit /\\ Effective(c) = \"queued\"",
+              "new": "ok == permit /\\ status[c] = \"queued\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopOnlyActive"
+        },
+        {
+          "id": "ExpireLate",
+          "edits": [
+            {
+              "old": "now >= started[c] + Duration",
+              "new": "now > started[c] + Duration",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopOnlyActive"
+        },
+        {
+          "id": "StopRecordsFlowReason",
+          "edits": [
+            {
+              "old": "reason' = [reason EXCEPT ![c] = \"api\"]",
+              "new": "reason' = [reason EXCEPT ![c] = \"flow\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FlowEndsAtStart"
+        },
+        {
+          "id": "PublishInvalidContent",
+          "edits": [
+            {
+              "old": "published' = (published \\/ valid)",
+              "new": "published' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ValidContentOnly"
+        }
+      ]
     }
   ]
 }

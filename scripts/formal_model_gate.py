@@ -13413,3 +13413,45 @@ REQUIRED_SOURCE_SCOPES['PushLocalSink'] = {
     'test/e2e/catalog_fixtures/pinpoint.json',
     'test/e2e/push_messaging.py',
 }
+BASE_MODELS.add('ConnectTaskContacts')
+BASE_INVARIANTS['ConnectTaskContacts'] = {
+    'TypeOK',
+    'ValidContentOnly',
+    'PublishedFlowOnly',
+    'QueueCapacity',
+    'FailedWriteFrame',
+    'StopOnlyActive',
+    'FlowEndsAtStart',
+}
+REQUIRED_MUTANTS['ConnectTaskContacts'] = {
+    'StartOnSavedFlow',
+    'IgnoreFlowDeny',
+    'IgnoreContactDeny',
+    'QueuePastCapacity',
+    'StopIgnoresDeny',
+    'StopExpiredTask',
+    'ExpireLate',
+    'StopRecordsFlowReason',
+    'PublishInvalidContent',
+}
+REQUIRED_SOURCE_SCOPES['ConnectTaskContacts'] = {
+    'internal/aws/catalog/connect_contacts.go',
+    'internal/aws/catalog/connect_flows.go',
+    'internal/aws/catalog/connect_contacts_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/connect.json',
+    'test/e2e/catalog_fixtures/connect.json',
+    'test/e2e/connect_tasks.py',
+    'tools/console/src/connect-tasks.jsx',
+    'tools/console/src/connect-tasks.mjs',
+    'tools/console/test/connect-tasks.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
