@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
+  "base_sha": "e0fd12ec2db6f2809f3be69305e35f756d269992",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "425331c5c1851129c8c51398fd102f5a99563a1a73a306fb60600840ce6d3155",
+      "sha256": "431f24ad224ede6c9ee31862d5589b03fbeb5726779276976162c44ad0940002",
       "disposition": "formal-infrastructure",
       "reason": "#84: Adds tools/console/test/qbusiness-documents.test.mjs to the existing step that runs the native catalog service panel tests; no other workflow change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "32fe797f94890075cace0f0ff8c08297124037907fd157fce66421e6b3afa317",
+      "sha256": "b64908144e34856165bb38d4fc7b5d52a4210b0a187bac3fc7bb935049ca2500",
       "disposition": "documentation",
       "reason": "#84: One line describing the Amazon Q Business document ingestion and retrieval that is served and the refused conversations.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "60152c681db6af8d4b8f3fdf8c0a86bed7bf5ba3cd2569550c56dc8507d9359c",
+      "sha256": "e494e25ce885ccddcaf98b71d6bc0e7d8e85839f0e990e08ecb7af8af04443aa",
       "disposition": "documentation",
       "reason": "#84: Regenerated service table carrying the new Amazon Q Business Bounds and bound operations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "efbea47fea760ee7c8ac27e814c69facfd757a101a36a1e59793812f00576db5",
+      "sha256": "ef7dc15d2fbc8b327994233ec1318b5ecb43ed797adf07c0878925b40d7eb1e1",
       "disposition": "documentation",
       "reason": "#84: One Japanese paragraph on the Amazon Q Business document store, retrieval and refused conversations.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4e2354e3c13b4c7ba11bf1794a6067ba223318be58517e9eddf7d5a1c93fd420",
+      "sha256": "0c00c2908d86689d20efa2e2e80a5dc824a9748bf300c35680618b6e2557dc2a",
       "disposition": "formal-infrastructure",
       "reason": "#84: Registers QBusinessDocumentIndex with its properties, limits, source scope and twelve mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "1667bc3ac5a832a3af902b632cc6b2a6ae625e7a5d3aa6095c534571778ec96c",
+      "sha256": "fddc45a071d54e52d8221cf81e3d94e431646f430b3e18bf801374c05d39bd45",
       "disposition": "modeled",
       "reason": "#84: Creates the Amazon Q Business document table when the service is bound; start-up stores no row and other services are unchanged.",
       "models": [
@@ -1293,7 +1293,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "65cf8290f62ea9bd7a0aa9653ebf4d6610b0b0d476314aef86dd34ef565521f3",
+      "sha256": "236f58cfa371e51a25df7b8abcab9d4c9b32bf7cc1720654e807a90c402a43bb",
       "disposition": "modeled",
       "reason": "#84: Lets Amazon Q Business errors carry modeled members (resourceId, resourceType, reason); other services are unchanged.",
       "models": [
@@ -1371,7 +1371,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "ad22f0807702035888c29a0adf4e2e98306ba299a7a6edf9364b8e16356608d1",
+      "sha256": "cc0e8d04c268c4b35fa652185990cbfd294561f2185a56aa5d7df22209dd0107",
       "disposition": "modeled",
       "reason": "#84: Regenerated selection adding BatchPutDocument, BatchDeleteDocument, ListDocuments and SearchRelevantContent to qbusiness only.",
       "models": [
@@ -2395,7 +2395,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "3ad36e8c7931a09fa40c3e67eac9fa0da6b003898cadd34a0f83d41d1ee93d53",
+      "sha256": "ab783dbc00c6f9260926493cc2c51b9915661f52180f9d27a1a19b4b224c75ae",
       "disposition": "modeled",
       "reason": "#84: Regenerated API reference index for the newly bound Amazon Q Business operations; no model behaviour changes.",
       "models": [
@@ -2663,7 +2663,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "5a339107fbe39f7620debcefeb1a175106a1769c1791f2f8c05a28041870b294",
+      "sha256": "5233a516b61c27a77021a78bea6622474d93ad5cdb6bc74c6545f8c2d372a3ee",
       "disposition": "modeled",
       "reason": "#84: Rebuilt console bundle including the Amazon Q Business documents panel.",
       "models": [
@@ -4129,14 +4129,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "e4e2d2c60408b95dc068fc1fb926a63ef1cd4f9966d880744d75395782ba6d1e",
+      "sha256": "3bd31ddb17b0e8246af977ec55cd6253f02b681a137c231f15c2952381e8dd31",
       "disposition": "formal-infrastructure",
       "reason": "#84: Requires the QBusinessDocumentIndex base model, invariants, mutants and source scope; no other gate change.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "c8ed32e919503fb249a5d8b2e8c20841d2d7fb81ca266107897f0960149e4835",
+      "sha256": "3606a01818864e9f70aa53e787f76883c2957665716c2688b22a82dc05a1fd40",
       "disposition": "formal-infrastructure",
       "reason": "#84: Adds QBusinessDocumentIndex to the expected registry ids.",
       "models": []
@@ -4187,7 +4187,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f1150c3dd5bcc03546aa0b5bbc32e3639b0c33c65341aa650b29107f63de2f13",
+      "sha256": "7cfbb26096d6258ef4ac1a09e494768f26d8d680e5be01105849ec491ebae4fb",
       "disposition": "modeled",
       "reason": "#84: Rebuilt console bundle digest.",
       "models": [
@@ -4924,7 +4924,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5d3e071323520d2c414c5c71572c9ff7b91aec9c636734441a5465604c5ed639",
+      "sha256": "4b422eb28cf75e75bff7097049751b0485600d09274749212b72da7d011481cb",
       "disposition": "modeled",
       "reason": "#84: Rebuilt console bundle inputs including the Amazon Q Business panel sources.",
       "models": [
@@ -5661,7 +5661,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3534a859cd048fee6e69accabbe164519a8486af8d9f2247b9bf96ad199711df",
+      "sha256": "13d3db26e62cdc09c716a266bc3d04588be4d53df9d5ac7c849acc068991c4da",
       "disposition": "modeled",
       "reason": "#84: Shows the Amazon Q Business documents panel when the service binds its document and search operations; other panels are unchanged.",
       "models": [
