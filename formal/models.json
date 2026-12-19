@@ -64757,6 +64757,209 @@
           "expect_invariant": "AuthorizedChange"
         }
       ]
+    },
+    {
+      "id": "DataZoneSubscriptions",
+      "model": "formal/DataZoneSubscriptions.tla",
+      "config": "formal/DataZoneSubscriptions.cfg",
+      "bounds": "One asset of the publishing project, two subscribing projects (one owned by the publisher's owner), two principals, two subscription request slots, listing revisions up to two and three authorization decisions per write.",
+      "properties": [
+        "TypeOK",
+        "AcceptedHasSubscription",
+        "DecidedByPublisher",
+        "RevokedByPublisher",
+        "FreshAcceptance",
+        "NoSelfSubscription",
+        "RequesterOwnsSubscriber",
+        "OnePendingPerProject",
+        "OneApprovedPerProject",
+        "RevokeBeforeDelete",
+        "NoOrphans",
+        "AuthorizedChange"
+      ],
+      "limits": "The finite model checks that only the owner of the publishing project accepts, rejects and revokes, that an accepted request and its subscription are written together and only for the listing revision requested, that a requester owns the subscribing project, which differs from the publishing one, that a project holds at most one pending request and one approved subscription per listing, that the requester who owns both projects is approved at once, that an asset is deleted only after its subscriptions are revoked and pending requests decided, with its listing and history, and that only authorized writes change state. It abstracts the HTTP wire, SQLite, asset types, asset revisions beyond the listed one, search, pagination, client tokens, Region isolation, limits and the console, which native Go tests and the boto3 script exercise. It is not a proof of the Go implementation.",
+      "source_scope": [
+        "formal/DataZoneSubscriptions.cfg",
+        "formal/DataZoneSubscriptions.tla",
+        "internal/aws/catalog/datazone.go",
+        "internal/aws/catalog/datazone_asset.go",
+        "internal/aws/catalog/datazone_listing.go",
+        "internal/aws/catalog/datazone_rules_test.go",
+        "internal/aws/catalog/datazone_subscription.go",
+        "internal/aws/catalog/datazone_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/datazone.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/datazone.json",
+        "test/e2e/datazone_subscriptions.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/datazone-catalog.jsx",
+        "tools/console/src/datazone-catalog.mjs",
+        "tools/console/test/datazone-catalog.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptByAnyMember",
+          "edits": [
+            {
+              "old": "Write(d, /\\ Owner[Publisher] = p /\\ req[r].st = \"pending\"",
+              "new": "Write(d, /\\ TRUE /\\ req[r].st = \"pending\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecidedByPublisher"
+        },
+        {
+          "id": "RejectByAnyMember",
+          "edits": [
+            {
+              "old": "Reject(r, p, d) == Write(d, Owner[Publisher] = p /\\ req[r].st",
+              "new": "Reject(r, p, d) == Write(d, TRUE /\\ req[r].st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecidedByPublisher"
+        },
+        {
+          "id": "AcceptStaleListing",
+          "edits": [
+            {
+              "old": "/\\ listing = \"active\" /\\ rev = req[r].rev,",
+              "new": "/\\ TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FreshAcceptance"
+        },
+        {
+          "id": "AcceptWithoutSubscription",
+          "edits": [
+            {
+              "old": "    /\\ req' = [req EXCEPT ![r].st = \"accepted\"]\n    /\\ sub' = [sub EXCEPT ![r] = \"approved\"]",
+              "new": "    /\\ req' = [req EXCEPT ![r].st = \"accepted\"]\n    /\\ sub' = sub",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedHasSubscription"
+        },
+        {
+          "id": "AllowSelfSubscription",
+          "edits": [
+            {
+              "old": "/\\ s # Publisher",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSelfSubscription"
+        },
+        {
+          "id": "RequestForForeignProject",
+          "edits": [
+            {
+              "old": "/\\ Owner[s] = p\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RequesterOwnsSubscriber"
+        },
+        {
+          "id": "DuplicatePendingRequest",
+          "edits": [
+            {
+              "old": "~\\E o \\in Reqs : req[o].st = \"pending\" /\\ req[o].proj = s",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnePendingPerProject"
+        },
+        {
+          "id": "RequestBesideApproved",
+          "edits": [
+            {
+              "old": "~\\E o \\in Reqs : sub[o] = \"approved\" /\\ req[o].proj = s,",
+              "new": "TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneApprovedPerProject"
+        },
+        {
+          "id": "AutoApproveAnyRequester",
+          "edits": [
+            {
+              "old": "    IF Owner[Publisher] = p\n",
+              "new": "    IF TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecidedByPublisher"
+        },
+        {
+          "id": "WithdrawAccepted",
+          "edits": [
+            {
+              "old": "req[r].st \\in {\"pending\", \"rejected\"} /\\ Owner",
+              "new": "req[r].st \\in {\"pending\", \"rejected\", \"accepted\"} /\\ Owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedHasSubscription"
+        },
+        {
+          "id": "RevokeByAnyMember",
+          "edits": [
+            {
+              "old": "Revoke(r, p, d) == Write(d, Owner[Publisher] = p /\\ sub[r]",
+              "new": "Revoke(r, p, d) == Write(d, TRUE /\\ sub[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedByPublisher"
+        },
+        {
+          "id": "DeleteWithLiveSubscription",
+          "edits": [
+            {
+              "old": "Owner[Publisher] = p /\\ ~Live,",
+              "new": "Owner[Publisher] = p,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokeBeforeDelete"
+        },
+        {
+          "id": "DeleteKeepsRequests",
+          "edits": [
+            {
+              "old": "  /\\ req' = [r \\in Reqs |-> Empty] /\\ sub' = [r \\in Reqs |-> \"none\"]\n  /\\ decidedBy' = [r \\in Reqs |-> Nobody] /\\ decidedRev' = [r \\in Reqs |-> 0] /\\ revokedBy' = [r \\in Reqs |-> Nobody]\n",
+              "new": "  /\\ req' = req /\\ sub' = sub\n  /\\ decidedBy' = decidedBy /\\ decidedRev' = decidedRev /\\ revokedBy' = revokedBy\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "IgnoreDecision",
+          "edits": [
+            {
+              "old": "/\\ IF d = \"allow\" /\\ ok THEN change",
+              "new": "/\\ IF ok THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        }
+      ]
     }
   ]
 }

@@ -42,6 +42,7 @@ import SMSMessaging from './sms-messaging.jsx';
 import DevOpsGuruPanel from './devops-guru.jsx';
 import {devopsGuruPanel} from './devops-guru.mjs';
 import EFSFileSystems from './efs-file-systems.jsx';
+import DataZoneCatalog from './datazone-catalog.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import ElastiCacheCaches from './elasticache-caches.jsx';
@@ -1064,6 +1065,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {alerts}
    {service.model==='route53-recovery-cluster'&&arcOperations.every(op=>service.operations.includes(op))&&
     <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='datazone'&&['SearchListings','ListSubscriptionRequests','ListSubscriptions','CreateListingChangeSet'].every(op=>service.operations.includes(op))&&
+    <DataZoneCatalog key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?

@@ -334,7 +334,7 @@ func TestDataZoneDomainsAndProjectsAreStoredRecords(t *testing.T) {
 	project := h.rest("datazone", "POST", base, map[string]any{"name": "sales", "description": "sales project"})
 	expect(t, project, 201, "")
 	pid := str(project.body["id"])
-	if project.body["domainId"] != id || project.body["projectStatus"] != "ACTIVE" || project.body["createdBy"] != "simulator" || len(pid) != 14 {
+	if project.body["domainId"] != id || project.body["projectStatus"] != "ACTIVE" || project.body["createdBy"] != "simulator-admin" || len(pid) != 14 {
 		t.Fatalf("project %v", project.body)
 	}
 	expect(t, h.rest("datazone", "POST", base, map[string]any{"name": "sales"}), 409, "ConflictException")

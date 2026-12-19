@@ -983,6 +983,8 @@ func (q *request) generated(value any, r row, parent *row) any {
 		return id
 	case "$account":
 		return q.e.cfg.Account
+	case "$principal":
+		return q.principal
 	case "$region":
 		return q.arnRegion()
 	case "$parentArn":

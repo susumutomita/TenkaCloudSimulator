@@ -295,6 +295,9 @@ def run_group(fixtures, owner_flags=()):
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
+                if model == 'datazone':
+                    from datazone_subscriptions import fixture_decisions
+                    called.update(fixture_decisions(a, saved))
                 if model == 'billingconductor':
                     from cost_explorer import capture_twice
                     capture_twice(a)

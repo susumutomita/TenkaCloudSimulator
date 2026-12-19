@@ -401,7 +401,7 @@
  {
   "model": "datazone",
   "official": 172,
-  "operations": 13,
+  "operations": 33,
   "protocol": "rest-json",
   "title": "Amazon DataZone"
  },

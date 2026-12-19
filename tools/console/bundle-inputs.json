@@ -40157,6 +40157,87 @@
       ],
       "format": "esm"
     },
+    "src/datazone-catalog.mjs": {
+      "bytes": 6670,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/datazone-catalog.jsx": {
+      "bytes": 20169,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/datazone-catalog.mjs",
+          "kind": "import-statement",
+          "original": "./datazone-catalog.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2906,
       "imports": [],
@@ -45703,7 +45784,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 105167,
+      "bytes": 105512,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -45909,6 +45990,11 @@
           "path": "src/efs-file-systems.jsx",
           "kind": "import-statement",
           "original": "./efs-file-systems.jsx"
+        },
+        {
+          "path": "src/datazone-catalog.jsx",
+          "kind": "import-statement",
+          "original": "./datazone-catalog.jsx"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -51550,10 +51636,10 @@
           "bytesInOutput": 14510
         },
         "node_modules/@cloudscape-design/components/top-navigation/index.js": {
-          "bytesInOutput": 211
+          "bytesInOutput": 212
         },
         "node_modules/@cloudscape-design/components/top-navigation/internal.js": {
-          "bytesInOutput": 4489
+          "bytesInOutput": 4490
         },
         "node_modules/@cloudscape-design/components/internal/components/menu-dropdown/index.js": {
           "bytesInOutput": 1223
@@ -51565,10 +51651,10 @@
           "bytesInOutput": 329
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/index.js": {
-          "bytesInOutput": 892
+          "bytesInOutput": 894
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/router.js": {
-          "bytesInOutput": 513
+          "bytesInOutput": 514
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/views/submenu.js": {
           "bytesInOutput": 781
@@ -51583,7 +51669,7 @@
           "bytesInOutput": 3042
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/menu-item.js": {
-          "bytesInOutput": 4503
+          "bytesInOutput": 4507
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/views/utilities.js": {
           "bytesInOutput": 602
@@ -51601,7 +51687,7 @@
           "bytesInOutput": 64
         },
         "src/cognito-password.mjs": {
-          "bytesInOutput": 3061
+          "bytesInOutput": 3065
         },
         "src/support-client.mjs": {
           "bytesInOutput": 3653
@@ -51619,7 +51705,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 22038
+          "bytesInOutput": 22039
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12078
@@ -51640,7 +51726,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 69198
+          "bytesInOutput": 69437
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -51848,6 +51934,12 @@
         },
         "src/efs-file-systems.mjs": {
           "bytesInOutput": 3059
+        },
+        "src/datazone-catalog.jsx": {
+          "bytesInOutput": 14129
+        },
+        "src/datazone-catalog.mjs": {
+          "bytesInOutput": 3147
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -52402,7 +52494,7 @@
           "bytesInOutput": 14853
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8545
+          "bytesInOutput": 8546
         },
         "src/simpledb.jsx": {
           "bytesInOutput": 18922
@@ -52417,7 +52509,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4299197
+      "bytes": 4316727
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
