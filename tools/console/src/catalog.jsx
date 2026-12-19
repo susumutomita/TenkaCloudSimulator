@@ -86,6 +86,8 @@ import ArcRoutingControls from './arc-routing.jsx';
 import CodeGuruProfiles from './codeguru-profiler.jsx';
 import TwinMakerEntities from './iottwinmaker.jsx';
 import AppRunnerServices from './apprunner-services.jsx';
+import ECSWorkloads from './ecs-workloads.jsx';
+import {ecsOperations} from './ecs-workloads.mjs';
 import {appRunnerOperations} from './apprunner-services.mjs';
 import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
@@ -144,6 +146,8 @@ import Aurora from './aurora.jsx';
 import {auroraPanel} from './aurora.mjs';
 import {medicalPanel} from './comprehendmedical-jobs.mjs';
 import EVSEnvironments from './evs-environments.jsx';
+import MGNServers from './mgn.jsx';
+import {mgnPanel} from './mgn.mjs';
 import {evsPanel} from './evs-environments.mjs';
 import AppConfigRollout from './appconfig-rollout.jsx';
 import ConnectTasks from './connect-tasks.jsx';
@@ -1091,6 +1095,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='managedblockchain' && invitationOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainInvitations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='cleanrooms' && cleanRoomsOperations.every(op=>service.operations.includes(op)) && <CleanRoomsQueries key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {mgnPanel(service) && <MGNServers key={region} region={region} request={request} t={t} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1102,6 +1107,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {workMailPanel(service) && <WorkMailUsers key={'workmail-'+region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='outposts' && ['ListAssets','ListAssetInstances'].every(op=>service.operations.includes(op)) && <OutpostsAssets key={'assets-'+region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='ecs'&&ecsOperations.every(op=>service.operations.includes(op))&&
+    <ECSWorkloads key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
     <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');

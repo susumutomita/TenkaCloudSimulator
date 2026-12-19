@@ -485,7 +485,7 @@
  {
   "model": "ecs",
   "official": 64,
-  "operations": 14,
+  "operations": 23,
   "protocol": "json",
   "title": "Amazon Elastic Container Service"
  },
@@ -947,7 +947,7 @@
  {
   "model": "mgn",
   "official": 70,
-  "operations": 27,
+  "operations": 44,
   "protocol": "rest-json",
   "title": "Application Migration Service"
  },

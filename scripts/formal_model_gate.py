@@ -14137,6 +14137,106 @@ REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
     'formal/NetworkFirewallFirewalls.cfg',
 }
 
+# AWS Transform MGN inventory imports: live application membership, the
+# per-application quota, archive only after disconnect, never launchable,
+# unique user-provided IDs and refused rows that write nothing.
+BASE_MODELS.add('MGNInventory')
+BASE_INVARIANTS['MGNInventory'] = {
+    'TypeOK',
+    'MembershipLive',
+    'ApplicationQuota',
+    'ArchivedDisconnected',
+    'NeverLaunchable',
+    'UniqueNames',
+    'ServersNamed',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['MGNInventory'] = {
+    'IgnoreApplicationQuota',
+    'DeleteApplicationWithServers',
+    'ArchivePendingServer',
+    'RefusalWrites',
+    'DuplicateUserProvidedID',
+    'LaunchUnreplicatedServer',
+    'UnnamedImportedServer',
+    'UndocumentedDisconnectState',
+}
+REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
+    'internal/aws/catalog/mgn_servers.go',
+    'internal/aws/catalog/mgn_import.go',
+    'internal/aws/catalog/mgn_servers_test.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mgn.json',
+    'test/e2e/catalog_fixtures/mgn.json',
+    'test/e2e/mgn_import.py',
+    'tools/console/src/mgn.jsx',
+    'tools/console/src/mgn.mjs',
+    'tools/console/test/mgn.test.mjs',
+    'formal/MGNInventory.tla',
+    'formal/MGNInventory.cfg',
+}
+
+
+# ECS tasks and services: TaskFailedToStart lifecycle, desiredCount 0, refusal frame and cluster deletion guard.
+BASE_MODELS.add('ECSTaskServiceLifecycle')
+BASE_INVARIANTS['ECSTaskServiceLifecycle'] = {
+    'TypeOK',
+    'NeverRuns',
+    'StoppedHasCode',
+    'ProvisioningWindow',
+    'UserStopBeforeFailure',
+    'UserStopDropsTags',
+    'DesiredZero',
+    'RefusalChangesNothing',
+    'DeleteOnlyWhenIdle',
+    'PurgeOnlyExpired',
+}
+REQUIRED_MUTANTS['ECSTaskServiceLifecycle'] = {
+    'ClockPastBound',
+    'StartContainerWithoutRuntime',
+    'StopFailedTaskWithoutCode',
+    'ProvisionPastWindow',
+    'UserStopAfterFailure',
+    'KeepTagsOnUserStop',
+    'AcceptDesiredCount',
+    'RunDespiteDeny',
+    'RunInvalidInput',
+    'StopDespiteDeny',
+    'CreateServiceDespiteDeny',
+    'DeleteLiveCluster',
+    'PurgeRetainedTask',
+}
+REQUIRED_SOURCE_SCOPES['ECSTaskServiceLifecycle'] = {
+    'internal/aws/catalog/ecs_workload.go',
+    'internal/aws/catalog/ecs_tasks.go',
+    'internal/aws/catalog/ecs_services.go',
+    'internal/aws/catalog/ecs_workload_test.go',
+    'internal/aws/catalog/ecs_workload_boundaries_test.go',
+    'internal/aws/catalog/ecs_revisions_test.go',
+    'internal/aws/catalog/openapi_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ecs.json',
+    'test/e2e/catalog_fixtures/ecs.json',
+    'test/e2e/ecs_tasks_services.py',
+    'tools/console/src/ecs-workloads.jsx',
+    'tools/console/src/ecs-workloads.mjs',
+    'tools/console/test/ecs-workloads.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/ecs_workload_refusals_test.go',
+    'internal/aws/catalog/ecs_workload_faults_test.go',
+}
+
 
 # AWS IoT Core certificates, policy attachments and thing principals.
 BASE_MODELS.add('IoTCertificateAttachments')

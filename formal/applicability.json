@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "945a60e49cb898c563151732ae25284b177cb121",
+  "base_sha": "b000ae4d54d620e8bb490e8c06058ef90fd6dacc",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "f7a05d995008659799e50445b093175fa827e3be65a5929bac6000803ed024d6",
+      "sha256": "66f9a7227e5d2d8400d6921483b8e8ff161ff298cdb48bf2deb3eaedb857da96",
       "disposition": "formal-infrastructure",
       "reason": "#153: Appends tools/console/test/iot-certificates.test.mjs to the existing native catalog panel test step; no other CI change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "015d45fcf040cadd97ccf4ced2d2d320ce00f4ebd3f844802ffa389041a904e9",
+      "sha256": "094c65ca89e7eaf7951eb1d9765759e7a768e8fb228e4cca700e47600fac42d2",
       "disposition": "documentation",
       "reason": "#153: One line for the AWS IoT Core certificate, policy and thing attachment workflow and its missing MQTT endpoint.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "56a601a63eb9dbe1f85bacc97ef95882c9ad5aa23e66ef992798e12458e2a2cf",
+      "sha256": "b5ac88310b4dac4f2f1beeb03f35c47f8649a8ac9928f07956713e442718bd56",
       "disposition": "documentation",
       "reason": "#153: Regenerated service table with the new AWS IoT Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "03b774b5a3127ee47be705aa55e02e7a16854b6dfd5e57d9be1ebfb15caa8d80",
+      "sha256": "4822f485fc32c95eb8c3f13b582f8c039893997c5cf172f6634106d058668b41",
       "disposition": "documentation",
       "reason": "#153: One Japanese paragraph on the AWS IoT Core certificate storage and the missing MQTT data plane.",
       "models": []
@@ -81,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "09dcff0e7e0e2833ca93cb3cc4d7fa6b6e06c4bf63a2b2993c350a570caee74a",
+      "sha256": "d3a33334d2816f88ffaff58ea54853f21f86c42b1eb5be5db62aaa395fb5fdd2",
       "disposition": "formal-infrastructure",
       "reason": "#153: Registers IoTCertificateAttachments with its properties, limits, source scope and mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "18a28c3f50e6bc27c24019e2c0a47ad49d4d014cefa8c0c920f9929a84c85230",
+      "sha256": "1e359b30ceb55998b8e3537445a0611a1b61b0e7c7922b4e0b31bd791c896bc8",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: creates the certificate and attachment tables when the iot model is served.",
       "models": [
@@ -1192,7 +1192,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "2823a99c41a620758878a9c2537b9744da4c87b5fb1757393f7842dca7161656",
+      "sha256": "22dbef04de7e53989b6c05667c695f49b7a9aeed95a2ebd751394330a4544b7e",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: lets AWS IoT faults carry the modeled resourceId and resourceArn exception members.",
       "models": [
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "a166a9c004c2788d68ebfe3e1f46f52e774403cfddc7837725b4b98ef96877b4",
+      "sha256": "a1bf450742228db970065fa53bc1332f539ea952120955669b9fb89382016cfe",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: regenerated bound operation list with the new AWS IoT operations.",
       "models": [
@@ -2149,7 +2149,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "3d45ef32f54816ddbe6b06cce677295f9f1e36005fc113b2312c29c124ad2fe4",
+      "sha256": "217c6c5970921691e9e7e23567a6dec9c4a667854b12170cf167357327085ee5",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: shared generated or registration file.",
       "models": [
@@ -2401,7 +2401,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "cfc19377201e75372bc23a806167e9c3b94c6996e6fabd5c081459355df6f401",
+      "sha256": "6f1ee7f17c033fbbc093dc9271c70115f1e1fcc2b137d091a92de4b6bfa08835",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: rebuilt console bundle with the IoT certificate panel.",
       "models": [
@@ -3768,14 +3768,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "9609b2086a1657e9c91087c5d56f2562d6bb18bd58390c9f2df1e74b931ea8ee",
+      "sha256": "ec8ec8afbf4d9f8fef8d15ec2f82f63f63a1ea107603550a93480ddcdf229fe5",
       "disposition": "formal-infrastructure",
       "reason": "#153: Requires the IoTCertificateAttachments invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "2c5d8633942c1200749ff1c2c13c351f8ed6dbfaab2cd34a9d2cb5879533e329",
+      "sha256": "d255d0fd4afc3a8cd7ea1e34d0c79ad2eee1ed7256880fa9e3bbdd7e40e76f38",
       "disposition": "formal-infrastructure",
       "reason": "#153: Adds IoTCertificateAttachments to the expected registry ids.",
       "models": []
@@ -3824,7 +3824,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "79460c8432ddb8c2202370efef2fb9fd8404d4cf8f66994788fafe7f390e7165",
+      "sha256": "5635f35e34c93c4683c42303beffaa7772fc85b55eb21c08bcf0122a8ed2cfc9",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: rebuilt bundle digest.",
       "models": [
@@ -4510,7 +4510,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "68074b70668f8527e977b8f6951cc903d700bc0dc9c7e8c322edecf79157c78d",
+      "sha256": "6d624eeb9d26f494b0bc41cab1a49b05595aa42b9ef7cf6419bf8ac1e1f732cb",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: rebuilt bundle input list.",
       "models": [
@@ -5196,7 +5196,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "83a42992a7d63690d1b72f1b7e63ce48ff93f856cee7650b80c6eadd7f2e3904",
+      "sha256": "fff271df1c47dc24b41551dfba250803824ea32fdba4b26be6717b750607f97f",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: registers the IoT certificate panel.",
       "models": [

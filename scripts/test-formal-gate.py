@@ -3064,6 +3064,8 @@ class FormalGateTests(unittest.TestCase):
             'WorkMailMailboxes',
             'BeanstalkConfigurationTemplates',
             'NetworkFirewallFirewalls',
+            'MGNInventory',
+            'ECSTaskServiceLifecycle',
             'IoTCertificateAttachments',
         })
 
