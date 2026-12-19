@@ -350,12 +350,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				if shape.Payload == name {
 					if data, ok := value.([]byte); ok {
 						raw, rawBlob = data, true
-					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type == "blob" {
-						// A blob payload is raw bytes on the wire; the engine carries it as base64 text.
-						if decoded, err := base64.StdEncoding.DecodeString(text); err == nil {
-							raw = decoded
-						}
-					} else if ok && model.shape(member.Shape).Type != "structure" {
+					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type != "structure" {
 						raw = []byte(text)
 					} else {
 						encoded, _ := json.Marshal(value)
