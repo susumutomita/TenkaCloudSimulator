@@ -248,6 +248,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
+	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory

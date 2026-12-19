@@ -1120,6 +1120,13 @@
   "title": "Amazon Relational Database Service"
  },
  {
+  "model": "rds-data",
+  "official": 6,
+  "operations": 1,
+  "protocol": "rest-json",
+  "title": "Amazon RDS Data API"
+ },
+ {
   "model": "redshift",
   "official": 141,
   "operations": 14,

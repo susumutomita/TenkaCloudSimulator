@@ -45232,6 +45232,78 @@
       ],
       "format": "esm"
     },
+    "src/aurora.mjs": {
+      "bytes": 9629,
+      "imports": [
+        {
+          "path": "src/cloudsearch-domain.mjs",
+          "kind": "import-statement",
+          "original": "./cloudsearch-domain.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/aurora.jsx": {
+      "bytes": 7498,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/aurora.mjs",
+          "kind": "import-statement",
+          "original": "./aurora.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/evs-environments.mjs": {
       "bytes": 6005,
       "imports": [],
@@ -48229,7 +48301,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 115549,
+      "bytes": 115718,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48890,6 +48962,16 @@
           "path": "src/comprehendmedical-jobs.jsx",
           "kind": "import-statement",
           "original": "./comprehendmedical-jobs.jsx"
+        },
+        {
+          "path": "src/aurora.jsx",
+          "kind": "import-statement",
+          "original": "./aurora.jsx"
+        },
+        {
+          "path": "src/aurora.mjs",
+          "kind": "import-statement",
+          "original": "./aurora.mjs"
         },
         {
           "path": "src/comprehendmedical-jobs.mjs",
@@ -53781,7 +53863,7 @@
           "bytesInOutput": 234
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19815
+          "bytesInOutput": 19816
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7192
@@ -53913,13 +53995,13 @@
           "bytesInOutput": 10603
         },
         "src/ec2-vpc-delete-review.jsx": {
-          "bytesInOutput": 9735
+          "bytesInOutput": 9743
         },
         "src/elb.mjs": {
           "bytesInOutput": 4308
         },
         "src/ec2-vpc-delete.mjs": {
-          "bytesInOutput": 7178
+          "bytesInOutput": 7188
         },
         "src/ec2-vpc-resource-view.jsx": {
           "bytesInOutput": 1791
@@ -54411,7 +54493,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 75036
+          "bytesInOutput": 75106
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55037,6 +55119,12 @@
         "src/comprehendmedical-jobs.mjs": {
           "bytesInOutput": 3952
         },
+        "src/aurora.jsx": {
+          "bytesInOutput": 6574
+        },
+        "src/aurora.mjs": {
+          "bytesInOutput": 5481
+        },
         "src/evs-environments.jsx": {
           "bytesInOutput": 4176
         },
@@ -55389,7 +55477,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4668975
+      "bytes": 4681119
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

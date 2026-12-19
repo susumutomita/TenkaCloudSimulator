@@ -305,6 +305,9 @@ def run_group(fixtures, owner_flags=()):
                     # The runtime client cannot build a bot: the hook builds one with the models client.
                     from lex_conversation import fixture_values
                     saved.update(fixture_values(a))
+                if model == 'rds-data':
+                    # The Data API secret is generated per run; no password sits in the fixture.
+                    saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)

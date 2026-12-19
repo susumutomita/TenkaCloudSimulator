@@ -115,6 +115,8 @@ type Config struct {
 	Now               func() time.Time
 	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
 	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
+	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
+	AuroraSecret AuroraSecret
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
 	// KMS service inside the caller's transaction: its ARN, whether it exists in
 	// this account and Region, and whether it is enabled.
@@ -816,6 +818,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["eks"] {
 		if _, err := db.Exec(eksSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["rds"] || seen["rds-data"] {
+		if _, err := db.Exec(auroraSQLSchema); err != nil {
 			return nil, err
 		}
 	}

@@ -3030,6 +3030,9 @@
     "StartDBCluster",
     "StopDBCluster"
   ],
+  "rds-data": [
+    "ExecuteStatement"
+  ],
   "redshift": [
     "CreateCluster",
     "CreateClusterParameterGroup",
