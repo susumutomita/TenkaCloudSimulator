@@ -16,11 +16,11 @@ JOB = {
     'Command': {'Name': 'glueetl', 'ScriptLocation': 's3://lake/scripts/visual-etl.py'}, 'GlueVersion': '4.0',
     'CodeGenConfigurationNodes': {
         'src': {'S3CsvSource': {'Name': 'Source', 'Paths': ['s3://lake/raw/fruit.csv'], 'QuoteChar': 'quote', 'Separator': 'comma', 'WithHeader': True}},
-        'map': {'ApplyMapping': {'Name': 'Map', 'Inputs': ['Source'], 'Mapping': [
+        'map': {'ApplyMapping': {'Name': 'Map', 'Inputs': ['src'], 'Mapping': [
             {'FromPath': ['id'], 'FromType': 'int', 'ToKey': 'fruit_id', 'ToType': 'long'},
             {'FromPath': ['name'], 'FromType': 'string', 'ToKey': 'label', 'ToType': 'string'},
             {'FromPath': ['note'], 'FromType': 'string', 'Dropped': True}]}},
-        'dst': {'S3DirectTarget': {'Name': 'Target', 'Inputs': ['Map'], 'Path': 's3://lake/curated/fruit', 'Format': 'csv'}},
+        'dst': {'S3DirectTarget': {'Name': 'Target', 'Inputs': ['map'], 'Path': 's3://lake/curated/fruit', 'Format': 'csv'}},
     },
 }
 

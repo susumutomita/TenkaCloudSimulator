@@ -15,7 +15,20 @@
   {"op": "update_detector", "args": {"DetectorId": "${detector}", "Enable": false}, "error": "BadRequestException", "status": 400},
   {"op": "create_detector", "args": {"Enable": true, "Features": [{"Name": "S3_DATA_EVENTS", "Status": "ENABLED"}]}, "error": "BadRequestException", "status": 400},
   {"op": "create_detector", "args": {"Enable": true}, "error": "BadRequestException", "status": 400},
-  {"op": "list_findings", "args": {"DetectorId": "${detector}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_sample_findings", "args": {"DetectorId": "${detector}", "FindingTypes": ["Policy:S3/BucketPublicAccessGranted", "Policy:IAMUser/RootCredentialUsage"]}},
+  {"op": "list_findings", "args": {"DetectorId": "${detector}", "FindingCriteria": {"Criterion": {"service.archived": {"Eq": ["true"]}}}}, "expect": {"FindingIds#count": 1}, "save": {"archived": "FindingIds[0]"}},
+  {"op": "list_findings", "args": {"DetectorId": "${detector}", "SortCriteria": {"AttributeName": "severity", "OrderBy": "ASC"}}, "expect": {"FindingIds#count": 2}, "save": {"low": "FindingIds[0]"}},
+  {"op": "get_findings", "args": {"DetectorId": "${detector}", "FindingIds": ["${archived}"]}, "expect": {"Findings[0].Type": "Policy:S3/BucketPublicAccessGranted", "Findings[0].Severity": 8.0, "Findings[0].Service.Archived": true, "Findings[0].Service.AdditionalInfo.Value": "{\"sample\":true}", "Findings[0].Resource.ResourceType": "AccessKey"}},
+  {"op": "update_findings_feedback", "args": {"DetectorId": "${detector}", "FindingIds": ["${low}"], "Feedback": "USEFUL"}},
+  {"op": "archive_findings", "args": {"DetectorId": "${detector}", "FindingIds": ["${low}"]}},
+  {"op": "unarchive_findings", "args": {"DetectorId": "${detector}", "FindingIds": ["${archived}"]}},
+  {"op": "create_members", "args": {"DetectorId": "${detector}", "AccountDetails": [{"AccountId": "111111111111", "Email": "member@example.com"}, {"AccountId": "000000000000", "Email": "self@example.com"}]}, "expect": {"UnprocessedAccounts#count": 1}},
+  {"op": "get_members", "args": {"DetectorId": "${detector}", "AccountIds": ["111111111111"]}, "expect": {"Members[0].RelationshipStatus": "Created", "Members[0].Email": "member@example.com"}},
+  {"op": "list_members", "args": {"DetectorId": "${detector}", "OnlyAssociated": "false"}, "expect": {"Members#count": 1}},
+  {"op": "create_sample_findings", "args": {"DetectorId": "${detector}", "FindingTypes": ["Recon:EC2/PortProbeUnprotectedPort"]}, "error": "BadRequestException", "status": 400},
+  {"op": "list_findings", "args": {"DetectorId": "${detector}", "FindingCriteria": {"Criterion": {"confidence": {"Gt": 1}}}}, "error": "BadRequestException", "status": 400},
+  {"op": "get_findings_statistics", "args": {"DetectorId": "${detector}", "GroupBy": "SEVERITY"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "invite_members", "args": {"DetectorId": "${detector}", "AccountIds": ["111111111111"]}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_detector", "args": {"DetectorId": "00000000000000000000000000000000"}, "error": "BadRequestException", "status": 400}
  ],
  "isolation": [
@@ -23,9 +36,12 @@
  ],
  "after_restart": [
   {"op": "get_detector", "args": {"DetectorId": "${detector}"}, "expect": {"FindingPublishingFrequency": "FIFTEEN_MINUTES"}},
-  {"op": "get_filter", "args": {"DetectorId": "${detector}", "FilterName": "${filter}"}, "expect": {"Description": "Updated fixture filter"}}
+  {"op": "get_filter", "args": {"DetectorId": "${detector}", "FilterName": "${filter}"}, "expect": {"Description": "Updated fixture filter"}},
+  {"op": "get_findings", "args": {"DetectorId": "${detector}", "FindingIds": ["${low}"]}, "expect": {"Findings[0].Service.Archived": true, "Findings[0].Service.UserFeedback": "USEFUL"}},
+  {"op": "list_members", "args": {"DetectorId": "${detector}", "OnlyAssociated": "false"}, "expect": {"Members[0].AccountId": "111111111111"}}
  ],
  "cleanup": [
+  {"op": "delete_members", "args": {"DetectorId": "${detector}", "AccountIds": ["111111111111"]}, "expect": {"UnprocessedAccounts#count": 0}},
   {"op": "delete_filter", "args": {"DetectorId": "${detector}", "FilterName": "${filter}"}},
   {"op": "delete_detector", "args": {"DetectorId": "${detector}"}},
   {"op": "list_detectors", "args": {}, "expect": {"DetectorIds#count": 0}}

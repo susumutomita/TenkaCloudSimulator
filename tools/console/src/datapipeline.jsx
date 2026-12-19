@@ -12,6 +12,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
+import {selectWhenIdle} from './idle-selection.mjs';
 import {batches, collectPages, definitionText, errorText, operationRequest, parseBody, parseDefinition, pipelineRows, runRows, stateType, validationLines} from './datapipeline.mjs';
 
 export default function DataPipelinePanel({region, request, onPending}) {
@@ -73,10 +74,9 @@ export default function DataPipelinePanel({region, request, onPending}) {
   });
   useEffect(() => {run(signal => loadRows(signal));}, [region]);
   const pipeline = chosen[0];
-  const select = items => {
-    setChosen(items); setRuns([]); setText(''); setLines([]);
-    if (items[0]) run(signal => loadDetail(items[0].id, signal));
-  };
+  const select = items => selectWhenIdle(active, items,
+    next => {setChosen(next); setRuns([]); setText(''); setLines([]);},
+    item => run(signal => loadDetail(item.id, signal)));
   const act = (operation, extra, message, reload = true) => run(async signal => {
     const result = await call(operation, {pipelineId: pipeline.id, ...extra}, signal);
     setLines(validationLines(result));
@@ -108,7 +108,7 @@ export default function DataPipelinePanel({region, request, onPending}) {
         <FormField label={t('Unique ID', '一意の ID')}><Input value={uniqueId} disabled={busy} onChange={({detail}) => setUniqueId(detail.value)}/></FormField>
         <Box margin={{top: 'l'}}><Button variant="primary" disabled={busy || !name || !uniqueId} onClick={create}>{t('Create pipeline', 'パイプラインを作成')}</Button></Box>
       </SpaceBetween>
-      <Table items={rows} selectionType="single" selectedItems={chosen} onSelectionChange={({detail}) => select(detail.selectedItems)} trackBy="id"
+      <Table items={rows} selectionType="single" selectedItems={chosen} onSelectionChange={({detail}) => select(detail.selectedItems)} isItemDisabled={() => busy} trackBy="id"
         empty={<Box textAlign="center">{t('No pipelines', 'パイプラインはありません')}</Box>}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), cell: item => item.name, minWidth: 160},

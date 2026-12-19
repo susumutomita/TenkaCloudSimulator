@@ -34,10 +34,14 @@ type request struct {
 	op               *Op
 	official         *Operation
 	region           string
-	principal        string
-	input            map[string]any
-	ctx              context.Context
-	w                http.ResponseWriter
+	// callerRegion is the Region the request was sent to, kept for a global
+	// service whose region is the partition scope.
+	callerRegion string
+	principal    string
+	input        map[string]any
+	ctx          context.Context
+	tls          bool
+	w            http.ResponseWriter
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
 	header http.Header
@@ -45,6 +49,8 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
+	cacheErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -93,6 +99,16 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.op.Check != nil {
 		if err := q.op.Check(q.input); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "appsync" {
+		if err := q.appSyncPreflight(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == codeBuildModel && (q.op.Name == "CreateProject" || q.op.Name == "UpdateProject") {
+		if err := q.cbPassRole(); err != nil {
 			return nil, err
 		}
 	}
@@ -223,6 +239,12 @@ func lookupPath(input map[string]any, path string) any {
 // put creates the identified resource or replaces the supplied members of
 // the existing one; generated identity members are preserved.
 func (q *request) put() (map[string]any, error) {
+	return q.putWithUpdateAuthorization(nil)
+}
+
+// putWithUpdateAuthorization lets a native handler enforce an additional
+// action on the same resource snapshot that updateRow will commit.
+func (q *request) putWithUpdateAuthorization(authorize func(row) error) (map[string]any, error) {
 	res := q.resource()
 	parent, err := q.parentRow(res)
 	if err != nil {
@@ -237,6 +259,11 @@ func (q *request) put() (map[string]any, error) {
 	}
 	if err := q.authorizeTarget(found.ARN, parent); err != nil {
 		return nil, err
+	}
+	if authorize != nil {
+		if err := authorize(found); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.checkToken(res, found); err != nil {
 		return nil, err
@@ -351,6 +378,9 @@ func (q *request) checkRefs(res *Resource, document map[string]any) error {
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
+	if err := q.sarRefuseUnsharedOrganizations(db, res, document); err != nil {
+		return err
+	}
 	if err := q.checkPCSLifecycle(db, res, document); err != nil {
 		return err
 	}
@@ -463,7 +493,13 @@ func (q *request) authorize(resource string) error {
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
-	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
+	if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource); err != nil {
+		return err
+	}
+	if q.b.spec.Model == erModel && (q.op.Name == "CreateMatchingWorkflow" || q.op.Name == "UpdateMatchingWorkflow") {
+		return q.authorizeAction("iam:PassRole", erText(q.input["roleArn"]))
+	}
+	return nil
 }
 
 // authorizeChain authorizes the Ancestor row, the parent and then the target,
@@ -1124,6 +1160,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "grafana" {
+		if err := q.grafanaPassRole(r.Document["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1147,6 +1188,16 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
+	var macieJobPlan *maciePlan
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		// The analysis runs before, and outside, the write transaction.
+		if macieJobPlan, err = q.macieAnalyze(&r, token); err != nil {
+			return nil, err
+		}
+		if q.e.macieAnalyzed != nil {
+			q.e.macieAnalyzed()
+		}
+	}
 	tx, err := q.beginMutation()
 	if err != nil {
 		return nil, err
@@ -1154,7 +1205,13 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	defer tx.Rollback()
 	if token != "" {
 		var previous, arn string
-		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous, &arn)
+		lifetime := int64(idempotencyLifetime)
+		if r.Service == "appflow" {
+			// The AppFlow API reference states 8 hours for a clientToken, and
+			// appFlowUpdateToken drops AppFlow token rows at that age.
+			lifetime = int64(appFlowTokenLife / time.Second)
+		}
+		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-lifetime).Scan(&previous, &arn)
 		if err == nil {
 			if previous != request {
 				if r.Service == "billingconductor" {
@@ -1205,6 +1262,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	q.curDocument(r)
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		if err := q.macieCommitJob(tx, &r, macieJobPlan); err != nil {
+			return nil, err
+		}
+	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
@@ -1295,7 +1357,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if token != "" {
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
+		// AppFlow forgets a token after 8 hours, so its rows leave at that age;
+		// a row left until 24 hours would collide with the insert below.
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=? OR service='appflow' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second)); err != nil {
 			return nil, err
 		}
 		var rows int
@@ -1449,6 +1513,11 @@ func (q *request) update() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.Service == "grafana" {
+		if err := q.grafanaPassRole(q.input["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
 	r, err = q.prepareUpdateDocument(r, parent)
 	if err != nil {
 		return nil, err
@@ -1550,6 +1619,16 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == "appflow" && q.op.Name == "UpdateFlow" {
+			replay, current, err := q.appFlowUpdateToken(tx, r)
+			if err != nil {
+				return err
+			}
+			if replay {
+				r = current
+				return nil
+			}
+		}
 		q.curDocument(r)
 		if err := updateRow(tx, r); err != nil {
 			return err
@@ -1569,7 +1648,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "servicecatalog" || q.b.spec.Model == "macie2" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1590,7 +1669,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "datapipeline", flinkModel, arcConfigModel, arcClusterModel:
+	case "kafka", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "servicecatalog", "macie2", mpcModel, "datapipeline", flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1610,7 +1689,12 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 			return err
 		}
 		if strings.Contains(err.Error(), "exactly one") {
-			return &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			lost := &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			// AppSync models ConcurrentModificationException (HTTP 409) on its writes.
+			if q.b.spec.Model == "appsync" {
+				lost.code = "ConcurrentModificationException"
+			}
+			return lost
 		}
 		return err
 	}
@@ -1722,6 +1806,7 @@ func (q *request) remove() (map[string]any, error) {
 		if r.Service == "wellarchitected" && r.Kind == "workload" {
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE arn=?)", r.ARN)
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_reviews WHERE workload=?)", r.ARN)
+			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_detached_reviews WHERE workload=?)", r.ARN)
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_milestones WHERE workload=?)", r.ARN)
 		}
 		return deleteRow(tx, r)
@@ -1893,7 +1978,7 @@ func (q *request) list() (map[string]any, error) {
 			identifier, _ := name.(string)
 			var match *row
 			for i := range filtered {
-				if filtered[i].Name == identifier || filtered[i].ARN == identifier || filtered[i].ID == identifier {
+				if !res.IdentityOnly && filtered[i].Name == identifier || filtered[i].ARN == identifier || filtered[i].ID == identifier {
 					match = &filtered[i]
 				}
 			}
@@ -2018,6 +2103,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
+	if q.b.spec.Model == "elasticache" {
+		q.elastiCacheView(res.Kind, doc)
+	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {
 			doc["Status"] = acmStatus(doc, q.now())
@@ -2028,6 +2116,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "apprunner" && res.Kind == "autoScalingConfiguration" {
 		q.appRunnerAssociated(doc)
+	}
+	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
+		q.lmDecorate(r.ARN, doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
@@ -2058,6 +2149,15 @@ func (q *request) output(r row, parent *row) map[string]any {
 			document[k] = v
 		}
 		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
+	}
+	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
+		// The official output is the resource shape itself.
+		document := map[string]any{}
+		for k, v := range r.Document {
+			document[k] = v
+		}
+		q.lmDecorate(r.ARN, document)
 		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)
@@ -2125,6 +2225,15 @@ func (q *request) tagged() (row, error) {
 	if found.Region != q.region {
 		// Tagging stays inside the request's regional scope, like reads.
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if q.b.spec.Model == "backup" && found.Kind == "recoveryPoint" {
+		live, err := bkLive(found.Document, q.now())
+		if err != nil {
+			return row{}, err
+		}
+		if !live {
+			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+		}
 	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
 		var gone bool

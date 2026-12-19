@@ -34,10 +34,14 @@ AWS Organizations manages the team’s local organization tree and member identi
 AWS Application Auto Scaling owns registered read or write capacity on existing provisioned DynamoDB tables. Real custom CloudWatch data and due UTC schedules can change that capacity. [Targets, policies and scaling activities](aws-application-auto-scaling.md)
 
 Services whose official API needs behavior the engine cannot express truthfully
-remain unimplemented rather than approximated, for example Managed Service for
-Apache Flink, AWS Data Pipeline, Amazon SWF, Amazon Managed Grafana,
-Amazon Cognito, AWS Control
-Tower, AWS Launch Wizard, Amazon Keyspaces and Amazon Comprehend Medical.
+remain unimplemented rather than approximated. The generated
+[service table](aws-catalog-services.md) lists every service and operation the
+catalog serves; every other official operation of a listed service answers
+HTTP 501 `UnknownOperationException`, and a service that is not listed is not
+served by the catalog (Cognito user pools have a separate
+[native implementation](design/cognito-user-pools.md)). Amazon Comprehend Medical serves only its
+analysis job lifecycle, with every job FAILED because no analysis engine exists
+([job lifecycle](aws-comprehend-medical.md)).
 Amazon RDS, Amazon ElastiCache, Amazon Redshift, Amazon EC2 Auto Scaling and
 AWS Elastic Beanstalk are served over the Query protocol. Services that use the
 EC2 or REST-XML protocols are not served by the catalog yet.
@@ -354,8 +358,11 @@ For **AWS CodePipeline**, choose a pipeline in the selected Region to see
 saved stage and action order, action categories and providers, and any
 explicit `runOrder`. The summary does not insert defaults or include action
 configuration, commands or artifacts. The existing native JSON remains
-available. This is the saved declaration only: it does not read execution
-history, validate targets, invoke actions or show stage transition status.
+available. That summary is the saved declaration only. Below it, **Run this
+pipeline**, **Stage and action state** and **Execution history** call
+StartPipelineExecution, GetPipelineState, PutApprovalResult,
+StopPipelineExecution and ListPipelineExecutions; see
+[AWS CodePipeline](aws-codepipeline.md) for what an execution runs.
 See the [AWS console workflow](https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-view-console.html)
 and [GetPipeline API](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipeline.html).
 

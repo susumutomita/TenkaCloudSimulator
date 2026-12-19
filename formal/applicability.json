@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "422b988b89cdead8e0c1ba1e90b615486a0ace0f",
+  "base_sha": "055e12c890f49cb04c2f7d9b9f302cb110a50cc6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "97e2b2d3962440c5e68517929ac1e03e955556c1ed46fb2f59115a910a7d03e3",
+      "sha256": "58237681361dedff72cf2453c9ebe8d7ea9927e7c4de4eb71e55b2c402e7d04c",
       "disposition": "formal-infrastructure",
       "reason": "#260: Appends the IAM Identity Center panel unit test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "bed3a32b8473ddc5bf326c1869c13f6168148bb6e6845e849e5b46015c1d82b8",
+      "sha256": "5a449e515606df990e9c83e295bfdb1b4cdfa9f6fc8f705728b40d3d051b056e",
       "disposition": "documentation",
       "reason": "#260: Adds one bullet linking the IAM Identity Center account assignment page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "eb90d15e581ec1bb075f7ab309248ffb8a1993b904eb0688cefbcdeaf07474cb",
+      "sha256": "a2ba25c2a3317b4cf9a7af15fa212be0b87220d5961bca42c4ab755dd404495d",
       "disposition": "documentation",
       "reason": "#260: Regenerated service table: the IAM Identity Center row lists the ten account assignment operations and the rewritten bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b94af80a326685d5b150099231da4b6139d5aef88039954e67750c18a2a65718",
+      "sha256": "ee885a93d0397ddca74caa3884c3a9be7d1193ec225b50ab3ea2e1503d79b4f5",
       "disposition": "documentation",
       "reason": "#260: Adds one Japanese paragraph on IAM Identity Center account assignments and their limits.",
       "models": []
@@ -81,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "11fe76b96dd56ec9e1928aaa57ede5be56117f426a8eb12eb285d6cb65171921",
+      "sha256": "5483ce0be1f74de009e57d2670106396526ae6a01dcdd7dc9a72a62c58dd346c",
       "disposition": "formal-infrastructure",
       "reason": "#260: Registers the IdentityCenterAssignments model with its properties, limits, source scope and twelve mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "5e870005bb9d6f2478015a2a4b301c190c0d3fdf4041858c4ce210561890ed26",
+      "sha256": "7b403a87b0f5d019a3a6b06071eec8f82850c1e44d30498afc5d826b51e03803",
       "disposition": "modeled",
       "reason": "#260: Creates the two IAM Identity Center tables at start-up and adds sso-admin to accessDeniedIsBadRequest, so it answers AccessDeniedException with HTTP 400; no other service changes.",
       "models": [
@@ -1071,14 +1071,32 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "6a6fb3fc3a15e03971c612ccc13d948c526ef2cb32ec39bd6a9514afbb60a518",
-      "disposition": "test-support",
-      "reason": "#260: The test that the served reference documents the AccessDeniedException status the engine sends now expects sso-admin among the models answering HTTP 400.",
-      "models": []
+      "sha256": "c9614ed78527ea66cb10b1ba60392e08482c4b2a966923bb82f5e3806404c04b",
+      "disposition": "modeled",
+      "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
+      "models": [
+        {
+          "id": "FleetWiseVehicles",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "ModelInCatalog",
+            "DecoderInModel",
+            "VehicleNeedsActive",
+            "VehicleDecoded",
+            "FleetMembersLive",
+            "CampaignMovesOnly",
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
+          ],
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+        }
+      ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "0c8eb54146f9b8f918fbe45a8613853825f9fa1401caf8610c884919de1a1690",
+      "sha256": "a3ad0c15177c16cacd525c98b4035af711ddc40648ec900eab64d06523acbbcb",
       "disposition": "modeled",
       "reason": "#260: Selects the ten account assignment operations of sso-admin; no other service changes.",
       "models": [
@@ -1789,7 +1807,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "15e64e87ee22ed662ae137cebd3c9cf48495a2c44697e3557e1ff93c6912f414",
+      "sha256": "57fba5f1e2576553b19776b935e1ff55f8bd520f5b25667c3e5f9ce3151d9c7d",
       "disposition": "modeled",
       "reason": "#260: DeleteInstance and DeletePermissionSet call the IAM Identity Center hook in their transaction; no other service changes.",
       "models": [
@@ -2558,7 +2576,7 @@
     },
     {
       "path": "internal/aws/catalog/services_security2.go",
-      "sha256": "a1f48fe24c42b9243ce6eadde8393e2c9d2b30cd2667717058c1287aae84d638",
+      "sha256": "2556c4a6cc65f2cd2401e126f168c3b0f2f0630e220d788c6f5308cd4b50a38b",
       "disposition": "modeled",
       "reason": "#260: IAM Identity Center specification: binds the ten assignment operations, authorizes instance and permission set, TagResource on create, one instance per account, rewritten bounds. Other services in the file are unchanged.",
       "models": [
@@ -2612,7 +2630,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "2421abd55ea10bb3be9817ce83cfab03dde34013b148754c1b4a76a50de591d7",
+      "sha256": "9b10ca9724c960e61cd3b9bc53abec121bbb7295ab473cf9bf1d595b60bcedaf",
       "disposition": "modeled",
       "reason": "#260: Generated API reference index: the IAM Identity Center entry changed with its bounds and operations.",
       "models": [
@@ -2880,7 +2898,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e0d1429934d5f62dc6055b44de57d93762b7b11af0859971f038e0dd45dca728",
+      "sha256": "a1ba025bde9ebc06db96928b95d26b33e76b3090f08d454cb94a6e767b57a928",
       "disposition": "modeled",
       "reason": "#260: Generated console bundle with the IAM Identity Center account assignments panel.",
       "models": [
@@ -4178,14 +4196,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "51379e1c1dac5dab923df7abd0508414b5573c624522c7f18287d42934d874b7",
+      "sha256": "93ff92e9fc1bca92be6364384312a1ccd5b8c5f7225948e3c4b7d636de6a1846",
       "disposition": "formal-infrastructure",
       "reason": "#260: Registers IdentityCenterAssignments: base model, invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "f5ae20c6a5094b46e4bb8f47948efa6c2d035e926c4145f097c4bdd85067a9e2",
+      "sha256": "f9840b5bf8012473f31fb34ab6369cc6a2667a424037921339f0d169325f1959",
       "disposition": "formal-infrastructure",
       "reason": "#260: Adds IdentityCenterAssignments to the expected set of registry ids.",
       "models": []
@@ -4234,7 +4252,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "2873836a73df01d529b6b0e4b1d8527c74290a79d0239c53f68ec7ee051596f1",
+      "sha256": "f3bd44dc6924f40c9f6c0e1cd0ddbf4d64f25bd8d3e6ff650157d0b3967b0d5d",
       "disposition": "modeled",
       "reason": "#260: Generated bundle digests for the rebuilt console.",
       "models": [
@@ -4803,7 +4821,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "0f80e6c9db68e71d2687c4c6df6068a80033bf2a407d77f2fa3ddfc3ff987e43",
+      "sha256": "844494564655d447221b729a50ff086c22bccac6728aea6623b04bf3513ba6de",
       "disposition": "modeled",
       "reason": "#260: Generated bundle input list: adds the IAM Identity Center panel sources.",
       "models": [
@@ -5372,7 +5390,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "239459a673d841ccdef400eafeef7ed5397f3c4bec19ef3ee259544898177177",
+      "sha256": "b1f56ba59145fa74a8dbb5c60bacb8a9cdbcc9452bb45be5085e690acf4d6e5e",
       "disposition": "modeled",
       "reason": "#260: Registers the IAM Identity Center account assignments panel for the sso-admin service; nothing else changes.",
       "models": [

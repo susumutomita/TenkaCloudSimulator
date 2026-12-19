@@ -1,0 +1,39 @@
+{
+ "client": "launch-wizard",
+ "steps": [
+  {"op": "list_deployments", "args": {}, "expect": {"deployments#count": 0}},
+  {"op": "list_workloads", "args": {}, "expect": {"workloads#count": 1, "workloads[0].workloadName": "LocalApp"}},
+  {"op": "get_workload", "args": {"workloadName": "LocalApp"}, "expect": {"workload.status": "ACTIVE", "workload.displayName": "Local application"}},
+  {"op": "get_workload", "args": {"workloadName": "Missing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_workload_deployment_patterns", "args": {"workloadName": "LocalApp"}, "expect": {"workloadDeploymentPatterns#count": 2, "workloadDeploymentPatterns[0].deploymentPatternName": "Single"}},
+  {"op": "get_workload_deployment_pattern", "args": {"workloadName": "LocalApp", "deploymentPatternName": "Single"}, "expect": {"workloadDeploymentPattern.specifications#count": 3, "workloadDeploymentPattern.specifications[2].conditionals[0].comparator": "Equal"}},
+  {"op": "create_deployment", "args": {"workloadName": "LocalApp", "deploymentPatternName": "Single", "name": "fixture", "specifications": {"KeyPairName": "k", "EnableEbsVolumeEncryption": "Yes"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_deployment", "args": {"workloadName": "LocalApp", "deploymentPatternName": "Retired", "name": "fixture", "specifications": {"KeyPairName": "k"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_deployment", "args": {"workloadName": "LocalApp", "deploymentPatternName": "Single", "name": "fixture", "dryRun": true, "specifications": {"KeyPairName": "k", "EnableEbsVolumeEncryption": "No"}}, "error": "DryRunOperation", "status": 400},
+  {"op": "list_deployments", "args": {}, "expect": {"deployments#count": 0}},
+  {"op": "create_deployment", "args": {"workloadName": "LocalApp", "deploymentPatternName": "Single", "name": "fixture", "specifications": {"KeyPairName": "k", "EnableEbsVolumeEncryption": "No"}, "tags": {"team": "fixture"}}, "save": {"deployment": "deploymentId"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${deployment}"}, "expect": {"deployment.status": "FAILED", "deployment.name": "fixture", "deployment.tags.team": "fixture"}, "save": {"arn": "deployment.deploymentArn"}},
+  {"op": "list_deployment_events", "args": {"deploymentId": "${deployment}"}, "expect": {"deploymentEvents#count": 2, "deploymentEvents[1].status": "FAILED", "deploymentEvents[1].name": "ResourceProvisioning"}},
+  {"op": "list_deployments", "args": {"filters": [{"name": "DEPLOYMENT_STATUS", "values": ["FAILED"]}]}, "expect": {"deployments#count": 1, "deployments[0].id": "${deployment}"}},
+  {"op": "create_deployment", "args": {"workloadName": "LocalApp", "deploymentPatternName": "Single", "name": "removed", "specifications": {"KeyPairName": "k", "EnableEbsVolumeEncryption": "No"}}, "save": {"removed": "deploymentId"}},
+  {"op": "delete_deployment", "args": {"deploymentId": "${removed}"}, "expect": {"status": "DELETED"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${removed}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"phase": "one"}}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags.phase": "one", "tags.team": "fixture"}},
+  {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["phase"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags.team": "fixture"}}
+ ],
+ "isolation": [
+  {"op": "list_deployments", "args": {}, "expect": {"deployments#count": 0}},
+  {"op": "list_workloads", "args": {}, "expect": {"workloads#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "list_deployments", "args": {}, "expect": {"deployments#count": 1}},
+  {"op": "get_deployment", "args": {"deploymentId": "${deployment}"}, "expect": {"deployment.status": "FAILED", "deployment.tags.team": "fixture"}},
+  {"op": "list_deployment_events", "args": {"deploymentId": "${deployment}"}, "expect": {"deploymentEvents#count": 2}}
+ ],
+ "cleanup": [
+  {"op": "delete_deployment", "args": {"deploymentId": "${deployment}"}, "expect": {"status": "DELETED"}},
+  {"op": "list_deployments", "args": {}, "expect": {"deployments#count": 0}}
+ ]
+}

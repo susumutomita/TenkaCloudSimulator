@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
@@ -41,6 +42,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if len(args) != 0 && args[0] == localSAMLSetupCommand {
 		return runLocalSAMLSetup(ctx, args[1:], output)
 	}
+	if len(args) != 0 && args[0] == "entra-saml" {
+		return runEntraSAML(ctx, args[1:], output)
+	}
+	if len(args) != 0 && args[0] == "entra-graph" {
+		return runEntraGraph(ctx, args[1:], output)
+	}
 	if len(args) != 0 && args[0] == entraFixtureCommand {
 		return runEntraVerificationFixture(ctx, args[1:], output)
 	}
@@ -50,6 +57,23 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags := flag.NewFlagSet("simulator", flag.ContinueOnError)
 	flags.SetOutput(output)
 	listen := flags.String("listen", "127.0.0.1:4566", "HTTP listen address (console: /_simulator/console/)")
+	profileDir := flags.String("aws-sdk-dir", "", "Create a temporary HTTPS loopback AWS SDK profile in a new private directory")
+	ssmKeyFile := flags.String("ssm-key-file", "", "Enable Standard SecureString with a private local key file (created once, retain with state)")
+	var routeFlags []string
+	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
+	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
+	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
+	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker on the native CodeBuild route")
+	actions := make(aws.BuildActions)
+	flags.Func("codebuild-allow-action", "Bounded SDK action available to the isolated worker, subject to its project role (repeatable)", actions.Allow)
+	historyEnv := make(map[string]bool)
+	flags.Func("codebuild-history-env", "Include a non-secret plaintext identifier override in build history (repeatable)", func(name string) error {
+		if len(historyEnv) >= 16 || historyEnv[name] || !catalog.BuildApplicationVariable(name) {
+			return errors.New("expected up to 16 distinct non-reserved CodeBuild identifier names")
+		}
+		historyEnv[name] = true
+		return nil
+	})
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -64,7 +88,14 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	unsafe := flags.Bool("unsafe-no-auth", false, "Development-only: disable access tokens on numeric loopback")
 	showToken := flags.Bool("show-token", false, "Display the operator token only on an interactive terminal with CI unset")
 	billingRate := flags.Int64("ce-s3-microusd-per-byte-day", 0, "Synthetic micro-USD per observed local S3 byte per UTC day (1-1000000; 0 disables Cost Explorer observations)")
+	devOpsGuruFile := flags.String("devopsguru-insights-file", "", "Operator-supplied JSON file of synthetic Amazon DevOps Guru insights, recommendations and events (not DevOps Guru analysis); without it the simulator has no insights")
+	healthEventsFile := flags.String("health-events-file", "", "Operator-supplied JSON file of synthetic AWS Health events, event types and affected entities (not AWS events); without it the simulator has no events")
+	trustedAdvisorFile := flags.String("trustedadvisor-data-file", "", "Operator-supplied JSON file of synthetic Trusted Advisor checks, recommendations and resources (not AWS findings); without it the simulator has none")
 	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings and rates (not AWS prices); without it the simulator has no offerings")
+	launchWizardFile := flags.String("launchwizard-workloads-file", "", "Operator-supplied JSON file of local Launch Wizard workload definitions (not AWS content); without it the simulator has no workloads")
+	controlCatalogFile := flags.String("controlcatalog-controls-file", "", "Operator-supplied JSON file of synthetic AWS Control Catalog controls (not AWS control definitions); without it the simulator has no controls")
+	computeOptimizerFile := flags.String("compute-optimizer-recommendations-file", "", "Operator-supplied JSON file of synthetic Compute Optimizer EC2 instance recommendations and utilization samples (not AWS findings); without it the simulator has no recommendations")
+	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports and customer agreements (not AWS documents); without it the simulator has none")
 	defaults := server.DefaultCloudStorageConfig()
 	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
 	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
@@ -110,9 +141,73 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if bedrockRuntime != nil {
 		defer bedrockRuntime.Close()
 	}
+	var devOpsGuru *catalog.DevOpsGuruInsights
+	if *devOpsGuruFile != "" {
+		if devOpsGuru, err = catalog.LoadDevOpsGuruInsights(*devOpsGuruFile); err != nil {
+			return err
+		}
+	}
+	var healthEvents *catalog.HealthEventsCatalog
+	if *healthEventsFile != "" {
+		if healthEvents, err = catalog.LoadHealthEventsCatalog(*healthEventsFile); err != nil {
+			return err
+		}
+		if err = healthEvents.RequireRegions(aws.Regions); err != nil {
+			return err
+		}
+	}
 	var savingsPlans *catalog.SavingsPlansCatalog
 	if *savingsPlansFile != "" {
 		if savingsPlans, err = catalog.LoadSavingsPlansCatalog(*savingsPlansFile); err != nil {
+			return err
+		}
+	}
+	if (len(routeFlags) > 0 || *emulatorDir != "") && (*unsafe || *remote || *battleRuntime != "") {
+		return fmt.Errorf("AWS service routing requires authenticated standalone loopback")
+	}
+	for _, route := range routeFlags {
+		if route == "cloudfront.viewers=aws-emulator" && (*profileDir == "" || *statePath != ":memory:") {
+			return errors.New("local CloudFront viewers require an ephemeral simulator with --aws-sdk-dir")
+		}
+		if route == "cloudformation.resources=tenka" && *statePath != ":memory:" {
+			return fmt.Errorf("delegated CloudFormation extensions require an ephemeral simulator")
+		}
+	}
+	routes, err := aws.NewServiceRoutes(routeFlags, *emulatorDir)
+	if err != nil {
+		return err
+	}
+	if routes != nil {
+		defer routes.Close()
+	}
+	var launchWizard *catalog.LaunchWizardCatalog
+	if *launchWizardFile != "" {
+		if launchWizard, err = catalog.LoadLaunchWizardCatalog(*launchWizardFile); err != nil {
+			return err
+		}
+	}
+	var controlCatalog *catalog.ControlCatalog
+	if *controlCatalogFile != "" {
+		if controlCatalog, err = catalog.LoadControlCatalog(*controlCatalogFile); err != nil {
+			return err
+		}
+	}
+	var trustedAdvisor *catalog.TrustedAdvisorData
+	if *trustedAdvisorFile != "" {
+		if trustedAdvisor, err = catalog.LoadTrustedAdvisorData(*trustedAdvisorFile); err != nil {
+			return err
+		}
+	}
+	var computeOptimizer *catalog.ComputeOptimizerFixture
+	if *computeOptimizerFile != "" {
+		if computeOptimizer, err = catalog.LoadComputeOptimizerFixture(*computeOptimizerFile); err != nil {
+			return err
+		}
+		fmt.Fprintln(output, computeOptimizer.Summary())
+	}
+	var artifactDocuments *catalog.ArtifactCatalog
+	if *artifactFile != "" {
+		if artifactDocuments, err = catalog.LoadArtifactCatalog(*artifactFile); err != nil {
 			return err
 		}
 	}
@@ -121,6 +216,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	ip := net.ParseIP(host)
+	if (*ssmKeyFile != "" || *profileDir != "") && (*remote || *unsafe || host != "127.0.0.1" || *battleRuntime != "" || *showToken) {
+		return errors.New("private AWS SDK and SSM options require authenticated standalone 127.0.0.1 without token display")
+	}
 	if *cognitoConfig && (*remote || *unsafe || ip == nil || !ip.IsLoopback()) {
 		return errors.New("--cognito-local-federation-config requires authenticated numeric loopback")
 	}
@@ -147,9 +245,54 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, Artifact: artifactDocuments, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
+	if *ssmKeyFile != "" {
+		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)
+		if err != nil {
+			return err
+		}
+	}
+	if *childFD != 0 && (*childFD < 3 || *childFD > 1023 || *childFD == *workerFD) {
+		return errors.New("child builds require a distinct inherited worker socket")
+	}
+	if *workerFD == 0 && (len(historyEnv) != 0 || len(actions) != 0 || *childFD != 0) {
+		return errors.New("CodeBuild worker options require an isolated worker")
+	}
+	if err := routes.CheckBuildActions(actions, *childFD != 0); err != nil {
+		return err
+	}
+	if *workerFD != 0 {
+		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
+			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
+		}
+		file := os.NewFile(uintptr(*workerFD), "codebuild-worker")
+		if file == nil {
+			return errors.New("unavailable CodeBuild worker descriptor")
+		}
+		worker, e := aws.NewBuildWorker(file)
+		_ = file.Close()
+		if e != nil {
+			return e
+		}
+		defer worker.Close()
+		if *childFD != 0 {
+			childFile := os.NewFile(uintptr(*childFD), "codebuild-child-worker")
+			if childFile == nil {
+				return errors.New("unavailable CodeBuild child worker descriptor")
+			}
+			child, err := aws.NewBuildWorker(childFile)
+			_ = childFile.Close()
+			if err != nil {
+				return err
+			}
+			defer child.Close()
+			worker.SetChild(child)
+		}
+		worker.Actions, worker.HistoryEnv = actions, historyEnv
+		options.BuildWorker = worker
+	}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)
 	if err != nil {
 		return err
@@ -187,16 +330,27 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, closeState()) }()
+	scheme := "http"
 	if !*unsafe {
 		token, err := operatorToken(*tokenFile)
 		if err != nil {
 			_ = l.Close()
 			return err
 		}
-		handler, err = server.NewAccess(handler, token, *remote)
+		handler, err = server.NewAccessWithRoutes(handler, token, *remote, routes)
 		if err != nil {
 			_ = l.Close()
 			return err
+		}
+		if *profileDir != "" {
+			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
+			if err != nil {
+				_ = l.Close()
+				return err
+			}
+			defer func() { result = errors.Join(result, cleanup()) }()
+			l = wrapped
+			scheme = "https"
 		}
 		fmt.Fprintf(output, "Operator token file: %s (never share with participants)\n", *tokenFile)
 		if *showToken && interactiveTokenOutput(output) {
@@ -212,7 +366,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(l) }()
-	fmt.Fprintf(output, "TenkaCloud Simulator · independent local simulation\nConsole http://%s/_simulator/console/\nAWS simulation endpoint http://%s\n", l.Addr(), l.Addr())
+	fmt.Fprintf(output, "TenkaCloud Simulator · independent local simulation\nConsole %s://%s/_simulator/console/\nAWS simulation endpoint %s://%s\n", scheme, l.Addr(), scheme, l.Addr())
 	if bedrockRuntime != nil {
 		fmt.Fprintf(output, "Bedrock Runtime: local %s backend, %d mapped model(s); no cloud or synthetic fallback\n", bedrockRuntime.BackendName(), len(bedrockRuntime.ModelIDs()))
 	}
