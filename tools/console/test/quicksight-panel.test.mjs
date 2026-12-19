@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {dashboardDetail, errorMessage, ingestionResult, publishVersion, qsCall, qsPages, quickSightOperations, quickSightPanel, readBody, refreshDataSet, selectionLoader, validId} from '../src/quicksight-panel.mjs';
+import {dashboardDetail, errorMessage, ingestionResult, loadSections, validDataSetId, publishVersion, qsCall, qsPages, quickSightOperations, quickSightPanel, readBody, refreshDataSet, selectionLoader, validId} from '../src/quicksight-panel.mjs';
 
 // A fake request that records calls and answers from a function of the path.
 function fake(answer) {
@@ -119,4 +119,23 @@ test('a failure of the previous selection never shows under the new one', async 
   assert.deepEqual(applied.at(-1), [null, null, null]);
   loader.stop();
   assert.equal(loader.key, null);
+});
+
+test('one list the caller may not read leaves the others loaded and keeps its own error', async () => {
+  const result = await loadSections({
+    sources: async () => [{DataSourceId: 'a'}],
+    sets: async () => { throw Error('Denied.'); },
+    dashboards: async () => [],
+  });
+  assert.deepEqual(result.sources, {items: [{DataSourceId: 'a'}], error: null});
+  assert.deepEqual(result.sets, {items: null, error: 'Denied.'});
+  assert.deepEqual(result.dashboards, {items: [], error: null});
+});
+
+test('a dataset ID with dots or spaces the API accepts can be refreshed', async () => {
+  for (const good of ['sales.v1', 'sales v1', 'x'.repeat(96)]) assert.equal(validDataSetId(good), true, good);
+  for (const bad of ['', 'a/b', 'a\u0001', 'x'.repeat(97), undefined]) assert.equal(validDataSetId(bad), false, String(bad));
+  const {request, calls} = fake(() => ({body: {IngestionStatus: 'COMPLETED'}}));
+  await refreshDataSet(request, 'us-east-1', '000000000000', 'sales.v1 x', undefined, 'r1');
+  assert.equal(calls[0].path, '/accounts/000000000000/data-sets/sales.v1%20x/ingestions/r1');
 });

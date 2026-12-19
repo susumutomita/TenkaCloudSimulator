@@ -47632,12 +47632,12 @@
       "format": "esm"
     },
     "src/quicksight-panel.mjs": {
-      "bytes": 5450,
+      "bytes": 6292,
       "imports": [],
       "format": "esm"
     },
     "src/quicksight-panel.jsx": {
-      "bytes": 10034,
+      "bytes": 10339,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -57743,10 +57743,10 @@
           "bytesInOutput": 2463
         },
         "src/quicksight-panel.jsx": {
-          "bytesInOutput": 7390
+          "bytesInOutput": 7647
         },
         "src/quicksight-panel.mjs": {
-          "bytesInOutput": 2585
+          "bytesInOutput": 2946
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12370
@@ -58082,7 +58082,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5011571
+      "bytes": 5012189
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
