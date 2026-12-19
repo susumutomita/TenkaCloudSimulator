@@ -121,11 +121,21 @@ func TestWellArchitectedCustomAnswersAndImmutableMilestones(t *testing.T) {
 	}
 	call("GET", review+"/answers?MilestoneNumber=1&NextToken="+token, nil, 400)
 	call("DELETE", lensPath+"?ClientRequestToken=delete&LensStatus=ALL", nil, 409)
+	beforeDetach := get(answer)
+	beforeDetachCounts := get(review)["LensReview"].(map[string]any)["RiskCounts"]
 	call("PATCH", base+"/disassociateLenses", map[string]any{"LensAliases": []string{arn}}, 200)
 	call("GET", answer, nil, 404)
+	if got := get(base)["Workload"].(map[string]any)["RiskCounts"]; got != nil {
+		t.Fatalf("detached lens still contributes risk: %v", got)
+	}
 	checkRisk(answer+"?MilestoneNumber=1", "HIGH")
 	call("PATCH", base+"/associateLenses", map[string]any{"LensAliases": []string{arn}}, 200)
-	checkRisk(answer, "UNANSWERED")
+	if !reflect.DeepEqual(get(answer), beforeDetach) {
+		t.Fatal("reattaching the lens did not restore the current answer")
+	}
+	if got := get(review)["LensReview"].(map[string]any)["RiskCounts"]; !reflect.DeepEqual(got, beforeDetachCounts) {
+		t.Fatalf("reattaching the lens did not restore risk: %v", got)
+	}
 	call("PATCH", answer, map[string]any{"IsApplicable": false, "Reason": "OUT_OF_SCOPE"}, 200)
 	checkRisk(answer, "NOT_APPLICABLE")
 	call("PATCH", base+"/disassociateLenses", map[string]any{"LensAliases": []string{arn}}, 200)
@@ -133,7 +143,7 @@ func TestWellArchitectedCustomAnswersAndImmutableMilestones(t *testing.T) {
 	checkRisk(answer+"?MilestoneNumber=1", "HIGH")
 	call("DELETE", base+"?ClientRequestToken=clean", nil, 200)
 	call("GET", base+"/milestones/1", nil, 404)
-	for _, table := range []string{"aws_wa_lenses", "aws_wa_reviews", "aws_wa_milestones"} {
+	for _, table := range []string{"aws_wa_lenses", "aws_wa_reviews", "aws_wa_detached_reviews", "aws_wa_milestones"} {
 		var count int
 		if err := h.db.QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil || count != 0 {
 			t.Fatalf("cleanup %s count %d %v", table, count, err)

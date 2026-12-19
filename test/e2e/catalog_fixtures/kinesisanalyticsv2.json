@@ -9,7 +9,10 @@
   {"op": "update_application", "args": {"ApplicationName": "orders", "CurrentApplicationVersionId": 1, "ServiceExecutionRoleUpdate": "arn:aws:iam::000000000000:role/flink-service-2"}, "expect": {"ApplicationDetail.ApplicationVersionId": 2, "ApplicationDetail.ApplicationVersionUpdatedFrom": 1, "ApplicationDetail.ServiceExecutionRole": "arn:aws:iam::000000000000:role/flink-service-2"}},
   {"op": "update_application", "args": {"ApplicationName": "orders", "CurrentApplicationVersionId": 1}, "error": "ConcurrentModificationException", "status": 400},
   {"op": "describe_application_version", "args": {"ApplicationName": "orders", "ApplicationVersionId": 1}, "expect": {"ApplicationVersionDetail.ServiceExecutionRole": "arn:aws:iam::000000000000:role/flink-service"}},
-  {"op": "list_application_versions", "args": {"ApplicationName": "orders"}, "expect": {"ApplicationVersionSummaries#count": 2}},
+  {"op": "update_application", "args": {"ApplicationName": "orders", "CurrentApplicationVersionId": 2, "RuntimeEnvironmentUpdate": "FLINK-1_19"}, "expect": {"ApplicationDetail.ApplicationVersionId": 3, "ApplicationDetail.RuntimeEnvironment": "FLINK-1_19", "ApplicationDetail.ApplicationStatus": "READY"}},
+  {"op": "update_application", "args": {"ApplicationName": "orders", "CurrentApplicationVersionId": 3, "RuntimeEnvironmentUpdate": "ZEPPELIN-FLINK-3_0"}, "error": "InvalidArgumentException", "status": 400},
+  {"op": "describe_application_version", "args": {"ApplicationName": "orders", "ApplicationVersionId": 2}, "expect": {"ApplicationVersionDetail.RuntimeEnvironment": "FLINK-1_20"}},
+  {"op": "list_application_versions", "args": {"ApplicationName": "orders"}, "expect": {"ApplicationVersionSummaries#count": 3}},
   {"op": "tag_resource", "args": {"ResourceARN": "${app}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${app}"}, "expect": {"Tags#count": 2}},
   {"op": "untag_resource", "args": {"ResourceARN": "${app}", "TagKeys": ["stage"]}},
@@ -23,7 +26,7 @@
   {"op": "list_applications", "args": {}, "expect": {"ApplicationSummaries#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_application", "args": {"ApplicationName": "orders"}, "expect": {"ApplicationDetail.ApplicationVersionId": 2, "ApplicationDetail.CreateTimestamp": "${stamp}"}}
+  {"op": "describe_application", "args": {"ApplicationName": "orders"}, "expect": {"ApplicationDetail.ApplicationVersionId": 3, "ApplicationDetail.RuntimeEnvironment": "FLINK-1_19", "ApplicationDetail.CreateTimestamp": "${stamp}"}}
  ],
  "cleanup": [
   {"op": "delete_application", "args": {"ApplicationName": "orders", "CreateTimestamp": "${stamp}"}},
