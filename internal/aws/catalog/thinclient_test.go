@@ -686,3 +686,12 @@ func TestThinClientLegacyRegionCleanupPreservesEFSToken(t *testing.T) {
 		t.Fatalf("legacy EFS token count %d: %v", count, err)
 	}
 }
+
+func TestThinClientConsoleOperations(t *testing.T) {
+	ops := newTCHarness(t).engine.Describe()[0].Resources[0].Ops
+	for kind, name := range map[string]string{string(List): "ListEnvironments", string(Read): "GetEnvironment", string(Update): "UpdateEnvironment"} {
+		if ops[kind].Name != name {
+			t.Errorf("console %s operation = %q, want %q", kind, ops[kind].Name, name)
+		}
+	}
+}

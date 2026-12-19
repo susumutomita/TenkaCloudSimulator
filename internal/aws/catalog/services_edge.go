@@ -141,7 +141,7 @@ var thinClient = &Service{
 		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: thinClientEnvironment,
 			AuthorizeResource: func(*request, string) string { return "*" }},
 		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "id", Check: thinClientInput},
-		{Name: "ListEnvironments", Kind: List, Resource: "environment", Handle: thinClientList, Check: thinClientInput, ListRequiresWildcard: true},
+		{Name: "ListEnvironments", Kind: List, Resource: "environment", Handle: thinClientList, Described: true, Check: thinClientInput, ListRequiresWildcard: true},
 		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "id", Touch: []string{"updatedAt"}, Check: thinClientEnvironment,
 			Fields: []string{"name", "desktopArn", "desktopType", "desktopEndpoint", "softwareSetUpdateSchedule", "maintenanceWindow",
 				"softwareSetUpdateMode", "desiredSoftwareSetId", "deviceCreationTags"}},

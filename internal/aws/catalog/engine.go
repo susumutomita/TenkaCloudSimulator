@@ -259,7 +259,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec != nil && spec.Model == "managedblockchain" {
-			if _, err := db.Exec(mbSchema); err != nil {
+			if _, err := db.Exec(mbSchema + mbProposalSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -619,6 +619,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == ssoModel {
 			if _, err := db.Exec(ssoSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == configModel {
+			if _, err := db.Exec(configSchema); err != nil {
 				return nil, err
 			}
 		}

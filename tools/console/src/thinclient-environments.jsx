@@ -9,9 +9,7 @@ import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
 import {listEnvironments, readAnswer} from './thinclient-environments.mjs';
 
-// One request at a time: every action reloads the whole list, and the buttons
-// stay disabled while a request is in flight, so a row of an earlier answer is
-// never combined with a later one.
+// Serialize loads and deletions so a late list cannot restore a deleted row.
 export default function ThinClientEnvironments({region, request, onPending}) {
   const {t} = useLocale();
   const [rows, setRows] = useState(null);
@@ -25,16 +23,23 @@ export default function ThinClientEnvironments({region, request, onPending}) {
       headers: {'X-Simulator-Service': 'thinclient', 'X-Simulator-Region': region}});
     return readAnswer(response);
   }
-  async function run(work, success) {
+  async function run(target) {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller; setBusy(true); onPending(true); setFeedback(null);
     try {
-      await work(controller);
-      const loaded = await listEnvironments(path => call('GET', path, controller), region);
-      if (active.current !== controller) return;
-      setRows(loaded); setSelected([]);
-      if (success) setFeedback({type: 'success', message: success});
+      if (target) {
+        await call('DELETE', '/environments/' + encodeURIComponent(target.id) + '?clientToken=' + encodeURIComponent(crypto.randomUUID()), controller);
+        if (active.current !== controller) return;
+        // The legacy Region refuses a fresh list after its last deletion.
+        setRows(previous => previous.filter(item => item.key !== target.key));
+        setFeedback({type: 'success', message: t('Environment deleted', '環境を削除しました')});
+      } else {
+        const loaded = await listEnvironments(path => call('GET', path, controller), region);
+        if (active.current !== controller) return;
+        setRows(loaded);
+      }
+      setSelected([]);
     } catch (error) {
       if (active.current === controller) setFeedback({type: 'error', message: error.message});
     } finally {
@@ -45,8 +50,8 @@ export default function ThinClientEnvironments({region, request, onPending}) {
   return <Container header={<Header variant="h2" description={t('Environments and their activation codes. No device can register in the simulator: a device registers only when physical WorkSpaces Thin Client hardware is activated.', '環境とそのアクティベーションコードです。シミュレーターではデバイスを登録できません。デバイスは物理的な WorkSpaces Thin Client 端末をアクティベートしたときにのみ登録されます。')}>{t('Thin Client environments', 'Thin Client 環境')}</Header>}>
     <SpaceBetween size="m">
       <SpaceBetween direction="horizontal" size="s">
-        <Button disabled={busy} onClick={() => run(async () => {})}>{t('Load environments', '環境を読み込む')}</Button>
-        <Button disabled={busy || !row} onClick={() => run(controller => call('DELETE', '/environments/' + encodeURIComponent(row.id) + '?clientToken=' + encodeURIComponent(crypto.randomUUID()), controller), t('Environment deleted', '環境を削除しました'))}>{t('Delete environment', '環境を削除')}</Button>
+        <Button disabled={busy} onClick={() => run()}>{t('Load environments', '環境を読み込む')}</Button>
+        <Button disabled={busy || !row} onClick={() => run(row)}>{t('Delete environment', '環境を削除')}</Button>
       </SpaceBetween>
       {rows && <Table variant="embedded" items={rows} trackBy="key" selectionType="single" selectedItems={selected}
         onSelectionChange={({detail}) => setSelected(detail.selectedItems)}
