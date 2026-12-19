@@ -194,6 +194,6 @@ export function WorkloadReview({request,region,id,lock,onWorkload}) {
       </>}
     </SpaceBetween>
     <Modal visible={confirm} header={t('Detach custom lens','カスタムレンズの関連付け解除')} onDismiss={()=>setConfirm(false)}
-      footer={<SpaceBetween direction="horizontal" size="s"><Button onClick={()=>setConfirm(false)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>write('detach')}>{t('Detach','解除')}</Button></SpaceBetween>}>{t('This removes the current answers for this lens. Recorded milestones preserve their answers.','このレンズの現在の回答を削除します。記録済みの回答はマイルストーンに保存されています。')}</Modal>
+      footer={<SpaceBetween direction="horizontal" size="s"><Button onClick={()=>setConfirm(false)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>write('detach')}>{t('Detach','解除')}</Button></SpaceBetween>}>{t('The lens is hidden from the current review. Reattaching it restores the saved answers. Recorded milestones stay unchanged.','このレンズは現在のレビューから外れます。再度関連付けると保存した回答が戻ります。マイルストーンは変わりません。')}</Modal>
   </Container>;
 }

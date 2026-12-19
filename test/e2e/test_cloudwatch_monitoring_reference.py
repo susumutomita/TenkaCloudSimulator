@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 
 from cloudwatch_reference_projection import ACTIONS, project_monitoring
+from iam_key_reference_projection import ACTIONS as IAM_KEY_ACTIONS, IAM_PATH, MEDIA, project_iam_key_metadata
 from openapi_json10 import validator
 
 
@@ -22,6 +23,7 @@ class MonitoringQueryReference(unittest.TestCase):
             validator(self.spec, media['schema']).validate(example['value'])
             self.assertEqual((example['value']['Action'], example['value']['Version']), (action, '2010-08-01'))
         restored = copy.deepcopy(self.spec)
+        project_iam_key_metadata(restored)
         project_monitoring(restored)
         original = restored['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']['examples']
         # The complete published baseline presets remain available even when other services add new ones.
@@ -37,10 +39,38 @@ class MonitoringQueryReference(unittest.TestCase):
         digest = hashlib.sha256(json.dumps(ordered, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
         self.assertEqual(digest, '2e494cacf978f0a0d981c137172ae9a6fb230867b1d4c813bf75cce53fee9d9c')
 
+    def test_iam_projection_rejects_drift_before_removing_any_fields(self):
+        def form(spec, path):
+            return spec['paths'][path]['post']['requestBody']['content'][MEDIA]
+
+        def introduce_duplicate(spec):
+            form(spec, '/')['schema']['properties']['Action']['enum'].insert(0, IAM_KEY_ACTIONS[0])
+
+        def change_native_scheme(spec):
+            form(spec, IAM_PATH)['schema']['oneOf'][-1]['properties']['Status']['enum'].append('Other')
+
+        def swap_examples(spec):
+            examples = form(spec, '/')['examples']
+            examples[IAM_KEY_ACTIONS[0]] = examples.pop(IAM_KEY_ACTIONS[0])
+
+        def alter_description(spec):
+            operation = spec['paths'][IAM_PATH]['post']
+            operation['description'] = operation['description'].replace('returns no signing secret', 'returns a signing secret')
+
+        for tamper in (introduce_duplicate, change_native_scheme, swap_examples, alter_description):
+            with self.subTest(tamper=tamper.__name__):
+                changed = copy.deepcopy(self.spec)
+                tamper(changed)
+                candidate = copy.deepcopy(changed)
+                with self.assertRaisesRegex(AssertionError, 'IAM key'):
+                    project_iam_key_metadata(candidate)
+                self.assertEqual(candidate, changed)
+
     def test_projection_rejects_changed_contract(self):
         for control in ('default-service', 'scope', 'missing-field', 'metric-value', 'reordered', 'extra-header-option'):
             with self.subTest(control=control):
                 changed = copy.deepcopy(self.spec)
+                project_iam_key_metadata(changed)
                 post = changed['paths']['/']['post']
                 media = post['requestBody']['content']['application/x-www-form-urlencoded']
                 if control == 'default-service':

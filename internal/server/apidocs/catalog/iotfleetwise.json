@@ -88,6 +88,31 @@
     ],
     "type": "object"
    },
+   "AssociateVehicleFleetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "fleetId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName",
+     "fleetId"
+    ],
+    "type": "object"
+   },
+   "AssociateVehicleFleetResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
    "Attribute": {
     "additionalProperties": false,
     "properties": {
@@ -202,6 +227,413 @@
     ],
     "type": "object"
    },
+   "CampaignSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "signalCatalogArn": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "CREATING",
+       "WAITING_FOR_APPROVAL",
+       "RUNNING",
+       "SUSPENDED"
+      ],
+      "type": "string"
+     },
+     "targetArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "creationTime",
+     "lastModificationTime"
+    ],
+    "type": "object"
+   },
+   "CanInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "protocolName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "protocolVersion": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "CanSignal": {
+    "additionalProperties": false,
+    "properties": {
+     "factor": {
+      "type": "number"
+     },
+     "isBigEndian": {
+      "type": "boolean"
+     },
+     "isSigned": {
+      "type": "boolean"
+     },
+     "length": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "messageId": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "offset": {
+      "type": "number"
+     },
+     "signalValueType": {
+      "enum": [
+       "INTEGER",
+       "FLOATING_POINT"
+      ],
+      "type": "string"
+     },
+     "startBit": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "messageId",
+     "isBigEndian",
+     "isSigned",
+     "startBit",
+     "offset",
+     "factor",
+     "length"
+    ],
+    "type": "object"
+   },
+   "CollectionScheme": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "conditionBasedCollectionScheme": {
+      "$ref": "#/components/schemas/ConditionBasedCollectionScheme"
+     },
+     "timeBasedCollectionScheme": {
+      "$ref": "#/components/schemas/TimeBasedCollectionScheme"
+     }
+    },
+    "type": "object"
+   },
+   "ConditionBasedCollectionScheme": {
+    "additionalProperties": false,
+    "properties": {
+     "conditionLanguageVersion": {
+      "maximum": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "expression": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "minimumTriggerIntervalMs": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "triggerMode": {
+      "enum": [
+       "ALWAYS",
+       "RISING_EDGE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "expression"
+    ],
+    "type": "object"
+   },
+   "ConditionBasedSignalFetchConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "conditionExpression": {
+      "maxLength": 400,
+      "minLength": 1,
+      "type": "string"
+     },
+     "triggerMode": {
+      "enum": [
+       "ALWAYS",
+       "RISING_EDGE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "conditionExpression",
+     "triggerMode"
+    ],
+    "type": "object"
+   },
+   "CreateCampaignRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "collectionScheme": {
+      "$ref": "#/components/schemas/CollectionScheme"
+     },
+     "compression": {
+      "enum": [
+       "OFF",
+       "SNAPPY"
+      ],
+      "type": "string"
+     },
+     "dataDestinationConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/DataDestinationConfig"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "dataExtraDimensions": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "dataPartitions": {
+      "items": {
+       "$ref": "#/components/schemas/DataPartition"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "diagnosticsMode": {
+      "enum": [
+       "OFF",
+       "SEND_ACTIVE_DTCS"
+      ],
+      "type": "string"
+     },
+     "expiryTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "postTriggerCollectionDuration": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "priority": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "signalCatalogArn": {
+      "type": "string"
+     },
+     "signalsToCollect": {
+      "items": {
+       "$ref": "#/components/schemas/SignalInformation"
+      },
+      "maxItems": 1000,
+      "minItems": 0,
+      "type": "array"
+     },
+     "signalsToFetch": {
+      "items": {
+       "$ref": "#/components/schemas/SignalFetchInformation"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     },
+     "spoolingMode": {
+      "enum": [
+       "OFF",
+       "TO_DISK"
+      ],
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "targetArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "signalCatalogArn",
+     "targetArn",
+     "collectionScheme"
+    ],
+    "type": "object"
+   },
+   "CreateCampaignResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateDecoderManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultForUnmappedSignals": {
+      "enum": [
+       "CUSTOM_DECODING"
+      ],
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "networkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "signalDecoders": {
+      "items": {
+       "$ref": "#/components/schemas/SignalDecoder"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "modelManifestArn"
+    ],
+    "type": "object"
+   },
+   "CreateDecoderManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "arn"
+    ],
+    "type": "object"
+   },
    "CreateFleetRequest": {
     "additionalProperties": false,
     "properties": {
@@ -247,6 +679,64 @@
     },
     "required": [
      "id",
+     "arn"
+    ],
+    "type": "object"
+   },
+   "CreateModelManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 0,
+      "type": "array"
+     },
+     "signalCatalogArn": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "nodes",
+     "signalCatalogArn"
+    ],
+    "type": "object"
+   },
+   "CreateModelManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
      "arn"
     ],
     "type": "object"
@@ -301,6 +791,102 @@
     "required": [
      "name",
      "arn"
+    ],
+    "type": "object"
+   },
+   "CreateVehicleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "associationBehavior": {
+      "enum": [
+       "CreateIotThing",
+       "ValidateIotThingExists"
+      ],
+      "type": "string"
+     },
+     "attributes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "decoderManifestArn": {
+      "type": "string"
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "stateTemplates": {
+      "items": {
+       "$ref": "#/components/schemas/StateTemplateAssociation"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName",
+     "modelManifestArn",
+     "decoderManifestArn"
+    ],
+    "type": "object"
+   },
+   "CreateVehicleResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "thingArn": {
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CustomDecodingInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "CustomDecodingSignal": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
     ],
     "type": "object"
    },
@@ -409,6 +995,197 @@
     ],
     "type": "object"
    },
+   "DataDestinationConfig": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "mqttTopicConfig": {
+      "$ref": "#/components/schemas/MqttTopicConfig"
+     },
+     "s3Config": {
+      "$ref": "#/components/schemas/S3Config"
+     },
+     "timestreamConfig": {
+      "$ref": "#/components/schemas/TimestreamConfig"
+     }
+    },
+    "type": "object"
+   },
+   "DataPartition": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "storageOptions": {
+      "$ref": "#/components/schemas/DataPartitionStorageOptions"
+     },
+     "uploadOptions": {
+      "$ref": "#/components/schemas/DataPartitionUploadOptions"
+     }
+    },
+    "required": [
+     "id",
+     "storageOptions"
+    ],
+    "type": "object"
+   },
+   "DataPartitionStorageOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "maximumSize": {
+      "$ref": "#/components/schemas/StorageMaximumSize"
+     },
+     "minimumTimeToLive": {
+      "$ref": "#/components/schemas/StorageMinimumTimeToLive"
+     },
+     "storageLocation": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "maximumSize",
+     "storageLocation",
+     "minimumTimeToLive"
+    ],
+    "type": "object"
+   },
+   "DataPartitionUploadOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "conditionLanguageVersion": {
+      "maximum": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "expression": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "expression"
+    ],
+    "type": "object"
+   },
+   "DecoderManifestSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "message": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "DRAFT",
+       "INVALID",
+       "VALIDATING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "creationTime",
+     "lastModificationTime"
+    ],
+    "type": "object"
+   },
+   "DeleteCampaignRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "DeleteCampaignResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteDecoderManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "DeleteDecoderManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "arn"
+    ],
+    "type": "object"
+   },
    "DeleteFleetRequest": {
     "additionalProperties": false,
     "properties": {
@@ -435,6 +1212,38 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "DeleteModelManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "DeleteModelManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "arn"
+    ],
     "type": "object"
    },
    "DeleteSignalCatalogRequest": {
@@ -467,6 +1276,63 @@
      "name",
      "arn"
     ],
+    "type": "object"
+   },
+   "DeleteVehicleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName"
+    ],
+    "type": "object"
+   },
+   "DeleteVehicleResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName",
+     "arn"
+    ],
+    "type": "object"
+   },
+   "DisassociateVehicleFleetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "fleetId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName",
+     "fleetId"
+    ],
+    "type": "object"
+   },
+   "DisassociateVehicleFleetResponse": {
+    "additionalProperties": false,
+    "properties": {},
     "type": "object"
    },
    "FleetSummary": {
@@ -508,6 +1374,225 @@
      "arn",
      "signalCatalogArn",
      "creationTime"
+    ],
+    "type": "object"
+   },
+   "GetCampaignRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "GetCampaignResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "collectionScheme": {
+      "$ref": "#/components/schemas/CollectionScheme"
+     },
+     "compression": {
+      "enum": [
+       "OFF",
+       "SNAPPY"
+      ],
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "dataDestinationConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/DataDestinationConfig"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "dataExtraDimensions": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "dataPartitions": {
+      "items": {
+       "$ref": "#/components/schemas/DataPartition"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "diagnosticsMode": {
+      "enum": [
+       "OFF",
+       "SEND_ACTIVE_DTCS"
+      ],
+      "type": "string"
+     },
+     "expiryTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "postTriggerCollectionDuration": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "priority": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "signalCatalogArn": {
+      "type": "string"
+     },
+     "signalsToCollect": {
+      "items": {
+       "$ref": "#/components/schemas/SignalInformation"
+      },
+      "maxItems": 1000,
+      "minItems": 0,
+      "type": "array"
+     },
+     "signalsToFetch": {
+      "items": {
+       "$ref": "#/components/schemas/SignalFetchInformation"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     },
+     "spoolingMode": {
+      "enum": [
+       "OFF",
+       "TO_DISK"
+      ],
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "CREATING",
+       "WAITING_FOR_APPROVAL",
+       "RUNNING",
+       "SUSPENDED"
+      ],
+      "type": "string"
+     },
+     "targetArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetDecoderManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "GetDecoderManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "message": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "DRAFT",
+       "INVALID",
+       "VALIDATING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "arn",
+     "creationTime",
+     "lastModificationTime"
     ],
     "type": "object"
    },
@@ -563,6 +1648,71 @@
      "id",
      "arn",
      "signalCatalogArn",
+     "creationTime",
+     "lastModificationTime"
+    ],
+    "type": "object"
+   },
+   "GetModelManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "GetModelManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "signalCatalogArn": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "DRAFT",
+       "INVALID",
+       "VALIDATING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "arn",
      "creationTime",
      "lastModificationTime"
     ],
@@ -624,6 +1774,324 @@
     ],
     "type": "object"
    },
+   "GetVehicleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName"
+    ],
+    "type": "object"
+   },
+   "GetVehicleResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "attributes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "decoderManifestArn": {
+      "type": "string"
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "stateTemplates": {
+      "items": {
+       "$ref": "#/components/schemas/StateTemplateAssociation"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetVehicleStatusRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName"
+    ],
+    "type": "object"
+   },
+   "GetVehicleStatusResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "campaigns": {
+      "items": {
+       "$ref": "#/components/schemas/VehicleStatus"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListCampaignsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "listResponseScope": {
+      "enum": [
+       "METADATA_ONLY"
+      ],
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListCampaignsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "campaignSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/CampaignSummary"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDecoderManifestNetworkInterfacesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ListDecoderManifestNetworkInterfacesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "networkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDecoderManifestSignalsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ListDecoderManifestSignalsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "signalDecoders": {
+      "items": {
+       "$ref": "#/components/schemas/SignalDecoder"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListDecoderManifestsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "listResponseScope": {
+      "enum": [
+       "METADATA_ONLY"
+      ],
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDecoderManifestsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "summaries": {
+      "items": {
+       "$ref": "#/components/schemas/DecoderManifestSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListFleetsForVehicleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName"
+    ],
+    "type": "object"
+   },
+   "ListFleetsForVehicleResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "fleets": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListFleetsRequest": {
     "additionalProperties": false,
     "properties": {
@@ -659,6 +2127,145 @@
       "maxLength": 4096,
       "minLength": 1,
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListModelManifestNodesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ListModelManifestNodesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/Node"
+      },
+      "maxItems": 500,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListModelManifestsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "listResponseScope": {
+      "enum": [
+       "METADATA_ONLY"
+      ],
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "signalCatalogArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListModelManifestsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "summaries": {
+      "items": {
+       "$ref": "#/components/schemas/ModelManifestSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListSignalCatalogNodesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "signalNodeType": {
+      "enum": [
+       "SENSOR",
+       "ACTUATOR",
+       "ATTRIBUTE",
+       "BRANCH",
+       "CUSTOM_STRUCT",
+       "CUSTOM_PROPERTY"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ListSignalCatalogNodesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/Node"
+      },
+      "maxItems": 500,
+      "minItems": 0,
+      "type": "array"
      }
     },
     "type": "object"
@@ -724,6 +2331,230 @@
     },
     "type": "object"
    },
+   "ListVehiclesInFleetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "fleetId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "fleetId"
+    ],
+    "type": "object"
+   },
+   "ListVehiclesInFleetResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "vehicles": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListVehiclesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "attributeNames": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "attributeValues": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "listResponseScope": {
+      "enum": [
+       "METADATA_ONLY"
+      ],
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListVehiclesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "vehicleSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/VehicleSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "MessageSignal": {
+    "additionalProperties": false,
+    "properties": {
+     "structuredMessage": {
+      "$ref": "#/components/schemas/StructuredMessage"
+     },
+     "topicName": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "topicName",
+     "structuredMessage"
+    ],
+    "type": "object"
+   },
+   "ModelManifestSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "signalCatalogArn": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "DRAFT",
+       "INVALID",
+       "VALIDATING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "creationTime",
+     "lastModificationTime"
+    ],
+    "type": "object"
+   },
+   "MqttTopicConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "executionRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "mqttTopicArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "required": [
+     "mqttTopicArn",
+     "executionRoleArn"
+    ],
+    "type": "object"
+   },
+   "NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "canInterface": {
+      "$ref": "#/components/schemas/CanInterface"
+     },
+     "customDecodingInterface": {
+      "$ref": "#/components/schemas/CustomDecodingInterface"
+     },
+     "interfaceId": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "obdInterface": {
+      "$ref": "#/components/schemas/ObdInterface"
+     },
+     "type": {
+      "enum": [
+       "CAN_INTERFACE",
+       "OBD_INTERFACE",
+       "VEHICLE_MIDDLEWARE",
+       "CUSTOM_DECODING_INTERFACE"
+      ],
+      "type": "string"
+     },
+     "vehicleMiddleware": {
+      "$ref": "#/components/schemas/VehicleMiddleware"
+     }
+    },
+    "required": [
+     "interfaceId",
+     "type"
+    ],
+    "type": "object"
+   },
    "Node": {
     "additionalProperties": false,
     "maxProperties": 1,
@@ -775,6 +2606,214 @@
       "type": "integer"
      }
     },
+    "type": "object"
+   },
+   "ObdInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "dtcRequestIntervalSeconds": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "hasTransmissionEcu": {
+      "type": "boolean"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "obdStandard": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pidRequestIntervalSeconds": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "requestMessageId": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "useExtendedIds": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "requestMessageId"
+    ],
+    "type": "object"
+   },
+   "ObdSignal": {
+    "additionalProperties": false,
+    "properties": {
+     "bitMaskLength": {
+      "maximum": 8,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "bitRightShift": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "byteLength": {
+      "maximum": 8,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "isSigned": {
+      "type": "boolean"
+     },
+     "offset": {
+      "type": "number"
+     },
+     "pid": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "pidResponseLength": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "scaling": {
+      "type": "number"
+     },
+     "serviceMode": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "signalValueType": {
+      "enum": [
+       "INTEGER",
+       "FLOATING_POINT"
+      ],
+      "type": "string"
+     },
+     "startByte": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pidResponseLength",
+     "serviceMode",
+     "pid",
+     "scaling",
+     "offset",
+     "startByte",
+     "byteLength"
+    ],
+    "type": "object"
+   },
+   "OnChangeStateTemplateUpdateStrategy": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "PeriodicStateTemplateUpdateStrategy": {
+    "additionalProperties": false,
+    "properties": {
+     "stateTemplateUpdateRate": {
+      "$ref": "#/components/schemas/TimePeriod"
+     }
+    },
+    "required": [
+     "stateTemplateUpdateRate"
+    ],
+    "type": "object"
+   },
+   "PrimitiveMessageDefinition": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "ros2PrimitiveMessageDefinition": {
+      "$ref": "#/components/schemas/ROS2PrimitiveMessageDefinition"
+     }
+    },
+    "type": "object"
+   },
+   "ROS2PrimitiveMessageDefinition": {
+    "additionalProperties": false,
+    "properties": {
+     "offset": {
+      "type": "number"
+     },
+     "primitiveType": {
+      "enum": [
+       "BOOL",
+       "BYTE",
+       "CHAR",
+       "FLOAT32",
+       "FLOAT64",
+       "INT8",
+       "UINT8",
+       "INT16",
+       "UINT16",
+       "INT32",
+       "UINT32",
+       "INT64",
+       "UINT64",
+       "STRING",
+       "WSTRING"
+      ],
+      "type": "string"
+     },
+     "scaling": {
+      "type": "number"
+     },
+     "upperBound": {
+      "maximum": 2048,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "primitiveType"
+    ],
+    "type": "object"
+   },
+   "S3Config": {
+    "additionalProperties": false,
+    "properties": {
+     "bucketArn": {
+      "maxLength": 100,
+      "minLength": 16,
+      "type": "string"
+     },
+     "dataFormat": {
+      "enum": [
+       "JSON",
+       "PARQUET"
+      ],
+      "type": "string"
+     },
+     "prefix": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "storageCompressionFormat": {
+      "enum": [
+       "NONE",
+       "GZIP"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "bucketArn"
+    ],
     "type": "object"
    },
    "Sensor": {
@@ -887,6 +2926,275 @@
     },
     "type": "object"
    },
+   "SignalDecoder": {
+    "additionalProperties": false,
+    "properties": {
+     "canSignal": {
+      "$ref": "#/components/schemas/CanSignal"
+     },
+     "customDecodingSignal": {
+      "$ref": "#/components/schemas/CustomDecodingSignal"
+     },
+     "fullyQualifiedName": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     },
+     "interfaceId": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "messageSignal": {
+      "$ref": "#/components/schemas/MessageSignal"
+     },
+     "obdSignal": {
+      "$ref": "#/components/schemas/ObdSignal"
+     },
+     "type": {
+      "enum": [
+       "CAN_SIGNAL",
+       "OBD_SIGNAL",
+       "MESSAGE_SIGNAL",
+       "CUSTOM_DECODING_SIGNAL"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "fullyQualifiedName",
+     "type",
+     "interfaceId"
+    ],
+    "type": "object"
+   },
+   "SignalFetchConfig": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "conditionBased": {
+      "$ref": "#/components/schemas/ConditionBasedSignalFetchConfig"
+     },
+     "timeBased": {
+      "$ref": "#/components/schemas/TimeBasedSignalFetchConfig"
+     }
+    },
+    "type": "object"
+   },
+   "SignalFetchInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "actions": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     },
+     "conditionLanguageVersion": {
+      "maximum": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "fullyQualifiedName": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     },
+     "signalFetchConfig": {
+      "$ref": "#/components/schemas/SignalFetchConfig"
+     }
+    },
+    "required": [
+     "fullyQualifiedName",
+     "signalFetchConfig",
+     "actions"
+    ],
+    "type": "object"
+   },
+   "SignalInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "dataPartitionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "maxSampleCount": {
+      "maximum": 4294967295,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "minimumSamplingIntervalMs": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "StateTemplateAssociation": {
+    "additionalProperties": false,
+    "properties": {
+     "identifier": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "stateTemplateUpdateStrategy": {
+      "$ref": "#/components/schemas/StateTemplateUpdateStrategy"
+     }
+    },
+    "required": [
+     "identifier",
+     "stateTemplateUpdateStrategy"
+    ],
+    "type": "object"
+   },
+   "StateTemplateUpdateStrategy": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "onChange": {
+      "$ref": "#/components/schemas/OnChangeStateTemplateUpdateStrategy"
+     },
+     "periodic": {
+      "$ref": "#/components/schemas/PeriodicStateTemplateUpdateStrategy"
+     }
+    },
+    "type": "object"
+   },
+   "StorageMaximumSize": {
+    "additionalProperties": false,
+    "properties": {
+     "unit": {
+      "enum": [
+       "MB",
+       "GB",
+       "TB"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "maximum": 1073741824,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "unit",
+     "value"
+    ],
+    "type": "object"
+   },
+   "StorageMinimumTimeToLive": {
+    "additionalProperties": false,
+    "properties": {
+     "unit": {
+      "enum": [
+       "HOURS",
+       "DAYS",
+       "WEEKS"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "maximum": 876600,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "unit",
+     "value"
+    ],
+    "type": "object"
+   },
+   "StructuredMessage": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "primitiveMessageDefinition": {
+      "$ref": "#/components/schemas/PrimitiveMessageDefinition"
+     },
+     "structuredMessageDefinition": {
+      "items": {
+       "$ref": "#/components/schemas/StructuredMessageFieldNameAndDataTypePair"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "structuredMessageListDefinition": {
+      "$ref": "#/components/schemas/StructuredMessageListDefinition"
+     }
+    },
+    "type": "object"
+   },
+   "StructuredMessageFieldNameAndDataTypePair": {
+    "additionalProperties": false,
+    "properties": {
+     "dataType": {
+      "$ref": "#/components/schemas/StructuredMessage"
+     },
+     "fieldName": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "fieldName",
+     "dataType"
+    ],
+    "type": "object"
+   },
+   "StructuredMessageListDefinition": {
+    "additionalProperties": false,
+    "properties": {
+     "capacity": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "listType": {
+      "enum": [
+       "FIXED_CAPACITY",
+       "DYNAMIC_UNBOUNDED_CAPACITY",
+       "DYNAMIC_BOUNDED_CAPACITY"
+      ],
+      "type": "string"
+     },
+     "memberType": {
+      "$ref": "#/components/schemas/StructuredMessage"
+     },
+     "name": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "memberType",
+     "listType"
+    ],
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -935,6 +3243,78 @@
     "properties": {},
     "type": "object"
    },
+   "TimeBasedCollectionScheme": {
+    "additionalProperties": false,
+    "properties": {
+     "periodMs": {
+      "maximum": 86400000,
+      "minimum": 10000,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "periodMs"
+    ],
+    "type": "object"
+   },
+   "TimeBasedSignalFetchConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "executionFrequencyMs": {
+      "maximum": 9223372036854776000,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "executionFrequencyMs"
+    ],
+    "type": "object"
+   },
+   "TimePeriod": {
+    "additionalProperties": false,
+    "properties": {
+     "unit": {
+      "enum": [
+       "MILLISECOND",
+       "SECOND",
+       "MINUTE",
+       "HOUR"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "unit",
+     "value"
+    ],
+    "type": "object"
+   },
+   "TimestreamConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "executionRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "timestreamTableArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timestreamTableArn",
+     "executionRoleArn"
+    ],
+    "type": "object"
+   },
    "UntagResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -963,6 +3343,172 @@
    "UntagResourceResponse": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "UpdateCampaignRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "APPROVE",
+       "SUSPEND",
+       "RESUME",
+       "UPDATE"
+      ],
+      "type": "string"
+     },
+     "dataExtraDimensions": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "action"
+    ],
+    "type": "object"
+   },
+   "UpdateCampaignResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "CREATING",
+       "WAITING_FOR_APPROVAL",
+       "RUNNING",
+       "SUSPENDED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateDecoderManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultForUnmappedSignals": {
+      "enum": [
+       "CUSTOM_DECODING"
+      ],
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "networkInterfacesToAdd": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "networkInterfacesToRemove": {
+      "items": {
+       "maxLength": 50,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "networkInterfacesToUpdate": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "signalDecodersToAdd": {
+      "items": {
+       "$ref": "#/components/schemas/SignalDecoder"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "signalDecodersToRemove": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "signalDecodersToUpdate": {
+      "items": {
+       "$ref": "#/components/schemas/SignalDecoder"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "DRAFT",
+       "INVALID",
+       "VALIDATING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "UpdateDecoderManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "arn"
+    ],
     "type": "object"
    },
    "UpdateFleetRequest": {
@@ -996,6 +3542,72 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "UpdateModelManifestRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nodesToAdd": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "nodesToRemove": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "DRAFT",
+       "INVALID",
+       "VALIDATING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "UpdateModelManifestResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "arn"
+    ],
     "type": "object"
    },
    "UpdateSignalCatalogRequest": {
@@ -1060,11 +3672,180 @@
      "arn"
     ],
     "type": "object"
+   },
+   "UpdateVehicleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "attributeUpdateMode": {
+      "enum": [
+       "Overwrite",
+       "Merge"
+      ],
+      "type": "string"
+     },
+     "attributes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "decoderManifestArn": {
+      "type": "string"
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "stateTemplatesToAdd": {
+      "items": {
+       "$ref": "#/components/schemas/StateTemplateAssociation"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "stateTemplatesToRemove": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "stateTemplatesToUpdate": {
+      "items": {
+       "$ref": "#/components/schemas/StateTemplateAssociation"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName"
+    ],
+    "type": "object"
+   },
+   "UpdateVehicleResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VehicleMiddleware": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "protocolName": {
+      "enum": [
+       "ROS_2"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "protocolName"
+    ],
+    "type": "object"
+   },
+   "VehicleStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "campaignName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "CREATED",
+       "READY",
+       "HEALTHY",
+       "SUSPENDED",
+       "DELETING",
+       "READY_FOR_CHECKIN"
+      ],
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VehicleSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "attributes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "decoderManifestArn": {
+      "type": "string"
+     },
+     "lastModificationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "modelManifestArn": {
+      "type": "string"
+     },
+     "vehicleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vehicleName",
+     "arn",
+     "modelManifestArn",
+     "decoderManifestArn",
+     "creationTime",
+     "lastModificationTime"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS IoT FleetWise API (2021-06-17). Every other official operation returns HTTP 501 UnknownOperationException. Signal catalogs and fleets are configuration metadata: no vehicle, decoder manifest, model manifest, state template or campaign exists, so fleets hold no vehicles and no vehicle data is collected. CreateVehicle, CreateCampaign, RegisterAccount and the other vehicle and data-collection APIs return UnknownOperationException with HTTP 501. Signal catalogs hold no nodes: nodes, nodesToAdd, nodesToUpdate and nodesToRemove are refused, node counts stay 0, and ImportSignalCatalog and ListSignalCatalogNodes return HTTP 501. One signal catalog exists per Region. Fleets must reference a live signal catalog, but deleting a signal catalog does not check the fleets that reference it. Deleting a missing signal catalog or fleet succeeds, as the official operations model no not-found error; ListFleets listResponseScope is refused.",
+  "description": "Bounded simulator subset of the official AWS IoT FleetWise API (2021-06-17). Every other official operation returns HTTP 501 UnknownOperationException. AWS IoT FleetWise is no longer open to new customers and gives no shutdown date (the availability notice on each API reference page); the simulator answers as for an existing customer, so creation works where a new AWS account would be refused. Signal catalogs, vehicle models (model manifests), decoder manifests, vehicles, fleets and campaigns are stored and checked against each other, but nothing is collected: telemetry reaches AWS only through the Edge Agent over MQTT, the pinned model has no ingestion operation, no Edge Agent checks in, campaigns are never deployed and no data reaches Amazon S3 or Amazon Timestream. RegisterAccount, encryption and logging settings, state templates, ImportSignalCatalog, ImportDecoderManifest, BatchCreateVehicle and BatchUpdateVehicle return UnknownOperationException with HTTP 501. AccessDeniedException is HTTP 400, as the API reference's Errors sections give it. Signal catalog nodes are branches, sensors, actuators and attributes; custom structs, custom properties, STRUCT data types and structFullyQualifiedName (vision system data) are refused with ValidationException, and parent branches are not required. A Region holds one signal catalog and a catalog at most 5000 nodes (documented quotas). UpdateSignalCatalog adds, updates and removes nodes in one transaction and refuses with InvalidNodeException a node that is missing, already present, used by a vehicle model, or named (not through a wildcard) as a signal to collect or an extra dimension of a campaign; such a node also cannot change its kind (simulator choices). Deleting a signal catalog, vehicle model or decoder manifest that another resource references answers ConflictException; deleting a fleet that has vehicles answers ValidationException (the operation models no ConflictException). Deleting a missing resource of these kinds succeeds, as their delete operations model no not-found error. A vehicle or fleet that a campaign targets cannot be deleted until the campaign is (ValidationException, a simulator choice); deleting a missing campaign answers ResourceNotFoundException, which DeleteCampaign models. A vehicle model starts DRAFT; its nodes must be nodes of its signal catalog (else InvalidSignalsException). UpdateModelManifest edits a DRAFT model, ACTIVE models cannot be edited (ValidationException), a model that vehicles use cannot be updated (ConflictException), a node that a decoder manifest of the model decodes cannot be removed (InvalidSignalsException, a simulator choice), and status INVALID and VALIDATING are refused. A Region holds at most 150 vehicle models (documented quota). Decoder manifests hold CAN and OBD II signal decoders and network interfaces; vehicle middleware, custom decoding and defaultForUnmappedSignals are refused. Each decoder must name a node of the vehicle model and a network interface of the matching type, names are unique, and a model has at most 100 decoder manifests (documented quota); failures answer DecoderManifestValidationException with the modeled reason. A decoder manifest becomes ACTIVE only when every sensor and actuator of its vehicle model has a decoder, ACTIVE decoder manifests cannot be edited, and one that vehicles use cannot be updated. CreateVehicle needs an ACTIVE vehicle model and an ACTIVE decoder manifest of that model that decodes every sensor and actuator of the model (the model may have gained nodes after the decoder manifest became ACTIVE), and attributes that are attribute nodes of the model. associationBehavior CreateIotThing (the default here) creates the AWS IoT thing of the same name in the iot model, within its thing limit, and answers ConflictException when that thing exists; ValidateIotThingExists requires it. DeleteVehicle leaves the thing. UpdateVehicle replaces or merges attributes as attributeUpdateMode says (required with attributes) and checks the manifests again. State templates and ListVehicles attribute filters are refused. AssociateVehicleFleet and DisassociateVehicleFleet are authorized on the fleet and vehicle ARNs; a fleet holds at most 2000 vehicles (documented quota), and associating twice or disassociating a vehicle that is not a member succeeds without change (a simulator choice). ListVehiclesInFleet and ListFleetsForVehicle list in creation order. CreateCampaign targets a vehicle or fleet of the Region and collects signals that are sensors, actuators or attributes of its signal catalog (wildcard names are stored unchecked); at most 500 signals per campaign and 20 campaigns per Region (documented quotas). Destinations are Amazon S3 buckets, which are not checked, or Amazon Timestream tables, whose execution role needs iam:PassRole; MQTT destinations, data partitions and signal fetching (gated features) are refused. Omitted members take the API reference defaults (compression SNAPPY, diagnosticsMode and spoolingMode OFF, priority 0, postTriggerCollectionDuration 0, startTime 0 and expiryTime 9999-12-31). A campaign is WAITING_FOR_APPROVAL at once (CREATING is never reported); UpdateCampaign APPROVE moves it to RUNNING, SUSPEND from RUNNING to SUSPENDED, RESUME back to RUNNING, and UPDATE changes description and dataExtraDimensions in any status; other moves answer ValidationException (a simulator choice). Expiry is not evaluated. GetVehicleStatus reports CREATED for a campaign awaiting approval, READY for a RUNNING one (no vehicle checks in) and SUSPENDED. Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values; listResponseScope is refused. Requests whose strings carry control characters are refused with ValidationException. A referenced signal catalog, vehicle model, decoder manifest or fleet must be in the request's Region; another Region's ARN answers ResourceNotFoundException. As the service authorization reference lists, CreateFleet, CreateModelManifest, CreateDecoderManifest, CreateVehicle, CreateCampaign and UpdateVehicle also authorize their action on each resource the request references (signal catalog, model and decoder manifests, campaign target).",
   "title": "AWS IoT FleetWise (simulator catalog)",
   "version": "2021-06-17"
  },
@@ -1081,19 +3862,48 @@
       "required": true,
       "schema": {
        "enum": [
+        "IoTAutobahnControlPlane.AssociateVehicleFleet",
+        "IoTAutobahnControlPlane.CreateCampaign",
+        "IoTAutobahnControlPlane.CreateDecoderManifest",
         "IoTAutobahnControlPlane.CreateFleet",
+        "IoTAutobahnControlPlane.CreateModelManifest",
         "IoTAutobahnControlPlane.CreateSignalCatalog",
+        "IoTAutobahnControlPlane.CreateVehicle",
+        "IoTAutobahnControlPlane.DeleteCampaign",
+        "IoTAutobahnControlPlane.DeleteDecoderManifest",
         "IoTAutobahnControlPlane.DeleteFleet",
+        "IoTAutobahnControlPlane.DeleteModelManifest",
         "IoTAutobahnControlPlane.DeleteSignalCatalog",
+        "IoTAutobahnControlPlane.DeleteVehicle",
+        "IoTAutobahnControlPlane.DisassociateVehicleFleet",
+        "IoTAutobahnControlPlane.GetCampaign",
+        "IoTAutobahnControlPlane.GetDecoderManifest",
         "IoTAutobahnControlPlane.GetFleet",
+        "IoTAutobahnControlPlane.GetModelManifest",
         "IoTAutobahnControlPlane.GetSignalCatalog",
+        "IoTAutobahnControlPlane.GetVehicle",
+        "IoTAutobahnControlPlane.GetVehicleStatus",
+        "IoTAutobahnControlPlane.ListCampaigns",
+        "IoTAutobahnControlPlane.ListDecoderManifestNetworkInterfaces",
+        "IoTAutobahnControlPlane.ListDecoderManifestSignals",
+        "IoTAutobahnControlPlane.ListDecoderManifests",
         "IoTAutobahnControlPlane.ListFleets",
+        "IoTAutobahnControlPlane.ListFleetsForVehicle",
+        "IoTAutobahnControlPlane.ListModelManifestNodes",
+        "IoTAutobahnControlPlane.ListModelManifests",
+        "IoTAutobahnControlPlane.ListSignalCatalogNodes",
         "IoTAutobahnControlPlane.ListSignalCatalogs",
         "IoTAutobahnControlPlane.ListTagsForResource",
+        "IoTAutobahnControlPlane.ListVehicles",
+        "IoTAutobahnControlPlane.ListVehiclesInFleet",
         "IoTAutobahnControlPlane.TagResource",
         "IoTAutobahnControlPlane.UntagResource",
+        "IoTAutobahnControlPlane.UpdateCampaign",
+        "IoTAutobahnControlPlane.UpdateDecoderManifest",
         "IoTAutobahnControlPlane.UpdateFleet",
-        "IoTAutobahnControlPlane.UpdateSignalCatalog"
+        "IoTAutobahnControlPlane.UpdateModelManifest",
+        "IoTAutobahnControlPlane.UpdateSignalCatalog",
+        "IoTAutobahnControlPlane.UpdateVehicle"
        ],
        "type": "string"
       }
@@ -1103,32 +3913,124 @@
      "content": {
       "application/x-amz-json-1.0": {
        "examples": {
+        "AssociateVehicleFleet": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.AssociateVehicleFleet",
+         "value": {}
+        },
+        "CreateCampaign": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.CreateCampaign",
+         "value": {}
+        },
+        "CreateDecoderManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.CreateDecoderManifest",
+         "value": {}
+        },
         "CreateFleet": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.CreateFleet",
+         "value": {}
+        },
+        "CreateModelManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.CreateModelManifest",
          "value": {}
         },
         "CreateSignalCatalog": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.CreateSignalCatalog",
          "value": {}
         },
+        "CreateVehicle": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.CreateVehicle",
+         "value": {}
+        },
+        "DeleteCampaign": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.DeleteCampaign",
+         "value": {}
+        },
+        "DeleteDecoderManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.DeleteDecoderManifest",
+         "value": {}
+        },
         "DeleteFleet": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.DeleteFleet",
+         "value": {}
+        },
+        "DeleteModelManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.DeleteModelManifest",
          "value": {}
         },
         "DeleteSignalCatalog": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.DeleteSignalCatalog",
          "value": {}
         },
+        "DeleteVehicle": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.DeleteVehicle",
+         "value": {}
+        },
+        "DisassociateVehicleFleet": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.DisassociateVehicleFleet",
+         "value": {}
+        },
+        "GetCampaign": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.GetCampaign",
+         "value": {}
+        },
+        "GetDecoderManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.GetDecoderManifest",
+         "value": {}
+        },
         "GetFleet": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.GetFleet",
+         "value": {}
+        },
+        "GetModelManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.GetModelManifest",
          "value": {}
         },
         "GetSignalCatalog": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.GetSignalCatalog",
          "value": {}
         },
+        "GetVehicle": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.GetVehicle",
+         "value": {}
+        },
+        "GetVehicleStatus": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.GetVehicleStatus",
+         "value": {}
+        },
+        "ListCampaigns": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListCampaigns",
+         "value": {}
+        },
+        "ListDecoderManifestNetworkInterfaces": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListDecoderManifestNetworkInterfaces",
+         "value": {}
+        },
+        "ListDecoderManifestSignals": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListDecoderManifestSignals",
+         "value": {}
+        },
+        "ListDecoderManifests": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListDecoderManifests",
+         "value": {}
+        },
         "ListFleets": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListFleets",
+         "value": {}
+        },
+        "ListFleetsForVehicle": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListFleetsForVehicle",
+         "value": {}
+        },
+        "ListModelManifestNodes": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListModelManifestNodes",
+         "value": {}
+        },
+        "ListModelManifests": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListModelManifests",
+         "value": {}
+        },
+        "ListSignalCatalogNodes": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListSignalCatalogNodes",
          "value": {}
         },
         "ListSignalCatalogs": {
@@ -1139,6 +4041,14 @@
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListTagsForResource",
          "value": {}
         },
+        "ListVehicles": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListVehicles",
+         "value": {}
+        },
+        "ListVehiclesInFleet": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.ListVehiclesInFleet",
+         "value": {}
+        },
         "TagResource": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.TagResource",
          "value": {}
@@ -1147,12 +4057,28 @@
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.UntagResource",
          "value": {}
         },
+        "UpdateCampaign": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.UpdateCampaign",
+         "value": {}
+        },
+        "UpdateDecoderManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.UpdateDecoderManifest",
+         "value": {}
+        },
         "UpdateFleet": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.UpdateFleet",
          "value": {}
         },
+        "UpdateModelManifest": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.UpdateModelManifest",
+         "value": {}
+        },
         "UpdateSignalCatalog": {
          "summary": "X-Amz-Target: IoTAutobahnControlPlane.UpdateSignalCatalog",
+         "value": {}
+        },
+        "UpdateVehicle": {
+         "summary": "X-Amz-Target: IoTAutobahnControlPlane.UpdateVehicle",
          "value": {}
         }
        },
@@ -1175,10 +4101,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
-     },
-     "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."
@@ -1199,7 +4122,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS IoT FleetWise API (2021-06-17). Every other official operation returns HTTP 501 UnknownOperationException. Signal catalogs and fleets are configuration metadata: no vehicle, decoder manifest, model manifest, state template or campaign exists, so fleets hold no vehicles and no vehicle data is collected. CreateVehicle, CreateCampaign, RegisterAccount and the other vehicle and data-collection APIs return UnknownOperationException with HTTP 501. Signal catalogs hold no nodes: nodes, nodesToAdd, nodesToUpdate and nodesToRemove are refused, node counts stay 0, and ImportSignalCatalog and ListSignalCatalogNodes return HTTP 501. One signal catalog exists per Region. Fleets must reference a live signal catalog, but deleting a signal catalog does not check the fleets that reference it. Deleting a missing signal catalog or fleet succeeds, as the official operations model no not-found error; ListFleets listResponseScope is refused.",
+   "description": "Bounded simulator subset of the official AWS IoT FleetWise API (2021-06-17). Every other official operation returns HTTP 501 UnknownOperationException. AWS IoT FleetWise is no longer open to new customers and gives no shutdown date (the availability notice on each API reference page); the simulator answers as for an existing customer, so creation works where a new AWS account would be refused. Signal catalogs, vehicle models (model manifests), decoder manifests, vehicles, fleets and campaigns are stored and checked against each other, but nothing is collected: telemetry reaches AWS only through the Edge Agent over MQTT, the pinned model has no ingestion operation, no Edge Agent checks in, campaigns are never deployed and no data reaches Amazon S3 or Amazon Timestream. RegisterAccount, encryption and logging settings, state templates, ImportSignalCatalog, ImportDecoderManifest, BatchCreateVehicle and BatchUpdateVehicle return UnknownOperationException with HTTP 501. AccessDeniedException is HTTP 400, as the API reference's Errors sections give it. Signal catalog nodes are branches, sensors, actuators and attributes; custom structs, custom properties, STRUCT data types and structFullyQualifiedName (vision system data) are refused with ValidationException, and parent branches are not required. A Region holds one signal catalog and a catalog at most 5000 nodes (documented quotas). UpdateSignalCatalog adds, updates and removes nodes in one transaction and refuses with InvalidNodeException a node that is missing, already present, used by a vehicle model, or named (not through a wildcard) as a signal to collect or an extra dimension of a campaign; such a node also cannot change its kind (simulator choices). Deleting a signal catalog, vehicle model or decoder manifest that another resource references answers ConflictException; deleting a fleet that has vehicles answers ValidationException (the operation models no ConflictException). Deleting a missing resource of these kinds succeeds, as their delete operations model no not-found error. A vehicle or fleet that a campaign targets cannot be deleted until the campaign is (ValidationException, a simulator choice); deleting a missing campaign answers ResourceNotFoundException, which DeleteCampaign models. A vehicle model starts DRAFT; its nodes must be nodes of its signal catalog (else InvalidSignalsException). UpdateModelManifest edits a DRAFT model, ACTIVE models cannot be edited (ValidationException), a model that vehicles use cannot be updated (ConflictException), a node that a decoder manifest of the model decodes cannot be removed (InvalidSignalsException, a simulator choice), and status INVALID and VALIDATING are refused. A Region holds at most 150 vehicle models (documented quota). Decoder manifests hold CAN and OBD II signal decoders and network interfaces; vehicle middleware, custom decoding and defaultForUnmappedSignals are refused. Each decoder must name a node of the vehicle model and a network interface of the matching type, names are unique, and a model has at most 100 decoder manifests (documented quota); failures answer DecoderManifestValidationException with the modeled reason. A decoder manifest becomes ACTIVE only when every sensor and actuator of its vehicle model has a decoder, ACTIVE decoder manifests cannot be edited, and one that vehicles use cannot be updated. CreateVehicle needs an ACTIVE vehicle model and an ACTIVE decoder manifest of that model that decodes every sensor and actuator of the model (the model may have gained nodes after the decoder manifest became ACTIVE), and attributes that are attribute nodes of the model. associationBehavior CreateIotThing (the default here) creates the AWS IoT thing of the same name in the iot model, within its thing limit, and answers ConflictException when that thing exists; ValidateIotThingExists requires it. DeleteVehicle leaves the thing. UpdateVehicle replaces or merges attributes as attributeUpdateMode says (required with attributes) and checks the manifests again. State templates and ListVehicles attribute filters are refused. AssociateVehicleFleet and DisassociateVehicleFleet are authorized on the fleet and vehicle ARNs; a fleet holds at most 2000 vehicles (documented quota), and associating twice or disassociating a vehicle that is not a member succeeds without change (a simulator choice). ListVehiclesInFleet and ListFleetsForVehicle list in creation order. CreateCampaign targets a vehicle or fleet of the Region and collects signals that are sensors, actuators or attributes of its signal catalog (wildcard names are stored unchecked); at most 500 signals per campaign and 20 campaigns per Region (documented quotas). Destinations are Amazon S3 buckets, which are not checked, or Amazon Timestream tables, whose execution role needs iam:PassRole; MQTT destinations, data partitions and signal fetching (gated features) are refused. Omitted members take the API reference defaults (compression SNAPPY, diagnosticsMode and spoolingMode OFF, priority 0, postTriggerCollectionDuration 0, startTime 0 and expiryTime 9999-12-31). A campaign is WAITING_FOR_APPROVAL at once (CREATING is never reported); UpdateCampaign APPROVE moves it to RUNNING, SUSPEND from RUNNING to SUSPENDED, RESUME back to RUNNING, and UPDATE changes description and dataExtraDimensions in any status; other moves answer ValidationException (a simulator choice). Expiry is not evaluated. GetVehicleStatus reports CREATED for a campaign awaiting approval, READY for a RUNNING one (no vehicle checks in) and SUSPENDED. Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values; listResponseScope is refused. Requests whose strings carry control characters are refused with ValidationException. A referenced signal catalog, vehicle model, decoder manifest or fleet must be in the request's Region; another Region's ARN answers ResourceNotFoundException. As the service authorization reference lists, CreateFleet, CreateModelManifest, CreateDecoderManifest, CreateVehicle, CreateCampaign and UpdateVehicle also authorize their action on each resource the request references (signal catalog, model and decoder manifests, campaign target).",
    "name": "AWS IoT FleetWise"
   }
  ],
