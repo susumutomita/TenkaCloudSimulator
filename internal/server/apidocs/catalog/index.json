@@ -324,7 +324,7 @@
  {
   "model": "comprehend",
   "official": 85,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "Amazon Comprehend"
  },
@@ -569,7 +569,7 @@
  {
   "model": "fis",
   "official": 26,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Fault Injection Service"
  },

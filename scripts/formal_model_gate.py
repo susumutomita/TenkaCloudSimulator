@@ -12553,6 +12553,94 @@ REQUIRED_SOURCE_SCOPES['ManagedBlockchainProposals'] = {
     'tools/console/bundle-inputs.json',
 }
 
+BASE_MODELS.add('FISExperimentFault')
+BASE_INVARIANTS['FISExperimentFault'] = {
+    'TypeOK',
+    'FaultOnlyWhileRunning',
+    'RunningInjects',
+    'ActiveQuota',
+    'RefusedFrame',
+    'DataPlaneMatches',
+}
+REQUIRED_MUTANTS['FISExperimentFault'] = {
+    'UnboundedClock',
+    'KeepFaultAfterStop',
+    'InjectDuringPreview',
+    'InjectForUnresolvedTarget',
+    'StartWithoutFaultWindow',
+    'SkipActiveQuota',
+    'StartWhenDenied',
+    'StopWhenDenied',
+    'ThrottleRecreatedStream',
+    'ThrottlePastTheEnd',
+}
+REQUIRED_SOURCE_SCOPES['FISExperimentFault'] = {
+    'internal/aws/catalog/fis_experiments.go',
+    'internal/aws/catalog/fis_experiments_test.go',
+    'internal/aws/catalog/kinesis_records.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/fis.json',
+    'test/e2e/catalog_fixtures/fis.json',
+    'test/e2e/fis_experiment.py',
+    'formal/FISExperimentFault.tla',
+    'formal/FISExperimentFault.cfg',
+}
+
+# Amazon Comprehend document classifiers and classification jobs: authorization, PassRole, model storage, Region and output.
+BASE_MODELS.add('ComprehendClassification')
+BASE_INVARIANTS['ComprehendClassification'] = {
+    'TypeOK',
+    'TrainedHasModel',
+    'CreateNeedsPassRole',
+    'InUseChangesNothing',
+    'DeniedStartFrame',
+    'RefusedStartFrame',
+    'CompletedWritesOneObject',
+    'FailedJobWritesNothing',
+    'JobsUseTrainedOwnRegion',
+    'JobCap',
+    'JobsAuthorized',
+}
+REQUIRED_MUTANTS['ComprehendClassification'] = {
+    'CreateWithoutPassRole',
+    'ReadTrainingDataBeforeAuthorization',
+    'RetrainOnNameInUse',
+    'StoreModelForFailedTraining',
+    'KeepModelOnDelete',
+    'LookupBeforeAuthorization',
+    'UseAnotherRegionClassifier',
+    'RunUntrainedClassifier',
+    'IgnoreJobCap',
+    'ReadInputOfRefusedJob',
+    'WriteOutputOnFailure',
+    'SkipOutputOnSuccess',
+    'StartWithoutPermission',
+}
+REQUIRED_SOURCE_SCOPES['ComprehendClassification'] = {
+    'internal/aws/catalog/comprehend_classifier.go',
+    'internal/aws/catalog/comprehend_jobs.go',
+    'internal/aws/catalog/comprehend_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/comprehend.json',
+    'internal/aws/comprehend_s3.go',
+    'internal/aws/comprehend_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/comprehend.json',
+    'test/e2e/comprehend_classification.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/comprehend-classification.jsx',
+    'tools/console/src/comprehend-classification.mjs',
+    'tools/console/test/comprehend-classification.test.mjs',
+    'formal/ComprehendClassification.tla',
+    'formal/ComprehendClassification.cfg',
+}
+
 BASE_MODELS.add('ChatbotNotificationSink')
 BASE_INVARIANTS['ChatbotNotificationSink'] = {
     'TypeOK',

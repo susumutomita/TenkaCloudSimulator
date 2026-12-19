@@ -38089,6 +38089,87 @@
       ],
       "format": "esm"
     },
+    "src/fis-experiments.mjs": {
+      "bytes": 5357,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/fis-experiments.jsx": {
+      "bytes": 11049,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/fis-experiments.mjs",
+          "kind": "import-statement",
+          "original": "./fis-experiments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/b2bi-jobs.mjs": {
       "bytes": 2434,
       "imports": [],
@@ -43076,6 +43157,67 @@
       ],
       "format": "esm"
     },
+    "src/comprehend-classification.mjs": {
+      "bytes": 2706,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/comprehend-classification.jsx": {
+      "bytes": 6247,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/comprehend-classification.mjs",
+          "kind": "import-statement",
+          "original": "./comprehend-classification.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/flink-applications.mjs": {
       "bytes": 6812,
       "imports": [],
@@ -45997,7 +46139,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 106393,
+      "bytes": 106967,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46068,6 +46210,16 @@
           "path": "src/athena-queries.jsx",
           "kind": "import-statement",
           "original": "./athena-queries.jsx"
+        },
+        {
+          "path": "src/fis-experiments.jsx",
+          "kind": "import-statement",
+          "original": "./fis-experiments.jsx"
+        },
+        {
+          "path": "src/fis-experiments.mjs",
+          "kind": "import-statement",
+          "original": "./fis-experiments.mjs"
         },
         {
           "path": "src/b2bi-jobs.jsx",
@@ -46448,6 +46600,11 @@
           "path": "src/codebuild-builds.mjs",
           "kind": "import-statement",
           "original": "./codebuild-builds.mjs"
+        },
+        {
+          "path": "src/comprehend-classification.jsx",
+          "kind": "import-statement",
+          "original": "./comprehend-classification.jsx"
         },
         {
           "path": "src/flink-applications.jsx",
@@ -51821,7 +51978,7 @@
           "bytesInOutput": 553
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 23485
+          "bytesInOutput": 23488
         },
         "src/azure-arm-nsg-rules.jsx": {
           "bytesInOutput": 2959
@@ -51836,16 +51993,16 @@
           "bytesInOutput": 742
         },
         "src/azure-arm-cosmos-regions.jsx": {
-          "bytesInOutput": 2013
+          "bytesInOutput": 2014
         },
         "src/azure-arm-cosmos-regions.mjs": {
           "bytesInOutput": 1093
         },
         "src/azure-arm-servicebus-queue-settings.jsx": {
-          "bytesInOutput": 2223
+          "bytesInOutput": 2224
         },
         "src/azure-arm-servicebus-queue-settings.mjs": {
-          "bytesInOutput": 946
+          "bytesInOutput": 948
         },
         "src/azure-arm.css": {
           "bytesInOutput": 0
@@ -51959,7 +52116,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 69944
+          "bytesInOutput": 70256
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -52008,6 +52165,12 @@
         },
         "src/athena-queries.mjs": {
           "bytesInOutput": 4375
+        },
+        "src/fis-experiments.jsx": {
+          "bytesInOutput": 8137
+        },
+        "src/fis-experiments.mjs": {
+          "bytesInOutput": 2814
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4529
@@ -52411,6 +52574,12 @@
         "src/codebuild-builds.mjs": {
           "bytesInOutput": 2459
         },
+        "src/comprehend-classification.jsx": {
+          "bytesInOutput": 4882
+        },
+        "src/comprehend-classification.mjs": {
+          "bytesInOutput": 1418
+        },
         "src/flink-applications.jsx": {
           "bytesInOutput": 7342
         },
@@ -52757,7 +52926,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4346849
+      "bytes": 4364419
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

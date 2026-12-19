@@ -3030,6 +3030,8 @@ class FormalGateTests(unittest.TestCase):
             'ResourceExplorerNativeInventory',
             'ManagedBlockchainProposals',
             'ConfigRecording',
+            'FISExperimentFault',
+            'ComprehendClassification',
         })
 
         for model in registry['models']:

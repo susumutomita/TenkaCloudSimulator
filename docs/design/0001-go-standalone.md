@@ -34,6 +34,8 @@ AWS CodeDeploy は、Server プラットフォームのデプロイグループ�
 
 AWS Glue のジョブ実行は、`JobMode` が `VISUAL` で S3 の CSV 読み取り、ApplyMapping、S3 の CSV 書き込みの三つのノードだけを持つジョブに限る。`StartJobRun` はリクエスト内で完了し、ジョブのロールで S3 を読み書きし、実行履歴をチームごとの SQLite に保存する。スクリプトジョブ、クローラー、トリガーは実行せず 501 を返す。[仕様と制限](../aws-glue.md)
 
+Amazon Comprehend のカスタム分類は、`CreateDocumentClassifier` がリクエスト内でローカル S3 の COMPREHEND_CSV（ラベル、文書の 2 列）からマルチクラス分類子を学習し、`StartDocumentClassificationJob` がリクエスト内で入力を分類して `output.tar.gz` をローカル S3 に書く。S3 へはデータアクセスロールの権限だけで読み書きする。モデルはシミュレーター独自の多項ナイーブベイズで、学習データから計算するが Amazon Comprehend のモデルではなく、スコアも比較できない。分類子、モデル、ジョブはチームごとの SQLite にリージョン単位で保存する。検出 API、エンドポイント、マルチラベル、その他の分析ジョブは 501 または InvalidRequestException で拒否する。[仕様と制限](../aws-comprehend.md)
+
 Amazon EMR は、クラスターと S3DistCp ステップをチームごとの SQLite に保存する。ステップは、クラスターの EC2 インスタンスプロファイルのロールの権限だけで、同一リージョンの S3 プレフィックス間のオブジェクトを複製する（Hadoop、インスタンス、JVM は存在せず、それ以外のジャーとリモート実行は拒否する）。バックグラウンド処理はなく、期限を迎えたステップは、そのクラスターを最初に読むリクエストがエンジン時計で実行する。1 ステップは全ファイルを書くか何も書かない。[操作と制限](../aws-emr.md)
 
 AWS License Manager は、ライセンス設定と EC2 インスタンス・AMI との関連付けをチームごとの SQLite に保存する。関連付けは利用者が名指しした ARN の記録であり、リソースの存在を確認せず、関連付けたインスタンスを 1 台の実行中インスタンスとして数える。ハード上限は書き込みトランザクション内で数えて関連付けを拒否するが、インスタンスの起動は拒否しない。関連付けはシミュレーターの EC2 インスタンスや CloudFormation とは連動しない。消費数は読み取り時に関連付けから導出する。[関連付けと上限の仕様](../aws-license-manager.md)
@@ -101,6 +103,8 @@ Amazon Lightsail は、ブロックストレージのディスクと静的 IP �
 Amazon ElastiCache は、キャッシュクラスター、レプリケーショングループ、スナップショットの設定とライフサイクルだけをチームごとの SQLite に保存する。状態（creating、modifying、snapshotting、available）は保存せず、読み取り時のエンジン時計から評価する。スナップショットは取得時点の設定の記録でありデータは持たず、削除時の最終スナップショットは削除と同じトランザクションで保存する。キャッシュエンジン、エンドポイント、キャッシュプロトコルは提供せず、コピー、エクスポート、リストアは未対応として拒否する。[仕様](../aws-elasticache.md)
 
 AWS End User Messaging SMS は、送信者 ID、送信者 ID のプール、設定セット、オプトアウトリストをチームごとの SQLite に保存する。SendTextMessage は AWS が公開している宛先シミュレーター電話番号だけを受け付け、メッセージをリージョンごとのローカルシンクに保存して、その番号について文書化された Success または Failure を結果として記録する。通信事業者には何も送信せず、TEXT_* イベントも生成しない。メッセージフィードバックを有効にした送信は PutMessageFeedback で RECEIVED か FAILED になり、1 時間設定されなければ読み取り時の評価で FAILED になる。メッセージを返す公式操作は存在しないため、記録はチームのオペレーターだけが `/_simulator/v1/sms/sink/<region>/messages` で参照・削除する。電話番号、音声、MMS、登録、イベント送信先、オプトアウト番号など他の操作は HTTP 501 を返す。AccessDeniedException は API リファレンスどおり HTTP 400 とする。リージョンごとに分離され、起動時に行は書き込まない。[AWS End User Messaging SMS](../aws-end-user-messaging-sms.md)
+
+AWS Fault Injection Service は、実験テンプレートから実験を開始・停止する。実行できるアクションは `aws:fis:wait` と `aws:kinesis:stream-provisioned-throughput-exception` の 2 つだけで、後者は解決したローカルの Kinesis データストリームに対する GetRecords・GetShardIterator・PutRecord・PutRecords を、アクションの終了か StopExperiment まで ProvisionedThroughputExceededException にする。実験の状態はバックグラウンド処理を持たず、開始時に保存したスケジュールとエンジンの時計から読み取りのたびに導出する。対象は ARN 指定のストリームのみで、存在しない ARN の実験は InvalidTarget で失敗する。ロールは引き受けず、他のアクション、CloudWatch アラームの停止条件、ログ、レポート、マルチアカウント、セーフティレバーは拒否する。公式クォータ（リージョンあたり実行中 5、テンプレート 500、保持 120 日など）を適用する。[操作と制限](../aws-fis.md)
 
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)
 
