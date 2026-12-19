@@ -3281,7 +3281,7 @@
     },
     {
       "path": "internal/aws/catalog/sitewise_test.go",
-      "sha256": "832f22d5720d022b9d0c1f5bfa9f35078e0b73c78b8eb84afcc13d99653aa324",
+      "sha256": "2c0129c3eb3cda9c1c9e69e2736b2c763608e09d8c81dce9b33c09440908977e",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: tests the wire shapes, refusals without side effects, limits, IAM, Region isolation, restart and previous-release rows the model abstracts",
       "models": [
@@ -3305,7 +3305,7 @@
     },
     {
       "path": "internal/aws/catalog/sitewise_values.go",
-      "sha256": "5a1c93d98d0a18124c81127e803d38c7e07e97d3d2b18a7e561a8b24c8e34915",
+      "sha256": "1a0d2373495f0dc505bf97cf5dac3139902c59ed8eaf7d5466b705a7c5b1ab13",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: implements per-entry authorized ingestion with the timestamp window, value types and quotas, and the current and historical value queries checked by SiteWiseAssets",
       "models": [
