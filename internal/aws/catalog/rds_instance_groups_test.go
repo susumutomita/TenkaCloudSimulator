@@ -196,6 +196,11 @@ func TestRDSInstanceGroupConfigurationLeavesSharedEnginesUnchanged(t *testing.T)
 		t.Run(engine, func(t *testing.T) {
 			h := newHarness(t, rds)
 			var cluster []string
+			if strings.HasPrefix(engine, "aurora") {
+				// An Aurora DB instance joins an existing Aurora DB cluster.
+				h.query("CreateDBCluster", "DBClusterIdentifier", engine, "Engine", engine, "MasterUsername", "admin").result(t, "CreateDBCluster")
+				cluster = []string{"DBClusterIdentifier", engine}
+			}
 			if engine == "docdb" {
 				// A DocumentDB instance belongs to a DocumentDB cluster.
 				h.query("CreateDBCluster", "DBClusterIdentifier", "docs", "Engine", "docdb").result(t, "CreateDBCluster")

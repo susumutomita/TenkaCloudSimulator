@@ -104,7 +104,7 @@ func beanstalkDescription(r row, now time.Time) (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{}
-	for _, key := range []string{"EnvironmentName", "EnvironmentId", "ApplicationName", "VersionLabel", "SolutionStackName", "PlatformArn", "Description", "DateCreated", "DateUpdated", "Tier", "EnvironmentArn"} {
+	for _, key := range []string{"EnvironmentName", "EnvironmentId", "ApplicationName", "VersionLabel", "SolutionStackName", "PlatformArn", "TemplateName", "Description", "DateCreated", "DateUpdated", "Tier", "EnvironmentArn"} {
 		if value, ok := r.Document[key]; ok {
 			out[key] = value
 		}
@@ -136,7 +136,7 @@ func beanstalkUnsupported(operation string, input map[string]any, members ...str
 }
 
 func beanstalkCreateEnvironment(input map[string]any) error {
-	if err := beanstalkUnsupported("CreateEnvironment", input, "GroupName", "CNAMEPrefix", "TemplateName", "OptionSettings", "OptionsToRemove", "OperationsRole"); err != nil {
+	if err := beanstalkUnsupported("CreateEnvironment", input, "GroupName", "CNAMEPrefix", "OperationsRole"); err != nil {
 		return err
 	}
 	if err := beanstalkName("ApplicationName", input); err != nil {
@@ -151,14 +151,27 @@ func beanstalkCreateEnvironment(input map[string]any) error {
 	}
 	stack, hasStack := input["SolutionStackName"].(string)
 	platform, hasPlatform := input["PlatformArn"].(string)
-	if hasStack == hasPlatform {
-		return invalid("Specify exactly one of SolutionStackName and PlatformArn.")
+	template, hasTemplate := input["TemplateName"].(string)
+	sources := 0
+	for _, present := range []bool{hasStack, hasPlatform, hasTemplate} {
+		if present {
+			sources++
+		}
+	}
+	if sources != 1 {
+		return invalid("Specify exactly one of SolutionStackName, PlatformArn and TemplateName.")
+	}
+	if hasTemplate && template == "" {
+		return invalid("TemplateName must be 1 to 100 characters.")
 	}
 	if hasStack && (stack == "" || len(stack) > 200) {
 		return invalid("SolutionStackName must be 1 to 200 characters.")
 	}
 	if hasPlatform && (len(platform) > 2048 || !beanstalkPlatform.MatchString(platform)) {
 		return invalid("PlatformArn must be the ARN of a platform, such as arn:aws:elasticbeanstalk:region::platform/name.")
+	}
+	if err := beanstalkCheckOptions(input); err != nil {
+		return err
 	}
 	return beanstalkTier(input)
 }
@@ -193,10 +206,16 @@ func beanstalkTarget(operation string, input map[string]any) error {
 }
 
 func beanstalkUpdateEnvironment(input map[string]any) error {
-	if err := beanstalkUnsupported("UpdateEnvironment", input, "GroupName", "TemplateName", "SolutionStackName", "PlatformArn", "OptionSettings", "OptionsToRemove"); err != nil {
+	if err := beanstalkUnsupported("UpdateEnvironment", input, "GroupName", "SolutionStackName", "PlatformArn"); err != nil {
 		return err
 	}
 	if err := beanstalkTarget("UpdateEnvironment", input); err != nil {
+		return err
+	}
+	if template, ok := input["TemplateName"].(string); ok && template == "" {
+		return invalid("TemplateName must be 1 to 100 characters.")
+	}
+	if err := beanstalkCheckOptions(input); err != nil {
 		return err
 	}
 	return beanstalkTier(input)
@@ -348,10 +367,35 @@ func (q *request) beanstalkCreate() (map[string]any, error) {
 		document := map[string]any{"EnvironmentName": name, "EnvironmentId": id, "ApplicationName": app, "EnvironmentArn": arn,
 			"DateCreated": stamp, "DateUpdated": stamp, "Tier": map[string]any{"Name": "WebServer", "Type": "Standard"},
 			"Operation": map[string]any{"Kind": "launch", "Started": now.UnixMilli()}}
-		for _, key := range []string{"VersionLabel", "SolutionStackName", "PlatformArn", "Description", "Tier"} {
+		var base []beanstalkSetting
+		if name, ok := q.input["TemplateName"].(string); ok {
+			template, err := q.beanstalkTemplate(tx, current, name)
+			if err != nil {
+				return err
+			}
+			// The environment gets a copy of the template's settings and platform.
+			if base, err = beanstalkStoredSettings(template.Document); err != nil {
+				return err
+			}
+			for _, key := range []string{"SolutionStackName", "PlatformArn"} {
+				if value, ok := template.Document[key]; ok {
+					document[key] = value
+				}
+			}
+		}
+		for _, key := range []string{"VersionLabel", "SolutionStackName", "PlatformArn", "TemplateName", "Description", "Tier"} {
 			if value, ok := q.input[key]; ok {
 				document[key] = stored(value)
 			}
+		}
+		set, _ := beanstalkSpecs(q.input, "OptionSettings", true)
+		remove, _ := beanstalkSpecs(q.input, "OptionsToRemove", false)
+		if base != nil || set != nil || remove != nil {
+			merged, err := beanstalkMerge(base, set, remove)
+			if err != nil {
+				return err
+			}
+			document["OptionSettings"] = beanstalkStore(merged)
 		}
 		seq, err := nextSeq(tx)
 		if err != nil {
@@ -407,21 +451,37 @@ func (q *request) beanstalkUpdate() (map[string]any, error) {
 				return err
 			}
 		}
-		if version, ok := q.input["VersionLabel"].(string); ok {
+		version, hasVersion := q.input["VersionLabel"].(string)
+		if hasVersion {
 			if _, err := find(tx, "elasticbeanstalk", q.region, "applicationVersion", current.Parent, version); errors.Is(err, sql.ErrNoRows) {
 				return invalid("No Application Version named '%s' found.", version)
 			} else if err != nil {
 				return err
 			}
+		}
+		configure, err := q.beanstalkConfigChange(tx, current)
+		if err != nil {
+			return err
+		}
+		if hasVersion || configure {
 			// The failed deployment leaves the environment on its previous
-			// version; the event names the version that could not be deployed.
+			// version and configuration; the event names what could not be
+			// deployed.
 			current.Document["Operation"] = map[string]any{"Kind": "update", "Started": now.UnixMilli()}
 			target := current
-			target.Document = map[string]any{"ApplicationName": current.Document["ApplicationName"], "VersionLabel": version}
+			target.Document = map[string]any{"ApplicationName": current.Document["ApplicationName"], "VersionLabel": current.Document["VersionLabel"]}
+			failed := "Failed to deploy the configuration change"
+			if hasVersion {
+				target.Document["VersionLabel"] = version
+				failed = "Failed to deploy application version " + version
+				if configure {
+					failed += " and the configuration change"
+				}
+			}
 			if err := q.beanstalkEvent(tx, target, now, "INFO", "Environment update is starting."); err != nil {
 				return err
 			}
-			if err := q.beanstalkEvent(tx, target, now.Add(beanstalkWindow), "ERROR", "Failed to deploy application version "+version+": the simulator runs no instance. The environment keeps its previous version."); err != nil {
+			if err := q.beanstalkEvent(tx, target, now.Add(beanstalkWindow), "ERROR", failed+": the simulator runs no instance. The environment keeps its previous version and configuration."); err != nil {
 				return err
 			}
 		}
@@ -436,6 +496,37 @@ func (q *request) beanstalkUpdate() (map[string]any, error) {
 		return nil, err
 	}
 	return beanstalkDescription(updated, now)
+}
+
+// beanstalkConfigChange validates the configuration an update asks for
+// (a template of the environment's application, option settings and
+// removals) and reports whether the request asks for one. The change is
+// never applied: its deployment fails like every other.
+func (q *request) beanstalkConfigChange(tx querier, current row) (bool, error) {
+	set, _ := beanstalkSpecs(q.input, "OptionSettings", true)
+	remove, _ := beanstalkSpecs(q.input, "OptionsToRemove", false)
+	name, hasTemplate := q.input["TemplateName"].(string)
+	if !hasTemplate && len(set) == 0 && len(remove) == 0 {
+		return false, nil
+	}
+	base, err := beanstalkStoredSettings(current.Document)
+	if err != nil {
+		return false, err
+	}
+	if hasTemplate {
+		app := row{ID: current.Parent, Name: fmt.Sprint(current.Document["ApplicationName"])}
+		template, err := q.beanstalkTemplate(tx, app, name)
+		if err != nil {
+			return false, err
+		}
+		if base, err = beanstalkStoredSettings(template.Document); err != nil {
+			return false, err
+		}
+	}
+	if _, err := beanstalkMerge(base, set, remove); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (q *request) beanstalkTerminate() (map[string]any, error) {

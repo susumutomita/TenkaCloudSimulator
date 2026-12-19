@@ -1,6 +1,322 @@
 {
  "client": "workspaces",
+ "denied_status": 400,
  "steps": [
+  {
+   "op": "describe_workspace_directories",
+   "args": {},
+   "expect": {
+    "Directories#count": 0
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_vpc",
+   "args": {
+    "CidrBlock": "10.60.0.0/16"
+   },
+   "save": {
+    "vpc": "Vpc.VpcId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_subnet",
+   "args": {
+    "VpcId": "${vpc}",
+    "CidrBlock": "10.60.1.0/24",
+    "AvailabilityZone": "us-east-1a"
+   },
+   "save": {
+    "subnet_a": "Subnet.SubnetId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_subnet",
+   "args": {
+    "VpcId": "${vpc}",
+    "CidrBlock": "10.60.2.0/24",
+    "AvailabilityZone": "us-east-1b"
+   },
+   "save": {
+    "subnet_b": "Subnet.SubnetId"
+   }
+  },
+  {
+   "op": "register_workspace_directory",
+   "args": {
+    "WorkspaceDirectoryName": "fixture-corp",
+    "UserIdentityType": "CUSTOMER_MANAGED",
+    "SubnetIds": [
+     "${subnet_a}",
+     "${subnet_b}"
+    ]
+   },
+   "error": "WorkspacesDefaultRoleNotFoundException",
+   "status": 400
+  },
+  {
+   "client": "iam",
+   "op": "create_role",
+   "args": {
+    "RoleName": "workspaces_DefaultRole",
+    "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"workspaces.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"
+   }
+  },
+  {
+   "op": "register_workspace_directory",
+   "args": {
+    "WorkspaceDirectoryName": "fixture-corp",
+    "UserIdentityType": "CUSTOMER_MANAGED",
+    "SubnetIds": [
+     "subnet-0000000f"
+    ]
+   },
+   "error": "InvalidParameterValuesException",
+   "status": 400
+  },
+  {
+   "op": "register_workspace_directory",
+   "args": {
+    "DirectoryId": "d-0123456789"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 400
+  },
+  {
+   "op": "register_workspace_directory",
+   "args": {
+    "WorkspaceDirectoryName": "fixture-corp",
+    "UserIdentityType": "CUSTOMER_MANAGED",
+    "SubnetIds": [
+     "${subnet_a}",
+     "${subnet_b}"
+    ]
+   },
+   "save": {
+    "directory": "DirectoryId"
+   },
+   "expect": {
+    "State": "REGISTERING"
+   }
+  },
+  {
+   "op": "describe_workspace_directories",
+   "args": {
+    "DirectoryIds": [
+     "${directory}"
+    ]
+   },
+   "until": {
+    "Directories[0].State": "REGISTERED"
+   },
+   "expect": {
+    "Directories[0].DirectoryType": "CUSTOMER_MANAGED",
+    "Directories[0].IamRoleId": "arn:aws:iam::000000000000:role/workspaces_DefaultRole",
+    "Directories[0].SubnetIds#count": 2
+   }
+  },
+  {
+   "op": "import_workspace_image",
+   "args": {
+    "Ec2ImageId": "ami-0123456789abcdef0",
+    "IngestionProcess": "BYOL_REGULAR_WSP",
+    "ImageName": "fixture-win11",
+    "ImageDescription": "Windows 11 BYOL"
+   },
+   "save": {
+    "image": "ImageId"
+   }
+  },
+  {
+   "op": "describe_workspace_images",
+   "args": {
+    "ImageIds": [
+     "${image}"
+    ]
+   },
+   "until": {
+    "Images[0].State": "AVAILABLE"
+   },
+   "expect": {
+    "Images[0].RequiredTenancy": "DEDICATED",
+    "Images[0].OperatingSystem.Type": "WINDOWS"
+   }
+  },
+  {
+   "op": "create_workspace_bundle",
+   "args": {
+    "BundleName": "fixture-standard",
+    "BundleDescription": "Standard",
+    "ImageId": "${image}",
+    "ComputeType": {
+     "Name": "STANDARD"
+    },
+    "UserStorage": {
+     "Capacity": "50"
+    },
+    "RootStorage": {
+     "Capacity": "80"
+    }
+   },
+   "save": {
+    "bundle": "WorkspaceBundle.BundleId"
+   },
+   "expect": {
+    "WorkspaceBundle.State": "AVAILABLE"
+   }
+  },
+  {
+   "op": "describe_workspace_bundles",
+   "args": {
+    "BundleIds": [
+     "${bundle}"
+    ]
+   },
+   "expect": {
+    "Bundles[0].Name": "fixture-standard",
+    "Bundles[0].ComputeType.Name": "STANDARD",
+    "Bundles[0].Owner": "000000000000"
+   }
+  },
+  {
+   "op": "describe_workspace_bundles",
+   "args": {
+    "Owner": "AMAZON"
+   },
+   "error": "InvalidParameterValuesException",
+   "status": 400
+  },
+  {
+   "op": "create_workspaces",
+   "args": {
+    "Workspaces": [
+     {
+      "DirectoryId": "${directory}",
+      "BundleId": "${bundle}",
+      "UserName": "fixture-user",
+      "WorkspaceProperties": {
+       "RunningMode": "AUTO_STOP"
+      }
+     }
+    ]
+   },
+   "save": {
+    "workspace": "PendingRequests[0].WorkspaceId"
+   },
+   "expect": {
+    "PendingRequests[0].State": "PENDING",
+    "FailedRequests#count": 0
+   }
+  },
+  {
+   "op": "create_workspaces",
+   "args": {
+    "Workspaces": [
+     {
+      "DirectoryId": "${directory}",
+      "BundleId": "${bundle}",
+      "UserName": "second"
+     }
+    ]
+   },
+   "expect": {
+    "PendingRequests#count": 0,
+    "FailedRequests[0].ErrorCode": "ResourceLimitExceededException"
+   }
+  },
+  {
+   "op": "describe_workspaces",
+   "args": {
+    "WorkspaceIds": [
+     "${workspace}"
+    ]
+   },
+   "until": {
+    "Workspaces[0].State": "AVAILABLE"
+   },
+   "expect": {
+    "Workspaces[0].WorkspaceProperties.RunningModeAutoStopTimeoutInMinutes": 60,
+    "Workspaces[0].SubnetId": "${subnet_a}"
+   }
+  },
+  {
+   "op": "stop_workspaces",
+   "args": {
+    "StopWorkspaceRequests": [
+     {
+      "WorkspaceId": "${workspace}"
+     }
+    ]
+   },
+   "expect": {
+    "FailedRequests#count": 0
+   }
+  },
+  {
+   "op": "describe_workspaces",
+   "args": {
+    "WorkspaceIds": [
+     "${workspace}"
+    ]
+   },
+   "until": {
+    "Workspaces[0].State": "STOPPED"
+   }
+  },
+  {
+   "op": "start_workspaces",
+   "args": {
+    "StartWorkspaceRequests": [
+     {
+      "WorkspaceId": "${workspace}"
+     }
+    ]
+   },
+   "expect": {
+    "FailedRequests#count": 0
+   }
+  },
+  {
+   "op": "describe_workspaces",
+   "args": {
+    "WorkspaceIds": [
+     "${workspace}"
+    ]
+   },
+   "until": {
+    "Workspaces[0].State": "AVAILABLE"
+   }
+  },
+  {
+   "op": "deregister_workspace_directory",
+   "args": {
+    "DirectoryId": "${directory}"
+   },
+   "error": "OperationNotSupportedException",
+   "status": 400
+  },
+  {
+   "op": "delete_workspace_bundle",
+   "args": {
+    "BundleId": "${bundle}"
+   },
+   "error": "ResourceAssociatedException",
+   "status": 400
+  },
+  {
+   "op": "reboot_workspaces",
+   "args": {
+    "RebootWorkspaceRequests": [
+     {
+      "WorkspaceId": "${workspace}"
+     }
+    ]
+   },
+   "error": "UnknownOperationException",
+   "status": 501
+  },
   {
    "op": "create_ip_group",
    "args": {
@@ -121,6 +437,20 @@
    "expect": {
     "ConnectionAliases#count": 0
    }
+  },
+  {
+   "op": "describe_workspaces",
+   "args": {},
+   "expect": {
+    "Workspaces#count": 0
+   }
+  },
+  {
+   "op": "describe_workspace_directories",
+   "args": {},
+   "expect": {
+    "Directories#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -130,6 +460,18 @@
    "expect": {
     "Result[0].userRules#count": 2,
     "Result[0].userRules[0].ipRule": "203.0.113.7"
+   }
+  },
+  {
+   "op": "describe_workspaces",
+   "args": {
+    "WorkspaceIds": [
+     "${workspace}"
+    ]
+   },
+   "expect": {
+    "Workspaces[0].State": "AVAILABLE",
+    "Workspaces[0].UserName": "fixture-user"
    }
   }
  ],
@@ -158,6 +500,87 @@
    "args": {},
    "expect": {
     "ConnectionAliases#count": 0
+   }
+  },
+  {
+   "op": "terminate_workspaces",
+   "args": {
+    "TerminateWorkspaceRequests": [
+     {
+      "WorkspaceId": "${workspace}"
+     }
+    ]
+   },
+   "expect": {
+    "FailedRequests#count": 0
+   }
+  },
+  {
+   "op": "describe_workspaces",
+   "args": {
+    "WorkspaceIds": [
+     "${workspace}"
+    ]
+   },
+   "until": {
+    "Workspaces[0].State": "TERMINATED"
+   }
+  },
+  {
+   "op": "delete_workspace_bundle",
+   "args": {
+    "BundleId": "${bundle}"
+   }
+  },
+  {
+   "op": "delete_workspace_image",
+   "args": {
+    "ImageId": "${image}"
+   }
+  },
+  {
+   "op": "deregister_workspace_directory",
+   "args": {
+    "DirectoryId": "${directory}"
+   }
+  },
+  {
+   "op": "describe_workspace_directories",
+   "args": {
+    "DirectoryIds": [
+     "${directory}"
+    ]
+   },
+   "until": {
+    "Directories[0].State": "DEREGISTERED"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_subnet",
+   "args": {
+    "SubnetId": "${subnet_a}"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_subnet",
+   "args": {
+    "SubnetId": "${subnet_b}"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_vpc",
+   "args": {
+    "VpcId": "${vpc}"
+   }
+  },
+  {
+   "client": "iam",
+   "op": "delete_role",
+   "args": {
+    "RoleName": "workspaces_DefaultRole"
    }
   }
  ]
