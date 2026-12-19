@@ -3029,7 +3029,8 @@ class FormalGateTests(unittest.TestCase):
             'IdentityCenterAssignments',
             'ResourceExplorerNativeInventory',
             'ManagedBlockchainProposals',
-        , 'SiteWiseAssets'})
+            'SiteWiseAssets',
+        })
 
         for model in registry['models']:
             source = (self.root / model['model']).read_text()
