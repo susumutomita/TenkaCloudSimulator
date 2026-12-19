@@ -3028,6 +3028,7 @@ class FormalGateTests(unittest.TestCase):
             'AppSyncResolverPath', 'AthenaQueryExecutions', 'AuditManagerAssessmentReport', 'CloudTrailEventHistory', 'CodeDeployDeployments', 'CodePipelineExecutions', 'DevOpsGuruInsights', 'EFSMountTargets', 'ElastiCacheSnapshotLifecycle', 'FraudDetectorVersions', 'KeyspacesTypeUse', 'MacieClassificationJob', 'MemoryDBClusterACL', 'SMSLocalSink', 'SecurityHubFindings', 'ServiceCatalogProvisioning', 'TransferServerPrincipals', 'VPCLatticeRequestPath',
             'IdentityCenterAssignments',
             'ResourceExplorerNativeInventory',
+            'ManagedBlockchainProposals',
         })
 
         for model in registry['models']:

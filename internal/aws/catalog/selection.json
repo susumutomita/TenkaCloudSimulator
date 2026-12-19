@@ -2100,8 +2100,10 @@
   ],
   "managedblockchain": [
     "CreateAccessor",
+    "CreateMember",
     "CreateNetwork",
     "CreateNode",
+    "CreateProposal",
     "DeleteAccessor",
     "DeleteMember",
     "DeleteNode",
@@ -2109,15 +2111,21 @@
     "GetMember",
     "GetNetwork",
     "GetNode",
+    "GetProposal",
     "ListAccessors",
+    "ListInvitations",
     "ListMembers",
     "ListNetworks",
     "ListNodes",
+    "ListProposalVotes",
+    "ListProposals",
     "ListTagsForResource",
+    "RejectInvitation",
     "TagResource",
     "UntagResource",
     "UpdateMember",
-    "UpdateNode"
+    "UpdateNode",
+    "VoteOnProposal"
   ],
   "marketplace-catalog": [
     "BatchDescribeEntities",
