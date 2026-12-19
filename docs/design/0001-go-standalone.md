@@ -627,7 +627,7 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 
 ### Amazon Q Developer in chat applications のローカル通知
 
-Amazon Q Developer in chat applications（旧 AWS Chatbot）は Amazon Chime Webhook 構成とカスタムアクションを保存し、外部のチャットには何も送らない。ネイティブ SNS が `Publish` を記録するとき、同じトランザクションで、そのトピック ARN を `SnsTopicArns` に持つ Chime Webhook 構成ごとに受信記録を残す。発行が失敗すれば記録も残らない。チームのオペレーターは `/_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications` で新しい 100 件を読める。構成の作成と更新は `IamRoleArn` に対する `iam:PassRole` を、タグ付きの作成は `chatbot:TagResource` を検査する。Slack と Microsoft Teams の構成、ガードレール、関連付けは外部の OAuth 認可が必要なため 501 を返す。[構成とローカル受信先](../aws-chatbot.md)
+Amazon Q Developer in chat applications（旧 AWS Chatbot）は Amazon Chime Webhook 構成とカスタムアクションを保存し、外部のチャットには何も送らない。ネイティブ SNS が `Publish` を記録するとき、同じトランザクションで、そのトピック ARN を `SnsTopicArns` に持つ Chime Webhook 構成ごとに受信記録を残す。発行が失敗すれば記録も残らない。受信記録はメッセージの写しを持つため、トピックを削除しても残る。構成ごとに新しい 100 件を保持し、全体で 64 MiB を超える発行は `LimitExceededException` で拒否する。チームのオペレーターは `/_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications` で保持分を読める。構成の作成と更新は `IamRoleArn` に対する `iam:PassRole` を、タグ付きの作成は `chatbot:TagResource` を検査する。Slack と Microsoft Teams の構成、ガードレール、関連付けは外部の OAuth 認可が必要なため 501 を返す。[構成とローカル受信先](../aws-chatbot.md)
 
 ### Resource Explorer の検索
 
