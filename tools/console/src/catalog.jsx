@@ -80,6 +80,7 @@ import StorageGatewayPanel from './storagegateway.jsx';
 import A2IHumanLoops from './a2i-human-loops.jsx';
 import {a2iOperations} from './a2i-human-loops.mjs';
 import RedshiftStatements,{redshiftDataOperations} from './redshift-data.jsx';
+import DataZoneCatalog from './datazone-catalog.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import SiteWiseAssets from './sitewise-assets.jsx';
@@ -1206,6 +1207,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {alerts}
    {service.model==='route53-recovery-cluster'&&arcOperations.every(op=>service.operations.includes(op))&&
     <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='datazone'&&['SearchListings','ListSubscriptionRequests','ListSubscriptions','CreateListingChangeSet'].every(op=>service.operations.includes(op))&&
+    <DataZoneCatalog key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='storagegateway'&&['ActivateGateway','ListGateways','DescribeGatewayInformation'].every(op=>service.operations.includes(op))&&
     <StorageGatewayPanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
