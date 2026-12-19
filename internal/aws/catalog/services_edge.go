@@ -534,42 +534,6 @@ func iotTaggable(input map[string]any) error {
 	return nil
 }
 
-var iotFleetWise = &Service{
-	Model: "iotfleetwise", Title: "AWS IoT FleetWise", IAMPrefix: "iotfleetwise", Issues: []int{156},
-	Resources: []*Resource{
-		{Kind: "signalCatalog", Shape: "GetSignalCatalogResponse", Summary: "SignalCatalogSummary", ID: "name",
-			ARN:       "arn:{partition}:iotfleetwise:{region}:{account}:signal-catalog/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 1,
-			Generate: map[string]any{"creationTime": "$now", "lastModificationTime": "$now",
-				"nodeCounts": map[string]any{"totalNodes": 0, "totalBranches": 0, "totalSensors": 0, "totalAttributes": 0, "totalActuators": 0, "totalStructs": 0, "totalProperties": 0}}},
-		{Kind: "fleet", Shape: "GetFleetResponse", Summary: "FleetSummary", ID: "name",
-			ARN:       "arn:{partition}:iotfleetwise:{region}:{account}:fleet/{name}",
-			ARNMember: "arn", NameMember: "id", Unique: true, Limit: 100,
-			Aliases: map[string]string{"fleetId": "id"}, Refs: map[string]string{"signalCatalogArn": "signalCatalog"},
-			Generate: map[string]any{"creationTime": "$now", "lastModificationTime": "$now"}},
-	},
-	Ops: []Op{
-		{Name: "CreateSignalCatalog", Kind: Create, Resource: "signalCatalog"},
-		{Name: "GetSignalCatalog", Kind: Read, Resource: "signalCatalog", Lookup: "name"},
-		{Name: "ListSignalCatalogs", Kind: List, Resource: "signalCatalog"},
-		{Name: "UpdateSignalCatalog", Kind: Update, Resource: "signalCatalog", Lookup: "name", Fields: []string{"description"}, Touch: []string{"lastModificationTime"}},
-		{Name: "DeleteSignalCatalog", Kind: Delete, Resource: "signalCatalog", Lookup: "name", IdempotentDelete: true},
-		{Name: "CreateFleet", Kind: Create, Resource: "fleet"},
-		{Name: "GetFleet", Kind: Read, Resource: "fleet", Lookup: "fleetId"},
-		{Name: "ListFleets", Kind: List, Resource: "fleet"},
-		{Name: "UpdateFleet", Kind: Update, Resource: "fleet", Lookup: "fleetId", Fields: []string{"description"}, Touch: []string{"lastModificationTime"}},
-		{Name: "DeleteFleet", Kind: Delete, Resource: "fleet", Lookup: "fleetId", IdempotentDelete: true},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
-	},
-	Bounds: []string{
-		"Signal catalogs and fleets are configuration metadata: no vehicle, decoder manifest, model manifest, state template or campaign exists, so fleets hold no vehicles and no vehicle data is collected. CreateVehicle, CreateCampaign, RegisterAccount and the other vehicle and data-collection APIs return UnknownOperationException with HTTP 501.",
-		"Signal catalogs hold no nodes: nodes, nodesToAdd, nodesToUpdate and nodesToRemove are refused, node counts stay 0, and ImportSignalCatalog and ListSignalCatalogNodes return HTTP 501. One signal catalog exists per Region.",
-		"Fleets must reference a live signal catalog, but deleting a signal catalog does not check the fleets that reference it. Deleting a missing signal catalog or fleet succeeds, as the official operations model no not-found error; ListFleets listResponseScope is refused.",
-	},
-}
-
 var greengrassV2 = &Service{
 	Model: "greengrassv2", Title: "AWS IoT Greengrass", IAMPrefix: "greengrass", Issues: []int{157},
 	Resources: []*Resource{
