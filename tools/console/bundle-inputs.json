@@ -37653,6 +37653,67 @@
       ],
       "format": "esm"
     },
+    "src/appstream-users.mjs": {
+      "bytes": 9559,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/appstream-users.jsx": {
+      "bytes": 8129,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/appstream-users.mjs",
+          "kind": "import-statement",
+          "original": "./appstream-users.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/ses-template-preview.mjs": {
       "bytes": 4887,
       "imports": [],
@@ -48818,7 +48879,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 118290,
+      "bytes": 118509,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48859,6 +48920,16 @@
           "path": "src/push-messaging.mjs",
           "kind": "import-statement",
           "original": "./push-messaging.mjs"
+        },
+        {
+          "path": "src/appstream-users.jsx",
+          "kind": "import-statement",
+          "original": "./appstream-users.jsx"
+        },
+        {
+          "path": "src/appstream-users.mjs",
+          "kind": "import-statement",
+          "original": "./appstream-users.mjs"
         },
         {
           "path": "src/ses-template-preview.jsx",
@@ -54499,7 +54570,7 @@
           "bytesInOutput": 4162
         },
         "src/ec2-vpc-resource-map.jsx": {
-          "bytesInOutput": 8277
+          "bytesInOutput": 8281
         },
         "src/ec2-network-acls.mjs": {
           "bytesInOutput": 11843
@@ -54529,10 +54600,10 @@
           "bytesInOutput": 2728
         },
         "src/ec2-vpc-navigation.mjs": {
-          "bytesInOutput": 2758
+          "bytesInOutput": 2762
         },
         "src/ec2-vpc-topology-read.mjs": {
-          "bytesInOutput": 3218
+          "bytesInOutput": 3222
         },
         "src/ec2-instance-metadata.jsx": {
           "bytesInOutput": 1377
@@ -55075,7 +55146,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 76462
+          "bytesInOutput": 76532
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55091,6 +55162,12 @@
         },
         "src/push-messaging.mjs": {
           "bytesInOutput": 5382
+        },
+        "src/appstream-users.jsx": {
+          "bytesInOutput": 6998
+        },
+        "src/appstream-users.mjs": {
+          "bytesInOutput": 5789
         },
         "src/ses-template-preview.jsx": {
           "bytesInOutput": 3811
@@ -56101,7 +56178,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4767905
+      "bytes": 4780774
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

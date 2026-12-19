@@ -3067,6 +3067,7 @@ class FormalGateTests(unittest.TestCase):
             'MGNInventory',
             'ECSTaskServiceLifecycle',
             'IoTCertificateAttachments',
+            'AppStreamProvisioning',
         })
 
         for model in registry['models']:

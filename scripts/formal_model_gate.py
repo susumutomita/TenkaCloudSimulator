@@ -14283,3 +14283,41 @@ REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# WorkSpaces Applications: no streaming, live associations, refusals and Region isolation.
+BASE_MODELS.add('AppStreamProvisioning')
+BASE_INVARIANTS['AppStreamProvisioning'] = {
+    'TypeOK',
+    'NoStreaming',
+    'FleetStackHasBoth',
+    'UserStackHasBoth',
+    'RefusedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['AppStreamProvisioning'] = {
+    'StartFleetServed',
+    'DeleteAssociatedFleet',
+    'DeleteAssociatedStack',
+    'KeepAssignmentsOfDeletedStack',
+    'KeepAssignmentsOfDeletedUser',
+    'AssignMissingUser',
+    'CreateFleetWithoutPassRole',
+    'CreateFleetWithImage',
+    'AssociateWithoutAuthorization',
+    'CreateUserSendingEmail',
+    'AssignWithoutAuthorization',
+    'CreateStackInOtherRegion',
+}
+REQUIRED_SOURCE_SCOPES['AppStreamProvisioning'] = {
+    'internal/aws/catalog/appstream_fleet.go',
+    'internal/aws/catalog/appstream_users.go',
+    'internal/aws/catalog/appstream_fleet_test.go',
+    'internal/aws/catalog/appstream_users_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/models/appstream.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/appstream.json',
+    'test/e2e/appstream_fleets.py',
+}

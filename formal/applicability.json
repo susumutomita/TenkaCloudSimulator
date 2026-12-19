@@ -1,100 +1,179 @@
 {
   "version": 1,
-  "base_sha": "b000ae4d54d620e8bb490e8c06058ef90fd6dacc",
+  "base_sha": "54732106519a1fcb44d41a65ba404ad05ff3c28d",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "66f9a7227e5d2d8400d6921483b8e8ff161ff298cdb48bf2deb3eaedb857da96",
+      "sha256": "c8a7b87e3d0b62f589a361f6028abd19d4e208a062ed0cf240312e9f3ee5471b",
       "disposition": "formal-infrastructure",
-      "reason": "#153: Appends tools/console/test/iot-certificates.test.mjs to the existing native catalog panel test step; no other CI change.",
+      "reason": "#143: Appends tools/console/test/appstream-users.test.mjs to the existing native catalog panel test step; no other workflow change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "094c65ca89e7eaf7951eb1d9765759e7a768e8fb228e4cca700e47600fac42d2",
+      "sha256": "8ce8ac9afb981ae63ac9f9f396d0a6ef1e37139edb8c1fc28c342a4894d21ab2",
       "disposition": "documentation",
-      "reason": "#153: One line for the AWS IoT Core certificate, policy and thing attachment workflow and its missing MQTT endpoint.",
+      "reason": "#143: One line describing Amazon WorkSpaces Applications fleets, stacks and the user pool and linking its docs page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b5ac88310b4dac4f2f1beeb03f35c47f8649a8ac9928f07956713e442718bd56",
+      "sha256": "57a67f0f55b4c42c8c468b63495c6c3f9f784618427d48726f6581c74bfb8324",
       "disposition": "documentation",
-      "reason": "#153: Regenerated service table with the new AWS IoT Bounds.",
+      "reason": "#143: Regenerated service table with the new appstream operations and Bounds.",
       "models": []
     },
     {
-      "path": "docs/aws-iot-core.md",
-      "sha256": "f3dae4889437b45827a1130961db4045e06375ca3a4baa99cef5db8fb2461eaf",
+      "path": "docs/aws-workspaces-applications.md",
+      "sha256": "976e3445159ce26c2ed16abba28dee11d5d740897a66edfdbfaea4b202218987",
       "disposition": "documentation",
-      "reason": "#153: Documents the AWS IoT Core certificate operations, their errors, limits, authorization, console and tests, and what stays unserved.",
+      "reason": "#143: Documents the P0 decisions, operations, IAM, errors, quotas, limits and verification of Amazon WorkSpaces Applications.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4822f485fc32c95eb8c3f13b582f8c039893997c5cf172f6634106d058668b41",
+      "sha256": "ae982179a7ebe765d679df96139cfb8b04eaa9415f715ed691c67c8741790c65",
       "disposition": "documentation",
-      "reason": "#153: One Japanese paragraph on the AWS IoT Core certificate storage and the missing MQTT data plane.",
+      "reason": "#143: One Japanese paragraph for the Amazon WorkSpaces Applications public contract.",
       "models": []
     },
     {
-      "path": "formal/IoTCertificateAttachments.cfg",
-      "sha256": "7adc2feca428bc5932a6419881ff35a9a54da295cb98c36b0882bb733c451bd3",
+      "path": "formal/AppStreamProvisioning.cfg",
+      "sha256": "216a30468d10bbfaf14df1474c8996d02aac91a0c3751ca70005062169fb1045",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: the finite model configuration.",
+      "reason": "#143: Configuration of the new AppStreamProvisioning model; its INVARIANT lines equal the registered properties.",
       "models": [
         {
-          "id": "IoTCertificateAttachments",
+          "id": "AppStreamProvisioning",
           "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
             "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
-      "path": "formal/IoTCertificateAttachments.tla",
-      "sha256": "26f75675578cc3e5adc75f99b132ba4c2ae8c8f928f74c13370d43dea46cc7e6",
+      "path": "formal/AppStreamProvisioning.tla",
+      "sha256": "bc563413cea617a4171115e2508bd74ae86d938c22212cc68e23b2ab061558fc",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: the finite model itself.",
+      "reason": "#143: New finite model of the no-streaming rule, live fleet-stack and user-stack associations, refusals and Region isolation.",
       "models": [
         {
-          "id": "IoTCertificateAttachments",
+          "id": "AppStreamProvisioning",
           "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
             "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "d3a33334d2816f88ffaff58ea54853f21f86c42b1eb5be5db62aaa395fb5fdd2",
+      "sha256": "007490b4a84a09d07db76b239390a9c7e46ba4d8a9993b3ea071ca3e161c8248",
       "disposition": "formal-infrastructure",
-      "reason": "#153: Registers IoTCertificateAttachments with its properties, limits, source scope and mutants; no other model changes.",
+      "reason": "#143: Registers AppStreamProvisioning with properties, limits, source_scope and twelve mutants; no other model changes.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "1e359b30ceb55998b8e3537445a0611a1b61b0e7c7922b4e0b31bd791c896bc8",
+      "path": "internal/aws/catalog/appstream_fleet.go",
+      "sha256": "6b017085061d862b665b0c724668ab5f04ec0a22d319587d518b66423f16a353",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: creates the certificate and attachment tables when the iot model is served.",
+      "reason": "#143: Native fleet rules, UpdateFleet, associations, delete guards and DescribeSessions checked by AppStreamProvisioning.",
+      "models": [
+        {
+          "id": "AppStreamProvisioning",
+          "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
+            "RefusedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/appstream_fleet_test.go",
+      "sha256": "8df279fb83630c273f04c9188799cb2e9783ce48fa1845c4f5cc4b5181c742d8",
+      "disposition": "modeled",
+      "reason": "#143: Go tests of the fleet, association and session behaviour AppStreamProvisioning models, plus the wire details it abstracts.",
+      "models": [
+        {
+          "id": "AppStreamProvisioning",
+          "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
+            "RefusedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/appstream_users.go",
+      "sha256": "fb6717d59f443330589f264a3071efd04654861a10cd0a4aa807402c62c6198c",
+      "disposition": "modeled",
+      "reason": "#143: Native user pool and user-stack assignments checked by AppStreamProvisioning.",
+      "models": [
+        {
+          "id": "AppStreamProvisioning",
+          "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
+            "RefusedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/appstream_users_test.go",
+      "sha256": "f50c17cb8392c25fa364c7192d99b8b8bc9355cdc9db2e2f39df15ceb23f0c30",
+      "disposition": "modeled",
+      "reason": "#143: Go tests of the user pool and user-stack assignments AppStreamProvisioning models.",
+      "models": [
+        {
+          "id": "AppStreamProvisioning",
+          "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
+            "RefusedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "bc1c1915d4bda269726d79f84d115001fa4fe24b26868e3b650e76861cf04d72",
+      "disposition": "modeled",
+      "reason": "#143: Creates the appstream association and user pool tables; no other service changes.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -113,6 +192,7 @@
         {
           "id": "SARPolicyAuthorizationTarget",
           "properties": [
+            "TypeOK",
             "ResolvedParentTarget",
             "NoUnpermittedEffects",
             "PermittedBehavior",
@@ -123,6 +203,7 @@
         {
           "id": "RDSPrivatePostgresTopology",
           "properties": [
+            "TypeOK",
             "LocalStartupRequired",
             "AuthorityBeforeNative",
             "LegacyConfigurationPreserved",
@@ -135,6 +216,7 @@
         {
           "id": "RDSOwnedGenerationFence",
           "properties": [
+            "TypeOK",
             "LaunchNeedsCommittedAuthority",
             "AttachNeedsCurrent",
             "FencedGenerationCannotChange",
@@ -147,6 +229,7 @@
         {
           "id": "ServiceQuotaDiscovery",
           "properties": [
+            "TypeOK",
             "ReadPreservesFrame",
             "ReadProjectionCorrect",
             "PeerPreserved",
@@ -157,6 +240,7 @@
         {
           "id": "ServiceQuotaRequests",
           "properties": [
+            "TypeOK",
             "Admissions",
             "CommitFrame",
             "StoredFields",
@@ -173,6 +257,7 @@
         {
           "id": "CodeCommitGitReferences",
           "properties": [
+            "TypeOK",
             "AtomicVisibility",
             "PeerFrame",
             "LegacyMetadataPreserved",
@@ -192,6 +277,7 @@
             "ListReadFrame",
             "ListReadResult",
             "RetryEligibility",
+            "TypeOK",
             "GitAdmission",
             "GitAtomicFailure",
             "GitCommitExact",
@@ -210,6 +296,7 @@
         {
           "id": "SESLocalDomainProof",
           "properties": [
+            "TypeOK",
             "ReadCurrentProof",
             "Rights",
             "RefusalFrame",
@@ -226,6 +313,7 @@
         {
           "id": "SESLocalMailbox",
           "properties": [
+            "TypeOK",
             "Publication",
             "ContentBinding",
             "UnpublishedFrame",
@@ -240,6 +328,7 @@
         {
           "id": "KinesisVideoRetention",
           "properties": [
+            "TypeOK",
             "ReplyKind",
             "FragmentNumber",
             "FragmentTimecode",
@@ -254,6 +343,7 @@
         {
           "id": "Cloud9Memberships",
           "properties": [
+            "TypeOK",
             "Admission",
             "RefusalFrame",
             "OwnerIdentity",
@@ -278,6 +368,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -293,6 +384,7 @@
         {
           "id": "CostExplorerMeasuredQueries",
           "properties": [
+            "TypeOK",
             "CaptureAtomic",
             "PeerIsolation",
             "ReadFrame",
@@ -320,13 +412,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -343,6 +437,7 @@
         {
           "id": "TimestreamRecordLifecycle",
           "properties": [
+            "TypeOK",
             "VersionAgreement",
             "CommittedCount",
             "PeerFrame",
@@ -354,6 +449,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -368,6 +464,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -385,6 +482,7 @@
         {
           "id": "PCSQueueAssociations",
           "properties": [
+            "TypeOK",
             "DeletionGuard",
             "NoDanglingReferences",
             "SameScope",
@@ -397,6 +495,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -411,6 +510,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -425,6 +525,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -434,6 +535,7 @@
         {
           "id": "FirehoseS3Delivery",
           "properties": [
+            "TypeOK",
             "Admission",
             "BufferedOrder",
             "PeerIsolation",
@@ -450,6 +552,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -461,6 +564,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -483,6 +587,7 @@
         {
           "id": "ConductorPricingMembership",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "Admission",
@@ -496,6 +601,7 @@
         {
           "id": "WellArchitectedMilestones",
           "properties": [
+            "TypeOK",
             "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
@@ -512,6 +618,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -529,6 +636,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -544,6 +652,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -562,6 +671,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -574,6 +684,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -587,6 +698,7 @@
         {
           "id": "ARCSafetyRules",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "AtomicApply",
             "AssertionGuard",
@@ -598,6 +710,7 @@
         {
           "id": "CodeArtifactPackages",
           "properties": [
+            "TypeOK",
             "ServedExactlyStored",
             "PublishFrame",
             "DisposedHasNoAssets",
@@ -611,6 +724,7 @@
         {
           "id": "VerifiedPermissionsDecision",
           "properties": [
+            "TypeOK",
             "RefusedStoresNothing",
             "ForbidOverridesPermit",
             "AllowNeedsSatisfiedPermit",
@@ -625,6 +739,7 @@
         {
           "id": "PollyLexicons",
           "properties": [
+            "TypeOK",
             "MigrationComplete",
             "LegacyMoved",
             "DerivedAttributes",
@@ -638,6 +753,7 @@
         {
           "id": "ShieldProtectionGroups",
           "properties": [
+            "TypeOK",
             "ProtectionsNeedSubscription",
             "CreatedOnlyForExisting",
             "MembersAreProtected",
@@ -651,6 +767,7 @@
         {
           "id": "ACMCertificates",
           "properties": [
+            "TypeOK",
             "KeyIffIssued",
             "PrivateNeedsActiveAuthority",
             "PublicNeverIssued",
@@ -665,6 +782,7 @@
         {
           "id": "ResourceExplorerSearch",
           "properties": [
+            "TypeOK",
             "Stored",
             "RegionIsolation",
             "IndexedRegionsOnly",
@@ -681,6 +799,7 @@
         {
           "id": "SignerRevocation",
           "properties": [
+            "TypeOK",
             "KeyStable",
             "SignOnlyActive",
             "RevocationRecordKept",
@@ -697,6 +816,7 @@
         {
           "id": "ServerlessRepoVersions",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "AtomicCreate",
             "NoDuplicates",
@@ -709,6 +829,7 @@
         {
           "id": "EventBridgeRouting",
           "properties": [
+            "TypeOK",
             "TargetCap",
             "NoOrphanTargets",
             "QueueHoldsDelivered",
@@ -722,6 +843,7 @@
         {
           "id": "PCSClusterLifecycle",
           "properties": [
+            "TypeOK",
             "OneCreating",
             "ChildNeedsCluster",
             "CapRespected",
@@ -734,6 +856,7 @@
         {
           "id": "MQBrokerLifecycle",
           "properties": [
+            "TypeOK",
             "WriteOnlyWhenRunning",
             "RefusedWriteFrame",
             "PendingAppliedAtReboot",
@@ -746,6 +869,7 @@
         {
           "id": "AppRunnerServiceLifecycle",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "DeleteIsFinal",
             "DocumentedTransitions",
@@ -758,6 +882,7 @@
         {
           "id": "CloudSearchIndex",
           "properties": [
+            "TypeOK",
             "DeployOnlyByIndex",
             "RefusedUploadChangesNothing",
             "AdmittedUpload",
@@ -770,6 +895,7 @@
         {
           "id": "EntityResolutionMatching",
           "properties": [
+            "TypeOK",
             "SameKeySameGroup",
             "IsolatedStaysAlone",
             "GroupIsEarliest",
@@ -785,6 +911,7 @@
         {
           "id": "AppFabricResources",
           "properties": [
+            "TypeOK",
             "ParentsExist",
             "DestinationsHaveIngestion",
             "NoDanglingAuthorizationDelete",
@@ -798,6 +925,7 @@
         {
           "id": "DataExchangeAssets",
           "properties": [
+            "TypeOK",
             "FailedJobStoresNothing",
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
@@ -811,6 +939,7 @@
         {
           "id": "B2BITransformerJob",
           "properties": [
+            "TypeOK",
             "AcceptedOnlyIfPermitted",
             "RefusedStartFrame",
             "FailedJobNoOutput",
@@ -823,6 +952,7 @@
         {
           "id": "SavingsPlanPurchase",
           "properties": [
+            "TypeOK",
             "OnlyCatalogOfferings",
             "TokenOnce",
             "DeletedBeforeStart",
@@ -835,6 +965,7 @@
         {
           "id": "ManagedFlinkApplications",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "PeerFrame",
             "StaleNeverCommits",
@@ -849,6 +980,7 @@
         {
           "id": "BeanstalkEnvironmentDeployments",
           "properties": [
+            "TypeOK",
             "NeverHealthy",
             "FailedUpdateKeepsVersion",
             "RefusedFrame",
@@ -866,6 +998,7 @@
         {
           "id": "ManagedBlockchainFabric",
           "properties": [
+            "TypeOK",
             "NodeLimit",
             "NoOrphans",
             "FailedWriteFrame",
@@ -877,6 +1010,7 @@
         {
           "id": "SimpleWorkflowExecution",
           "properties": [
+            "TypeOK",
             "OneOpenPerWorkflowId",
             "ClosedHasNoOpenTasks",
             "HeldEventNeedsOpenDecision",
@@ -888,6 +1022,7 @@
         {
           "id": "LightsailRecords",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "NameExclusive",
             "DiskLimitHolds",
@@ -901,6 +1036,7 @@
         {
           "id": "GlueVisualJobRun",
           "properties": [
+            "TypeOK",
             "DeniedStartFrame",
             "DeniedNoLookup",
             "RefusedStartFrame",
@@ -915,6 +1051,7 @@
         {
           "id": "DataPipelineCopyRun",
           "properties": [
+            "TypeOK",
             "InvalidNeverActivates",
             "PassRoleRequired",
             "NoEarlyCopy",
@@ -929,6 +1066,7 @@
         {
           "id": "ResourceShareInvitations",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
@@ -940,6 +1078,7 @@
         {
           "id": "GlobalAcceleratorListeners",
           "properties": [
+            "TypeOK",
             "ListenerParent",
             "GroupParent",
             "OneGroupPerRegion",
@@ -953,6 +1092,7 @@
         {
           "id": "GuardDutyFindings",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "RegionFrame",
             "SuppressionAtBirth",
@@ -967,6 +1107,7 @@
         {
           "id": "AWSLicenseManagerAssociations",
           "properties": [
+            "TypeOK",
             "FailedUpdateFrame",
             "NoOrphanAssociation",
             "SameRegion",
@@ -981,6 +1122,7 @@
         {
           "id": "UserNotificationsDelivery",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "MatchOnly",
             "RegionalRead",
@@ -994,6 +1136,7 @@
         {
           "id": "BackupRecoveryPoints",
           "properties": [
+            "TypeOK",
             "SnapshotCopy",
             "RestoreFromCopy",
             "FailedRestoreFrame",
@@ -1009,6 +1152,7 @@
         {
           "id": "LaunchWizardDeployments",
           "properties": [
+            "TypeOK",
             "ActiveQuotaPerRegion",
             "OnlyValidSpecifications",
             "OnlyAuthorizedWrites",
@@ -1022,6 +1166,7 @@
         {
           "id": "ControlTowerEnabledControls",
           "properties": [
+            "TypeOK",
             "OnlyCatalogControls",
             "OnlyLiveUnits",
             "OnePerPair",
@@ -1034,6 +1179,7 @@
         {
           "id": "HealthEventVisibility",
           "properties": [
+            "TypeOK",
             "VisibleOnlyToAffected",
             "EntitiesOfOwnAccount",
             "StatusFollowsClock",
@@ -1045,6 +1191,7 @@
         {
           "id": "MarketplaceChangeSets",
           "properties": [
+            "TypeOK",
             "LockExclusive",
             "OpenQuota",
             "OnlySucceededApplied",
@@ -1057,6 +1204,7 @@
         {
           "id": "TrustedAdvisorAuthoredState",
           "properties": [
+            "TypeOK",
             "DocumentedTransitions",
             "PriorityOnlyLifecycle",
             "StandardOnlyExclusion",
@@ -1071,6 +1219,7 @@
         {
           "id": "DataSyncExecutions",
           "properties": [
+            "TypeOK",
             "OneLaunching",
             "WritesOnlyFromSuccess",
             "SuccessWrote",
@@ -1084,6 +1233,7 @@
         {
           "id": "ComprehendMedicalJobs",
           "properties": [
+            "TypeOK",
             "OnlyFailedJobs",
             "RefusedStartFrame",
             "AuthorizedStart",
@@ -1095,71 +1245,139 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "EVSEnvironments",
           "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/iot_certificates.go",
-      "sha256": "b14ea38e87db1f31ad5029790c3a98114f7623a5608052c2e3f1670a308401b5",
-      "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: native certificate creation, registration, status, deletion and attachment handlers whose authorization, refusal frames, live attachments, Region isolation, quota, exclusive things and revocation the model checks.",
-      "models": [
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "SocialMessagingLink",
           "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "TypeOK",
+            "TokenSingleUse",
+            "NumberLinkedOncePerRegion",
+            "WABAQuota",
+            "PendingBound",
+            "RegionBoundToken",
+            "DeniedChangesNothing"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/iot_certificates_test.go",
-      "sha256": "f32a9e32fe56634c7842520da151db9dc3e3b8deff1cbaf47286257247c61f93",
-      "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: Go tests of the wire shapes, refusals without change, limits, restart, upgrade, Region isolation, authorization and concurrency of the modeled operations.",
-      "models": [
+          "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "ComputeOptimizerEnrollment",
           "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
             "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "FirewallManagerShieldPolicy",
+          "properties": [
+            "TypeOK",
+            "RefusedWriteFrame",
+            "NoInheritedPolicy",
+            "DisassociationClears",
+            "RemediationProtects",
+            "OnlyScopedRemediationProtects",
+            "ComplianceOnRead"
+          ],
+          "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "DetectiveMembership",
+          "properties": [
+            "TypeOK",
+            "MembersNeedGraph",
+            "QuotaHeld",
+            "InvitedIsInLedger",
+            "AdministratorIsNoMember",
+            "DeniedFrame",
+            "StorageFailureFrame",
+            "RegionFrame",
+            "RepeatedCreateFrame",
+            "KeptMember"
+          ],
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
+        },
+        {
+          "id": "AppStreamProvisioning",
+          "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
+            "RefusedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/iot.json",
-      "sha256": "f9d75bb83462a3fb19f92c8f08ec76de36b4b8e8c97be8c64b57aa411804f08c",
+      "path": "internal/aws/catalog/models/appstream.json",
+      "sha256": "da07cf81104bd67cc49bd0b0f050423eb37146782a93abe0d8cc066a2e7123ea",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: regenerated official shapes of the newly bound AWS IoT operations.",
+      "reason": "#143: Regenerated official shapes for the newly bound appstream operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -1176,102 +1394,29 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "AppStreamProvisioning",
           "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
             "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/securityir.go",
-      "sha256": "22dbef04de7e53989b6c05667c695f49b7a9aeed95a2ebd751394330a4544b7e",
-      "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: lets AWS IoT faults carry the modeled resourceId and resourceArn exception members.",
-      "models": [
-        {
-          "id": "SecurityIRCases",
-          "properties": [
-            "FailedWriteFrame",
-            "QuotaBound",
-            "CreateNeedsActiveMembership",
-            "ClosedIsFinal",
-            "DocumentedTransitions",
-            "CloseIsClosed",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
-        },
-        {
-          "id": "OutpostsSiteInventory",
-          "properties": [
-            "OutpostNeedsSite",
-            "FailedWriteFrame",
-            "ReadMatchesStored",
-            "PagesCoverOnce",
-            "RegionFrame"
-          ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
-        },
-        {
-          "id": "EntityResolutionMatching",
-          "properties": [
-            "SameKeySameGroup",
-            "IsolatedStaysAlone",
-            "GroupIsEarliest",
-            "RefusalFrame",
-            "ResubmitFrame",
-            "RecordCap",
-            "NoDanglingSchema",
-            "DeleteClears",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
-        },
-        {
-          "id": "DataExchangeAssets",
-          "properties": [
-            "FailedJobStoresNothing",
-            "CompletedAddsOne",
-            "SnapshotKeepsBytes",
-            "FinalizedReadOnly",
-            "ExportAtomic",
-            "ExportCopiesAsset",
-            "DeniedExportWritesNothing"
-          ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
-        },
-        {
-          "id": "IoTCertificateAttachments",
-          "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
-          ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "a1bf450742228db970065fa53bc1332f539ea952120955669b9fb89382016cfe",
+      "sha256": "cff0b3af83285ef21fcf31a3cea2d150ff3efd979c9fb41cba74d15e7795458b",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: regenerated bound operation list with the new AWS IoT operations.",
+      "reason": "#143: Selects the newly bound appstream operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -1290,6 +1435,7 @@
         {
           "id": "SESLocalDomainProof",
           "properties": [
+            "TypeOK",
             "ReadCurrentProof",
             "Rights",
             "RefusalFrame",
@@ -1306,6 +1452,7 @@
         {
           "id": "Cloud9Memberships",
           "properties": [
+            "TypeOK",
             "Admission",
             "RefusalFrame",
             "OwnerIdentity",
@@ -1343,13 +1490,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -1366,6 +1515,7 @@
         {
           "id": "TimestreamRecordLifecycle",
           "properties": [
+            "TypeOK",
             "VersionAgreement",
             "CommittedCount",
             "PeerFrame",
@@ -1377,6 +1527,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -1391,6 +1542,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -1408,6 +1560,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -1422,6 +1575,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -1431,6 +1585,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -1442,6 +1597,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -1464,6 +1620,7 @@
         {
           "id": "ConductorPricingMembership",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "Admission",
@@ -1477,6 +1634,7 @@
         {
           "id": "WellArchitectedMilestones",
           "properties": [
+            "TypeOK",
             "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
@@ -1493,6 +1651,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -1510,6 +1669,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -1525,6 +1685,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -1543,6 +1704,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -1555,6 +1717,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -1568,6 +1731,7 @@
         {
           "id": "ARCSafetyRules",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "AtomicApply",
             "AssertionGuard",
@@ -1579,6 +1743,7 @@
         {
           "id": "RePostAccessBoundary",
           "properties": [
+            "TypeOK",
             "OnlyAuthorizedWrite",
             "RolesBelongToASpace"
           ],
@@ -1587,6 +1752,7 @@
         {
           "id": "CodeArtifactPackages",
           "properties": [
+            "TypeOK",
             "ServedExactlyStored",
             "PublishFrame",
             "DisposedHasNoAssets",
@@ -1600,6 +1766,7 @@
         {
           "id": "IncidentManagerRecords",
           "properties": [
+            "TypeOK",
             "NeedsReplicationSet",
             "OneOpenPerDedupe",
             "FailedWriteFrame",
@@ -1614,6 +1781,7 @@
         {
           "id": "ShieldProtectionGroups",
           "properties": [
+            "TypeOK",
             "ProtectionsNeedSubscription",
             "CreatedOnlyForExisting",
             "MembersAreProtected",
@@ -1627,6 +1795,7 @@
         {
           "id": "ACMCertificates",
           "properties": [
+            "TypeOK",
             "KeyIffIssued",
             "PrivateNeedsActiveAuthority",
             "PublicNeverIssued",
@@ -1641,6 +1810,7 @@
         {
           "id": "ResourceExplorerSearch",
           "properties": [
+            "TypeOK",
             "Stored",
             "RegionIsolation",
             "IndexedRegionsOnly",
@@ -1657,6 +1827,7 @@
         {
           "id": "SignerRevocation",
           "properties": [
+            "TypeOK",
             "KeyStable",
             "SignOnlyActive",
             "RevocationRecordKept",
@@ -1673,6 +1844,7 @@
         {
           "id": "ServerlessRepoVersions",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "AtomicCreate",
             "NoDuplicates",
@@ -1685,6 +1857,7 @@
         {
           "id": "EventBridgeRouting",
           "properties": [
+            "TypeOK",
             "TargetCap",
             "NoOrphanTargets",
             "QueueHoldsDelivered",
@@ -1698,6 +1871,7 @@
         {
           "id": "PCSClusterLifecycle",
           "properties": [
+            "TypeOK",
             "OneCreating",
             "ChildNeedsCluster",
             "CapRespected",
@@ -1710,6 +1884,7 @@
         {
           "id": "OutpostsSiteInventory",
           "properties": [
+            "TypeOK",
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
@@ -1721,6 +1896,7 @@
         {
           "id": "MQBrokerLifecycle",
           "properties": [
+            "TypeOK",
             "WriteOnlyWhenRunning",
             "RefusedWriteFrame",
             "PendingAppliedAtReboot",
@@ -1733,6 +1909,7 @@
         {
           "id": "AppRunnerServiceLifecycle",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "DeleteIsFinal",
             "DocumentedTransitions",
@@ -1745,6 +1922,7 @@
         {
           "id": "SageMakerStudio",
           "properties": [
+            "TypeOK",
             "UniqueName",
             "UniqueId",
             "NothingProvisioned",
@@ -1758,6 +1936,7 @@
         {
           "id": "ImageBuilderLifecycle",
           "properties": [
+            "TypeOK",
             "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
@@ -1770,6 +1949,7 @@
         {
           "id": "CloudSearchIndex",
           "properties": [
+            "TypeOK",
             "DeployOnlyByIndex",
             "RefusedUploadChangesNothing",
             "AdmittedUpload",
@@ -1782,6 +1962,7 @@
         {
           "id": "EntityResolutionMatching",
           "properties": [
+            "TypeOK",
             "SameKeySameGroup",
             "IsolatedStaysAlone",
             "GroupIsEarliest",
@@ -1797,6 +1978,7 @@
         {
           "id": "AppFabricResources",
           "properties": [
+            "TypeOK",
             "ParentsExist",
             "DestinationsHaveIngestion",
             "NoDanglingAuthorizationDelete",
@@ -1810,6 +1992,7 @@
         {
           "id": "DataExchangeAssets",
           "properties": [
+            "TypeOK",
             "FailedJobStoresNothing",
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
@@ -1823,6 +2006,7 @@
         {
           "id": "B2BITransformerJob",
           "properties": [
+            "TypeOK",
             "AcceptedOnlyIfPermitted",
             "RefusedStartFrame",
             "FailedJobNoOutput",
@@ -1835,6 +2019,7 @@
         {
           "id": "SavingsPlanPurchase",
           "properties": [
+            "TypeOK",
             "OnlyCatalogOfferings",
             "TokenOnce",
             "DeletedBeforeStart",
@@ -1847,6 +2032,7 @@
         {
           "id": "ManagedFlinkApplications",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "PeerFrame",
             "StaleNeverCommits",
@@ -1861,6 +2047,7 @@
         {
           "id": "BeanstalkEnvironmentDeployments",
           "properties": [
+            "TypeOK",
             "NeverHealthy",
             "FailedUpdateKeepsVersion",
             "RefusedFrame",
@@ -1878,6 +2065,7 @@
         {
           "id": "ManagedBlockchainFabric",
           "properties": [
+            "TypeOK",
             "NodeLimit",
             "NoOrphans",
             "FailedWriteFrame",
@@ -1889,6 +2077,7 @@
         {
           "id": "SimpleWorkflowExecution",
           "properties": [
+            "TypeOK",
             "OneOpenPerWorkflowId",
             "ClosedHasNoOpenTasks",
             "HeldEventNeedsOpenDecision",
@@ -1900,6 +2089,7 @@
         {
           "id": "GlueVisualJobRun",
           "properties": [
+            "TypeOK",
             "DeniedStartFrame",
             "DeniedNoLookup",
             "RefusedStartFrame",
@@ -1914,6 +2104,7 @@
         {
           "id": "DataPipelineCopyRun",
           "properties": [
+            "TypeOK",
             "InvalidNeverActivates",
             "PassRoleRequired",
             "NoEarlyCopy",
@@ -1928,6 +2119,7 @@
         {
           "id": "ResourceShareInvitations",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
@@ -1939,6 +2131,7 @@
         {
           "id": "GlobalAcceleratorListeners",
           "properties": [
+            "TypeOK",
             "ListenerParent",
             "GroupParent",
             "OneGroupPerRegion",
@@ -1952,6 +2145,7 @@
         {
           "id": "GuardDutyFindings",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "RegionFrame",
             "SuppressionAtBirth",
@@ -1966,6 +2160,7 @@
         {
           "id": "AWSLicenseManagerAssociations",
           "properties": [
+            "TypeOK",
             "FailedUpdateFrame",
             "NoOrphanAssociation",
             "SameRegion",
@@ -1980,6 +2175,7 @@
         {
           "id": "UserNotificationsDelivery",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "MatchOnly",
             "RegionalRead",
@@ -1993,6 +2189,7 @@
         {
           "id": "BackupRecoveryPoints",
           "properties": [
+            "TypeOK",
             "SnapshotCopy",
             "RestoreFromCopy",
             "FailedRestoreFrame",
@@ -2008,6 +2205,7 @@
         {
           "id": "LaunchWizardDeployments",
           "properties": [
+            "TypeOK",
             "ActiveQuotaPerRegion",
             "OnlyValidSpecifications",
             "OnlyAuthorizedWrites",
@@ -2021,6 +2219,7 @@
         {
           "id": "ControlTowerEnabledControls",
           "properties": [
+            "TypeOK",
             "OnlyCatalogControls",
             "OnlyLiveUnits",
             "OnePerPair",
@@ -2033,6 +2232,7 @@
         {
           "id": "HealthEventVisibility",
           "properties": [
+            "TypeOK",
             "VisibleOnlyToAffected",
             "EntitiesOfOwnAccount",
             "StatusFollowsClock",
@@ -2044,6 +2244,7 @@
         {
           "id": "MarketplaceChangeSets",
           "properties": [
+            "TypeOK",
             "LockExclusive",
             "OpenQuota",
             "OnlySucceededApplied",
@@ -2056,6 +2257,7 @@
         {
           "id": "TrustedAdvisorAuthoredState",
           "properties": [
+            "TypeOK",
             "DocumentedTransitions",
             "PriorityOnlyLifecycle",
             "StandardOnlyExclusion",
@@ -2070,6 +2272,7 @@
         {
           "id": "DataSyncExecutions",
           "properties": [
+            "TypeOK",
             "OneLaunching",
             "WritesOnlyFromSuccess",
             "SuccessWrote",
@@ -2083,6 +2286,7 @@
         {
           "id": "ComprehendMedicalJobs",
           "properties": [
+            "TypeOK",
             "OnlyFailedJobs",
             "RefusedStartFrame",
             "AuthorizedStart",
@@ -2094,29 +2298,152 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "EVSEnvironments",
           "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "SocialMessagingLink",
+          "properties": [
+            "TypeOK",
+            "TokenSingleUse",
+            "NumberLinkedOncePerRegion",
+            "WABAQuota",
+            "PendingBound",
+            "RegionBoundToken",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "FirewallManagerShieldPolicy",
+          "properties": [
+            "TypeOK",
+            "RefusedWriteFrame",
+            "NoInheritedPolicy",
+            "DisassociationClears",
+            "RemediationProtects",
+            "OnlyScopedRemediationProtects",
+            "ComplianceOnRead"
+          ],
+          "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "DetectiveMembership",
+          "properties": [
+            "TypeOK",
+            "MembersNeedGraph",
+            "QuotaHeld",
+            "InvitedIsInLedger",
+            "AdministratorIsNoMember",
+            "DeniedFrame",
+            "StorageFailureFrame",
+            "RegionFrame",
+            "RepeatedCreateFrame",
+            "KeptMember"
+          ],
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
+        },
+        {
+          "id": "AppStreamProvisioning",
+          "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
+            "RefusedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "bae3fddc3883f3ece462359d66f2c8ec702d77ce067b34258f9be7278cdad05a",
+      "sha256": "bfc0c557517c58839c7b1bf167c20974a9e613d984df9abf14cc09e54f0129b2",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: binds the new operations, the DeletePolicy and DeleteThing attachment guards, CreatePolicy TagResource on create and the AWS IoT Bounds.",
+      "reason": "#143: Binds the fleet, association, session and user operations, adds TagOnCreate and the tag rules, the documented stack quota and the service Bounds.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -2133,25 +2460,31 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "AppStreamProvisioning",
           "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
             "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
+      "path": "internal/server/apidocs/catalog/appstream.json",
+      "sha256": "2be29c9bf1da313bdfc84ee611268e4fb32ccf7cfcafd4379557e8e41a177744",
+      "disposition": "presentation",
+      "reason": "#143: Regenerated appstream API reference with the new operations.",
+      "models": []
+    },
+    {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "217c6c5970921691e9e7e23567a6dec9c4a667854b12170cf167357327085ee5",
+      "sha256": "f0d459c40ffa5cfa1e916422295948971c8572170bd04abc9915e2404bb3fee6",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: shared generated or registration file.",
+      "reason": "#143: Regenerated API reference index.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2181,13 +2514,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -2204,6 +2539,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -2218,6 +2554,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -2227,6 +2564,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -2244,6 +2582,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -2259,6 +2598,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -2277,6 +2617,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -2289,6 +2630,7 @@
         {
           "id": "CodeArtifactPackages",
           "properties": [
+            "TypeOK",
             "ServedExactlyStored",
             "PublishFrame",
             "DisposedHasNoAssets",
@@ -2302,6 +2644,7 @@
         {
           "id": "IncidentManagerRecords",
           "properties": [
+            "TypeOK",
             "NeedsReplicationSet",
             "OneOpenPerDedupe",
             "FailedWriteFrame",
@@ -2316,6 +2659,7 @@
         {
           "id": "ShieldProtectionGroups",
           "properties": [
+            "TypeOK",
             "ProtectionsNeedSubscription",
             "CreatedOnlyForExisting",
             "MembersAreProtected",
@@ -2329,6 +2673,7 @@
         {
           "id": "ACMCertificates",
           "properties": [
+            "TypeOK",
             "KeyIffIssued",
             "PrivateNeedsActiveAuthority",
             "PublicNeverIssued",
@@ -2343,6 +2688,7 @@
         {
           "id": "ServerlessRepoVersions",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "AtomicCreate",
             "NoDuplicates",
@@ -2355,6 +2701,7 @@
         {
           "id": "EventBridgeRouting",
           "properties": [
+            "TypeOK",
             "TargetCap",
             "NoOrphanTargets",
             "QueueHoldsDelivered",
@@ -2368,6 +2715,7 @@
         {
           "id": "PCSClusterLifecycle",
           "properties": [
+            "TypeOK",
             "OneCreating",
             "ChildNeedsCluster",
             "CapRespected",
@@ -2380,6 +2728,7 @@
         {
           "id": "AppFabricResources",
           "properties": [
+            "TypeOK",
             "ParentsExist",
             "DestinationsHaveIngestion",
             "NoDanglingAuthorizationDelete",
@@ -2389,25 +2738,32 @@
             "CredentialsNotStored"
           ],
           "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/iot.json",
-      "sha256": "4db5bfcafb9edca306de046edf96db83ddd4995896245ca40636f5c5378fd2a9",
-      "disposition": "presentation",
-      "reason": "#153: API reference regenerated from the official iot model for the newly bound operations.",
-      "models": []
-    },
-    {
       "path": "internal/server/web/app.js",
-      "sha256": "6f1ee7f17c033fbbc093dc9271c70115f1e1fcc2b137d091a92de4b6bfa08835",
+      "sha256": "e3788b262373976411ebd4070d9d26e59f00acda05934d8092ae7b7aecbc4de1",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: rebuilt console bundle with the IoT certificate panel.",
+      "reason": "#143: Rebuilt console bundle with the WorkSpaces Applications user pool panel.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedDisplay",
             "FreshEmissionHistory",
             "ReturnedARNMatches",
@@ -2418,6 +2774,7 @@
         {
           "id": "SakuraDisksViewEpoch",
           "properties": [
+            "TypeOK",
             "AcceptedReadScope",
             "SuccessfulReadOnly",
             "RenderedScopeBound",
@@ -2437,6 +2794,7 @@
         {
           "id": "DynamoDBConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoStalePublication",
             "ReadGenerationVerified",
             "DisplayedKeyBound",
@@ -2452,6 +2810,7 @@
         {
           "id": "SecretMetadataViewEpoch",
           "properties": [
+            "TypeOK",
             "MetadataRequestsOnly",
             "CursorRequestBound",
             "NoStaleCallbackAcceptance",
@@ -2470,6 +2829,7 @@
         {
           "id": "KMSAliasesViewEpoch",
           "properties": [
+            "TypeOK",
             "CurrentListOutcome",
             "NoCachedRowsOnFailure",
             "CurrentTargetMetadata",
@@ -2486,6 +2846,7 @@
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -2497,6 +2858,7 @@
         {
           "id": "LoginInputIntent",
           "properties": [
+            "TypeOK",
             "NoEmptyPOST",
             "NoPOSTWhileBlocked",
             "StaleFileCompletionFrame",
@@ -2510,6 +2872,7 @@
         {
           "id": "S3MultipartConsolePaging",
           "properties": [
+            "TypeOK",
             "OnlyCanonicalRows",
             "OnlyProgressingCursor",
             "OnlyCompleteListing",
@@ -2520,6 +2883,7 @@
         {
           "id": "S3MultipartPartReceipt",
           "properties": [
+            "TypeOK",
             "ConfirmedReadback",
             "CurrentViewNotice",
             "NoMutationReplay"
@@ -2529,6 +2893,7 @@
         {
           "id": "LambdaLogTailDisclosure",
           "properties": [
+            "TypeOK",
             "ResponseOptIn",
             "ResponseSync",
             "ResponseAuthorized",
@@ -2541,6 +2906,7 @@
         {
           "id": "TerminalClientEpoch",
           "properties": [
+            "TypeOK",
             "ReceiptEvidence",
             "SocketEvidence",
             "SingleOpen",
@@ -2554,6 +2920,7 @@
         {
           "id": "EC2SecurityGroupConsoleEpoch",
           "properties": [
+            "TypeOK",
             "EligibleRequest",
             "ReadOnlyOperation",
             "OnlyCurrentScope",
@@ -2565,6 +2932,7 @@
         {
           "id": "CloudDNSConsoleScope",
           "properties": [
+            "TypeOK",
             "CapabilityAuthorized",
             "OnlyCurrentDiscovery",
             "OnlyCurrentReadVisible",
@@ -2575,6 +2943,7 @@
         {
           "id": "SakuraServerReadEpoch",
           "properties": [
+            "TypeOK",
             "NoUnadvertisedMount",
             "OnlyCurrentResult",
             "NoDifferentServer"
@@ -2584,6 +2953,7 @@
         {
           "id": "AzureBlobRowDownload",
           "properties": [
+            "TypeOK",
             "RowIsRequestTarget",
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
@@ -2593,6 +2963,7 @@
         {
           "id": "AzureQueueOwnerAccess",
           "properties": [
+            "TypeOK",
             "FixedParticipant",
             "OnlyCurrentDiscovery",
             "NewestObservationRetained",
@@ -2607,6 +2978,7 @@
         {
           "id": "SNSConsoleResponseAdmission",
           "properties": [
+            "TypeOK",
             "MountRequiresCapabilityAndNoHandoff",
             "KeyedOwnerMatchesScope",
             "OnlyOneCurrentFlight",
@@ -2620,6 +2992,7 @@
         {
           "id": "SimpleDBConsoleEpoch",
           "properties": [
+            "TypeOK",
             "VisibleRequiresCapability",
             "OnlyCurrentScopeVisible",
             "SingleCurrentChain",
@@ -2631,6 +3004,7 @@
         {
           "id": "EC2RouteTableConsoleEpoch",
           "properties": [
+            "TypeOK",
             "EligibleRead",
             "FixedRead",
             "CurrentIdentity",
@@ -2650,6 +3024,7 @@
         {
           "id": "SimpleDBSelectConsoleEpoch",
           "properties": [
+            "TypeOK",
             "ReadAdmission",
             "BoundedReadRequest",
             "SingleCurrentRead",
@@ -2680,6 +3055,7 @@
         {
           "id": "EC2TemplatePreviewEpoch",
           "properties": [
+            "TypeOK",
             "OrdinaryPreview",
             "BoundedDraft",
             "FixedDeclarationRead",
@@ -2695,6 +3071,7 @@
         {
           "id": "EC2DetachedNetworkConsole",
           "properties": [
+            "TypeOK",
             "AdmittedNativeOnly",
             "OnlyCurrentScope",
             "VerifiedWriteOnly",
@@ -2707,6 +3084,7 @@
         {
           "id": "EC2InternetGatewayLifecycle",
           "properties": [
+            "TypeOK",
             "Authorized",
             "TaggedCreation",
             "NativeOwnership",
@@ -2721,6 +3099,7 @@
         {
           "id": "EC2InternetGatewayInventoryPages",
           "properties": [
+            "TypeOK",
             "PageAuthorized",
             "PageBounded",
             "PageFenced",
@@ -2732,6 +3111,7 @@
         {
           "id": "EC2InternetGatewayAttachment",
           "properties": [
+            "TypeOK",
             "OneGatewayPerVPC",
             "ExactMutation",
             "Authority",
@@ -2744,6 +3124,7 @@
         {
           "id": "EC2NativeDefaultRouteLifecycle",
           "properties": [
+            "TypeOK",
             "OwnedGraph",
             "GrantAndScope",
             "AtomicEffect",
@@ -2755,6 +3136,7 @@
         {
           "id": "EC2NativeIPv4RouteSet",
           "properties": [
+            "TypeOK",
             "OwnedCanonical",
             "PerTableLimit",
             "AtomicClass",
@@ -2767,6 +3149,7 @@
         {
           "id": "EC2RouteTableInventoryPages",
           "properties": [
+            "TypeOK",
             "PageAuthorized",
             "PageBounds",
             "ScopedContinuation",
@@ -2779,6 +3162,7 @@
         {
           "id": "EC2NativeRouteAssociationReplacement",
           "properties": [
+            "TypeOK",
             "ExactOutcome",
             "NoEffectOnRefusal",
             "OneExplicit",
@@ -2792,6 +3176,7 @@
         {
           "id": "EC2NativeSubnetPublicIPv4",
           "properties": [
+            "TypeOK",
             "ExactAdmission",
             "RefusalNoEffect",
             "ExactPreference",
@@ -2804,6 +3189,7 @@
         {
           "id": "EC2DetachedSecurityGroupRules",
           "properties": [
+            "TypeOK",
             "OwnershipFrame",
             "DirectionBounds",
             "ExactTransition"
@@ -2813,6 +3199,7 @@
         {
           "id": "EC2NativeVPCMainRoute",
           "properties": [
+            "TypeOK",
             "AtomicPairedSlot",
             "OwnedLocalOnly",
             "NoImplicitWire",
@@ -2828,6 +3215,7 @@
         {
           "id": "EC2InstanceStackConsole",
           "properties": [
+            "TypeOK",
             "QualifiedMutation",
             "SingleMutation",
             "ReceiptBelongsToView",
@@ -2839,6 +3227,7 @@
         {
           "id": "EC2VPCCreateForm",
           "properties": [
+            "TypeOK",
             "PairedNeedsOperator",
             "InvalidDraftNeverWrites",
             "NativeAndStackRemainDistinct",
@@ -2850,6 +3239,7 @@
         {
           "id": "EC2RegionalSubnetConsole",
           "properties": [
+            "TypeOK",
             "OnlyNativeParentWrites",
             "ConfirmedInventoryBeforeWrite",
             "ReadbackBeforeDetail",
@@ -2861,6 +3251,7 @@
         {
           "id": "EC2VpcConsoleNavigation",
           "properties": [
+            "TypeOK",
             "AdvertisedOnly",
             "CurrentRegionAndView",
             "VerifiedDisplay",
@@ -2872,6 +3263,7 @@
         {
           "id": "EC2VpcResourceMap",
           "properties": [
+            "TypeOK",
             "AssociationQualityExact",
             "ExplicitNeedsEvidence",
             "MainNeedsWitness",
@@ -2884,6 +3276,7 @@
         {
           "id": "EC2DetachedNetworkACLRules",
           "properties": [
+            "TypeOK",
             "ScopeFrame",
             "OnlyEditablePersisted",
             "AtomicGeneration",
@@ -2896,6 +3289,7 @@
         {
           "id": "EC2NativeVPCTags",
           "properties": [
+            "TypeOK",
             "ExactNativeAdmission",
             "ExactTagEffect",
             "AtomicTagCommit",
@@ -2909,6 +3303,7 @@
         {
           "id": "EC2NativeSubnetTags",
           "properties": [
+            "TypeOK",
             "SubnetAndParentFences",
             "SingleDocumentCommit",
             "UnchangedNetworkFrame",
@@ -2922,6 +3317,7 @@
         {
           "id": "ScalingPlanConsole",
           "properties": [
+            "TypeOK",
             "OnlyCurrentReplyPublishes",
             "SuccessRequiresAck",
             "RetryRequiresNamedRefresh"
@@ -2931,6 +3327,7 @@
         {
           "id": "CloudFrontConsoleEpoch",
           "properties": [
+            "TypeOK",
             "CurrentContent",
             "CurrentReceipt",
             "ProtectedDownload",
@@ -2964,6 +3361,7 @@
         {
           "id": "ALBConsoleWorkflow",
           "properties": [
+            "TypeOK",
             "ReadAdmission",
             "TruthfulHealth",
             "DeniedProjection",
@@ -2984,6 +3382,7 @@
         {
           "id": "CodeCommitConsoleIntent",
           "properties": [
+            "TypeOK",
             "ChoiceAndParent",
             "PhysicalAdmission",
             "NoReplay",
@@ -3000,6 +3399,7 @@
         {
           "id": "NotificationRuleConsole",
           "properties": [
+            "TypeOK",
             "ReadFrame",
             "CanceledRead",
             "ScopeReset",
@@ -3026,6 +3426,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -3049,6 +3450,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -3077,13 +3479,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -3096,6 +3500,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -3110,6 +3515,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -3127,6 +3533,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -3143,6 +3550,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -3157,6 +3565,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -3168,6 +3577,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -3190,6 +3600,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -3200,6 +3611,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -3209,6 +3621,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -3222,6 +3635,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -3235,6 +3649,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -3252,6 +3667,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -3267,6 +3683,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -3285,6 +3702,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -3297,6 +3715,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -3310,6 +3729,7 @@
         {
           "id": "DlmScheduleEvaluation",
           "properties": [
+            "TypeOK",
             "StrictlyFuture",
             "DisabledListsNothing",
             "CompleteEvaluation",
@@ -3322,6 +3742,7 @@
         {
           "id": "CodeArtifactPackages",
           "properties": [
+            "TypeOK",
             "ServedExactlyStored",
             "PublishFrame",
             "DisposedHasNoAssets",
@@ -3335,6 +3756,7 @@
         {
           "id": "VerifiedPermissionsDecision",
           "properties": [
+            "TypeOK",
             "RefusedStoresNothing",
             "ForbidOverridesPermit",
             "AllowNeedsSatisfiedPermit",
@@ -3349,6 +3771,7 @@
         {
           "id": "PollyLexicons",
           "properties": [
+            "TypeOK",
             "MigrationComplete",
             "LegacyMoved",
             "DerivedAttributes",
@@ -3362,6 +3785,7 @@
         {
           "id": "IncidentManagerRecords",
           "properties": [
+            "TypeOK",
             "NeedsReplicationSet",
             "OneOpenPerDedupe",
             "FailedWriteFrame",
@@ -3376,6 +3800,7 @@
         {
           "id": "ShieldProtectionGroups",
           "properties": [
+            "TypeOK",
             "ProtectionsNeedSubscription",
             "CreatedOnlyForExisting",
             "MembersAreProtected",
@@ -3389,6 +3814,7 @@
         {
           "id": "ACMCertificates",
           "properties": [
+            "TypeOK",
             "KeyIffIssued",
             "PrivateNeedsActiveAuthority",
             "PublicNeverIssued",
@@ -3403,6 +3829,7 @@
         {
           "id": "SignerRevocation",
           "properties": [
+            "TypeOK",
             "KeyStable",
             "SignOnlyActive",
             "RevocationRecordKept",
@@ -3419,6 +3846,7 @@
         {
           "id": "ServerlessRepoVersions",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "AtomicCreate",
             "NoDuplicates",
@@ -3431,6 +3859,7 @@
         {
           "id": "EventBridgeRouting",
           "properties": [
+            "TypeOK",
             "TargetCap",
             "NoOrphanTargets",
             "QueueHoldsDelivered",
@@ -3444,6 +3873,7 @@
         {
           "id": "PCSClusterLifecycle",
           "properties": [
+            "TypeOK",
             "OneCreating",
             "ChildNeedsCluster",
             "CapRespected",
@@ -3456,6 +3886,7 @@
         {
           "id": "OutpostsSiteInventory",
           "properties": [
+            "TypeOK",
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
@@ -3467,6 +3898,7 @@
         {
           "id": "MQBrokerLifecycle",
           "properties": [
+            "TypeOK",
             "WriteOnlyWhenRunning",
             "RefusedWriteFrame",
             "PendingAppliedAtReboot",
@@ -3479,6 +3911,7 @@
         {
           "id": "CloudSearchIndex",
           "properties": [
+            "TypeOK",
             "DeployOnlyByIndex",
             "RefusedUploadChangesNothing",
             "AdmittedUpload",
@@ -3491,6 +3924,7 @@
         {
           "id": "EntityResolutionMatching",
           "properties": [
+            "TypeOK",
             "SameKeySameGroup",
             "IsolatedStaysAlone",
             "GroupIsEarliest",
@@ -3506,6 +3940,7 @@
         {
           "id": "AppFabricResources",
           "properties": [
+            "TypeOK",
             "ParentsExist",
             "DestinationsHaveIngestion",
             "NoDanglingAuthorizationDelete",
@@ -3519,6 +3954,7 @@
         {
           "id": "DataExchangeAssets",
           "properties": [
+            "TypeOK",
             "FailedJobStoresNothing",
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
@@ -3532,6 +3968,7 @@
         {
           "id": "B2BITransformerJob",
           "properties": [
+            "TypeOK",
             "AcceptedOnlyIfPermitted",
             "RefusedStartFrame",
             "FailedJobNoOutput",
@@ -3544,6 +3981,7 @@
         {
           "id": "SavingsPlanPurchase",
           "properties": [
+            "TypeOK",
             "OnlyCatalogOfferings",
             "TokenOnce",
             "DeletedBeforeStart",
@@ -3556,6 +3994,7 @@
         {
           "id": "BeanstalkEnvironmentDeployments",
           "properties": [
+            "TypeOK",
             "NeverHealthy",
             "FailedUpdateKeepsVersion",
             "RefusedFrame",
@@ -3573,6 +4012,7 @@
         {
           "id": "ManagedBlockchainFabric",
           "properties": [
+            "TypeOK",
             "NodeLimit",
             "NoOrphans",
             "FailedWriteFrame",
@@ -3584,6 +4024,7 @@
         {
           "id": "LightsailRecords",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "NameExclusive",
             "DiskLimitHolds",
@@ -3597,6 +4038,7 @@
         {
           "id": "DataPipelineCopyRun",
           "properties": [
+            "TypeOK",
             "InvalidNeverActivates",
             "PassRoleRequired",
             "NoEarlyCopy",
@@ -3611,6 +4053,7 @@
         {
           "id": "ResourceShareInvitations",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
@@ -3622,6 +4065,7 @@
         {
           "id": "GlobalAcceleratorListeners",
           "properties": [
+            "TypeOK",
             "ListenerParent",
             "GroupParent",
             "OneGroupPerRegion",
@@ -3635,6 +4079,7 @@
         {
           "id": "GuardDutyFindings",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "RegionFrame",
             "SuppressionAtBirth",
@@ -3649,6 +4094,7 @@
         {
           "id": "AWSLicenseManagerAssociations",
           "properties": [
+            "TypeOK",
             "FailedUpdateFrame",
             "NoOrphanAssociation",
             "SameRegion",
@@ -3663,6 +4109,7 @@
         {
           "id": "UserNotificationsDelivery",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "MatchOnly",
             "RegionalRead",
@@ -3676,6 +4123,7 @@
         {
           "id": "BackupRecoveryPoints",
           "properties": [
+            "TypeOK",
             "SnapshotCopy",
             "RestoreFromCopy",
             "FailedRestoreFrame",
@@ -3691,6 +4139,7 @@
         {
           "id": "LaunchWizardDeployments",
           "properties": [
+            "TypeOK",
             "ActiveQuotaPerRegion",
             "OnlyValidSpecifications",
             "OnlyAuthorizedWrites",
@@ -3704,6 +4153,7 @@
         {
           "id": "ControlTowerEnabledControls",
           "properties": [
+            "TypeOK",
             "OnlyCatalogControls",
             "OnlyLiveUnits",
             "OnePerPair",
@@ -3716,6 +4166,7 @@
         {
           "id": "HealthEventVisibility",
           "properties": [
+            "TypeOK",
             "VisibleOnlyToAffected",
             "EntitiesOfOwnAccount",
             "StatusFollowsClock",
@@ -3727,6 +4178,7 @@
         {
           "id": "TrustedAdvisorAuthoredState",
           "properties": [
+            "TypeOK",
             "DocumentedTransitions",
             "PriorityOnlyLifecycle",
             "StandardOnlyExclusion",
@@ -3741,6 +4193,7 @@
         {
           "id": "DataSyncExecutions",
           "properties": [
+            "TypeOK",
             "OneLaunching",
             "WritesOnlyFromSuccess",
             "SuccessWrote",
@@ -3752,85 +4205,138 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "EVSEnvironments",
           "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "ec8ec8afbf4d9f8fef8d15ec2f82f63f63a1ea107603550a93480ddcdf229fe5",
+      "sha256": "d0f8f693543e62ff3712bdc8e8b55ee85e36793cc16c07e96a30c4b5891967ab",
       "disposition": "formal-infrastructure",
-      "reason": "#153: Requires the IoTCertificateAttachments invariants, mutants and source scope.",
+      "reason": "#143: Appends the AppStreamProvisioning base model, invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "d255d0fd4afc3a8cd7ea1e34d0c79ad2eee1ed7256880fa9e3bbdd7e40e76f38",
+      "sha256": "8c9908b0e05a6a3610e0214388b124fa56fce8ef244ca256b3247ecdd6dccea6",
       "disposition": "formal-infrastructure",
-      "reason": "#153: Adds IoTCertificateAttachments to the expected registry ids.",
+      "reason": "#143: Adds AppStreamProvisioning to the expected registry id set.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/iot.json",
-      "sha256": "82ff294cd03111c263de18186d74df57fe72a70bc98fa4c0ca7db26feeaa3a45",
+      "path": "test/e2e/appstream_fleets.py",
+      "sha256": "e63e6e58257eec4d455488d5ea17e412716307e14ef76e1092ca58f3138ec090",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: two-team boto3 fixture steps for the certificate, policy and thing attachment workflow, refusals and restart.",
+      "reason": "#143: boto3 workflow against the built binary for two teams with PassRole and TagResource policies and a restart; run by hand.",
       "models": [
         {
-          "id": "IoTCertificateAttachments",
+          "id": "AppStreamProvisioning",
           "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
             "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
-      "path": "test/e2e/iot_certificates.py",
-      "sha256": "5aa73243f57f63ee59e30016542479f308b52bc43f1110c7dd5b4524f7ca20d2",
+      "path": "test/e2e/catalog_fixtures/appstream.json",
+      "sha256": "4407d3b882b5c1bb7b3ce7b17f43066b80a47b890062fa4ed51d4a9b07b0dcda",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: boto3 workflow against the built binary across a restart; run by hand.",
+      "reason": "#143: boto3 fixture lifecycle of fleets, associations, users and sessions with isolation, restart and cleanup.",
       "models": [
         {
-          "id": "IoTCertificateAttachments",
+          "id": "AppStreamProvisioning",
           "properties": [
+            "TypeOK",
+            "NoStreaming",
+            "FleetStackHasBoth",
+            "UserStackHasBoth",
             "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "5635f35e34c93c4683c42303beffaa7772fc85b55eb21c08bcf0122a8ed2cfc9",
+      "sha256": "740ab25c94c5bec6815b90f42052d434ce9af618f1ab21749103f237d05fa75e",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: rebuilt bundle digest.",
+      "reason": "#143: Regenerated bundle digests for the new panel.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -3842,6 +4348,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -3865,6 +4372,7 @@
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -3877,6 +4385,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -3891,6 +4400,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -3907,6 +4417,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -3921,6 +4432,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -3932,6 +4444,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -3942,6 +4455,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -3951,6 +4465,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -3964,6 +4479,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -3977,6 +4493,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -3994,6 +4511,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -4009,6 +4527,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -4027,6 +4546,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -4039,6 +4559,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -4052,6 +4573,7 @@
         {
           "id": "DlmScheduleEvaluation",
           "properties": [
+            "TypeOK",
             "StrictlyFuture",
             "DisabledListsNothing",
             "CompleteEvaluation",
@@ -4064,6 +4586,7 @@
         {
           "id": "CodeArtifactPackages",
           "properties": [
+            "TypeOK",
             "ServedExactlyStored",
             "PublishFrame",
             "DisposedHasNoAssets",
@@ -4077,6 +4600,7 @@
         {
           "id": "VerifiedPermissionsDecision",
           "properties": [
+            "TypeOK",
             "RefusedStoresNothing",
             "ForbidOverridesPermit",
             "AllowNeedsSatisfiedPermit",
@@ -4091,6 +4615,7 @@
         {
           "id": "PollyLexicons",
           "properties": [
+            "TypeOK",
             "MigrationComplete",
             "LegacyMoved",
             "DerivedAttributes",
@@ -4104,6 +4629,7 @@
         {
           "id": "IncidentManagerRecords",
           "properties": [
+            "TypeOK",
             "NeedsReplicationSet",
             "OneOpenPerDedupe",
             "FailedWriteFrame",
@@ -4118,6 +4644,7 @@
         {
           "id": "ShieldProtectionGroups",
           "properties": [
+            "TypeOK",
             "ProtectionsNeedSubscription",
             "CreatedOnlyForExisting",
             "MembersAreProtected",
@@ -4131,6 +4658,7 @@
         {
           "id": "ACMCertificates",
           "properties": [
+            "TypeOK",
             "KeyIffIssued",
             "PrivateNeedsActiveAuthority",
             "PublicNeverIssued",
@@ -4145,6 +4673,7 @@
         {
           "id": "SignerRevocation",
           "properties": [
+            "TypeOK",
             "KeyStable",
             "SignOnlyActive",
             "RevocationRecordKept",
@@ -4161,6 +4690,7 @@
         {
           "id": "ServerlessRepoVersions",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "AtomicCreate",
             "NoDuplicates",
@@ -4173,6 +4703,7 @@
         {
           "id": "EventBridgeRouting",
           "properties": [
+            "TypeOK",
             "TargetCap",
             "NoOrphanTargets",
             "QueueHoldsDelivered",
@@ -4186,6 +4717,7 @@
         {
           "id": "PCSClusterLifecycle",
           "properties": [
+            "TypeOK",
             "OneCreating",
             "ChildNeedsCluster",
             "CapRespected",
@@ -4198,6 +4730,7 @@
         {
           "id": "OutpostsSiteInventory",
           "properties": [
+            "TypeOK",
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
@@ -4209,6 +4742,7 @@
         {
           "id": "MQBrokerLifecycle",
           "properties": [
+            "TypeOK",
             "WriteOnlyWhenRunning",
             "RefusedWriteFrame",
             "PendingAppliedAtReboot",
@@ -4221,6 +4755,7 @@
         {
           "id": "CloudSearchIndex",
           "properties": [
+            "TypeOK",
             "DeployOnlyByIndex",
             "RefusedUploadChangesNothing",
             "AdmittedUpload",
@@ -4233,6 +4768,7 @@
         {
           "id": "EntityResolutionMatching",
           "properties": [
+            "TypeOK",
             "SameKeySameGroup",
             "IsolatedStaysAlone",
             "GroupIsEarliest",
@@ -4248,6 +4784,7 @@
         {
           "id": "AppFabricResources",
           "properties": [
+            "TypeOK",
             "ParentsExist",
             "DestinationsHaveIngestion",
             "NoDanglingAuthorizationDelete",
@@ -4261,6 +4798,7 @@
         {
           "id": "DataExchangeAssets",
           "properties": [
+            "TypeOK",
             "FailedJobStoresNothing",
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
@@ -4274,6 +4812,7 @@
         {
           "id": "B2BITransformerJob",
           "properties": [
+            "TypeOK",
             "AcceptedOnlyIfPermitted",
             "RefusedStartFrame",
             "FailedJobNoOutput",
@@ -4286,6 +4825,7 @@
         {
           "id": "SavingsPlanPurchase",
           "properties": [
+            "TypeOK",
             "OnlyCatalogOfferings",
             "TokenOnce",
             "DeletedBeforeStart",
@@ -4298,6 +4838,7 @@
         {
           "id": "BeanstalkEnvironmentDeployments",
           "properties": [
+            "TypeOK",
             "NeverHealthy",
             "FailedUpdateKeepsVersion",
             "RefusedFrame",
@@ -4315,6 +4856,7 @@
         {
           "id": "ManagedBlockchainFabric",
           "properties": [
+            "TypeOK",
             "NodeLimit",
             "NoOrphans",
             "FailedWriteFrame",
@@ -4326,6 +4868,7 @@
         {
           "id": "LightsailRecords",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "NameExclusive",
             "DiskLimitHolds",
@@ -4339,6 +4882,7 @@
         {
           "id": "DataPipelineCopyRun",
           "properties": [
+            "TypeOK",
             "InvalidNeverActivates",
             "PassRoleRequired",
             "NoEarlyCopy",
@@ -4353,6 +4897,7 @@
         {
           "id": "ResourceShareInvitations",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
@@ -4364,6 +4909,7 @@
         {
           "id": "GlobalAcceleratorListeners",
           "properties": [
+            "TypeOK",
             "ListenerParent",
             "GroupParent",
             "OneGroupPerRegion",
@@ -4377,6 +4923,7 @@
         {
           "id": "GuardDutyFindings",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "RegionFrame",
             "SuppressionAtBirth",
@@ -4391,6 +4938,7 @@
         {
           "id": "AWSLicenseManagerAssociations",
           "properties": [
+            "TypeOK",
             "FailedUpdateFrame",
             "NoOrphanAssociation",
             "SameRegion",
@@ -4405,6 +4953,7 @@
         {
           "id": "UserNotificationsDelivery",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "MatchOnly",
             "RegionalRead",
@@ -4418,6 +4967,7 @@
         {
           "id": "BackupRecoveryPoints",
           "properties": [
+            "TypeOK",
             "SnapshotCopy",
             "RestoreFromCopy",
             "FailedRestoreFrame",
@@ -4433,6 +4983,7 @@
         {
           "id": "LaunchWizardDeployments",
           "properties": [
+            "TypeOK",
             "ActiveQuotaPerRegion",
             "OnlyValidSpecifications",
             "OnlyAuthorizedWrites",
@@ -4446,6 +4997,7 @@
         {
           "id": "ControlTowerEnabledControls",
           "properties": [
+            "TypeOK",
             "OnlyCatalogControls",
             "OnlyLiveUnits",
             "OnePerPair",
@@ -4458,6 +5010,7 @@
         {
           "id": "HealthEventVisibility",
           "properties": [
+            "TypeOK",
             "VisibleOnlyToAffected",
             "EntitiesOfOwnAccount",
             "StatusFollowsClock",
@@ -4469,6 +5022,7 @@
         {
           "id": "TrustedAdvisorAuthoredState",
           "properties": [
+            "TypeOK",
             "DocumentedTransitions",
             "PriorityOnlyLifecycle",
             "StandardOnlyExclusion",
@@ -4483,6 +5037,7 @@
         {
           "id": "DataSyncExecutions",
           "properties": [
+            "TypeOK",
             "OneLaunching",
             "WritesOnlyFromSuccess",
             "SuccessWrote",
@@ -4494,29 +5049,84 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "EVSEnvironments",
           "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "6d624eeb9d26f494b0bc41cab1a49b05595aa42b9ef7cf6419bf8ac1e1f732cb",
+      "sha256": "33e30c09ce86b24f222878452c7614fd8021735d2dc11323b2826b4a5e05fa86",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: rebuilt bundle input list.",
+      "reason": "#143: Regenerated bundle inputs for the new panel.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -4528,6 +5138,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -4551,6 +5162,7 @@
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -4563,6 +5175,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -4577,6 +5190,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -4593,6 +5207,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -4607,6 +5222,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -4618,6 +5234,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -4628,6 +5245,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -4637,6 +5255,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -4650,6 +5269,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -4663,6 +5283,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -4680,6 +5301,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -4695,6 +5317,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -4713,6 +5336,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -4725,6 +5349,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -4738,6 +5363,7 @@
         {
           "id": "DlmScheduleEvaluation",
           "properties": [
+            "TypeOK",
             "StrictlyFuture",
             "DisabledListsNothing",
             "CompleteEvaluation",
@@ -4750,6 +5376,7 @@
         {
           "id": "CodeArtifactPackages",
           "properties": [
+            "TypeOK",
             "ServedExactlyStored",
             "PublishFrame",
             "DisposedHasNoAssets",
@@ -4763,6 +5390,7 @@
         {
           "id": "VerifiedPermissionsDecision",
           "properties": [
+            "TypeOK",
             "RefusedStoresNothing",
             "ForbidOverridesPermit",
             "AllowNeedsSatisfiedPermit",
@@ -4777,6 +5405,7 @@
         {
           "id": "PollyLexicons",
           "properties": [
+            "TypeOK",
             "MigrationComplete",
             "LegacyMoved",
             "DerivedAttributes",
@@ -4790,6 +5419,7 @@
         {
           "id": "IncidentManagerRecords",
           "properties": [
+            "TypeOK",
             "NeedsReplicationSet",
             "OneOpenPerDedupe",
             "FailedWriteFrame",
@@ -4804,6 +5434,7 @@
         {
           "id": "ShieldProtectionGroups",
           "properties": [
+            "TypeOK",
             "ProtectionsNeedSubscription",
             "CreatedOnlyForExisting",
             "MembersAreProtected",
@@ -4817,6 +5448,7 @@
         {
           "id": "ACMCertificates",
           "properties": [
+            "TypeOK",
             "KeyIffIssued",
             "PrivateNeedsActiveAuthority",
             "PublicNeverIssued",
@@ -4831,6 +5463,7 @@
         {
           "id": "SignerRevocation",
           "properties": [
+            "TypeOK",
             "KeyStable",
             "SignOnlyActive",
             "RevocationRecordKept",
@@ -4847,6 +5480,7 @@
         {
           "id": "ServerlessRepoVersions",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "AtomicCreate",
             "NoDuplicates",
@@ -4859,6 +5493,7 @@
         {
           "id": "EventBridgeRouting",
           "properties": [
+            "TypeOK",
             "TargetCap",
             "NoOrphanTargets",
             "QueueHoldsDelivered",
@@ -4872,6 +5507,7 @@
         {
           "id": "PCSClusterLifecycle",
           "properties": [
+            "TypeOK",
             "OneCreating",
             "ChildNeedsCluster",
             "CapRespected",
@@ -4884,6 +5520,7 @@
         {
           "id": "OutpostsSiteInventory",
           "properties": [
+            "TypeOK",
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
@@ -4895,6 +5532,7 @@
         {
           "id": "MQBrokerLifecycle",
           "properties": [
+            "TypeOK",
             "WriteOnlyWhenRunning",
             "RefusedWriteFrame",
             "PendingAppliedAtReboot",
@@ -4907,6 +5545,7 @@
         {
           "id": "CloudSearchIndex",
           "properties": [
+            "TypeOK",
             "DeployOnlyByIndex",
             "RefusedUploadChangesNothing",
             "AdmittedUpload",
@@ -4919,6 +5558,7 @@
         {
           "id": "EntityResolutionMatching",
           "properties": [
+            "TypeOK",
             "SameKeySameGroup",
             "IsolatedStaysAlone",
             "GroupIsEarliest",
@@ -4934,6 +5574,7 @@
         {
           "id": "AppFabricResources",
           "properties": [
+            "TypeOK",
             "ParentsExist",
             "DestinationsHaveIngestion",
             "NoDanglingAuthorizationDelete",
@@ -4947,6 +5588,7 @@
         {
           "id": "DataExchangeAssets",
           "properties": [
+            "TypeOK",
             "FailedJobStoresNothing",
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
@@ -4960,6 +5602,7 @@
         {
           "id": "B2BITransformerJob",
           "properties": [
+            "TypeOK",
             "AcceptedOnlyIfPermitted",
             "RefusedStartFrame",
             "FailedJobNoOutput",
@@ -4972,6 +5615,7 @@
         {
           "id": "SavingsPlanPurchase",
           "properties": [
+            "TypeOK",
             "OnlyCatalogOfferings",
             "TokenOnce",
             "DeletedBeforeStart",
@@ -4984,6 +5628,7 @@
         {
           "id": "BeanstalkEnvironmentDeployments",
           "properties": [
+            "TypeOK",
             "NeverHealthy",
             "FailedUpdateKeepsVersion",
             "RefusedFrame",
@@ -5001,6 +5646,7 @@
         {
           "id": "ManagedBlockchainFabric",
           "properties": [
+            "TypeOK",
             "NodeLimit",
             "NoOrphans",
             "FailedWriteFrame",
@@ -5012,6 +5658,7 @@
         {
           "id": "LightsailRecords",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "NameExclusive",
             "DiskLimitHolds",
@@ -5025,6 +5672,7 @@
         {
           "id": "DataPipelineCopyRun",
           "properties": [
+            "TypeOK",
             "InvalidNeverActivates",
             "PassRoleRequired",
             "NoEarlyCopy",
@@ -5039,6 +5687,7 @@
         {
           "id": "ResourceShareInvitations",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
@@ -5050,6 +5699,7 @@
         {
           "id": "GlobalAcceleratorListeners",
           "properties": [
+            "TypeOK",
             "ListenerParent",
             "GroupParent",
             "OneGroupPerRegion",
@@ -5063,6 +5713,7 @@
         {
           "id": "GuardDutyFindings",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "RegionFrame",
             "SuppressionAtBirth",
@@ -5077,6 +5728,7 @@
         {
           "id": "AWSLicenseManagerAssociations",
           "properties": [
+            "TypeOK",
             "FailedUpdateFrame",
             "NoOrphanAssociation",
             "SameRegion",
@@ -5091,6 +5743,7 @@
         {
           "id": "UserNotificationsDelivery",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "MatchOnly",
             "RegionalRead",
@@ -5104,6 +5757,7 @@
         {
           "id": "BackupRecoveryPoints",
           "properties": [
+            "TypeOK",
             "SnapshotCopy",
             "RestoreFromCopy",
             "FailedRestoreFrame",
@@ -5119,6 +5773,7 @@
         {
           "id": "LaunchWizardDeployments",
           "properties": [
+            "TypeOK",
             "ActiveQuotaPerRegion",
             "OnlyValidSpecifications",
             "OnlyAuthorizedWrites",
@@ -5132,6 +5787,7 @@
         {
           "id": "ControlTowerEnabledControls",
           "properties": [
+            "TypeOK",
             "OnlyCatalogControls",
             "OnlyLiveUnits",
             "OnePerPair",
@@ -5144,6 +5800,7 @@
         {
           "id": "HealthEventVisibility",
           "properties": [
+            "TypeOK",
             "VisibleOnlyToAffected",
             "EntitiesOfOwnAccount",
             "StatusFollowsClock",
@@ -5155,6 +5812,7 @@
         {
           "id": "TrustedAdvisorAuthoredState",
           "properties": [
+            "TypeOK",
             "DocumentedTransitions",
             "PriorityOnlyLifecycle",
             "StandardOnlyExclusion",
@@ -5169,6 +5827,7 @@
         {
           "id": "DataSyncExecutions",
           "properties": [
+            "TypeOK",
             "OneLaunching",
             "WritesOnlyFromSuccess",
             "SuccessWrote",
@@ -5180,29 +5839,98 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "EVSEnvironments",
           "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
+      "path": "tools/console/src/appstream-users.jsx",
+      "sha256": "71fd22f93c9b3cf0a2bfff67a9bec8b800cdaaa955a87a58d285dc4fc56e7ea0",
+      "disposition": "presentation",
+      "reason": "#143: Console panel for the user pool, stack assignments, fleet-stack associations and the session check.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/appstream-users.mjs",
+      "sha256": "aea4852d930f2f3a33f25333140b6e1d98a355beaabf867f92f650de30d3d9f8",
+      "disposition": "presentation",
+      "reason": "#143: Pure request and state helpers of the WorkSpaces Applications panel.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "fff271df1c47dc24b41551dfba250803824ea32fdba4b26be6717b750607f97f",
+      "sha256": "87f6b98ced3d0bce9ec715b6a1e253a5f769f2038e7343c3fbb21516fe15a023",
       "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: registers the IoT certificate panel.",
+      "reason": "#143: Registers the WorkSpaces Applications user pool panel; no other panel changes.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -5234,6 +5962,7 @@
         {
           "id": "CodeCommitConsoleIntent",
           "properties": [
+            "TypeOK",
             "ChoiceAndParent",
             "PhysicalAdmission",
             "NoReplay",
@@ -5250,6 +5979,7 @@
         {
           "id": "KinesisVideoConsole",
           "properties": [
+            "TypeOK",
             "OneCommand",
             "PhysicalSend",
             "RetiredReply",
@@ -5279,6 +6009,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -5307,13 +6038,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -5326,6 +6059,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -5340,6 +6074,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -5357,6 +6092,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -5373,6 +6109,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -5387,6 +6124,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -5398,6 +6136,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -5420,6 +6159,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -5433,6 +6173,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -5450,6 +6191,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -5465,6 +6207,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -5483,6 +6226,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -5495,6 +6239,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -5508,6 +6253,7 @@
         {
           "id": "DlmScheduleEvaluation",
           "properties": [
+            "TypeOK",
             "StrictlyFuture",
             "DisabledListsNothing",
             "CompleteEvaluation",
@@ -5520,6 +6266,7 @@
         {
           "id": "CodeArtifactPackages",
           "properties": [
+            "TypeOK",
             "ServedExactlyStored",
             "PublishFrame",
             "DisposedHasNoAssets",
@@ -5533,6 +6280,7 @@
         {
           "id": "VerifiedPermissionsDecision",
           "properties": [
+            "TypeOK",
             "RefusedStoresNothing",
             "ForbidOverridesPermit",
             "AllowNeedsSatisfiedPermit",
@@ -5547,6 +6295,7 @@
         {
           "id": "PollyLexicons",
           "properties": [
+            "TypeOK",
             "MigrationComplete",
             "LegacyMoved",
             "DerivedAttributes",
@@ -5560,6 +6309,7 @@
         {
           "id": "IncidentManagerRecords",
           "properties": [
+            "TypeOK",
             "NeedsReplicationSet",
             "OneOpenPerDedupe",
             "FailedWriteFrame",
@@ -5574,6 +6324,7 @@
         {
           "id": "ShieldProtectionGroups",
           "properties": [
+            "TypeOK",
             "ProtectionsNeedSubscription",
             "CreatedOnlyForExisting",
             "MembersAreProtected",
@@ -5587,6 +6338,7 @@
         {
           "id": "ACMCertificates",
           "properties": [
+            "TypeOK",
             "KeyIffIssued",
             "PrivateNeedsActiveAuthority",
             "PublicNeverIssued",
@@ -5601,6 +6353,7 @@
         {
           "id": "SignerRevocation",
           "properties": [
+            "TypeOK",
             "KeyStable",
             "SignOnlyActive",
             "RevocationRecordKept",
@@ -5617,6 +6370,7 @@
         {
           "id": "ServerlessRepoVersions",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "AtomicCreate",
             "NoDuplicates",
@@ -5629,6 +6383,7 @@
         {
           "id": "EventBridgeRouting",
           "properties": [
+            "TypeOK",
             "TargetCap",
             "NoOrphanTargets",
             "QueueHoldsDelivered",
@@ -5642,6 +6397,7 @@
         {
           "id": "PCSClusterLifecycle",
           "properties": [
+            "TypeOK",
             "OneCreating",
             "ChildNeedsCluster",
             "CapRespected",
@@ -5654,6 +6410,7 @@
         {
           "id": "OutpostsSiteInventory",
           "properties": [
+            "TypeOK",
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
@@ -5665,6 +6422,7 @@
         {
           "id": "MQBrokerLifecycle",
           "properties": [
+            "TypeOK",
             "WriteOnlyWhenRunning",
             "RefusedWriteFrame",
             "PendingAppliedAtReboot",
@@ -5677,6 +6435,7 @@
         {
           "id": "CloudSearchIndex",
           "properties": [
+            "TypeOK",
             "DeployOnlyByIndex",
             "RefusedUploadChangesNothing",
             "AdmittedUpload",
@@ -5689,6 +6448,7 @@
         {
           "id": "EntityResolutionMatching",
           "properties": [
+            "TypeOK",
             "SameKeySameGroup",
             "IsolatedStaysAlone",
             "GroupIsEarliest",
@@ -5704,6 +6464,7 @@
         {
           "id": "AppFabricResources",
           "properties": [
+            "TypeOK",
             "ParentsExist",
             "DestinationsHaveIngestion",
             "NoDanglingAuthorizationDelete",
@@ -5717,6 +6478,7 @@
         {
           "id": "DataExchangeAssets",
           "properties": [
+            "TypeOK",
             "FailedJobStoresNothing",
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
@@ -5730,6 +6492,7 @@
         {
           "id": "B2BITransformerJob",
           "properties": [
+            "TypeOK",
             "AcceptedOnlyIfPermitted",
             "RefusedStartFrame",
             "FailedJobNoOutput",
@@ -5742,6 +6505,7 @@
         {
           "id": "SavingsPlanPurchase",
           "properties": [
+            "TypeOK",
             "OnlyCatalogOfferings",
             "TokenOnce",
             "DeletedBeforeStart",
@@ -5754,6 +6518,7 @@
         {
           "id": "BeanstalkEnvironmentDeployments",
           "properties": [
+            "TypeOK",
             "NeverHealthy",
             "FailedUpdateKeepsVersion",
             "RefusedFrame",
@@ -5771,6 +6536,7 @@
         {
           "id": "ManagedBlockchainFabric",
           "properties": [
+            "TypeOK",
             "NodeLimit",
             "NoOrphans",
             "FailedWriteFrame",
@@ -5782,6 +6548,7 @@
         {
           "id": "LightsailRecords",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "NameExclusive",
             "DiskLimitHolds",
@@ -5795,6 +6562,7 @@
         {
           "id": "DataPipelineCopyRun",
           "properties": [
+            "TypeOK",
             "InvalidNeverActivates",
             "PassRoleRequired",
             "NoEarlyCopy",
@@ -5809,6 +6577,7 @@
         {
           "id": "ResourceShareInvitations",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
@@ -5820,6 +6589,7 @@
         {
           "id": "GlobalAcceleratorListeners",
           "properties": [
+            "TypeOK",
             "ListenerParent",
             "GroupParent",
             "OneGroupPerRegion",
@@ -5833,6 +6603,7 @@
         {
           "id": "GuardDutyFindings",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "RegionFrame",
             "SuppressionAtBirth",
@@ -5847,6 +6618,7 @@
         {
           "id": "AWSLicenseManagerAssociations",
           "properties": [
+            "TypeOK",
             "FailedUpdateFrame",
             "NoOrphanAssociation",
             "SameRegion",
@@ -5861,6 +6633,7 @@
         {
           "id": "UserNotificationsDelivery",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "MatchOnly",
             "RegionalRead",
@@ -5874,6 +6647,7 @@
         {
           "id": "BackupRecoveryPoints",
           "properties": [
+            "TypeOK",
             "SnapshotCopy",
             "RestoreFromCopy",
             "FailedRestoreFrame",
@@ -5889,6 +6663,7 @@
         {
           "id": "LaunchWizardDeployments",
           "properties": [
+            "TypeOK",
             "ActiveQuotaPerRegion",
             "OnlyValidSpecifications",
             "OnlyAuthorizedWrites",
@@ -5902,6 +6677,7 @@
         {
           "id": "ControlTowerEnabledControls",
           "properties": [
+            "TypeOK",
             "OnlyCatalogControls",
             "OnlyLiveUnits",
             "OnePerPair",
@@ -5914,6 +6690,7 @@
         {
           "id": "HealthEventVisibility",
           "properties": [
+            "TypeOK",
             "VisibleOnlyToAffected",
             "EntitiesOfOwnAccount",
             "StatusFollowsClock",
@@ -5925,6 +6702,7 @@
         {
           "id": "TrustedAdvisorAuthoredState",
           "properties": [
+            "TypeOK",
             "DocumentedTransitions",
             "PriorityOnlyLifecycle",
             "StandardOnlyExclusion",
@@ -5939,6 +6717,7 @@
         {
           "id": "DataSyncExecutions",
           "properties": [
+            "TypeOK",
             "OneLaunching",
             "WritesOnlyFromSuccess",
             "SuccessWrote",
@@ -5950,82 +6729,80 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "IoTCertificateAttachments",
+          "id": "EVSEnvironments",
           "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
             "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
+            "NeverDeployed"
           ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/src/iot-certificates.jsx",
-      "sha256": "3f7fadd1853cc4d6f64d9578492a652f43b714ccded1b539d8460b6efe70d320",
-      "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: console panel that lists, creates, updates, attaches, detaches and deletes certificates through the native API.",
-      "models": [
-        {
-          "id": "IoTCertificateAttachments",
-          "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
-          ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/iot-certificates.mjs",
-      "sha256": "745badcef37833bbdc9772cbfeffeeb29ed7c186077c98a71eae792cfe6cb180",
-      "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: console request, paging and latest-selection helpers of the certificate panel.",
-      "models": [
-        {
-          "id": "IoTCertificateAttachments",
-          "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
-          ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/test/iot-certificates.test.mjs",
-      "sha256": "926e68462c598aba498de1fd6b8c0eeff9442cca5d6b6227de2c28678d50ee57",
-      "disposition": "modeled",
-      "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: unit test of the console helpers.",
-      "models": [
-        {
-          "id": "IoTCertificateAttachments",
-          "properties": [
-            "RefusedChangesNothing",
-            "AttachmentsAreLive",
-            "RegionIsolation",
-            "PolicyLimit",
-            "ExclusiveThing",
-            "RevokedIsFinal",
-            "NoBusyDeletion"
-          ],
-          "limits": "The finite model checks authorization before change, refused-request frames, live attachments after policy, thing and certificate deletion, Region isolation, the per-certificate policy quota, exclusive things, final revocation and the ACTIVE or attached deletion guard. It abstracts certificate parsing and generation, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iot_certificates_test.go, the boto3 scripts and the console unit test."
-        }
-      ]
+      "path": "tools/console/test/appstream-users.test.mjs",
+      "sha256": "d44c8928695a1cabf1e98353d08bbe6ff3ca4a11d91637cf4104ee56bd82578d",
+      "disposition": "presentation",
+      "reason": "#143: Unit tests of the panel helpers: paging, selection changes, per-item and per-section errors.",
+      "models": []
     }
   ]
 }
