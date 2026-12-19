@@ -71,6 +71,8 @@ type Config struct {
 	PersonalizeObject func(context.Context, *sql.Tx, PersonalizeObjectRequest) ([]byte, error)
 	// DataSyncS3 is the trusted local S3 and IAM bridge for DataSync executions.
 	DataSyncS3 *DataSyncObjects
+	// ForecastS3 is the trusted local IAM and S3 bridge for Forecast dataset imports.
+	ForecastS3 *ForecastObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -163,6 +165,12 @@ type Config struct {
 	// DMS is the trusted native IAM and S3 composition that runs a Database
 	// Migration Service full load between two local S3 endpoints.
 	DMS *DMSBridge
+	// CleanRoomsS3 makes one Glue or S3 access of a protected query inside the
+	// caller's transaction. A *CleanRoomsS3Error fails the query.
+	CleanRoomsS3 func(context.Context, *sql.Tx, CleanRoomsS3Request) ([]CleanRoomsS3Object, error)
+	// BraketResult writes one Amazon Braket quantum task result file into the
+	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
+	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -202,6 +210,7 @@ type Engine struct {
 	taData           *TrustedAdvisorData
 	taDigest         string
 	artifact         *ArtifactCatalog
+	acHook           func(stage string)  // test seam: runs between an AppConfig read and its write transaction
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -272,6 +281,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "managedblockchain" {
 			if _, err := db.Exec(mbSchema + mbProposalSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "cleanrooms" {
+			if _, err := db.Exec(crSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -354,6 +368,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "grafana" {
 			if _, err := db.Exec(grafanaSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "codeguruprofiler" {
+			if _, err := db.Exec(cgpSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -485,6 +504,26 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "location" {
+			if _, err := db.Exec(locationSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "iot" || spec.Model == "iot-jobs-data" {
+			if err := e.initIoTJobs(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "forecast" {
+			if _, err := db.Exec(forecastImportSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "pinpoint" {
+			if _, err := db.Exec(pushSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -540,6 +579,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 			e.notifications = true
+		}
+		if spec.Model == "appconfig" {
+			if err := e.initAppConfig(); err != nil {
+				return nil, err
+			}
 		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
@@ -677,6 +721,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == ngModel {
+			if _, err := db.Exec(ngSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -811,6 +860,9 @@ func bind(spec *Service) (*binding, error) {
 	}
 	if err == nil && spec.Model == "appsync" {
 		relaxAppSyncTemplatePattern(model)
+	}
+	if err == nil && spec.Model == "forecast" {
+		relaxForecastPatterns(model)
 	}
 	if err != nil {
 		return nil, err
@@ -1033,6 +1085,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := readBody(w, r, op.BodyLimit)
 	if err != nil {
+		if b.spec.Model == "appconfig" && op.Name == "CreateHostedConfigurationVersion" {
+			writeAppConfigTooLarge(w, b.model, r.ContentLength)
+			return
+		}
 		e.fail(w, b, op, err)
 		return
 	}
@@ -1232,7 +1288,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // denial is the code and status an identity policy refusal of op is answered
@@ -1355,6 +1411,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		return
 	}
 	if b.spec.Model == "dsql" && writeDSQLError(w, b.model, code, status, f.message, err) {
+		return
+	}
+	var invalidConfiguration *acInvalidConfiguration
+	if b.spec.Model == "appconfig" && code == "BadRequestException" && errors.As(err, &invalidConfiguration) {
+		writeAppConfigInvalid(w, b.model, status, invalidConfiguration)
 		return
 	}
 	writeErrorFields(w, b.model, code, status, f.message, b.errorMembers(code, f))

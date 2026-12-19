@@ -9252,6 +9252,9 @@ BASE_INVARIANTS['OutpostsSiteInventory'] = {
     'ReadMatchesStored',
     'PagesCoverOnce',
     'RegionFrame',
+    'InventoryAfterAuthorization',
+    'InventoryMatchesOutpost',
+    'InventoryHoldsStoredAssets',
 }
 REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'DeleteSiteWithOutpost',
@@ -9264,6 +9267,10 @@ REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'SkipOnNextPage',
     'RepeatPage',
     'WriteBothRegions',
+    'InventoryBeforeAuthorization',
+    'InventoryImplicitDenyAllowed',
+    'InventoryFromOtherRegion',
+    'InventoryFabricatesAsset',
 }
 REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/outposts_sites.go',
@@ -9290,6 +9297,11 @@ REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/securityir.go',
     'tools/console/tests/outposts-list.test.mjs',
     'tools/console/tests/fixtures/catalog-descriptors.json',
+    'tools/console/src/outposts-assets.jsx',
+    'tools/console/src/outposts-assets.mjs',
+    'tools/console/test/outposts-assets.test.mjs',
+    'test/e2e/outposts_inventory_console.py',
+    'internal/aws/catalog/openapi.go',
 }
 
 
@@ -12891,6 +12903,515 @@ REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
     'tools/console/src/storagegateway.jsx',
     'tools/console/src/storagegateway.mjs',
     'tools/console/test/storagegateway.test.mjs',
+}
+
+BASE_MODELS.add('CodeGuruProfilerAggregates')
+BASE_INVARIANTS['CodeGuruProfilerAggregates'] = {
+    'TypeOK',
+    'RefusedPostFrame',
+    'TokenOnce',
+    'DeleteCascade',
+    'PeerFrame',
+    'RetainedRead',
+    'DeniedRead',
+}
+REQUIRED_MUTANTS['CodeGuruProfilerAggregates'] = {
+    'ClockPastBound',
+    'IgnoreDeny',
+    'CommitInvalidPost',
+    'PostWithoutGroup',
+    'IgnoreProfileToken',
+    'KeepAggregatesOnDelete',
+    'WriteToPeerRegion',
+    'ReadExpiredAggregates',
+    'LeakDeniedRead',
+}
+REQUIRED_SOURCE_SCOPES['CodeGuruProfilerAggregates'] = {
+    'internal/aws/catalog/codeguruprofiler_profiles.go',
+    'internal/aws/catalog/codeguruprofiler_profiles_test.go',
+    'internal/aws/catalog/services_ml2.go',
+    'internal/aws/catalog/services_ml2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/codeguruprofiler.json',
+    'test/e2e/catalog_fixtures/codeguruprofiler.json',
+    'test/e2e/codeguruprofiler_agent.py',
+    'formal/CodeGuruProfilerAggregates.tla',
+    'formal/CodeGuruProfilerAggregates.cfg',
+}
+
+BASE_MODELS.add('DocDBClusterLifecycle')
+BASE_INVARIANTS['DocDBClusterLifecycle'] = {
+    'TypeOK',
+    'DeniedFrame',
+    'GuardedChange',
+    'SnapshotQuota',
+    'InstanceCap',
+    'AutoStart',
+    'StopHolds',
+    'SnapshotsOutlive',
+    'FinalWithDelete',
+    'PeerIsolation',
+}
+REQUIRED_MUTANTS['DocDBClusterLifecycle'] = {
+    'ClockEscapesBound',
+    'IgnoreDenial',
+    'StopWithoutAvailableInstance',
+    'StartWhenNotStopped',
+    'DeleteWithInstances',
+    'SnapshotStoppedCluster',
+    'AddToStoppedCluster',
+    'RemoveFromStoppedCluster',
+    'DeleteCreatingSnapshot',
+    'IgnoreSnapshotQuota',
+    'IgnoreInstanceCap',
+    'NeverAutoStart',
+    'AutoStartEarly',
+    'CascadeSnapshotsOnDelete',
+    'DropFinalSnapshot',
+    'ReachPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
+    'internal/aws/catalog/docdb_lifecycle.go',
+    'internal/aws/catalog/docdb_lifecycle_test.go',
+    'internal/aws/catalog/models/rds.json',
+    'internal/aws/catalog/rds_instance_groups_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_records_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/docdb.json',
+    'test/e2e/catalog_fixtures/rds.json',
+    'test/e2e/docdb_lifecycle.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/docdb-lifecycle.jsx',
+    'tools/console/src/docdb-lifecycle.mjs',
+    'tools/console/test/docdb-lifecycle.test.mjs',
+}
+
+
+# AWS Clean Rooms: authorized writes, ACTIVE memberships, rule-bound aggregation output and delete order.
+BASE_MODELS.add('CleanRoomsProtectedQuery')
+BASE_INVARIANTS['CleanRoomsProtectedQuery'] = {
+    'TypeOK',
+    'AuthorizedWrites',
+    'QueryNeedsActiveMembership',
+    'SuccessNeedsRuleAndAssociation',
+    'SuppressedGroupsNeverReleased',
+    'FailedQueryReleasesNothing',
+    'RefusalFrame',
+    'NoDanglingAssociation',
+    'RuleNeedsTable',
+    'CreatorLeavesOnlyAfterDeletion',
+}
+REQUIRED_MUTANTS['CleanRoomsProtectedQuery'] = {
+    'JoinWithoutAuthorization',
+    'AssociateWithoutAuthorization',
+    'QueryWithoutAuthorization',
+    'QueryWithoutActiveMembership',
+    'SucceedWithoutRule',
+    'SucceedWithoutAssociation',
+    'SucceedOutsideTheRule',
+    'SucceedWithoutReadableData',
+    'ReleaseSuppressedGroups',
+    'ReleaseOnFailure',
+    'RefusalDropsAssociation',
+    'DeleteTableWhileAssociated',
+    'AssociateWithoutActiveMembership',
+    'KeepRuleOfDeletedTable',
+    'CreatorLeavesEarly',
+}
+REQUIRED_SOURCE_SCOPES['CleanRoomsProtectedQuery'] = {
+    'internal/aws/catalog/cleanrooms.go',
+    'internal/aws/catalog/cleanrooms_tables.go',
+    'internal/aws/catalog/cleanrooms_sql.go',
+    'internal/aws/catalog/cleanrooms_query.go',
+    'internal/aws/catalog/cleanrooms_test.go',
+    'internal/aws/catalog/cleanrooms_boundaries_test.go',
+    'internal/aws/catalog/cleanrooms_faults_test.go',
+    'internal/aws/catalog/cleanrooms_sql_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/models/cleanrooms.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/cleanrooms_s3.go',
+    'internal/aws/cleanrooms_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/cleanrooms.json',
+    'test/e2e/cleanrooms_query.py',
+    'formal/CleanRoomsProtectedQuery.tla',
+    'formal/CleanRoomsProtectedQuery.cfg',
+    'internal/aws/catalog/cleanrooms_review_test.go',
+    'internal/aws/catalog/cleanrooms_methods_contract_test.go',
+}
+
+
+# Neptune Analytics graphs: quotas, lifecycle, protection, point-in-time snapshots and authorized writes.
+BASE_MODELS.add('NeptuneGraphLifecycle')
+BASE_INVARIANTS['NeptuneGraphLifecycle'] = {
+    'TypeOK',
+    'GraphQuota',
+    'SnapshotQuota',
+    'WritesNeedCompute',
+    'ProtectedNotDeleted',
+    'StopStartFollowDocs',
+    'SnapshotIsPointInTime',
+    'RestoreCopiesSnapshot',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['NeptuneGraphLifecycle'] = {
+    'WriteOutsideDomain',
+    'CreateBeyondQuota',
+    'SnapshotBeyondQuota',
+    'WriteWithoutCompute',
+    'WriteWithoutAuthorization',
+    'DeleteProtectedGraph',
+    'DeleteWithoutAuthorization',
+    'StopFromStopped',
+    'StartFromAvailable',
+    'SnapshotFollowsWrites',
+    'RestoreEmptyGraph',
+}
+REQUIRED_SOURCE_SCOPES['NeptuneGraphLifecycle'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/neptune-graph.json',
+    'internal/aws/catalog/neptunegraph.go',
+    'internal/aws/catalog/neptunegraph_boundaries_test.go',
+    'internal/aws/catalog/neptunegraph_cypher.go',
+    'internal/aws/catalog/neptunegraph_cypher_test.go',
+    'internal/aws/catalog/neptunegraph_eval.go',
+    'internal/aws/catalog/neptunegraph_snapshot.go',
+    'internal/aws/catalog/neptunegraph_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_neptunegraph.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/neptune-graph.json',
+    'test/e2e/neptune_graph.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/neptune-graphs.jsx',
+    'tools/console/src/neptune-graphs.mjs',
+    'tools/console/test/neptune-graphs.test.mjs',
+}
+
+
+# Amazon Location geofence evaluation: documented ENTER/EXIT transitions, retention, budgets and Region isolation.
+BASE_MODELS.add('LocationGeofenceEvents')
+BASE_INVARIANTS['LocationGeofenceEvents'] = {
+    'TypeOK',
+    'TransitionEvents',
+    'MembershipCurrent',
+    'RefusedFrame',
+    'AuthorizedEvaluation',
+    'EventBound',
+    'PositionBudget',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['LocationGeofenceEvents'] = {
+    'UnknownResult',
+    'NeverExpireMembership',
+    'ExitDeletedGeofence',
+    'SkipEnterEvents',
+    'KeepStaleMembership',
+    'StoreRefusedPosition',
+    'IgnoreDeny',
+    'CommitInvalidInput',
+    'UnboundedEventLog',
+    'SkipPositionBudget',
+    'WritePeerRegionLog',
+}
+REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
+    'internal/aws/catalog/location_geofence.go',
+    'internal/aws/catalog/location_geometry.go',
+    'internal/aws/catalog/location_tracker.go',
+    'internal/aws/catalog/location_test.go',
+    'internal/aws/catalog/location_boundaries_test.go',
+    'internal/aws/catalog/models/location.json',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/location_events.go',
+    'internal/server/location_events_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/location.json',
+    'test/e2e/location_tracking.py',
+    'tools/console/src/location-tracking.jsx',
+    'tools/console/src/location-tracking.mjs',
+    'tools/console/test/location-tracking.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+# Amazon Braket quantum tasks on the local SV1 backend: authorization, device and Region, result file and cap.
+BASE_MODELS.add('BraketQuantumTasks')
+BASE_INVARIANTS['BraketQuantumTasks'] = {
+    'TypeOK',
+    'DeniedCreateFrame',
+    'RefusedCreateFrame',
+    'CreatedWritesOneResult',
+    'EveryTaskHasResult',
+    'TasksOnServedSV1',
+    'TasksAuthorized',
+    'CancelChangesNothing',
+    'TaskCap',
+}
+REQUIRED_MUTANTS['BraketQuantumTasks'] = {
+    'SimulateBeforeAuthorization',
+    'CreateWithoutPermission',
+    'RunOtherDevices',
+    'RunInUnservedRegion',
+    'IgnoreTaskCap',
+    'StoreTaskWhenResultRefused',
+    'SkipResultFile',
+    'CancelRemovesTask',
+    'WriteTwoResults',
+}
+REQUIRED_SOURCE_SCOPES['BraketQuantumTasks'] = {
+    'internal/aws/catalog/braket_tasks.go',
+    'internal/aws/catalog/braket_tasks_test.go',
+    'internal/aws/catalog/braket_circuit.go',
+    'internal/aws/catalog/braket_circuit_test.go',
+    'internal/aws/catalog/testdata/braket_reference.json',
+    'internal/aws/catalog/braket_device_contract_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/braket.json',
+    'internal/aws/braket_s3.go',
+    'internal/aws/braket_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/braket.json',
+    'test/e2e/braket_quantum_tasks.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/braket-tasks.jsx',
+    'tools/console/src/braket-tasks.mjs',
+    'tools/console/test/braket-tasks.test.mjs',
+    'formal/BraketQuantumTasks.tla',
+    'formal/BraketQuantumTasks.cfg',
+}
+BASE_MODELS.add('IoTJobExecutions')
+BASE_INVARIANTS['IoTJobExecutions'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedOnly',
+    'MembersLive',
+    'TargetedOnly',
+    'GroupLimit',
+    'DeviceMovesOnly',
+    'TerminalStable',
+    'ForceToCancelInProgress',
+    'VersionStep',
+}
+REQUIRED_MUTANTS['IoTJobExecutions'] = {
+    'IgnoreMemberDeny',
+    'IgnoreCreateDeny',
+    'IgnoreDeviceDeny',
+    'RefusalWritesMembers',
+    'KeepMembersOfDeletedThing',
+    'ExecutionForUntargetedThing',
+    'NoGroupLimit',
+    'UndocumentedDeviceMove',
+    'StaleIncarnationUpdate',
+    'CancelTerminalExecution',
+    'CancelInProgressWithoutForce',
+    'JobCancelIgnoresForce',
+    'NoVersionBump',
+}
+REQUIRED_SOURCE_SCOPES['IoTJobExecutions'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/iot_jobs.go',
+    'internal/aws/catalog/iot_jobs_test.go',
+    'internal/aws/catalog/models/iot-jobs-data.json',
+    'internal/aws/catalog/models/iot.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/iot-jobs-data.json',
+    'test/e2e/catalog_fixtures/iot.json',
+    'test/e2e/iot_device_jobs.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/iot-jobs.jsx',
+    'tools/console/src/iot-jobs.mjs',
+    'tools/console/test/iot-jobs.test.mjs',
+}
+
+BASE_MODELS.add('AppConfigDeployments')
+BASE_INVARIANTS['AppConfigDeployments'] = {
+    'TypeOK',
+    'OneInProgress',
+    'RefusedFrame',
+    'NumbersStrict',
+    'NoReuse',
+    'StopRules',
+    'RevertRules',
+    'PctMonotonic',
+    'StoppedFrozen',
+    'StoppedTerminal',
+    'InUseIntact',
+}
+REQUIRED_MUTANTS['AppConfigDeployments'] = {
+    'AllowSecondInProgress',
+    'BurnNumberOnRefusedStart',
+    'ReuseDeploymentNumber',
+    'ReuseVersionNumber',
+    'StopBakingWithoutRevert',
+    'RevertOutsideWindow',
+    'RevertNonLatest',
+    'RollbackPercentageDrops',
+    'StoppedPercentageKeepsGrowing',
+    'StoppedDeploymentResumes',
+    'DeleteInUseVersion',
+    'DeleteInUseResource',
+}
+REQUIRED_SOURCE_SCOPES['AppConfigDeployments'] = {
+    'internal/aws/catalog/appconfig.go',
+    'internal/aws/catalog/appconfig_schema.go',
+    'internal/aws/catalog/appconfig_test.go',
+    'internal/aws/catalog/appconfig_schema_test.go',
+    'test/e2e/appconfig_rollout.py',
+    'test/e2e/catalog_fixtures/appconfig.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/appconfig.json',
+    'internal/server/apidocs/catalog/appconfig.json',
+}
+
+
+# Amazon Forecast dataset imports and dataset groups: refusal frames, authorization, limits, composition and Region isolation.
+BASE_MODELS.add('ForecastDatasetImports')
+BASE_INVARIANTS['ForecastDatasetImports'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'FailedKeepsData',
+    'AuthorizedImport',
+    'JobLimit',
+    'UniqueNames',
+    'JobsHaveDatasets',
+    'GroupComposition',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['ForecastDatasetImports'] = {
+    'UnknownJobStatus',
+    'WriteDataOnRefusal',
+    'WriteDataOnFailure',
+    'IgnoreJobDenial',
+    'IgnorePassRole',
+    'IgnoreTagPermission',
+    'SkipJobLimit',
+    'ReplaceDuplicateName',
+    'ImportIntoMissingDataset',
+    'DeleteDatasetInUse',
+    'AcceptOtherDomain',
+    'AcceptTwoOfOneType',
+    'WritePeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ForecastDatasetImports'] = {
+    'internal/aws/catalog/forecast_import.go',
+    'internal/aws/catalog/forecast_import_test.go',
+    'internal/aws/catalog/services_ml2.go',
+    'internal/aws/catalog/services_ml2_test.go',
+    'internal/aws/catalog/models/forecast.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/forecast_s3.go',
+    'internal/aws/forecast_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/forecast.json',
+    'test/e2e/forecast_import.py',
+    'tools/console/src/forecast-imports.jsx',
+    'tools/console/src/forecast-imports.mjs',
+    'tools/console/test/forecast-imports.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('TwinMakerEntityGraph')
+BASE_INVARIANTS['TwinMakerEntityGraph'] = {
+    'TypeOK',
+    'RefusedWriteFrame',
+    'ComponentsValid',
+    'ParentsValid',
+    'PeerFrame',
+    'DeniedRead',
+}
+REQUIRED_MUTANTS['TwinMakerEntityGraph'] = {
+    'ParentOutsideDomain',
+    'IgnoreDeny',
+    'SkipRevalidation',
+    'DeleteUsedType',
+    'AcceptAbstractComponent',
+    'AcceptMissingParent',
+    'AllowParentCycle',
+    'OrphanOnPlainDelete',
+    'WriteToPeerRegion',
+    'LeakDeniedRead',
+}
+REQUIRED_SOURCE_SCOPES['TwinMakerEntityGraph'] = {
+    'internal/aws/catalog/iottwinmaker_model.go',
+    'internal/aws/catalog/iottwinmaker_entity.go',
+    'internal/aws/catalog/iottwinmaker_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/iottwinmaker.json',
+    'test/e2e/catalog_fixtures/iottwinmaker.json',
+    'test/e2e/iottwinmaker_entities.py',
+    'formal/TwinMakerEntityGraph.tla',
+    'formal/TwinMakerEntityGraph.cfg',
+}
+
+
+# End User Messaging Push: delivery status, retention, refusals, Region isolation and project cascade.
+BASE_MODELS.add('PushLocalSink')
+BASE_INVARIANTS['PushLocalSink'] = {
+    'TypeOK',
+    'SuccessOnlyWhenEnabled',
+    'RecordsBounded',
+    'RefusedChangesNothing',
+    'RegionIsolation',
+    'NoOrphans',
+}
+REQUIRED_MUTANTS['PushLocalSink'] = {
+    'SucceedWithoutEnabledChannel',
+    'KeepEveryRecord',
+    'SendWithoutAuthorization',
+    'SendInvalidRequest',
+    'SendToMissingProject',
+    'UpdateChannelWithoutAuthorization',
+    'DeleteChannelWithoutAuthorization',
+    'SendIntoOtherRegion',
+    'KeepRecordsOfDeletedProject',
+    'KeepChannelOfDeletedProject',
+}
+REQUIRED_SOURCE_SCOPES['PushLocalSink'] = {
+    'internal/aws/catalog/pinpoint_push.go',
+    'internal/aws/catalog/pinpoint_push_test.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/models/pinpoint.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/push_sink.go',
+    'internal/server/push_sink_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/pinpoint.json',
+    'test/e2e/push_messaging.py',
 }
 
 

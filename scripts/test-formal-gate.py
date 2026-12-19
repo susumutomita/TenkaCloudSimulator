@@ -3037,6 +3037,17 @@ class FormalGateTests(unittest.TestCase):
             'OpenSearchDocumentStore',
             'PersonalizePopularity',
             'StorageGatewayAppliance',
+            'CodeGuruProfilerAggregates',
+            'DocDBClusterLifecycle',
+            'CleanRoomsProtectedQuery',
+            'NeptuneGraphLifecycle',
+            'LocationGeofenceEvents',
+            'BraketQuantumTasks',
+            'IoTJobExecutions',
+            'AppConfigDeployments',
+            'ForecastDatasetImports',
+            'TwinMakerEntityGraph',
+            'PushLocalSink',
             'SiteWiseAssets',
         })
 
