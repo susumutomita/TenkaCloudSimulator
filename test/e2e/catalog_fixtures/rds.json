@@ -33,6 +33,26 @@
   {"op": "modify_db_instance", "args": {"DBInstanceIdentifier": "fixture-db", "NewDBInstanceIdentifier": "renamed"}, "error": "InvalidParameterValue", "status": 400},
   {"op": "delete_db_instance", "args": {"DBInstanceIdentifier": "fixture-db", "SkipFinalSnapshot": false}, "error": "InvalidParameterValue", "status": 400},
   {"op": "delete_db_cluster", "args": {"DBClusterIdentifier": "fixture-aurora"}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "create_db_cluster", "args": {"DBClusterIdentifier": "fixture-docs", "Engine": "docdb", "MasterUsername": "dbadmin"}, "expect": {"DBCluster.Status": "creating"}},
+  {"op": "create_db_instance", "args": {"DBInstanceIdentifier": "fixture-docs-1", "DBInstanceClass": "db.r6g.large", "Engine": "docdb", "DBClusterIdentifier": "fixture-docs"}, "expect": {"DBInstance.DBInstanceStatus": "creating"}},
+  {"op": "create_db_cluster_snapshot", "args": {"DBClusterSnapshotIdentifier": "fixture-early", "DBClusterIdentifier": "fixture-docs"}, "error": "InvalidDBClusterStateFault", "status": 400},
+  {"op": "describe_db_clusters", "args": {"DBClusterIdentifier": "fixture-docs"}, "until": {"DBClusters[0].Status": "available"}, "expect": {"DBClusters[0].DBClusterMembers[0].DBInstanceIdentifier": "fixture-docs-1", "DBClusters[0].DBClusterMembers[0].IsClusterWriter": true}},
+  {"op": "describe_db_instances", "args": {"DBInstanceIdentifier": "fixture-docs-1"}, "until": {"DBInstances[0].DBInstanceStatus": "available"}},
+  {"op": "create_db_cluster_snapshot", "args": {"DBClusterSnapshotIdentifier": "Fixture-Snap", "DBClusterIdentifier": "fixture-docs", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"snaparn": "DBClusterSnapshot.DBClusterSnapshotArn"}, "expect": {"DBClusterSnapshot.DBClusterSnapshotIdentifier": "fixture-snap", "DBClusterSnapshot.Status": "creating", "DBClusterSnapshot.SnapshotType": "manual", "DBClusterSnapshot.DBClusterSnapshotArn": "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:fixture-snap"}},
+  {"op": "create_db_cluster_snapshot", "args": {"DBClusterSnapshotIdentifier": "fixture-snap", "DBClusterIdentifier": "fixture-docs"}, "error": "DBClusterSnapshotAlreadyExistsFault", "status": 400},
+  {"op": "describe_db_cluster_snapshots", "args": {"DBClusterSnapshotIdentifier": "fixture-snap"}, "until": {"DBClusterSnapshots[0].Status": "available"}, "expect": {"DBClusterSnapshots[0].DBClusterIdentifier": "fixture-docs"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceName": "${snaparn}"}, "expect": {"TagList": [{"Key": "team", "Value": "a"}]}},
+  {"op": "stop_db_cluster", "args": {"DBClusterIdentifier": "fixture-docs"}, "expect": {"DBCluster.Status": "stopping"}},
+  {"op": "describe_db_clusters", "args": {"DBClusterIdentifier": "fixture-docs"}, "until": {"DBClusters[0].Status": "stopped"}},
+  {"op": "describe_db_instances", "args": {"DBInstanceIdentifier": "fixture-docs-1"}, "expect": {"DBInstances[0].DBInstanceStatus": "stopped"}},
+  {"op": "delete_db_instance", "args": {"DBInstanceIdentifier": "fixture-docs-1"}, "error": "InvalidDBClusterStateFault", "status": 400},
+  {"op": "start_db_cluster", "args": {"DBClusterIdentifier": "fixture-docs"}, "expect": {"DBCluster.Status": "starting"}},
+  {"op": "describe_db_clusters", "args": {"DBClusterIdentifier": "fixture-docs"}, "until": {"DBClusters[0].Status": "available"}},
+  {"op": "delete_db_cluster_snapshot", "args": {"DBClusterSnapshotIdentifier": "fixture-snap"}, "expect": {"DBClusterSnapshot.DBClusterSnapshotIdentifier": "fixture-snap"}},
+  {"op": "describe_db_cluster_snapshots", "args": {"DBClusterSnapshotIdentifier": "fixture-snap"}, "error": "DBClusterSnapshotNotFoundFault", "status": 404},
+  {"op": "create_db_cluster_snapshot", "args": {"DBClusterSnapshotIdentifier": "fixture-kept", "DBClusterIdentifier": "fixture-docs"}, "expect": {"DBClusterSnapshot.Status": "creating"}},
+  {"op": "copy_db_cluster_snapshot", "args": {"SourceDBClusterSnapshotIdentifier": "fixture-kept", "TargetDBClusterSnapshotIdentifier": "fixture-copy"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "restore_db_cluster_from_snapshot", "args": {"DBClusterIdentifier": "fixture-restored", "SnapshotIdentifier": "fixture-kept", "Engine": "docdb"}, "error": "UnknownOperationException", "status": 501},
   {"op": "reboot_db_instance", "args": {"DBInstanceIdentifier": "fixture-db"}, "error": "UnknownOperationException", "status": 501},
   {"op": "failover_db_cluster", "args": {"DBClusterIdentifier": "fixture-aurora"}, "error": "UnknownOperationException", "status": 501},
   {"op": "create_db_snapshot", "args": {"DBSnapshotIdentifier": "fixture-snap", "DBInstanceIdentifier": "fixture-db"}, "error": "UnknownOperationException", "status": 501}
@@ -41,18 +61,28 @@
   {"op": "describe_db_subnet_groups", "args": {}, "expect": {"DBSubnetGroups#count": 0}},
   {"op": "describe_db_parameter_groups", "args": {}, "expect": {"DBParameterGroups#count": 0}},
   {"op": "describe_db_instances", "args": {}, "expect": {"DBInstances#count": 0}},
-  {"op": "describe_db_clusters", "args": {}, "expect": {"DBClusters#count": 0}}
+  {"op": "describe_db_clusters", "args": {}, "expect": {"DBClusters#count": 0}},
+  {"op": "describe_db_cluster_snapshots", "args": {}, "expect": {"DBClusterSnapshots#count": 0}}
  ],
  "after_restart": [
   {"op": "describe_db_subnet_groups", "args": {"DBSubnetGroupName": "fixture-subnets"}, "expect": {"DBSubnetGroups[0].Subnets#count": 3}},
   {"op": "list_tags_for_resource", "args": {"ResourceName": "${params}"}, "expect": {"TagList": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "describe_db_instances", "args": {"DBInstanceIdentifier": "fixture-db"}, "expect": {"DBInstances[0].AllocatedStorage": 50, "DBInstances[0].DBInstanceStatus": "creating"}},
   {"op": "list_tags_for_resource", "args": {"ResourceName": "${dbarn}"}, "expect": {"TagList#count": 2}},
-  {"op": "describe_db_clusters", "args": {}, "expect": {"DBClusters#count": 1, "DBClusters[0].BackupRetentionPeriod": 5}}
+  {"op": "describe_db_clusters", "args": {}, "expect": {"DBClusters#count": 2, "DBClusters[0].BackupRetentionPeriod": 5}},
+  {"op": "describe_db_clusters", "args": {"DBClusterIdentifier": "fixture-docs"}, "expect": {"DBClusters[0].Status": "available", "DBClusters[0].DBClusterMembers#count": 1}},
+  {"op": "describe_db_cluster_snapshots", "args": {"DBClusterIdentifier": "fixture-docs"}, "until": {"DBClusterSnapshots[0].Status": "available"}, "expect": {"DBClusterSnapshots#count": 1}}
  ],
  "cleanup": [
   {"op": "delete_db_instance", "args": {"DBInstanceIdentifier": "fixture-db", "SkipFinalSnapshot": true}, "expect": {"DBInstance.DBInstanceStatus": "deleting"}},
   {"op": "delete_db_cluster", "args": {"DBClusterIdentifier": "fixture-aurora", "SkipFinalSnapshot": true}, "expect": {"DBCluster.Status": "deleting"}},
+  {"op": "delete_db_cluster", "args": {"DBClusterIdentifier": "fixture-docs", "SkipFinalSnapshot": true}, "error": "InvalidDBClusterStateFault", "status": 400},
+  {"op": "delete_db_instance", "args": {"DBInstanceIdentifier": "fixture-docs-1"}, "expect": {"DBInstance.DBInstanceStatus": "deleting"}},
+  {"op": "delete_db_cluster", "args": {"DBClusterIdentifier": "fixture-docs", "FinalDBSnapshotIdentifier": "fixture-final"}, "expect": {"DBCluster.Status": "deleting"}},
+  {"op": "describe_db_cluster_snapshots", "args": {"DBClusterIdentifier": "fixture-docs"}, "expect": {"DBClusterSnapshots#count": 2, "DBClusterSnapshots[1].DBClusterSnapshotIdentifier": "fixture-final"}},
+  {"op": "describe_db_cluster_snapshots", "args": {"DBClusterSnapshotIdentifier": "fixture-final"}, "until": {"DBClusterSnapshots[0].Status": "available"}},
+  {"op": "delete_db_cluster_snapshot", "args": {"DBClusterSnapshotIdentifier": "fixture-final"}},
+  {"op": "delete_db_cluster_snapshot", "args": {"DBClusterSnapshotIdentifier": "fixture-kept"}},
   {"op": "delete_db_subnet_group", "args": {"DBSubnetGroupName": "fixture-subnets"}},
   {"op": "delete_db_parameter_group", "args": {"DBParameterGroupName": "fixture-params"}},
   {"op": "delete_db_cluster_parameter_group", "args": {"DBClusterParameterGroupName": "fixture-cluster"}},
@@ -63,6 +93,7 @@
   {"op": "describe_db_cluster_parameter_groups", "args": {}, "expect": {"DBClusterParameterGroups#count": 0}},
   {"op": "describe_option_groups", "args": {}, "expect": {"OptionGroupsList#count": 0}},
   {"op": "describe_db_instances", "args": {}, "expect": {"DBInstances#count": 0}},
-  {"op": "describe_db_clusters", "args": {}, "expect": {"DBClusters#count": 0}}
+  {"op": "describe_db_clusters", "args": {}, "expect": {"DBClusters#count": 0}},
+  {"op": "describe_db_cluster_snapshots", "args": {}, "expect": {"DBClusterSnapshots#count": 0}}
  ]
 }
