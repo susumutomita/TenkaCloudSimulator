@@ -73,12 +73,13 @@ The run ends `SUCCESS` or `ERROR` in one transaction, so `PREPARING`, `TRANSFERR
 
 | Code | Phase | Meaning |
 | --- | --- | --- |
-| `FsS3HeadBucketFailed` (AWS) | Prepare or Transfer | A bucket does not exist, or its location's role is not allowed `s3:ListBucket` on it. |
+| `FsS3HeadBucketFailed` (AWS) | Prepare | A bucket does not exist, or its location's role is not allowed `s3:ListBucket` on it. Both buckets are checked before any object is written, in the run's transaction, so the transfer itself never reports it. |
 | `SrcLocHitAccess` (AWS) | Prepare | The source location's role does not exist or does not trust `datasync.amazonaws.com`, or it is not allowed `s3:GetObject` on a source object. |
 | `SimulatorRoleUnusable` | Prepare | The destination location's role does not exist or does not trust `datasync.amazonaws.com`. |
 | `SimulatorAccessDenied` | Transfer | The destination role is not allowed `s3:PutObject` on a destination object. |
 | `SimulatorLimitExceeded` | Prepare | More than 1000 source objects or more than 32 MiB to write. |
 | `SimulatorStorageFull` | Transfer | The local S3 store refused a write. |
+| `SimulatorInvalidKey` | Transfer | A destination key (the destination subdirectory followed by the rest of the source key) is longer than 1024 bytes, the S3 object key limit. A subdirectory may be 4096 characters, so such a key can be formed; the S3 API could not read or delete the object, so it is not written. |
 | `SimulatorVerificationFailed` | Verify | A destination object does not match its source. |
 | `SimulatorCancelled` | — | Cancelled before it ran. |
 
