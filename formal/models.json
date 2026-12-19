@@ -74544,6 +74544,615 @@
           "expect_invariant": "RefusedRequestChangesNothing"
         }
       ]
+    },
+    {
+      "id": "QuickSightSharing",
+      "model": "formal/QuickSightSharing.tla",
+      "config": "formal/QuickSightSharing.cfg",
+      "bounds": "Two groups, one dashboard with at most three versions, one dataset whose data source may change twice, allowed and refused decisions for every write, searches by each group, and ingestions that can read or fail and count zero or one row.",
+      "properties": [
+        "TypeOK",
+        "GrantsAreGroups",
+        "SearchReflectsGrants",
+        "PublishedExists",
+        "DeniedChangesNothing",
+        "FailedKeepsRows",
+        "NoStaleImport"
+      ],
+      "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/quicksight_data.go",
+        "internal/aws/catalog/quicksight_assets.go",
+        "internal/aws/catalog/quicksight_test.go",
+        "internal/aws/catalog/quicksight_boundaries_test.go",
+        "internal/aws/catalog/quicksight_faults_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/aws/catalog/models/quicksight.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/quicksight.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/quicksight.json",
+        "test/e2e/quicksight_dashboard.py",
+        "formal/QuickSightSharing.tla",
+        "formal/QuickSightSharing.cfg",
+        "tools/console/src/quicksight-panel.jsx",
+        "tools/console/src/quicksight-panel.mjs",
+        "tools/console/test/quicksight-panel.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "GrantToMissingGroup",
+          "edits": [
+            {
+              "old": "IF allowed /\\ g \\in groups THEN grants \\cup {g}",
+              "new": "IF allowed THEN grants \\cup {g}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GrantsAreGroups"
+        },
+        {
+          "id": "KeepGrantsOfDeletedGroup",
+          "edits": [
+            {
+              "old": "grants' = IF allowed THEN grants \\ {g} ELSE grants\n  /\\ UNCHANGED <<versions,published,next>>",
+              "new": "grants' = grants\n  /\\ UNCHANGED <<versions,published,next>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GrantsAreGroups"
+        },
+        {
+          "id": "SearchIgnoresGrants",
+          "edits": [
+            {
+              "old": "LET found == g \\in grants IN",
+              "new": "LET found == TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SearchReflectsGrants"
+        },
+        {
+          "id": "DeletePublishedVersion",
+          "edits": [
+            {
+              "old": "v \\in versions /\\ v # published THEN",
+              "new": "v \\in versions THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedExists"
+        },
+        {
+          "id": "PublishMissingVersion",
+          "edits": [
+            {
+              "old": "IF allowed /\\ v \\in versions THEN v",
+              "new": "IF allowed THEN v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedExists"
+        },
+        {
+          "id": "GrantWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ g \\in groups THEN grants \\cup {g}",
+              "new": "IF TRUE /\\ g \\in groups THEN grants \\cup {g}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "UpdateWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ next <= MaxVersion THEN versions \\cup {next}",
+              "new": "IF next <= MaxVersion THEN versions \\cup {next}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "FailedIngestionOverwritesRows",
+          "edits": [
+            {
+              "old": "rows' = IF completed THEN counted ELSE rows",
+              "new": "rows' = counted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedKeepsRows"
+        },
+        {
+          "id": "IgnoreSourceChange",
+          "edits": [
+            {
+              "old": "completed == readable /\\ readGen = gen",
+              "new": "completed == readable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoStaleImport"
+        }
+      ]
+    },
+    {
+      "id": "DeadlineTaskLifecycle",
+      "model": "formal/DeadlineTaskLifecycle.tla",
+      "config": "formal/DeadlineTaskLifecycle.cfg",
+      "bounds": "One job with a step A of two tasks and a step B of one task that depends on A, the six target statuses of UpdateJob, UpdateStep and UpdateTask, the archive, and an independent authorization decision per call.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "AuthorizedChange",
+        "ArchivedFrozen",
+        "ArchiveSettled",
+        "CancelKeepsFinished",
+        "FailKeepsSucceeded",
+        "SuspendKeepsFinished",
+        "RequeueHoldsDependents",
+        "ReleasedWhenSatisfied",
+        "CanceledWhenDependencyFails"
+      ],
+      "limits": "The finite model checks that denied calls and changes to an archived job change no task, that every change is authorized, that an archived job is frozen and was archived only from FAILED, CANCELED, SUCCEEDED or SUSPENDED, that job and step cancel, fail and suspend keep the tasks the Modify a job page names, that a job requeue holds the dependent step PENDING, that a dependent step is released when its dependency succeeded and canceled when the dependency newly fails or is canceled. It abstracts the REST wire, SQLite, template parsing, parameters, quotas, retention, pagination, Regions, client tokens, farms, queues and fleets and the console, which the Go tests, the catalog fixture, the SDK script and the console tests exercise.",
+      "source_scope": [
+        "internal/aws/catalog/deadline_jobs.go",
+        "internal/aws/catalog/deadline_jobs_test.go",
+        "internal/aws/catalog/deadline_template.go",
+        "internal/aws/catalog/deadline_template_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/pcs_availability.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/deadline.json",
+        "test/e2e/catalog_fixtures/deadline.json",
+        "test/e2e/deadline_jobs.py",
+        "tools/console/src/deadline-jobs.jsx",
+        "tools/console/src/deadline-jobs.mjs",
+        "tools/console/test/deadline-jobs.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/openapi.go"
+      ],
+      "mutants": [
+        {
+          "id": "StoreUnknownStatus",
+          "edits": [
+            {
+              "old": "[] goal = \"SUCCEEDED\" -> \"SUCCEEDED\"",
+              "new": "[] goal = \"SUCCEEDED\" -> \"DONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ChangeOnRefusal",
+          "edits": [
+            {
+              "old": "  /\\ UNCHANGED <<tasks, lifecycle, frozen>> /\\ prev' = tasks /\\ target' = \"none\"",
+              "new": "  /\\ tasks' = [x \\in Tasks |-> \"READY\"] /\\ UNCHANGED <<lifecycle, frozen>> /\\ prev' = tasks /\\ target' = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SkipBulkAuthorization",
+          "edits": [
+            {
+              "old": "Apply(S, goal, result, allow) ==\n  IF ~allow THEN",
+              "new": "Apply(S, goal, result, allow) ==\n  IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "UpdateArchivedTask",
+          "edits": [
+            {
+              "old": "  ELSE IF lifecycle = \"ARCHIVED\" THEN Refuse(\"conflict\", allow)\n  ELSE /\\ tasks' = Propagate(tasks, [tasks EXCEPT",
+              "new": "  ELSE /\\ tasks' = Propagate(tasks, [tasks EXCEPT",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ArchivedFrozen"
+        },
+        {
+          "id": "ArchiveUnsettled",
+          "edits": [
+            {
+              "old": "lifecycle = \"ARCHIVED\" \\/ Agg(tasks, Tasks) \\notin {\"FAILED\", \"CANCELED\", \"SUCCEEDED\", \"SUSPENDED\"}",
+              "new": "lifecycle = \"ARCHIVED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ArchiveSettled"
+        },
+        {
+          "id": "CancelFinished",
+          "edits": [
+            {
+              "old": "[] goal = \"CANCELED\" -> IF status \\in {\"SUCCEEDED\", \"FAILED\"} THEN status ELSE \"CANCELED\"",
+              "new": "[] goal = \"CANCELED\" -> \"CANCELED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CancelKeepsFinished"
+        },
+        {
+          "id": "FailSucceeded",
+          "edits": [
+            {
+              "old": "[] goal = \"FAILED\" -> IF status = \"SUCCEEDED\" THEN status ELSE \"FAILED\"",
+              "new": "[] goal = \"FAILED\" -> \"FAILED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailKeepsSucceeded"
+        },
+        {
+          "id": "SuspendFinished",
+          "edits": [
+            {
+              "old": "[] OTHER -> IF status \\in {\"SUCCEEDED\", \"CANCELED\", \"FAILED\"} THEN status ELSE \"SUSPENDED\"",
+              "new": "[] OTHER -> \"SUSPENDED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuspendKeepsFinished"
+        },
+        {
+          "id": "RequeueWithoutHold",
+          "edits": [
+            {
+              "old": "held == IF goal \\in {\"READY\", \"PENDING\"} THEN Hold(set, S) ELSE set",
+              "new": "held == set",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RequeueHoldsDependents"
+        },
+        {
+          "id": "NeverRelease",
+          "edits": [
+            {
+              "old": "ELSE IF x \\in B /\\ ~dead /\\ Agg(t, A) = \"SUCCEEDED\" /\\ t[x] = \"PENDING\" THEN \"READY\"",
+              "new": "ELSE IF FALSE THEN \"READY\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReleasedWhenSatisfied"
+        },
+        {
+          "id": "NeverCancelConsumers",
+          "edits": [
+            {
+              "old": "LET dead == Agg(t, A) \\in {\"FAILED\", \"CANCELED\"} /\\ Agg(before, A) # Agg(t, A)",
+              "new": "LET dead == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanceledWhenDependencyFails"
+        }
+      ]
+    },
+    {
+      "id": "ThinClientEnvironments",
+      "model": "formal/ThinClientEnvironments.tla",
+      "config": "formal/ThinClientEnvironments.cfg",
+      "bounds": "Two Regions, two environment IDs that are never reused within a Region, one client token used by both create and delete in each Region, two parameter sets, an allow or deny decision per request, token expiry, and the activation code issued at creation.",
+      "properties": [
+        "TypeOK",
+        "CodedEnvironments",
+        "CreateReplayAnswersFirst",
+        "RefusalFrame",
+        "RecordedDeleteIsGone",
+        "PeerRegionFrame"
+      ],
+      "limits": "The finite model checks that every live environment has an activation code, that a replayed create answers the environment its token created, that refused, replayed and not-found requests change nothing, that a recorded delete token names an environment that is gone, and that a request changes only its own Region. It does not model updates, validation of names and tag keys, list pagination or the Region guard, which native Go tests cover, and it abstracts the HTTP wire, SQLite, IAM evaluation, the console and the 24-hour token lifetime (expiry is a free action). No device or software set exists in the model or in the simulator.",
+      "source_scope": [
+        "internal/aws/catalog/thinclient.go",
+        "internal/aws/catalog/thinclient_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/services_edge_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/workspaces-thin-client.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/workspaces-thin-client.json",
+        "test/e2e/thinclient_environments.py",
+        "tools/console/src/thinclient-environments.jsx",
+        "tools/console/src/thinclient-environments.mjs",
+        "tools/console/test/thinclient-environments.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/server/apidocs/catalog/workspaces-thin-client.json",
+        "internal/server/apidocs/catalog/index.json"
+      ],
+      "mutants": [
+        {
+          "id": "CodeOutOfRange",
+          "edits": [
+            {
+              "old": "code' = [code EXCEPT ![r][e] = 1]",
+              "new": "code' = [code EXCEPT ![r][e] = 2]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateWithoutActivationCode",
+          "edits": [
+            {
+              "old": "code' = [code EXCEPT ![r][e] = 1]",
+              "new": "code' = code",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodedEnvironments"
+        },
+        {
+          "id": "ReplayAnswersAnotherEnvironment",
+          "edits": [
+            {
+              "old": "[op |-> \"replayed\", region |-> r, answer |-> ctok[r][t][1], token |-> t]",
+              "new": "[op |-> \"replayed\", region |-> r, answer |-> e, token |-> t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateReplayAnswersFirst"
+        },
+        {
+          "id": "DeniedCreateRecordsToken",
+          "edits": [
+            {
+              "old": "[op |-> \"createDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"createDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ ctok' = [ctok EXCEPT ![r][t] = <<e, p>>]\n          /\\ UNCHANGED <<env, used, code, dtok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "MismatchOverwritesToken",
+          "edits": [
+            {
+              "old": "[op |-> \"createMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"createMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ ctok' = [ctok EXCEPT ![r][t] = <<ctok[r][t][1], p>>]\n          /\\ UNCHANGED <<env, used, code, dtok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeniedDeleteRecordsToken",
+          "edits": [
+            {
+              "old": "[op |-> \"deleteDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"deleteDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ dtok' = [dtok EXCEPT ![r][t] = e]\n          /\\ UNCHANGED <<env, used, code, ctok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteMismatchDeletes",
+          "edits": [
+            {
+              "old": "[op |-> \"deleteMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"deleteMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ env' = [env EXCEPT ![r] = @ \\ {e}]\n          /\\ code' = [code EXCEPT ![r][e] = 0]\n          /\\ UNCHANGED <<used, ctok, dtok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "RecordTokenWithoutDeleting",
+          "edits": [
+            {
+              "old": "env' = [env EXCEPT ![r] = @ \\ {e}]\n          /\\ code' = [code EXCEPT ![r][e] = 0]\n          /\\ dtok'",
+              "new": "env' = env\n          /\\ code' = code\n          /\\ dtok'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordedDeleteIsGone"
+        },
+        {
+          "id": "DeleteTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "env' = [env EXCEPT ![r] = @ \\ {e}]\n          /\\ code' = [code EXCEPT ![r][e] = 0]\n          /\\ dtok'",
+              "new": "env' = [x \\in Regions |-> env[x] \\ {e}]\n          /\\ code' = [x \\in Regions |-> [code[x] EXCEPT ![e] = 0]]\n          /\\ dtok'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerRegionFrame"
+        },
+        {
+          "id": "ExpiryForgetsPeerTokens",
+          "edits": [
+            {
+              "old": "ctok' = [ctok EXCEPT ![r][t] = NoCreate]",
+              "new": "ctok' = [x \\in Regions |-> [ctok[x] EXCEPT ![t] = NoCreate]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerRegionFrame"
+        }
+      ]
+    },
+    {
+      "id": "ChimeSDKSessions",
+      "model": "formal/ChimeSDKSessions.tla",
+      "config": "formal/ChimeSDKSessions.cfg",
+      "bounds": "One meeting whose attendee limit is 1 or 2, one channel in either mode, three app instance users that can be deleted and created again, one of which creates the channel, IAM allow or deny on every request, and every create, join, leave and delete interleaved.",
+      "properties": [
+        "TypeOK",
+        "AttendeeLimit",
+        "NoOrphanAttendees",
+        "NoOrphanMemberships",
+        "ModeratorIsLive",
+        "RestrictedInvites",
+        "RefusedRequestFrame"
+      ],
+      "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/chime_meetings.go",
+        "internal/aws/catalog/chime_messaging.go",
+        "internal/aws/catalog/chime_meetings_test.go",
+        "internal/aws/catalog/chime_messaging_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/chime-sdk-identity.json",
+        "internal/aws/catalog/models/chime-sdk-meetings.json",
+        "internal/aws/catalog/models/chime-sdk-messaging.json",
+        "test/e2e/catalog_fixtures/chime-sdk-identity.json",
+        "test/e2e/catalog_fixtures/chime-sdk-meetings.json",
+        "test/e2e/catalog_fixtures/chime-sdk-messaging.json",
+        "test/e2e/chime_sdk_sessions.py",
+        "tools/console/src/chime-sdk.jsx",
+        "tools/console/src/chime-sdk.mjs",
+        "tools/console/test/chime-sdk.test.mjs",
+        "formal/ChimeSDKSessions.tla",
+        "formal/ChimeSDKSessions.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "StoreUndocumentedAttendeeLimit",
+          "edits": [
+            {
+              "old": "\\E m \\in {1, 2} : CreateMeeting(m, allow)",
+              "new": "\\E m \\in {1, 3} : CreateMeeting(m, allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CommitDeniedRequest",
+          "edits": [
+            {
+              "old": "st' = IF allow /\\ rule THEN next ELSE st",
+              "new": "st' = IF rule THEN next ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestFrame"
+        },
+        {
+          "id": "IgnoreAttendeeLimit",
+          "edits": [
+            {
+              "old": "(u \\in st.att \\/ Cardinality(st.att) < st.max)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttendeeLimit"
+        },
+        {
+          "id": "KeepAttendeesOfDeletedMeeting",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.live = FALSE, !.att = {}]",
+              "new": "[st EXCEPT !.live = FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAttendees"
+        },
+        {
+          "id": "KeepMembershipsOfDeletedChannel",
+          "edits": [
+            {
+              "old": "!.chan = FALSE, !.members = {}, !.mod",
+              "new": "!.chan = FALSE, !.mod",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanMemberships"
+        },
+        {
+          "id": "KeepMembershipsOfDeletedUser",
+          "edits": [
+            {
+              "old": "!.users = st.users \\ {u}, !.members = st.members \\ {u},",
+              "new": "!.users = st.users \\ {u},",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanMemberships"
+        },
+        {
+          "id": "JoinDeletedUser",
+          "edits": [
+            {
+              "old": "u \\in st.users /\\ u \\notin st.members",
+              "new": "u \\notin st.members",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanMemberships"
+        },
+        {
+          "id": "MembersInviteToRestricted",
+          "edits": [
+            {
+              "old": "IsMod(b) \\/ (st.mode = \"UNRESTRICTED\" /\\ b \\in st.members)",
+              "new": "IsMod(b) \\/ b \\in st.members",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestrictedInvites"
+        },
+        {
+          "id": "KeepModeratorOfDeletedUser",
+          "edits": [
+            {
+              "old": "!.mod = IF st.mod = u THEN \"none\" ELSE st.mod]",
+              "new": "!.mod = st.mod]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModeratorIsLive"
+        },
+        {
+          "id": "KeepModeratorOfDeletedChannel",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.chan = FALSE, !.members = {}, !.mod = \"none\"]",
+              "new": "[st EXCEPT !.chan = FALSE, !.members = {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModeratorIsLive"
+        }
+      ]
     }
   ]
 }

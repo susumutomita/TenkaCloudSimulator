@@ -205,7 +205,7 @@
  {
   "model": "chime-sdk-identity",
   "official": 30,
-  "operations": 5,
+  "operations": 9,
   "protocol": "rest-json",
   "title": "Amazon Chime SDK Identity"
  },
@@ -215,6 +215,20 @@
   "operations": 5,
   "protocol": "rest-json",
   "title": "Amazon Chime SDK Media Pipelines"
+ },
+ {
+  "model": "chime-sdk-meetings",
+  "official": 16,
+  "operations": 11,
+  "protocol": "rest-json",
+  "title": "Amazon Chime SDK Meetings"
+ },
+ {
+  "model": "chime-sdk-messaging",
+  "official": 51,
+  "operations": 8,
+  "protocol": "rest-json",
+  "title": "Amazon Chime SDK Messaging"
  },
  {
   "model": "chime-sdk-voice",
@@ -408,7 +422,7 @@
  {
   "model": "deadline",
   "official": 113,
-  "operations": 33,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "AWS Deadline Cloud"
  },
@@ -1101,7 +1115,7 @@
  {
   "model": "quicksight",
   "official": 225,
-  "operations": 12,
+  "operations": 47,
   "protocol": "rest-json",
   "title": "Amazon Quick Sight"
  },

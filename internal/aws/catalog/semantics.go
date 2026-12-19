@@ -1047,6 +1047,8 @@ func (q *request) generated(value any, r row, parent *row) any {
 	case "$uuid":
 		id, _ := newID("uuid", "")
 		return id
+	case "$thinClientActivationCode":
+		return thinClientActivationCode()
 	case "$account":
 		return q.e.cfg.Account
 	case "$principal":
@@ -1231,6 +1233,19 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	tagARN := r.ARN
+	if r.Service == thinClientModel {
+		if token, _ := q.input[tokenMember].(string); token != "" {
+			err := q.e.store.db.QueryRowContext(q.ctx, "SELECT arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?",
+				r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&tagARN)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			}
+		}
+		if err := q.thinClientTagAuthorization(tagARN); err != nil {
+			return nil, err
+		}
+	}
 	if r.Service == "grafana" {
 		if err := q.grafanaPassRole(r.Document["workspaceRoleArn"]); err != nil {
 			return nil, err
@@ -1248,6 +1263,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
 		if err := q.grafanaPassRole(r.Document["IamRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == dlModel && (r.Kind == "queue" || r.Kind == "fleet") {
+		if err := q.grafanaPassRole(r.Document["roleArn"]); err != nil {
 			return nil, err
 		}
 	}
@@ -1321,11 +1341,24 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			if err != nil {
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}
+			if r.Service == thinClientModel && tagARN != arn {
+				// A concurrent request won the token. Release the transaction
+				// before asking IAM about the environment that actually won.
+				if err := tx.Rollback(); err != nil {
+					return nil, err
+				}
+				if err := q.thinClientTagAuthorization(arn); err != nil {
+					return nil, err
+				}
+			}
 			return q.output(existing, parent), nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+	}
+	if r.Service == thinClientModel && tagARN != r.ARN {
+		return nil, &fault{kind: "conflict", message: "The client token expired during authorization. Retry the request."}
 	}
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
@@ -1469,7 +1502,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		// AppFlow forgets a token after 8 hours, so its rows leave at that age;
 		// a row left until 24 hours would collide with the insert below.
 		// AWS Mainframe Modernization CreateEnvironment tokens leave after one hour.
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=? OR service='appflow' AND created<=? OR service='m2' AND operation='CreateEnvironment' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second), q.now().Unix()-m2EnvironmentTokenLife); err != nil {
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND created<=? OR service='appflow' AND created<=? OR service='m2' AND operation='CreateEnvironment' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second), q.now().Unix()-m2EnvironmentTokenLife); err != nil {
 			return nil, err
 		}
 		var rows int
@@ -1509,6 +1542,10 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		f := &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
+		}
+		if r.Service == dlModel && res.Kind != "budget" {
+			f.message = fmt.Sprintf("The AWS Deadline Cloud quota allows at most %d %s resources per scope.", limit, res.Kind)
+			f.code, f.fields = "ServiceQuotaExceededException", map[string]any{"reason": "SERVICE_QUOTA_EXCEEDED_EXCEPTION", "resourceType": res.Kind, "serviceCode": "deadline"}
 		}
 		if r.Service == erModel {
 			f.code = "ExceedsLimitException"
@@ -1623,6 +1660,9 @@ func (q *request) update() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := q.thinClientTagAuthorization(r.ARN); err != nil {
+		return nil, err
+	}
 	if r.Service == "grafana" {
 		if err := q.grafanaPassRole(q.input["workspaceRoleArn"]); err != nil {
 			return nil, err
@@ -1635,6 +1675,11 @@ func (q *request) update() (map[string]any, error) {
 	}
 	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
 		if err := q.grafanaPassRole(q.input["IamRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == dlModel && (r.Kind == "queue" || r.Kind == "fleet") {
+		if err := q.grafanaPassRole(q.input["roleArn"]); err != nil {
 			return nil, err
 		}
 	}

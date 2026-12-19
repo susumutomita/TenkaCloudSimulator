@@ -200,6 +200,9 @@ type Config struct {
 	// OmicsObject reads one bounded local S3 object with the permissions of a
 	// HealthOmics import role inside the caller's transaction.
 	OmicsObject func(context.Context, *sql.Tx, OmicsObjectRequest) ([]byte, error)
+	// QuickSightObject reads one bounded object of the native S3 store in the
+	// caller's transaction for a Quick Sight SPICE ingestion.
+	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -421,6 +424,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == dlModel {
+			if _, err := db.Exec(dlSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == reModel {
 			if _, err := db.Exec(reDefaultsSchema); err != nil {
 				return nil, err
@@ -461,6 +469,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == codeBuildModel {
 			if _, err := db.Exec(codeBuildSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "quicksight" {
+			if _, err := db.Exec(qsSchema + qsAssetSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -786,6 +799,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "swf" {
 			if _, err := db.Exec(swfSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == chimeMeetingsModel {
+			if _, err := db.Exec(chimeMeetingsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == chimeMessagingModel || spec.Model == "chime-sdk-identity" {
+			if _, err := db.Exec(chimeMessagingSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1438,11 +1461,25 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == dfModel && region != dfRegion {
 				return "", dfRegionError(region)
 			}
+			if b.spec.Model == chimeMeetingsModel && !chimeMeetingControlRegions[region] {
+				return "", invalid("Amazon Chime SDK meetings has no endpoint in %s.", region)
+			}
+			if b.spec.Model == chimeMessagingModel && !chimeMessagingRegions[region] {
+				return "", invalid("Amazon Chime SDK messaging has no endpoint in %s.", region)
+			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
+			}
+			if b.spec.Model == thinClientModel && !thinClientRegions[region] {
+				// Older databases may contain environments in Regions without
+				// endpoints. Allow only reads and cleanup of those environments.
+				if (r.Method == http.MethodGet || r.Method == http.MethodDelete) && r.ContentLength == 0 && strings.HasPrefix(r.URL.Path, "/environments") {
+					return region, nil
+				}
+				return "", invalid("Amazon WorkSpaces Thin Client has no endpoint in %s.", region)
 			}
 			return region, nil
 		}
@@ -1452,7 +1489,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == "medialive" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == chimeMeetingsModel || b.spec.Model == chimeMessagingModel || b.spec.Model == "medialive" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // denial is the code and status an identity policy refusal of op is answered

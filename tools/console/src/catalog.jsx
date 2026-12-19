@@ -128,6 +128,8 @@ import {nfOperations} from './network-firewall.mjs';
 import EventDeliveries from './event-deliveries.jsx';
 import UserNotifications from './user-notifications.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
+import DeadlineJobs from './deadline-jobs.jsx';
+import {deadlineJobOperations} from './deadline-jobs.mjs';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import PCSCluster from './pcs-cluster.jsx';
 import {pcsPanelOperations} from './pcs-cluster.mjs';
@@ -139,6 +141,8 @@ import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
 import MedicalImagingImageSets from './medicalimaging-imagesets.jsx';
 import {medicalImagingService} from './medicalimaging-imagesets.mjs';
+import ThinClientEnvironments from './thinclient-environments.jsx';
+import {thinClientService} from './thinclient-environments.mjs';
 import EntityResolution from './entity-resolution.jsx';
 import PersonalizeWorkflow from './personalize.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
@@ -172,6 +176,8 @@ import {schedulePanel} from './medialive-schedule.mjs';
 import AgentCoreRuntimes from './agentcore-runtimes.jsx';
 import {agentCorePanel} from './agentcore-runtimes.mjs';
 import {medicalPanel} from './comprehendmedical-jobs.mjs';
+import ChimeSDK from './chime-sdk.jsx';
+import {chimePanel} from './chime-sdk.mjs';
 import EVSEnvironments from './evs-environments.jsx';
 import MGNServers from './mgn.jsx';
 import {mgnPanel} from './mgn.mjs';
@@ -185,6 +191,8 @@ import WorkSpacesNative from './workspaces-native.jsx';
 import {wspPanel} from './workspaces-native.mjs';
 import WorkspacesInstances from './workspaces-instances.jsx';
 import {wsiPanel} from './workspaces-instances.mjs';
+import QuickSightPanel from './quicksight-panel.jsx';
+import {quickSightPanel} from './quicksight-panel.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -1061,6 +1069,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         onCluster={latest=>setDetail(current=>current?.identifier===latest.identifier?latest:current)}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='deadline'&&resource.kind==='queue'&&detail?.farmId&&detail?.queueId&&deadlineJobOperations.every(op=>service.operations.includes(op))&&
+      <DeadlineJobs key={region+'|'+detail.farmId+'|'+detail.queueId} request={request} region={region} farm={detail.farmId} queue={detail.queueId} onPending={setBusy}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
     {!loading&&page==='detail'&&service.model==='ram'&&resource.kind==='resourceShare'&&detail?.resourceShareArn&&<RamSharing key={region+'-'+detail.resourceShareArn} request={request} region={region} arn={detail.resourceShareArn}/>}
     {!loading&&page==='detail'&&service.model==='verifiedpermissions'&&resource.kind==='policyStore'&&detail?.policyStoreId&&service.operations.includes('IsAuthorized')&&
@@ -1131,6 +1141,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='m2' && m2VersionOperations.every(op=>service.operations.includes(op)) && <M2ApplicationVersions key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
+   {quickSightPanel(service) && <QuickSightPanel key={region} region={region} request={request} account={service.account} t={t}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1150,6 +1161,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     return project?.operations.list&&domain?.operations.list&&domain.operations.read&&<SageMakerStudio key={region} region={region} call={call} projects={{list:project.operations.list}} domains={{list:domain.operations.list,read:domain.operations.read}}/>})()}
    {imageBuilderService(service) && <ImageBuilderBuilds key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {medicalImagingService(service) && <MedicalImagingImageSets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {thinClientService(service) && <ThinClientEnvironments key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='entityresolution' && service.operations.includes('GenerateMatchId') && <EntityResolution key={region} region={region} request={request}/>}
    {service.model==='comprehend' && ['ListDocumentClassifiers','ListDocumentClassificationJobs'].every(op=>service.operations.includes(op)) && <ComprehendClassification key={region} region={region} request={request}/>}
    {service.model==='personalize' && ['CreateDatasetImportJob','CreateSolutionVersion','CreateCampaign','ListCampaigns'].every(op=>service.operations.includes(op)) && <PersonalizeWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1262,7 +1274,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?
     <DataSyncTransfers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : medicalPanel(service) ?
-    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : wsiPanel(service) ?
+    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : chimePanel(service) ?
+    <ChimeSDK key={service.model+'-'+region} model={service.model} region={region} request={request} t={t}/> : wsiPanel(service) ?
     <WorkspacesInstances key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model==='eks' ? null : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}

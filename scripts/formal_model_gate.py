@@ -10812,6 +10812,53 @@ REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+BASE_MODELS.add('ChimeSDKSessions')
+BASE_INVARIANTS['ChimeSDKSessions'] = {
+    'TypeOK',
+    'AttendeeLimit',
+    'NoOrphanAttendees',
+    'NoOrphanMemberships',
+    'ModeratorIsLive',
+    'RestrictedInvites',
+    'RefusedRequestFrame',
+}
+REQUIRED_MUTANTS['ChimeSDKSessions'] = {
+    'StoreUndocumentedAttendeeLimit',
+    'CommitDeniedRequest',
+    'IgnoreAttendeeLimit',
+    'KeepAttendeesOfDeletedMeeting',
+    'KeepMembershipsOfDeletedChannel',
+    'KeepMembershipsOfDeletedUser',
+    'JoinDeletedUser',
+    'MembersInviteToRestricted',
+    'KeepModeratorOfDeletedUser',
+    'KeepModeratorOfDeletedChannel',
+}
+REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
+    'internal/aws/catalog/chime_meetings.go',
+    'internal/aws/catalog/chime_messaging.go',
+    'internal/aws/catalog/chime_meetings_test.go',
+    'internal/aws/catalog/chime_messaging_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/chime-sdk-identity.json',
+    'internal/aws/catalog/models/chime-sdk-meetings.json',
+    'internal/aws/catalog/models/chime-sdk-messaging.json',
+    'test/e2e/catalog_fixtures/chime-sdk-identity.json',
+    'test/e2e/catalog_fixtures/chime-sdk-meetings.json',
+    'test/e2e/catalog_fixtures/chime-sdk-messaging.json',
+    'test/e2e/chime_sdk_sessions.py',
+    'tools/console/src/chime-sdk.jsx',
+    'tools/console/src/chime-sdk.mjs',
+    'tools/console/test/chime-sdk.test.mjs',
+    'formal/ChimeSDKSessions.tla',
+    'formal/ChimeSDKSessions.cfg',
+}
 BASE_MODELS.add('SocialMessagingLink')
 BASE_INVARIANTS['SocialMessagingLink'] = {
     'TypeOK',
@@ -15176,4 +15223,148 @@ REQUIRED_SOURCE_SCOPES['CloudDirectoryGraph'] = {
     'tools/console/bundle-inputs.json',
     'formal/CloudDirectoryGraph.tla',
     'formal/CloudDirectoryGraph.cfg',
+}
+
+
+# Amazon Quick Sight: dashboard sharing with groups, versions and SPICE ingestion.
+BASE_MODELS.add('QuickSightSharing')
+BASE_INVARIANTS['QuickSightSharing'] = {
+    'TypeOK',
+    'GrantsAreGroups',
+    'SearchReflectsGrants',
+    'PublishedExists',
+    'DeniedChangesNothing',
+    'FailedKeepsRows',
+    'NoStaleImport',
+}
+REQUIRED_MUTANTS['QuickSightSharing'] = {
+    'GrantToMissingGroup',
+    'KeepGrantsOfDeletedGroup',
+    'SearchIgnoresGrants',
+    'DeletePublishedVersion',
+    'PublishMissingVersion',
+    'GrantWithoutAuthorization',
+    'UpdateWithoutAuthorization',
+    'FailedIngestionOverwritesRows',
+    'IgnoreSourceChange',
+}
+REQUIRED_SOURCE_SCOPES['QuickSightSharing'] = {
+    'internal/aws/catalog/quicksight_data.go',
+    'internal/aws/catalog/quicksight_assets.go',
+    'internal/aws/catalog/quicksight_test.go',
+    'internal/aws/catalog/quicksight_boundaries_test.go',
+    'internal/aws/catalog/quicksight_faults_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/models/quicksight.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/quicksight.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/quicksight.json',
+    'test/e2e/quicksight_dashboard.py',
+    'formal/QuickSightSharing.tla',
+    'formal/QuickSightSharing.cfg',
+    'tools/console/src/quicksight-panel.jsx',
+    'tools/console/src/quicksight-panel.mjs',
+    'tools/console/test/quicksight-panel.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('DeadlineTaskLifecycle')
+BASE_INVARIANTS['DeadlineTaskLifecycle'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'ArchivedFrozen',
+    'ArchiveSettled',
+    'CancelKeepsFinished',
+    'FailKeepsSucceeded',
+    'SuspendKeepsFinished',
+    'RequeueHoldsDependents',
+    'ReleasedWhenSatisfied',
+    'CanceledWhenDependencyFails',
+}
+REQUIRED_MUTANTS['DeadlineTaskLifecycle'] = {
+    'StoreUnknownStatus',
+    'ChangeOnRefusal',
+    'SkipBulkAuthorization',
+    'UpdateArchivedTask',
+    'ArchiveUnsettled',
+    'CancelFinished',
+    'FailSucceeded',
+    'SuspendFinished',
+    'RequeueWithoutHold',
+    'NeverRelease',
+    'NeverCancelConsumers',
+}
+REQUIRED_SOURCE_SCOPES['DeadlineTaskLifecycle'] = {
+    'internal/aws/catalog/deadline_jobs.go',
+    'internal/aws/catalog/deadline_jobs_test.go',
+    'internal/aws/catalog/deadline_template.go',
+    'internal/aws/catalog/deadline_template_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/pcs_availability.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/deadline.json',
+    'test/e2e/catalog_fixtures/deadline.json',
+    'test/e2e/deadline_jobs.py',
+    'tools/console/src/deadline-jobs.jsx',
+    'tools/console/src/deadline-jobs.mjs',
+    'tools/console/test/deadline-jobs.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/openapi.go',
+}
+
+BASE_MODELS.add('ThinClientEnvironments')
+BASE_INVARIANTS['ThinClientEnvironments'] = {
+    'TypeOK',
+    'CodedEnvironments',
+    'CreateReplayAnswersFirst',
+    'RefusalFrame',
+    'RecordedDeleteIsGone',
+    'PeerRegionFrame',
+}
+REQUIRED_MUTANTS['ThinClientEnvironments'] = {
+    'CodeOutOfRange',
+    'CreateWithoutActivationCode',
+    'ReplayAnswersAnotherEnvironment',
+    'DeniedCreateRecordsToken',
+    'MismatchOverwritesToken',
+    'DeniedDeleteRecordsToken',
+    'DeleteMismatchDeletes',
+    'RecordTokenWithoutDeleting',
+    'DeleteTouchesPeerRegion',
+    'ExpiryForgetsPeerTokens',
+}
+REQUIRED_SOURCE_SCOPES['ThinClientEnvironments'] = {
+    'internal/aws/catalog/thinclient.go',
+    'internal/aws/catalog/thinclient_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/workspaces-thin-client.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/workspaces-thin-client.json',
+    'test/e2e/thinclient_environments.py',
+    'tools/console/src/thinclient-environments.jsx',
+    'tools/console/src/thinclient-environments.mjs',
+    'tools/console/test/thinclient-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/server/apidocs/catalog/workspaces-thin-client.json',
+    'internal/server/apidocs/catalog/index.json',
 }
