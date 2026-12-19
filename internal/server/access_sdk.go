@@ -15,6 +15,9 @@ type sdkAuthority = aws.STSAuthority
 // SDK mode is opt-in through reserved local access-key names. Existing browser
 // sessions and documented dummy SDK + local-header clients retain their paths.
 func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*http.Request, string, bool) {
+	if a.routes.ForwardEmulatorRole(w, r) {
+		return r, "", true
+	}
 	authorization := r.Header.Get("Authorization")
 	if !strings.Contains(authorization, "Credential=TCSIMOPERATOR/") && !strings.Contains(authorization, "Credential=TCSIMASIA") {
 		return r, "", false
@@ -27,7 +30,7 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 		sdkAuthenticationError(w, r)
 		return r, "", true
 	}
-	request, identity, err := a.sdk.Authenticate(r)
+	request, identity, err := a.sdk.AuthenticateRouted(r, a.routes)
 	if err != nil {
 		sdkAuthenticationError(w, r)
 		return r, "", true
@@ -43,7 +46,7 @@ func sdkAuthenticationError(w http.ResponseWriter, r *http.Request) {
 		cognitoidp.RejectAuthentication(w)
 		return
 	}
-	if strings.HasPrefix(r.Header.Get("X-Amz-Target"), "AmazonSSM.") || strings.HasPrefix(r.Header.Get("X-Amz-Target"), "TrentService.") {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-amz-json-") || strings.HasPrefix(r.Header.Get("X-Amz-Target"), "AmazonSSM.") || strings.HasPrefix(r.Header.Get("X-Amz-Target"), "TrentService.") {
 		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
 		w.WriteHeader(http.StatusForbidden)
 		_ = json.NewEncoder(w).Encode(map[string]string{"__type": "UnrecognizedClientException", "message": message})

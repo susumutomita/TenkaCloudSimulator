@@ -4,6 +4,14 @@ IAM Query/XMLの28操作を実装する。7つの[instance profile操作](iam-in
 
 ScalarにはIAM roles専用のPOST `/_simulator/providers/aws/` があり、IAM headerを初期入力した28操作の静的リクエスト例を選べる。新しい状態や別APIではなく既存AWS provider aliasで、root POSTと同一処理。従来root POSTの操作例も保持する。例そのものをHTTP送信するテストで、作成・読取・一覧・更新・削除の既存9操作を検証する。追加12操作は専用SDKライフサイクルで検証する。boto3はURL-encoded policyを辞書へ復元する。ネイティブSDK、コンソール、Lambdaは同じSQLiteのロール・inline policyを共有する。
 
+## ユーザーとアクセスキーのメタデータ
+
+IAM Queryの `CreateUser`、`ListUsers`、`CreateAccessKey`、`ListAccessKeys`、`UpdateAccessKey` を追加でサポートする。IAMコンソールでは **Users → 対象ユーザー → Security credentials** に個々のキーと保存済みのステータスが表示され、同じIAM APIでステータスを更新する。
+
+対象はroot pathのローカルユーザーのみ。キー操作ではユーザー名を明示し、一覧は最大件数とマーカーを受け付ける。ステータスは `Active` または `Inactive`。別のユーザーに所属するキーは更新できない。認可は各IAM操作に対して評価し、ユーザー一覧は `*`、個別操作はユーザーARNを対象にする。
+
+AWSの [ListAccessKeys](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ListAccessKeys.html) と [UpdateAccessKey](https://docs.aws.amazon.com/IAM/latest/APIReference/API_UpdateAccessKey.html) に対応する管理操作の部分実装であり、AWS認証との互換性はない。キーはメタデータです。署名に使えるシークレットを保存・発行せず、発行したキー識別子ではSimulator、AWS、その他のサービスに認証できない。コンソールとAPIの認証には既存のローカルトークンを使う。キーの削除、利用履歴、暗黙のユーザー選択は対象外。
+
 ## コンソール
 
 Services→IAM→Roles→Create role。公式Cloudscape WizardでSelect trusted entity→Add permissions→Name, review, and createへ進む。AWS serviceのLambdaを選ぶと`lambda.amazonaws.com`を信頼する。Custom trust policy では Service または AWS プリンシパルを明示する。ロール一覧にはステートメントごとの許可・拒否と条件の有無が表示される。作成直後はservice権限がなくimplicit Deny。Permissions→Create inline policyで必要なAction/Resourceを指定し、Trust relationshipsで信頼先を確認・編集する。
