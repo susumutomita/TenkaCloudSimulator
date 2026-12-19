@@ -154,8 +154,8 @@ func checkSecurityIRCaseCreate(tx querier, r row) error {
 
 // errorMembers adds the modeled exception members that the official shapes
 // require beside message, for Security Incident Response, Outposts, Entity
-// Resolution and AWS Data Exchange only. Members a failure cannot truthfully
-// fill are left out.
+// Resolution, AWS Data Exchange and Amazon Security Lake only. Members a
+// failure cannot truthfully fill are left out.
 func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	shape := b.model.Shapes[code]
 	if b.spec.Model == latticeModel && shape != nil {
@@ -164,7 +164,7 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == efsModel && shape != nil {
 		return efsErrorMembers(shape, code, f)
 	}
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != ngModel && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel || shape == nil {
 		return nil
 	}
 	out := map[string]any{}

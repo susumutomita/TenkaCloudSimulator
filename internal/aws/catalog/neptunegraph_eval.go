@@ -29,7 +29,7 @@ type ngProps map[string]any
 func (p ngProps) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteByte('{')
-	for i, key := range sortedKeys(p) {
+	for i, key := range neptuneSortedKeys(p) {
 		if i > 0 {
 			b.WriteByte(',')
 		}
@@ -76,7 +76,7 @@ func (p *ngProps) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func sortedKeys[V any](m map[string]V) []string {
+func neptuneSortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for key := range m {
 		keys = append(keys, key)
@@ -897,7 +897,7 @@ func (e *ngEval) results(rows []ngRow) ([]byte, error) {
 			return nil, cypherMalformed("RETURN * needs at least one named variable.")
 		}
 		items = nil
-		for _, name := range sortedKeys(names) {
+		for _, name := range neptuneSortedKeys(names) {
 			items = append(items, cypherItem{expr: &cypherExpr{op: "var", variable: name}, name: name})
 		}
 	}
@@ -1114,8 +1114,8 @@ func ngSummary(data *ngGraphData, detailed bool) map[string]any {
 			nodeProps[key]++
 			nodeValues++
 		}
-		props := sortedKeys(n.Props)
-		labels := sortedKeys(outgoing[n.ID])
+		props := neptuneSortedKeys(n.Props)
+		labels := neptuneSortedKeys(outgoing[n.ID])
 		key := strings.Join(props, "\x00") + "\x01" + strings.Join(labels, "\x00")
 		if nodeStructures[key] == nil {
 			nodeStructures[key] = &structure{props: props, labels: labels}
@@ -1124,7 +1124,7 @@ func ngSummary(data *ngGraphData, detailed bool) map[string]any {
 		nodeStructures[key].count++
 	}
 	counts := func(m map[string]int64) []any {
-		keys := sortedKeys(m)
+		keys := neptuneSortedKeys(m)
 		sort.SliceStable(keys, func(i, j int) bool { return m[keys[i]] > m[keys[j]] })
 		out := make([]any, 0, len(keys))
 		for _, key := range keys {
@@ -1135,7 +1135,7 @@ func ngSummary(data *ngGraphData, detailed bool) map[string]any {
 	summary := map[string]any{
 		"numNodes": int64(len(data.Nodes)), "numEdges": int64(len(data.Edges)),
 		"numNodeLabels": int64(len(nodeLabels)), "numEdgeLabels": int64(len(edgeLabels)),
-		"nodeLabels": ngStrings(sortedKeys(nodeLabels)), "edgeLabels": ngStrings(sortedKeys(edgeLabels)),
+		"nodeLabels": ngStrings(neptuneSortedKeys(nodeLabels)), "edgeLabels": ngStrings(neptuneSortedKeys(edgeLabels)),
 		"numNodeProperties": int64(len(nodeProps)), "numEdgeProperties": int64(len(edgeProps)),
 		"nodeProperties": counts(nodeProps), "edgeProperties": counts(edgeProps),
 		"totalNodePropertyValues": nodeValues, "totalEdgePropertyValues": edgeValues,
@@ -1150,7 +1150,7 @@ func ngSummary(data *ngGraphData, detailed bool) map[string]any {
 		edgeStructures := map[string]*structure{}
 		var edgeOrder []string
 		for _, e := range data.Edges {
-			props := sortedKeys(e.Props)
+			props := neptuneSortedKeys(e.Props)
 			key := strings.Join(props, "\x00")
 			if edgeStructures[key] == nil {
 				edgeStructures[key] = &structure{props: props}
