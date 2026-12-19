@@ -1,6 +1,75 @@
 {
  "components": {
   "schemas": {
+   "AttributeKey": {
+    "additionalProperties": false,
+    "properties": {
+     "FacetName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 230,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SchemaArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "SchemaArn",
+     "FacetName",
+     "Name"
+    ],
+    "type": "object"
+   },
+   "AttributeKeyAndValue": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "$ref": "#/components/schemas/AttributeKey"
+     },
+     "Value": {
+      "$ref": "#/components/schemas/TypedAttributeValue"
+     }
+    },
+    "required": [
+     "Key",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "Directory": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DirectoryArn": {
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "ENABLED",
+       "DISABLED",
+       "DELETED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Facet": {
     "additionalProperties": false,
     "properties": {
@@ -123,6 +192,72 @@
     },
     "type": "object"
    },
+   "ObjectAttributeAction": {
+    "additionalProperties": false,
+    "properties": {
+     "ObjectAttributeActionType": {
+      "enum": [
+       "CREATE_OR_UPDATE",
+       "DELETE"
+      ],
+      "type": "string"
+     },
+     "ObjectAttributeUpdateValue": {
+      "$ref": "#/components/schemas/TypedAttributeValue"
+     }
+    },
+    "type": "object"
+   },
+   "ObjectAttributeUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "ObjectAttributeAction": {
+      "$ref": "#/components/schemas/ObjectAttributeAction"
+     },
+     "ObjectAttributeKey": {
+      "$ref": "#/components/schemas/AttributeKey"
+     }
+    },
+    "type": "object"
+   },
+   "ObjectIdentifierAndLinkNameTuple": {
+    "additionalProperties": false,
+    "properties": {
+     "LinkName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ObjectIdentifier": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ObjectReference": {
+    "additionalProperties": false,
+    "properties": {
+     "Selector": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PathToObjectIdentifiers": {
+    "additionalProperties": false,
+    "properties": {
+     "ObjectIdentifiers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Path": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Rule": {
     "additionalProperties": false,
     "properties": {
@@ -139,6 +274,32 @@
        "STRING_FROM_SET",
        "STRING_LENGTH"
       ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SchemaFacet": {
+    "additionalProperties": false,
+    "properties": {
+     "FacetName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SchemaArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "type": "string"
+     },
+     "Value": {
       "type": "string"
      }
     },
@@ -173,12 +334,403 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon CloudDirectory API (2017-01-11). Every other official operation returns HTTP 501 UnknownOperationException. Development schemas and their facets are configuration metadata: schemas are never published, applied or upgraded and no directory is created, so no object, link, index or policy exists. Facets are stored without attributes: Attributes and AttributeUpdates are refused and UpdateFacet changes ObjectType only. Deleting a development schema deletes its facets. Facet operations are authorized against the schema ARN followed by /facet/\u003cfacet name\u003e rather than the schema ARN alone, and a missing facet is reported as ResourceNotFoundException rather than FacetNotFoundException. GetSchemaAsJson, PutSchemaFromJson, UpdateSchema, published, applied and managed schemas, typed link facets, directories, objects, indexes, policies, batch operations and tagging (which applies to directories only) return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon CloudDirectory API (2017-01-11). Every other official operation returns HTTP 501 UnknownOperationException. AWS closed Amazon Cloud Directory to new customers and ends support on July 24, 2027 (the notice on every page of the developer guide); the simulated account behaves as an existing customer's account. Schemas, directories, objects and links are stored per Region in the team's SQLite database and survive a restart; nothing runs in the background. Schemas: a development schema holds up to 30 facets (\"Amazon Cloud Directory Limits\"); CreateFacet, UpdateFacet and DeleteFacet change development schemas only and refuse published and applied schemas with ValidationException (AWS also lets CreateFacet and UpdateFacet add to applied schemas). Facet attributes are typed definitions of STRING, BINARY, BOOLEAN, NUMBER or DATETIME with an optional default value, IsImmutable and RequiredBehavior; VARIANT, attribute references and attribute rules are refused with ValidationException. Per facet at most 1,000 attributes, 30 required and 10 with default values (LimitExceededException, documented limits); a development facet is also one catalog row of at most 64 KiB (the simulator's metadata limit, LimitExceededException), which long attribute names or default values reach before 1,000 attributes. GetFacet, ListFacetNames and ListFacetAttributes read development, published and applied schemas; ListFacetAttributes pages by position and refuses a token issued before the facet changed (InvalidNextTokenException). A missing facet is FacetNotFoundException. PublishSchema copies the development schema's facets into an immutable published schema arn:aws:clouddirectory:\u003cregion\u003e:\u003caccount\u003e:schema/published/\u003cname\u003e/\u003cversion\u003e (SchemaAlreadyPublishedException when it exists, at most 20 per Region, LimitExceededException). MinorVersion is refused with ValidationException: schemas are never upgraded in place, so UpgradePublishedSchema, UpgradeAppliedSchema, ApplySchema, GetAppliedSchemaVersion and UpdateSchema return UnknownOperationException with HTTP 501. DeleteSchema deletes a development schema with its facets or a published schema (directories keep their applied copy) and refuses an applied schema with ValidationException. Directories: CreateDirectory copies a published schema into the directory as its applied schema arn:aws:clouddirectory:\u003cregion\u003e:\u003caccount\u003e:directory/\u003cid\u003e/schema/\u003cname\u003e/\u003cversion\u003e and creates the root node; directory names are unique among the Region's directories that are not deleted (DirectoryAlreadyExistsException) and at most 100 such directories exist (LimitExceededException, documented limit). The directory ID and object identifiers are the simulator's format. States follow the API reference: DisableDirectory and EnableDirectory switch between ENABLED and DISABLED (repeating the current state succeeds, a simulator choice), DeleteDirectory needs DISABLED (DirectoryNotDisabledException) and a deleted directory answers DirectoryDeletedException to those three. A deleted directory loses its objects, links, attributes, applied schema and tags at once and stays listed as DELETED; the 100 most recently deleted directories per Region are kept and older ones are removed (simulator bound). A disabled directory can be neither read nor written by object operations (DirectoryNotEnabledException). GetDirectory models no not-found error, so an unknown directory answers ValidationException (HTTP 400). Objects: CreateObject takes 1 to 5 facets (LimitExceededException beyond 5, documented) of the directory's applied schema, all STATIC and of one object type NODE or LEAF_NODE; DYNAMIC facets and POLICY and INDEX objects are refused with ValidationException. Attribute values are checked against the facet type (FacetValidationException), values of STRING and BINARY are at most 2,048 bytes (the documented non-indexed value length), NUMBER must be a decimal number, DATETIME must lie within the years 0001 to 9999, and STRING values cannot contain NUL. Default values fill omitted attributes and a required attribute without value or default is FacetValidationException. UpdateObjectAttributes refuses immutable attributes and deleting required ones (FacetValidationException). Simulator bounds: 10,000 objects per directory and 16 MiB of attribute values per Region (LimitExceededException). Links and traversal: an ObjectReference is $ followed by an object identifier (optionally in double quotes) or a path of link names from the root; # batch references are refused with ValidationException, and objects of another directory are never found. A NODE has at most one parent and a LEAF_NODE has no children but may have several parents; AttachObject refuses a second parent of a node, a leaf or the root as a parent or child where not allowed, and a link that would put a node below itself (InvalidAttachmentException; CreateObject answers ValidationException because it models no InvalidAttachmentException), a link name already used under the parent (LinkNameAlreadyInUseException) and a chain of more than 15 links (LimitExceededException, the documented path depth). Link names follow the official pattern, are at most 64 UTF-8 bytes and cannot contain control characters. DeleteObject needs an object without parents or children (ObjectNotDetachedException) and refuses the root with ValidationException. ListObjectChildren (NotNodeException for a leaf), ListObjectParents (CannotListParentOfRootException for the root; each parent once unless IncludeAllLinksToEachParent) and ListObjectParentPaths (one path per link into the object whose chain reaches the root) page by link order. ConsistencyLevel is accepted and every read is serializable. Pages hold at most 30 elements, the documented maximum page size, also when MaxResults is larger; 30 is the default. ListTagsForResource returns every tag of a directory in one page and refuses a NextToken. Tags apply to directories only (InvalidTaggingRequestException for other ARNs), at most 50 per directory (LimitExceededException, as the API reference states). Authorization follows the service authorization reference: object, directory and tag operations on the directory ARN, CreateObject also clouddirectory:AttachObject on the directory when it attaches the new object, CreateDirectory on the published schema ARN, facet and schema operations on the schema ARN given, and CreateSchema, ListDevelopmentSchemaArns, ListPublishedSchemaArns and ListDirectories on \"*\". An ARN of another Region or account is ResourceNotFoundException and a malformed one InvalidArnException. Indexes, policies, typed links and typed link facets, BatchRead, BatchWrite, AddFacetToObject, RemoveFacetFromObject, GetSchemaAsJson, PutSchemaFromJson, managed schemas (ListManagedSchemaArns), and every other operation of the pinned model that is not named above return UnknownOperationException with HTTP 501.",
   "title": "Amazon Cloud Directory (simulator catalog)",
   "version": "2017-01-11"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/amazonclouddirectory/2017-01-11/directory": {
+   "put": {
+    "operationId": "clouddirectoryDeleteDirectory",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "DirectoryArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteDirectory",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/directory/create": {
+   "put": {
+    "operationId": "clouddirectoryCreateDirectory",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AppliedSchemaArn": {
+           "type": "string"
+          },
+          "DirectoryArn": {
+           "type": "string"
+          },
+          "Name": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ObjectIdentifier": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateDirectory",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/directory/disable": {
+   "put": {
+    "operationId": "clouddirectoryDisableDirectory",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "DirectoryArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisableDirectory",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/directory/enable": {
+   "put": {
+    "operationId": "clouddirectoryEnableDirectory",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "DirectoryArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "EnableDirectory",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/directory/get": {
+   "post": {
+    "operationId": "clouddirectoryGetDirectory",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Directory": {
+           "$ref": "#/components/schemas/Directory"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetDirectory",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/directory/list": {
+   "post": {
+    "operationId": "clouddirectoryListDirectories",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "state": {
+          "enum": [
+           "ENABLED",
+           "DISABLED",
+           "DELETED"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Directories": {
+           "items": {
+            "$ref": "#/components/schemas/Directory"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListDirectories",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
   "/amazonclouddirectory/2017-01-11/facet": {
    "post": {
     "operationId": "clouddirectoryGetFacet",
@@ -333,6 +885,94 @@
      }
     },
     "summary": "UpdateFacet",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/facet/attributes": {
+   "post": {
+    "operationId": "clouddirectoryListFacetAttributes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "Name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attributes": {
+           "items": {
+            "$ref": "#/components/schemas/FacetAttribute"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListFacetAttributes",
     "tags": [
      "Amazon Cloud Directory"
     ]
@@ -584,6 +1224,988 @@
     ]
    }
   },
+  "/amazonclouddirectory/2017-01-11/object": {
+   "put": {
+    "operationId": "clouddirectoryCreateObject",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "LinkName": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ObjectAttributeList": {
+          "items": {
+           "$ref": "#/components/schemas/AttributeKeyAndValue"
+          },
+          "type": "array"
+         },
+         "ParentReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         },
+         "SchemaFacets": {
+          "items": {
+           "$ref": "#/components/schemas/SchemaFacet"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "SchemaFacets"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ObjectIdentifier": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateObject",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/attach": {
+   "put": {
+    "operationId": "clouddirectoryAttachObject",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ChildReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         },
+         "LinkName": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ParentReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "ChildReference",
+         "LinkName",
+         "ParentReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AttachedObjectIdentifier": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AttachObject",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/attributes": {
+   "post": {
+    "operationId": "clouddirectoryListObjectAttributes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-consistency-level",
+      "schema": {
+       "enum": [
+        "SERIALIZABLE",
+        "EVENTUAL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "FacetFilter": {
+          "$ref": "#/components/schemas/SchemaFacet"
+         },
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "ObjectReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attributes": {
+           "items": {
+            "$ref": "#/components/schemas/AttributeKeyAndValue"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListObjectAttributes",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/attributes/get": {
+   "post": {
+    "operationId": "clouddirectoryGetObjectAttributes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-consistency-level",
+      "schema": {
+       "enum": [
+        "SERIALIZABLE",
+        "EVENTUAL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AttributeNames": {
+          "items": {
+           "maxLength": 230,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         },
+         "SchemaFacet": {
+          "$ref": "#/components/schemas/SchemaFacet"
+         }
+        },
+        "required": [
+         "AttributeNames",
+         "ObjectReference",
+         "SchemaFacet"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attributes": {
+           "items": {
+            "$ref": "#/components/schemas/AttributeKeyAndValue"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetObjectAttributes",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/children": {
+   "post": {
+    "operationId": "clouddirectoryListObjectChildren",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-consistency-level",
+      "schema": {
+       "enum": [
+        "SERIALIZABLE",
+        "EVENTUAL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "ObjectReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Children": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListObjectChildren",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/delete": {
+   "put": {
+    "operationId": "clouddirectoryDeleteObject",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "ObjectReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteObject",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/detach": {
+   "put": {
+    "operationId": "clouddirectoryDetachObject",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "LinkName": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ParentReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "LinkName",
+         "ParentReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "DetachedObjectIdentifier": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DetachObject",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/information": {
+   "post": {
+    "operationId": "clouddirectoryGetObjectInformation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-consistency-level",
+      "schema": {
+       "enum": [
+        "SERIALIZABLE",
+        "EVENTUAL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "ObjectReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ObjectIdentifier": {
+           "type": "string"
+          },
+          "SchemaFacets": {
+           "items": {
+            "$ref": "#/components/schemas/SchemaFacet"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetObjectInformation",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/parent": {
+   "post": {
+    "operationId": "clouddirectoryListObjectParents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-consistency-level",
+      "schema": {
+       "enum": [
+        "SERIALIZABLE",
+        "EVENTUAL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "IncludeAllLinksToEachParent": {
+          "type": "boolean"
+         },
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "ObjectReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "ParentLinks": {
+           "items": {
+            "$ref": "#/components/schemas/ObjectIdentifierAndLinkNameTuple"
+           },
+           "type": "array"
+          },
+          "Parents": {
+           "additionalProperties": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListObjectParents",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/parentpaths": {
+   "post": {
+    "operationId": "clouddirectoryListObjectParentPaths",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "ObjectReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "PathToObjectIdentifiersList": {
+           "items": {
+            "$ref": "#/components/schemas/PathToObjectIdentifiers"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListObjectParentPaths",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/object/update": {
+   "put": {
+    "operationId": "clouddirectoryUpdateObjectAttributes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AttributeUpdates": {
+          "items": {
+           "$ref": "#/components/schemas/ObjectAttributeUpdate"
+          },
+          "type": "array"
+         },
+         "ObjectReference": {
+          "$ref": "#/components/schemas/ObjectReference"
+         }
+        },
+        "required": [
+         "AttributeUpdates",
+         "ObjectReference"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ObjectIdentifier": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateObjectAttributes",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
   "/amazonclouddirectory/2017-01-11/schema": {
    "put": {
     "operationId": "clouddirectoryDeleteSchema",
@@ -635,6 +2257,88 @@
      }
     },
     "summary": "DeleteSchema",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/schema/applied": {
+   "post": {
+    "operationId": "clouddirectoryListAppliedSchemaArns",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "DirectoryArn": {
+          "type": "string"
+         },
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "SchemaArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "DirectoryArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "SchemaArns": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAppliedSchemaArns",
     "tags": [
      "Amazon Cloud Directory"
     ]
@@ -780,6 +2484,384 @@
      "Amazon Cloud Directory"
     ]
    }
+  },
+  "/amazonclouddirectory/2017-01-11/schema/publish": {
+   "put": {
+    "operationId": "clouddirectoryPublishSchema",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-data-partition",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MinorVersion": {
+          "maxLength": 10,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Name": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Version": {
+          "maxLength": 10,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "Version"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "PublishedSchemaArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PublishSchema",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/schema/published": {
+   "post": {
+    "operationId": "clouddirectoryListPublishedSchemaArns",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "SchemaArn": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "SchemaArns": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPublishedSchemaArns",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/tags": {
+   "post": {
+    "operationId": "clouddirectoryListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "minimum": 50,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "ResourceArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ResourceArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "Tags": {
+           "items": {
+            "$ref": "#/components/schemas/Tag"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/tags/add": {
+   "put": {
+    "operationId": "clouddirectoryTagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ResourceArn": {
+          "type": "string"
+         },
+         "Tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "ResourceArn",
+         "Tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
+  },
+  "/amazonclouddirectory/2017-01-11/tags/remove": {
+   "put": {
+    "operationId": "clouddirectoryUntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "clouddirectory"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ResourceArn": {
+          "type": "string"
+         },
+         "TagKeys": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "ResourceArn",
+         "TagKeys"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "Amazon Cloud Directory"
+    ]
+   }
   }
  },
  "servers": [
@@ -790,7 +2872,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon CloudDirectory API (2017-01-11). Every other official operation returns HTTP 501 UnknownOperationException. Development schemas and their facets are configuration metadata: schemas are never published, applied or upgraded and no directory is created, so no object, link, index or policy exists. Facets are stored without attributes: Attributes and AttributeUpdates are refused and UpdateFacet changes ObjectType only. Deleting a development schema deletes its facets. Facet operations are authorized against the schema ARN followed by /facet/\u003cfacet name\u003e rather than the schema ARN alone, and a missing facet is reported as ResourceNotFoundException rather than FacetNotFoundException. GetSchemaAsJson, PutSchemaFromJson, UpdateSchema, published, applied and managed schemas, typed link facets, directories, objects, indexes, policies, batch operations and tagging (which applies to directories only) return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon CloudDirectory API (2017-01-11). Every other official operation returns HTTP 501 UnknownOperationException. AWS closed Amazon Cloud Directory to new customers and ends support on July 24, 2027 (the notice on every page of the developer guide); the simulated account behaves as an existing customer's account. Schemas, directories, objects and links are stored per Region in the team's SQLite database and survive a restart; nothing runs in the background. Schemas: a development schema holds up to 30 facets (\"Amazon Cloud Directory Limits\"); CreateFacet, UpdateFacet and DeleteFacet change development schemas only and refuse published and applied schemas with ValidationException (AWS also lets CreateFacet and UpdateFacet add to applied schemas). Facet attributes are typed definitions of STRING, BINARY, BOOLEAN, NUMBER or DATETIME with an optional default value, IsImmutable and RequiredBehavior; VARIANT, attribute references and attribute rules are refused with ValidationException. Per facet at most 1,000 attributes, 30 required and 10 with default values (LimitExceededException, documented limits); a development facet is also one catalog row of at most 64 KiB (the simulator's metadata limit, LimitExceededException), which long attribute names or default values reach before 1,000 attributes. GetFacet, ListFacetNames and ListFacetAttributes read development, published and applied schemas; ListFacetAttributes pages by position and refuses a token issued before the facet changed (InvalidNextTokenException). A missing facet is FacetNotFoundException. PublishSchema copies the development schema's facets into an immutable published schema arn:aws:clouddirectory:\u003cregion\u003e:\u003caccount\u003e:schema/published/\u003cname\u003e/\u003cversion\u003e (SchemaAlreadyPublishedException when it exists, at most 20 per Region, LimitExceededException). MinorVersion is refused with ValidationException: schemas are never upgraded in place, so UpgradePublishedSchema, UpgradeAppliedSchema, ApplySchema, GetAppliedSchemaVersion and UpdateSchema return UnknownOperationException with HTTP 501. DeleteSchema deletes a development schema with its facets or a published schema (directories keep their applied copy) and refuses an applied schema with ValidationException. Directories: CreateDirectory copies a published schema into the directory as its applied schema arn:aws:clouddirectory:\u003cregion\u003e:\u003caccount\u003e:directory/\u003cid\u003e/schema/\u003cname\u003e/\u003cversion\u003e and creates the root node; directory names are unique among the Region's directories that are not deleted (DirectoryAlreadyExistsException) and at most 100 such directories exist (LimitExceededException, documented limit). The directory ID and object identifiers are the simulator's format. States follow the API reference: DisableDirectory and EnableDirectory switch between ENABLED and DISABLED (repeating the current state succeeds, a simulator choice), DeleteDirectory needs DISABLED (DirectoryNotDisabledException) and a deleted directory answers DirectoryDeletedException to those three. A deleted directory loses its objects, links, attributes, applied schema and tags at once and stays listed as DELETED; the 100 most recently deleted directories per Region are kept and older ones are removed (simulator bound). A disabled directory can be neither read nor written by object operations (DirectoryNotEnabledException). GetDirectory models no not-found error, so an unknown directory answers ValidationException (HTTP 400). Objects: CreateObject takes 1 to 5 facets (LimitExceededException beyond 5, documented) of the directory's applied schema, all STATIC and of one object type NODE or LEAF_NODE; DYNAMIC facets and POLICY and INDEX objects are refused with ValidationException. Attribute values are checked against the facet type (FacetValidationException), values of STRING and BINARY are at most 2,048 bytes (the documented non-indexed value length), NUMBER must be a decimal number, DATETIME must lie within the years 0001 to 9999, and STRING values cannot contain NUL. Default values fill omitted attributes and a required attribute without value or default is FacetValidationException. UpdateObjectAttributes refuses immutable attributes and deleting required ones (FacetValidationException). Simulator bounds: 10,000 objects per directory and 16 MiB of attribute values per Region (LimitExceededException). Links and traversal: an ObjectReference is $ followed by an object identifier (optionally in double quotes) or a path of link names from the root; # batch references are refused with ValidationException, and objects of another directory are never found. A NODE has at most one parent and a LEAF_NODE has no children but may have several parents; AttachObject refuses a second parent of a node, a leaf or the root as a parent or child where not allowed, and a link that would put a node below itself (InvalidAttachmentException; CreateObject answers ValidationException because it models no InvalidAttachmentException), a link name already used under the parent (LinkNameAlreadyInUseException) and a chain of more than 15 links (LimitExceededException, the documented path depth). Link names follow the official pattern, are at most 64 UTF-8 bytes and cannot contain control characters. DeleteObject needs an object without parents or children (ObjectNotDetachedException) and refuses the root with ValidationException. ListObjectChildren (NotNodeException for a leaf), ListObjectParents (CannotListParentOfRootException for the root; each parent once unless IncludeAllLinksToEachParent) and ListObjectParentPaths (one path per link into the object whose chain reaches the root) page by link order. ConsistencyLevel is accepted and every read is serializable. Pages hold at most 30 elements, the documented maximum page size, also when MaxResults is larger; 30 is the default. ListTagsForResource returns every tag of a directory in one page and refuses a NextToken. Tags apply to directories only (InvalidTaggingRequestException for other ARNs), at most 50 per directory (LimitExceededException, as the API reference states). Authorization follows the service authorization reference: object, directory and tag operations on the directory ARN, CreateObject also clouddirectory:AttachObject on the directory when it attaches the new object, CreateDirectory on the published schema ARN, facet and schema operations on the schema ARN given, and CreateSchema, ListDevelopmentSchemaArns, ListPublishedSchemaArns and ListDirectories on \"*\". An ARN of another Region or account is ResourceNotFoundException and a malformed one InvalidArnException. Indexes, policies, typed links and typed link facets, BatchRead, BatchWrite, AddFacetToObject, RemoveFacetFromObject, GetSchemaAsJson, PutSchemaFromJson, managed schemas (ListManagedSchemaArns), and every other operation of the pinned model that is not named above return UnknownOperationException with HTTP 501.",
    "name": "Amazon Cloud Directory"
   }
  ],

@@ -254,7 +254,7 @@
  {
   "model": "clouddirectory",
   "official": 66,
-  "operations": 8,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "Amazon Cloud Directory"
  },
