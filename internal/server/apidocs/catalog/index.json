@@ -422,7 +422,7 @@
  {
   "model": "devicefarm",
   "official": 77,
-  "operations": 23,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Device Farm"
  },
@@ -1195,6 +1195,13 @@
   "operations": 35,
   "protocol": "json",
   "title": "Amazon SageMaker"
+ },
+ {
+  "model": "sagemaker-a2i-runtime",
+  "official": 5,
+  "operations": 5,
+  "protocol": "rest-json",
+  "title": "Amazon Augmented AI Runtime"
  },
  {
   "model": "savingsplans",

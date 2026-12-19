@@ -171,6 +171,9 @@ type Config struct {
 	// BraketResult writes one Amazon Braket quantum task result file into the
 	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
 	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
+	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
+	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
+	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -792,6 +795,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if seen[a2iModel] {
+		if _, err := db.Exec(a2iSchema); err != nil {
+			return nil, err
+		}
+	}
 	if seen["dsql"] {
 		if _, err := db.Exec(dsqlSchema); err != nil {
 			return nil, err
@@ -1297,6 +1305,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == mpcModel && region != mpcRegion {
 				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
+			}
+			if b.spec.Model == dfModel && region != dfRegion {
+				return "", dfRegionError(region)
 			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)

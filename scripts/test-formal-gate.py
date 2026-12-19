@@ -3052,6 +3052,8 @@ class FormalGateTests(unittest.TestCase):
             'KendraIndexDocuments',
             'LexDialogLifecycle',
             'IoTWirelessUplinkRouting',
+            'DeviceFarmDevicePools',
+            'A2IHumanLoops',
             'RedshiftDataStatements',
         })
 

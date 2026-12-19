@@ -13580,6 +13580,93 @@ REQUIRED_SOURCE_SCOPES['IoTWirelessUplinkRouting'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+BASE_MODELS.add('DeviceFarmDevicePools')
+BASE_INVARIANTS['DeviceFarmDevicePools'] = {
+    'TypeOK',
+    'PoolsHaveLiveProject',
+    'PoolLimit',
+    'DeniedChangesNothing',
+    'OtherRegionChangesNothing',
+    'BothMaxMembersChangeNothing',
+    'RemovedPoolHasNoCap',
+}
+REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
+    'KeepPoolsOfDeletedProject',
+    'CreatePoolWithoutLiveProject',
+    'SkipPoolLimit',
+    'IgnoreDenial',
+    'IgnoreOtherRegion',
+    'AcceptBothMaxMembers',
+    'KeepCapOfDeletedPool',
+}
+REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'internal/aws/catalog/devicefarm_pool.go',
+    'internal/aws/catalog/devicefarm_pool_test.go',
+    'internal/aws/catalog/models/devicefarm.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/services_network_test.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/devicefarm.json',
+    'test/e2e/devicefarm_pools.py',
+    'test/e2e/aws_catalog.py',
+}
+BASE_MODELS.add('A2IHumanLoops')
+BASE_INVARIANTS['A2IHumanLoops'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'IdempotentStart',
+    'StartNeedsFlow',
+    'CompletedHasOutput',
+    'OutputOnlyWhenCompleted',
+    'CompleteFromInProgress',
+    'DeleteNotInProgress',
+    'StopOnlyInProgress',
+    'QuotaRespected',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['A2IHumanLoops'] = {
+    'StoreUnknownStatus',
+    'StoreRefusedStart',
+    'SkipStartAuthorization',
+    'RestartOnReplay',
+    'SkipFlowCheck',
+    'CompleteWithoutOutput',
+    'ReuseGenerationOnRestart',
+    'CompleteAnyState',
+    'IgnoreTaskCount',
+    'DeleteInProgress',
+    'StopCompleted',
+    'RestopStopped',
+    'SkipQuota',
+    'DescribeAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['A2IHumanLoops'] = {
+    'internal/aws/catalog/a2i_human_loops.go',
+    'internal/aws/catalog/a2i_human_loops_test.go',
+    'internal/aws/catalog/models/sagemaker-a2i-runtime.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/a2i_output.go',
+    'internal/aws/a2i_output_test.go',
+    'internal/server/a2i_completion.go',
+    'internal/server/a2i_completion_test.go',
+    'test/e2e/catalog_fixtures/sagemaker-a2i-runtime.json',
+    'test/e2e/a2i_human_loops.py',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/server/server.go',
+    'tools/console/src/a2i-human-loops.jsx',
+    'tools/console/src/a2i-human-loops.mjs',
+    'tools/console/test/a2i-human-loops.test.mjs',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
 
 
 # Redshift Data API statements: availability, authorization, refusal frame, results, ownership and client tokens.
