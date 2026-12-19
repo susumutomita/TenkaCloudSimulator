@@ -36,7 +36,7 @@ export default function ResourceSearch({request,region}) {
   const {busy,error,page,tokens,index}=state;
   return <Container header={<Header variant="h2" description={t('Reads the resources stored in this simulator now. Free-form keywords are not supported.','このシミュレーターに現在保存されているリソースを検索します。自由入力のキーワードは使えません。')}>{t('Resource search','リソース検索')}</Header>}>
     <SpaceBetween size="m">
-      <FormField label={t('Query','クエリ')} description={t('For example service:codeconnections tag:env=prod','例: service:codeconnections tag:env=prod')}>
+      <FormField label={t('Query','クエリ')} description={t('For example service:s3,dynamodb tag:env=prod','例: service:s3,dynamodb tag:env=prod')}>
         <Input value={query} onChange={e=>setQuery(e.detail.value)} onKeyDown={e=>{if(e.detail.key==='Enter'&&!busy)run([],0)}} placeholder="region:us-east-1 -service:ec2"/>
       </FormField>
       <FormField label={t('View ARN (default view when empty)','ビュー ARN (空欄ならデフォルトビュー)')}>

@@ -143,8 +143,17 @@
    "args": {
     "CertificateArn": "${cert}"
    },
-   "error": "UnknownOperationException",
-   "status": 501
+   "error": "RequestInProgressException",
+   "status": 400
+  },
+  {
+   "op": "revoke_certificate",
+   "args": {
+    "CertificateArn": "${cert}",
+    "RevocationReason": "UNSPECIFIED"
+   },
+   "error": "ConflictException",
+   "status": 400
   },
   {
    "op": "create_certificate_authority",
@@ -253,6 +262,58 @@
    }
   },
   {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${private}"
+   },
+   "expect": {
+    "Certificate.RenewalEligibility": "ELIGIBLE"
+   }
+  },
+  {
+   "op": "renew_certificate",
+   "args": {
+    "CertificateArn": "${private}"
+   }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${private}"
+   },
+   "expect": {
+    "Certificate.Status": "ISSUED"
+   }
+  },
+  {
+   "op": "revoke_certificate",
+   "args": {
+    "CertificateArn": "${private}",
+    "RevocationReason": "SUPERSEDED"
+   },
+   "expect": {
+    "CertificateArn": "${private}"
+   }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${private}"
+   },
+   "expect": {
+    "Certificate.Status": "REVOKED",
+    "Certificate.RevocationReason": "SUPERSEDED"
+   }
+  },
+  {
+   "op": "renew_certificate",
+   "args": {
+    "CertificateArn": "${private}"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
    "op": "import_certificate",
    "args": {
     "Certificate": "${importCertificate}",
@@ -340,6 +401,15 @@
    "expect": {},
    "expect_contains": {
     "CertificateChain": "-----BEGIN CERTIFICATE-----"
+   }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${private}"
+   },
+   "expect": {
+    "Certificate.Status": "REVOKED"
    }
   }
  ],

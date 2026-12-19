@@ -2,10 +2,12 @@ package catalog
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -14,15 +16,36 @@ var rePlaceholder = regexp.MustCompile(`\{[^}]*\}`)
 
 // Resource Explorer search reads the inventory of this team's simulator at
 // request time. There is no indexer: a row exists in the answer exactly when
-// it exists in aws_catalog_resources inside the request's read transaction.
+// it exists in aws_catalog_resources, or in a native store that
+// Config.ResourceExplorerInventory reads, inside the request's read
+// transaction.
 // The inventory is an allowlist: a stored resource of a catalog service bound
 // in this engine is indexed only when its ARN shape (the ARN service and
 // resource part, each placeholder as *) is in reReferenceFormats, the
 // resource ARN formats of the AWS service authorization reference. A kind
 // whose ARN carries the account right after the type (type/{account}/...)
 // is excluded even when its shape is listed. Native services outside the
-// catalog (S3, DynamoDB, IAM, EC2, Lambda and others) keep their own stores
-// and are not indexed.
+// catalog (S3, DynamoDB, IAM, EC2, Lambda and others) keep their own stores;
+// the server reads them through Config.ResourceExplorerInventory, which may
+// report only the types in ResourceExplorerNativeTypes.
+
+// InventoryResource is one resource of a native store outside the catalog.
+// Region is "" for a global resource (IAM).
+type InventoryResource struct {
+	ARN, ResourceType, Region string
+	Tags                      map[string]string
+}
+
+// ResourceExplorerNativeTypes are the resource types a native inventory may
+// report, spelled as on the official "Resource types you can search for with
+// Resource Explorer" page.
+var ResourceExplorerNativeTypes = []string{
+	"apigateway:restapis", "cloudformation:stack", "cloudfront:distribution", "cloudwatch:alarm", "cognito-idp:userpool",
+	"dynamodb:table", "ec2:internet-gateway", "ec2:network-acl", "ec2:route-table", "ec2:security-group", "ec2:subnet", "ec2:vpc",
+	"elasticloadbalancing:loadbalancer/app", "elasticloadbalancing:targetgroup",
+	"iam:instance-profile", "iam:policy", "iam:role", "kms:key", "lambda:function", "logs:log-group", "route53:hostedzone", "s3:bucket",
+	"secretsmanager:secret", "sns:topic", "sqs:queue", "ssm:document", "ssm:parameter", "wafv2:webacl",
+}
 
 // reUnstoredKinds are kinds whose ARN shape is a reference format but whose
 // records the catalog serves from configuration and never stores, so no
@@ -103,6 +126,15 @@ func (e *Engine) reInventory() (map[[2]string]string, []reTypeEntry) {
 				if !seen[id] {
 					seen[id] = true
 					e.reTypes = append(e.reTypes, reTypeEntry{arn.service, id})
+				}
+			}
+		}
+		if e.cfg.ResourceExplorerInventory != nil {
+			for _, id := range ResourceExplorerNativeTypes {
+				if !seen[id] {
+					seen[id] = true
+					service, _, _ := strings.Cut(id, ":")
+					e.reTypes = append(e.reTypes, reTypeEntry{service, id})
 				}
 			}
 		}
@@ -344,9 +376,75 @@ func (q *request) reDisassociateDefaultView() (map[string]any, error) {
 }
 
 // reMatch is one inventory resource that passed the query.
+// Catalog rows come first in creation order (seq > 0); native resources
+// follow in ARN order (seq 0).
 type reMatch struct {
 	resource reResource
 	seq      int64
+}
+
+// reNativeMatches reads the native stores in the caller's read transaction and
+// keeps the resources the index covers and the query matches, in ARN order.
+// A resource whose type is not a declared native type, whose ARN does not
+// parse is an internal fault, not an answer; a repeated ARN is reported once.
+func (q *request) reNativeMatches(tx *sql.Tx, regions map[string]bool, query reQuery, seen map[string]bool) ([]reMatch, error) {
+	if q.e.cfg.ResourceExplorerInventory == nil {
+		return nil, nil
+	}
+	listed, err := q.e.cfg.ResourceExplorerInventory(q.ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(listed, func(i, j int) bool { return listed[i].ARN < listed[j].ARN })
+	var matches []reMatch
+	for _, item := range listed {
+		parsed, valid := parseREARN(item.ARN)
+		service, _, _ := strings.Cut(item.ResourceType, ":")
+		if !valid || !slices.Contains(ResourceExplorerNativeTypes, item.ResourceType) || parsed.service != service {
+			return nil, fmt.Errorf("native inventory reported an invalid resource %q", item.ARN)
+		}
+		// One ARN is reported once, so a repeat never takes a page slot.
+		if seen[item.ARN] {
+			continue
+		}
+		seen[item.ARN] = true
+		region := item.Region
+		if region == "" {
+			region = "global"
+		} else if !regions[region] {
+			continue
+		}
+		account := parsed.account
+		if account == "" {
+			account = q.e.cfg.Account
+		}
+		resource := reResource{arn: item.ARN, service: service, resourceType: item.ResourceType, region: region, account: account, tags: item.Tags}
+		if resource.tags == nil {
+			resource.tags = map[string]string{}
+		}
+		if query.matches(resource) {
+			matches = append(matches, reMatch{resource: resource})
+		}
+	}
+	return matches, nil
+}
+
+// reNativeToken and reNativeAfter encode a page position inside the native
+// part of a result: the last reported ARN.
+func reNativeToken(op, region, scope, arn string) string {
+	return pageDigest(op, region, scope) + "n" + base64.RawURLEncoding.EncodeToString([]byte(arn))
+}
+
+func reNativeAfter(text, op, region, scope string) (string, bool) {
+	digest := pageDigest(op, region, scope)
+	if len(text) < len(digest)+2 || text[:len(digest)] != digest || text[len(digest)] != 'n' {
+		return "", false
+	}
+	arn, err := base64.RawURLEncoding.DecodeString(text[len(digest)+1:])
+	if err != nil || len(arn) == 0 || reNativeToken(op, region, scope, string(arn)) != text {
+		return "", false
+	}
+	return string(arn), true
 }
 
 // reInventoryRows reads, in the caller's read transaction, the resources the
@@ -359,6 +457,7 @@ func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQ
 	}
 	defer rows.Close()
 	var matches []reMatch
+	seen := map[string]bool{}
 	for rows.Next() {
 		var service, kind, arn, tagText string
 		var seq int64
@@ -370,6 +469,7 @@ func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQ
 		if !indexed || !valid || parsed.service+":"+parsed.typeSegment() != id {
 			continue
 		}
+		seen[arn] = true
 		region := parsed.region
 		if region == "" {
 			region = "global"
@@ -388,11 +488,21 @@ func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQ
 		if !query.matches(resource) {
 			continue
 		}
-		if matches = append(matches, reMatch{resource, seq}); limit > 0 && len(matches) > limit {
-			break
-		}
+		matches = append(matches, reMatch{resource, seq})
 	}
-	return matches, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	native, err := q.reNativeMatches(tx, regions, query, seen)
+	if err != nil {
+		return nil, err
+	}
+	matches = append(matches, native...)
+	if limit > 0 && len(matches) > limit+1 {
+		matches = matches[:limit+1]
+	}
+	return matches, nil
 }
 
 // reSearch serves Search and ListResources.
@@ -500,11 +610,16 @@ func (q *request) reSearch() (map[string]any, error) {
 		matches = matches[:min(len(matches), resultCap)]
 	}
 	scope := fmt.Sprintf("%s\x00%d\x00%d\x00%s", view.ARN, view.Seq, view.Generation, text)
+	// A token continues after a catalog row (its seq) or, once the catalog
+	// rows are exhausted, after a native resource (its ARN).
 	var after int64
+	afterARN := ""
 	if token, ok := q.input["NextToken"].(string); ok {
 		var valid bool
 		if after, valid = pageAfter(token, q.op.Name, q.region, scope); !valid {
-			return nil, invalid("Invalid NextToken for this operation, Region, view and query.")
+			if afterARN, valid = reNativeAfter(token, q.op.Name, q.region, scope); !valid {
+				return nil, invalid("Invalid NextToken for this operation, Region, view and query.")
+			}
 		}
 	}
 	limit := rePageSize
@@ -512,15 +627,19 @@ func (q *request) reSearch() (map[string]any, error) {
 		limit = int(count)
 	}
 	now := q.now().Format("2006-01-02T15:04:05.999999999Z07:00")
-	resources, last := []any{}, int64(0)
+	resources, last := []any{}, reMatch{}
 	tagData := map[int]any{}
 	next := ""
 	for _, m := range matches {
-		if m.seq <= after {
+		if afterARN != "" && (m.seq > 0 || m.resource.arn <= afterARN) || afterARN == "" && m.seq > 0 && m.seq <= after {
 			continue
 		}
 		if len(resources) == limit {
-			next = pageToken(q.op.Name, q.region, scope, last)
+			if last.seq > 0 {
+				next = pageToken(q.op.Name, q.region, scope, last.seq)
+			} else {
+				next = reNativeToken(q.op.Name, q.region, scope, last.resource.arn)
+			}
 			break
 		}
 		item := map[string]any{"Arn": m.resource.arn, "OwningAccountId": m.resource.account, "Region": m.resource.region,
@@ -541,7 +660,7 @@ func (q *request) reSearch() (map[string]any, error) {
 			tagData[len(resources)] = data
 		}
 		resources = append(resources, item)
-		last = m.seq
+		last = m
 	}
 	out := map[string]any{"Resources": resources, "ViewArn": view.ARN}
 	if next != "" {

@@ -1,0 +1,17 @@
+diff --git a/services/service-com-amazonaws-iam-awsidentitymanagementv20100508/src/state/managed_policy_catalog/published_policies.rs b/services/service-com-amazonaws-iam-awsidentitymanagementv20100508/src/state/managed_policy_catalog/published_policies.rs
+index 8cf5976050c008aca2f9924c6e606d82417acb6d..b5d8f1da8772cd61f0891e89d4e5c4215b46575c 100644
+--- a/services/service-com-amazonaws-iam-awsidentitymanagementv20100508/src/state/managed_policy_catalog/published_policies.rs
++++ b/services/service-com-amazonaws-iam-awsidentitymanagementv20100508/src/state/managed_policy_catalog/published_policies.rs
+@@ -1825,0 +1826,12 @@ pub const AWS_MANAGED_POLICIES: &[AwsManagedPolicy] = &[
++    // https://docs.aws.amazon.com/aws-managed-policy/latest/reference/CloudWatchLambdaInsightsExecutionRolePolicy.html
++    // The reference publishes the document and dates to the minute. The ID is local.
++    AwsManagedPolicy {
++        path: "/",
++        policy_name: "CloudWatchLambdaInsightsExecutionRolePolicy",
++        policy_id: "ANPAVXV7OU6TFJCJ4T66J",
++        default_version_id: "v1",
++        published: "2020-10-07T19:27:00Z",
++        revised: "2020-10-07T19:27:00Z",
++        is_attachable: true,
++        document: Some(r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"logs:CreateLogGroup","Resource":"*"},{"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":"arn:aws:logs:*:*:log-group:/aws/lambda-insights:*"}]}"#),
++    },

@@ -152,6 +152,9 @@ func TestHostedSignedScopesProjectConfiguredClaimsUsingPublicSigningKeys(t *test
 				t.Fatal("identity and access token projections or signing keys were mixed")
 			}
 			wantsEmail, wantsProfile := slices.Contains(strings.Fields(tc.scopes), "email"), slices.Contains(strings.Fields(tc.scopes), "profile")
+			if identity["identities"] != nil || access["identities"] != nil {
+				t.Fatal("legacy Entra UPN was treated as an immutable directory identifier")
+			}
 			if wantsEmail && (identity["email"] != "tester@example.invalid" || identity["email_verified"] != tc.verified) ||
 				!wantsEmail && (identity["email"] != nil || identity["email_verified"] != nil) ||
 				wantsProfile && identity["name"] != "Practice Developer" || !wantsProfile && identity["name"] != nil {
