@@ -412,7 +412,8 @@ func swGetHistory(q *request) (map[string]any, error) {
 	after := int64(0)
 	if token, ok := q.input["nextToken"].(string); ok {
 		var valid bool
-		if after, valid = pageAfter(token, q.op.Name, q.region, scope); !valid {
+		// A position is an index into at most swMaxPointsStore stored values.
+		if after, valid = pageAfter(token, q.op.Name, q.region, scope); !valid || after > swMaxPointsStore {
 			return nil, swInvalid("The nextToken does not belong to this request.")
 		}
 	}
@@ -442,10 +443,7 @@ func swGetHistory(q *request) (map[string]any, error) {
 		})
 		// The cursor is an index into the selection; one past its end (the
 		// selection shrank since the token was issued) yields an empty page.
-		start := len(selected)
-		if after < int64(len(selected)) {
-			start = int(after)
-		}
+		start := min(int(after), len(selected))
 		items := []any{}
 		for i := start; i < len(selected); i++ {
 			if len(items) == limit {
