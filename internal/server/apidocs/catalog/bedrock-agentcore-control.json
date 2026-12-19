@@ -1,6 +1,234 @@
 {
  "components": {
   "schemas": {
+   "AgentRuntime": {
+    "additionalProperties": false,
+    "properties": {
+     "agentRuntimeArn": {
+      "type": "string"
+     },
+     "agentRuntimeId": {
+      "type": "string"
+     },
+     "agentRuntimeName": {
+      "type": "string"
+     },
+     "agentRuntimeVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "CREATING",
+       "CREATE_FAILED",
+       "UPDATING",
+       "UPDATE_FAILED",
+       "READY",
+       "DELETING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "agentRuntimeArn",
+     "agentRuntimeId",
+     "agentRuntimeVersion",
+     "agentRuntimeName",
+     "description",
+     "lastUpdatedAt",
+     "status"
+    ],
+    "type": "object"
+   },
+   "AgentRuntimeArtifact": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "codeConfiguration": {
+      "$ref": "#/components/schemas/CodeConfiguration"
+     },
+     "containerConfiguration": {
+      "$ref": "#/components/schemas/ContainerConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "AgentRuntimeEndpoint": {
+    "additionalProperties": false,
+    "properties": {
+     "agentRuntimeArn": {
+      "type": "string"
+     },
+     "agentRuntimeEndpointArn": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "liveVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "CREATING",
+       "CREATE_FAILED",
+       "UPDATING",
+       "UPDATE_FAILED",
+       "READY",
+       "DELETING"
+      ],
+      "type": "string"
+     },
+     "targetVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "agentRuntimeEndpointArn",
+     "agentRuntimeArn",
+     "status",
+     "id",
+     "createdAt",
+     "lastUpdatedAt"
+    ],
+    "type": "object"
+   },
+   "AuthorizerConfiguration": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "customJWTAuthorizer": {
+      "$ref": "#/components/schemas/CustomJWTAuthorizerConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "Code": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "s3": {
+      "$ref": "#/components/schemas/S3Location"
+     }
+    },
+    "type": "object"
+   },
+   "CodeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "$ref": "#/components/schemas/Code"
+     },
+     "entryPoint": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     },
+     "runtime": {
+      "enum": [
+       "PYTHON_3_10",
+       "PYTHON_3_11",
+       "PYTHON_3_12",
+       "PYTHON_3_13"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "runtime",
+     "entryPoint"
+    ],
+    "type": "object"
+   },
+   "ContainerConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "containerUri": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "containerUri"
+    ],
+    "type": "object"
+   },
+   "CustomJWTAuthorizerConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "allowedAudience": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "allowedClients": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "discoveryUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "discoveryUrl"
+    ],
+    "type": "object"
+   },
    "KmsConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -19,6 +247,139 @@
     },
     "required": [
      "keyType"
+    ],
+    "type": "object"
+   },
+   "LifecycleConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "idleRuntimeSessionTimeout": {
+      "maximum": 28800,
+      "minimum": 60,
+      "type": "integer"
+     },
+     "maxLifetime": {
+      "maximum": 28800,
+      "minimum": 60,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "networkMode": {
+      "enum": [
+       "PUBLIC",
+       "VPC"
+      ],
+      "type": "string"
+     },
+     "networkModeConfig": {
+      "$ref": "#/components/schemas/VpcConfig"
+     }
+    },
+    "required": [
+     "networkMode"
+    ],
+    "type": "object"
+   },
+   "ProtocolConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "serverProtocol": {
+      "enum": [
+       "MCP",
+       "HTTP",
+       "A2A"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "serverProtocol"
+    ],
+    "type": "object"
+   },
+   "RequestHeaderConfiguration": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "requestHeaderAllowlist": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "S3Location": {
+    "additionalProperties": false,
+    "properties": {
+     "bucket": {
+      "type": "string"
+     },
+     "prefix": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "versionId": {
+      "maxLength": 1024,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "bucket",
+     "prefix"
+    ],
+    "type": "object"
+   },
+   "VpcConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "securityGroups": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+     },
+     "subnets": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "securityGroups",
+     "subnets"
+    ],
+    "type": "object"
+   },
+   "WorkloadIdentityDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "workloadIdentityArn": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workloadIdentityArn"
     ],
     "type": "object"
    },
@@ -45,7 +406,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Bedrock AgentCore Control API (2023-06-05). Every other official operation returns HTTP 501 UnknownOperationException. Workload identities are stored in the default workload identity directory: no workload access token, OAuth2 flow or credential exchange is ever performed, and the allowed OAuth2 return URLs are never contacted. Only the default token vault exists; SetTokenVaultCMK stores its KMS configuration without contacting AWS KMS or encrypting any credential, and another tokenVaultId returns ResourceNotFoundException. Agent runtimes and endpoints, gateways and targets, memories, browsers, code interpreters (whose identifiers derive from their names), API key and OAuth2 credential providers (which hold secrets) return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon Bedrock AgentCore Control API (2023-06-05). Every other official operation returns HTTP 501 UnknownOperationException. Workload identities are stored in the default workload identity directory: no workload access token, OAuth2 flow or credential exchange is ever performed, and the allowed OAuth2 return URLs are never contacted. Only the default token vault exists; SetTokenVaultCMK stores its KMS configuration without contacting AWS KMS or encrypting any credential, and another tokenVaultId returns ResourceNotFoundException. Agent runtimes are stored configuration: no container image is pulled from Amazon ECR, no code is read from Amazon S3, no network, VPC, JWT authorizer or role is used and no agent is ever run, so InvokeAgentRuntime, StopRuntimeSession and every other data-plane operation of bedrock-agentcore are not served and no runtime session exists. CreateAgentRuntime stores version 1, a DEFAULT endpoint on it and a workload identity named after the runtime ID in the default directory; each UpdateAgentRuntime stores the next immutable version and moves DEFAULT to it, while other endpoints stay on their version until UpdateAgentRuntimeEndpoint moves them. Runtime IDs are the name, a hyphen and 10 random lower-case letters and digits; ARNs are runtime/\u003cid\u003e and runtime/\u003cid\u003e/runtime-endpoint/\u003cname\u003e. lifecycleConfiguration defaults to idleRuntimeSessionTimeout 900 and maxLifetime 28800, the documented 15 minutes and 8 hours. networkModeConfig is required for VPC and refused for PUBLIC; subnets and security groups are not checked against Amazon EC2. Text members may not contain U+0000. CREATING and UPDATING states of runtimes and endpoints become READY 2 seconds after the change, evaluated on read against the engine clock (the simulator's time); CREATE_FAILED, UPDATE_FAILED and failureReason are never produced. An endpoint's liveVersion is the version it served when its last change settled and targetVersion the one it moves to. UpdateAgentRuntime and DeleteAgentRuntime need the latest version READY, endpoint changes need the endpoint and the chosen version READY (ConflictException otherwise), an omitted agentRuntimeVersion means the latest version, DEFAULT cannot be created, deleted or pinned to an older version (ValidationException), and a deleted runtime or endpoint is removed at once while the answer reports DELETING. DeleteAgentRuntime removes every version, endpoint and the runtime's workload identity. Runtime names are unique per Region and endpoint names per runtime (ConflictException). Quotas from the AgentCore quotas page: 1000 agent runtimes per account (counted across Regions), 1000 versions per runtime and 10 endpoints per runtime, DEFAULT included, answer ServiceQuotaExceededException with HTTP 402. Lists default to 10 items (the simulator's choice; maxResults takes 1 to 100); ListAgentRuntimes returns the latest version of each runtime in creation order and ListAgentRuntimeVersions the newest version first. A clientToken repeated within 1 hour (the simulator's lifetime) with the same request returns the first answer and changes nothing; with other parameters it is ConflictException. Expired tokens are purged by the next accepted write with the same lifetime. IAM actions follow the service authorization reference: CreateAgentRuntime checks CreateAgentRuntime on the new runtime, CreateAgentRuntimeEndpoint on its DEFAULT endpoint, iam:PassRole on roleArn and TagResource when tags are given (PassCapacityProvider and iam:PassWorkloadIdentityTemplate apply to members the pinned model does not have); UpdateAgentRuntime checks iam:PassRole then UpdateAgentRuntime; DeleteAgentRuntime checks DeleteAgentRuntime, then DeleteAgentRuntimeEndpoint on each endpoint and DeleteWorkloadIdentity on the runtime's identity, read before the write and compared inside it (ConflictException if they changed); the endpoint Get, Update and Delete operations check their action on the runtime and on the endpoint ARN; CreateAgentRuntimeEndpoint checks the runtime and TagResource on the new endpoint when tagged; the three lists check \"*\". iam:PassedToService and other condition keys are not evaluated. A denial is AccessDeniedException with HTTP 403 whether or not the resource exists. Gateways and targets, memories, browsers, code interpreters, evaluations, policy engines, API key and OAuth2 credential providers return UnknownOperationException with HTTP 501.",
   "title": "Amazon Bedrock AgentCore Control (simulator catalog)",
   "version": "2023-06-05"
  },
@@ -652,6 +1013,1223 @@
     ]
    }
   },
+  "/runtimes/": {
+   "post": {
+    "operationId": "bedrock-agentcore-controlListAgentRuntimes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimes": {
+           "items": {
+            "$ref": "#/components/schemas/AgentRuntime"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAgentRuntimes",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   },
+   "put": {
+    "operationId": "bedrock-agentcore-controlCreateAgentRuntime",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "agentRuntimeArtifact": {
+          "$ref": "#/components/schemas/AgentRuntimeArtifact"
+         },
+         "agentRuntimeName": {
+          "type": "string"
+         },
+         "authorizerConfiguration": {
+          "$ref": "#/components/schemas/AuthorizerConfiguration"
+         },
+         "clientToken": {
+          "maxLength": 256,
+          "minLength": 33,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+         },
+         "environmentVariables": {
+          "additionalProperties": {
+           "maxLength": 5000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "lifecycleConfiguration": {
+          "$ref": "#/components/schemas/LifecycleConfiguration"
+         },
+         "networkConfiguration": {
+          "$ref": "#/components/schemas/NetworkConfiguration"
+         },
+         "protocolConfiguration": {
+          "$ref": "#/components/schemas/ProtocolConfiguration"
+         },
+         "requestHeaderConfiguration": {
+          "$ref": "#/components/schemas/RequestHeaderConfiguration"
+         },
+         "roleArn": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "agentRuntimeArtifact",
+         "agentRuntimeName",
+         "networkConfiguration",
+         "roleArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeArn": {
+           "type": "string"
+          },
+          "agentRuntimeId": {
+           "type": "string"
+          },
+          "agentRuntimeVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          },
+          "workloadIdentityDetails": {
+           "$ref": "#/components/schemas/WorkloadIdentityDetails"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAgentRuntime",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   }
+  },
+  "/runtimes/{agentRuntimeId}/": {
+   "delete": {
+    "operationId": "bedrock-agentcore-controlDeleteAgentRuntime",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "clientToken",
+      "schema": {
+       "maxLength": 256,
+       "minLength": 33,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeId": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAgentRuntime",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   },
+   "get": {
+    "operationId": "bedrock-agentcore-controlGetAgentRuntime",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeArn": {
+           "type": "string"
+          },
+          "agentRuntimeArtifact": {
+           "$ref": "#/components/schemas/AgentRuntimeArtifact"
+          },
+          "agentRuntimeId": {
+           "type": "string"
+          },
+          "agentRuntimeName": {
+           "type": "string"
+          },
+          "agentRuntimeVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "authorizerConfiguration": {
+           "$ref": "#/components/schemas/AuthorizerConfiguration"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "environmentVariables": {
+           "additionalProperties": {
+            "maxLength": 5000,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "lastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "lifecycleConfiguration": {
+           "$ref": "#/components/schemas/LifecycleConfiguration"
+          },
+          "networkConfiguration": {
+           "$ref": "#/components/schemas/NetworkConfiguration"
+          },
+          "protocolConfiguration": {
+           "$ref": "#/components/schemas/ProtocolConfiguration"
+          },
+          "requestHeaderConfiguration": {
+           "$ref": "#/components/schemas/RequestHeaderConfiguration"
+          },
+          "roleArn": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          },
+          "workloadIdentityDetails": {
+           "$ref": "#/components/schemas/WorkloadIdentityDetails"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAgentRuntime",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   },
+   "put": {
+    "operationId": "bedrock-agentcore-controlUpdateAgentRuntime",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "agentRuntimeArtifact": {
+          "$ref": "#/components/schemas/AgentRuntimeArtifact"
+         },
+         "authorizerConfiguration": {
+          "$ref": "#/components/schemas/AuthorizerConfiguration"
+         },
+         "clientToken": {
+          "maxLength": 256,
+          "minLength": 33,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+         },
+         "environmentVariables": {
+          "additionalProperties": {
+           "maxLength": 5000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "lifecycleConfiguration": {
+          "$ref": "#/components/schemas/LifecycleConfiguration"
+         },
+         "networkConfiguration": {
+          "$ref": "#/components/schemas/NetworkConfiguration"
+         },
+         "protocolConfiguration": {
+          "$ref": "#/components/schemas/ProtocolConfiguration"
+         },
+         "requestHeaderConfiguration": {
+          "$ref": "#/components/schemas/RequestHeaderConfiguration"
+         },
+         "roleArn": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "agentRuntimeArtifact",
+         "networkConfiguration",
+         "roleArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeArn": {
+           "type": "string"
+          },
+          "agentRuntimeId": {
+           "type": "string"
+          },
+          "agentRuntimeVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "lastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          },
+          "workloadIdentityDetails": {
+           "$ref": "#/components/schemas/WorkloadIdentityDetails"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAgentRuntime",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   }
+  },
+  "/runtimes/{agentRuntimeId}/runtime-endpoints/": {
+   "post": {
+    "operationId": "bedrock-agentcore-controlListAgentRuntimeEndpoints",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "runtimeEndpoints": {
+           "items": {
+            "$ref": "#/components/schemas/AgentRuntimeEndpoint"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAgentRuntimeEndpoints",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   },
+   "put": {
+    "operationId": "bedrock-agentcore-controlCreateAgentRuntimeEndpoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "agentRuntimeVersion": {
+          "maxLength": 5,
+          "minLength": 1,
+          "type": "string"
+         },
+         "clientToken": {
+          "maxLength": 256,
+          "minLength": 33,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeArn": {
+           "type": "string"
+          },
+          "agentRuntimeEndpointArn": {
+           "type": "string"
+          },
+          "agentRuntimeId": {
+           "type": "string"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "endpointName": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          },
+          "targetVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAgentRuntimeEndpoint",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   }
+  },
+  "/runtimes/{agentRuntimeId}/runtime-endpoints/{endpointName}/": {
+   "delete": {
+    "operationId": "bedrock-agentcore-controlDeleteAgentRuntimeEndpoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "clientToken",
+      "schema": {
+       "maxLength": 256,
+       "minLength": 33,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "endpointName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeId": {
+           "type": "string"
+          },
+          "endpointName": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAgentRuntimeEndpoint",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   },
+   "get": {
+    "operationId": "bedrock-agentcore-controlGetAgentRuntimeEndpoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "endpointName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeArn": {
+           "type": "string"
+          },
+          "agentRuntimeEndpointArn": {
+           "type": "string"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "failureReason": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "lastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "liveVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          },
+          "targetVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAgentRuntimeEndpoint",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   },
+   "put": {
+    "operationId": "bedrock-agentcore-controlUpdateAgentRuntimeEndpoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "endpointName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "agentRuntimeVersion": {
+          "maxLength": 5,
+          "minLength": 1,
+          "type": "string"
+         },
+         "clientToken": {
+          "maxLength": 256,
+          "minLength": 33,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimeArn": {
+           "type": "string"
+          },
+          "agentRuntimeEndpointArn": {
+           "type": "string"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "lastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "liveVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "CREATE_FAILED",
+            "UPDATING",
+            "UPDATE_FAILED",
+            "READY",
+            "DELETING"
+           ],
+           "type": "string"
+          },
+          "targetVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAgentRuntimeEndpoint",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   }
+  },
+  "/runtimes/{agentRuntimeId}/versions/": {
+   "post": {
+    "operationId": "bedrock-agentcore-controlListAgentRuntimeVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "bedrock-agentcore"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agentRuntimeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "agentRuntimes": {
+           "items": {
+            "$ref": "#/components/schemas/AgentRuntime"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAgentRuntimeVersions",
+    "tags": [
+     "Amazon Bedrock AgentCore Control"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "bedrock-agentcore-controlUntagResource",
@@ -871,7 +2449,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Bedrock AgentCore Control API (2023-06-05). Every other official operation returns HTTP 501 UnknownOperationException. Workload identities are stored in the default workload identity directory: no workload access token, OAuth2 flow or credential exchange is ever performed, and the allowed OAuth2 return URLs are never contacted. Only the default token vault exists; SetTokenVaultCMK stores its KMS configuration without contacting AWS KMS or encrypting any credential, and another tokenVaultId returns ResourceNotFoundException. Agent runtimes and endpoints, gateways and targets, memories, browsers, code interpreters (whose identifiers derive from their names), API key and OAuth2 credential providers (which hold secrets) return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon Bedrock AgentCore Control API (2023-06-05). Every other official operation returns HTTP 501 UnknownOperationException. Workload identities are stored in the default workload identity directory: no workload access token, OAuth2 flow or credential exchange is ever performed, and the allowed OAuth2 return URLs are never contacted. Only the default token vault exists; SetTokenVaultCMK stores its KMS configuration without contacting AWS KMS or encrypting any credential, and another tokenVaultId returns ResourceNotFoundException. Agent runtimes are stored configuration: no container image is pulled from Amazon ECR, no code is read from Amazon S3, no network, VPC, JWT authorizer or role is used and no agent is ever run, so InvokeAgentRuntime, StopRuntimeSession and every other data-plane operation of bedrock-agentcore are not served and no runtime session exists. CreateAgentRuntime stores version 1, a DEFAULT endpoint on it and a workload identity named after the runtime ID in the default directory; each UpdateAgentRuntime stores the next immutable version and moves DEFAULT to it, while other endpoints stay on their version until UpdateAgentRuntimeEndpoint moves them. Runtime IDs are the name, a hyphen and 10 random lower-case letters and digits; ARNs are runtime/\u003cid\u003e and runtime/\u003cid\u003e/runtime-endpoint/\u003cname\u003e. lifecycleConfiguration defaults to idleRuntimeSessionTimeout 900 and maxLifetime 28800, the documented 15 minutes and 8 hours. networkModeConfig is required for VPC and refused for PUBLIC; subnets and security groups are not checked against Amazon EC2. Text members may not contain U+0000. CREATING and UPDATING states of runtimes and endpoints become READY 2 seconds after the change, evaluated on read against the engine clock (the simulator's time); CREATE_FAILED, UPDATE_FAILED and failureReason are never produced. An endpoint's liveVersion is the version it served when its last change settled and targetVersion the one it moves to. UpdateAgentRuntime and DeleteAgentRuntime need the latest version READY, endpoint changes need the endpoint and the chosen version READY (ConflictException otherwise), an omitted agentRuntimeVersion means the latest version, DEFAULT cannot be created, deleted or pinned to an older version (ValidationException), and a deleted runtime or endpoint is removed at once while the answer reports DELETING. DeleteAgentRuntime removes every version, endpoint and the runtime's workload identity. Runtime names are unique per Region and endpoint names per runtime (ConflictException). Quotas from the AgentCore quotas page: 1000 agent runtimes per account (counted across Regions), 1000 versions per runtime and 10 endpoints per runtime, DEFAULT included, answer ServiceQuotaExceededException with HTTP 402. Lists default to 10 items (the simulator's choice; maxResults takes 1 to 100); ListAgentRuntimes returns the latest version of each runtime in creation order and ListAgentRuntimeVersions the newest version first. A clientToken repeated within 1 hour (the simulator's lifetime) with the same request returns the first answer and changes nothing; with other parameters it is ConflictException. Expired tokens are purged by the next accepted write with the same lifetime. IAM actions follow the service authorization reference: CreateAgentRuntime checks CreateAgentRuntime on the new runtime, CreateAgentRuntimeEndpoint on its DEFAULT endpoint, iam:PassRole on roleArn and TagResource when tags are given (PassCapacityProvider and iam:PassWorkloadIdentityTemplate apply to members the pinned model does not have); UpdateAgentRuntime checks iam:PassRole then UpdateAgentRuntime; DeleteAgentRuntime checks DeleteAgentRuntime, then DeleteAgentRuntimeEndpoint on each endpoint and DeleteWorkloadIdentity on the runtime's identity, read before the write and compared inside it (ConflictException if they changed); the endpoint Get, Update and Delete operations check their action on the runtime and on the endpoint ARN; CreateAgentRuntimeEndpoint checks the runtime and TagResource on the new endpoint when tagged; the three lists check \"*\". iam:PassedToService and other condition keys are not evaluated. A denial is AccessDeniedException with HTTP 403 whether or not the resource exists. Gateways and targets, memories, browsers, code interpreters, evaluations, policy engines, API key and OAuth2 credential providers return UnknownOperationException with HTTP 501.",
    "name": "Amazon Bedrock AgentCore Control"
   }
  ],
