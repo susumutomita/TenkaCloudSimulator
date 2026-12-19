@@ -28,7 +28,7 @@ AWS IAM Identity Center は、インスタンス、許可セット、アカウ�
 
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
-Amazon WorkSpaces Thin Client は、チームごとの SQLite に環境を保存し、作成時にローカルのアクティベーションコードを発行する。デバイスは物理的な Thin Client 端末のアクティベートでのみ登録されるため、デバイスとソフトウェアセットの操作は HTTP 501 で拒否する。[環境の仕様](../aws-workspaces-thin-client.md)
+Amazon WorkSpaces Thin Client は、チームごとの SQLite に環境を保存し、作成時にローカルのアクティベーションコードを発行する。旧版が東京リージョンに保存した環境は一覧・参照・削除できる。デバイスは物理的な Thin Client 端末のアクティベートでのみ登録されるため、デバイスとソフトウェアセットの操作は HTTP 501 で拒否する。[環境の仕様](../aws-workspaces-thin-client.md)
 
 AWS Resource Access Manager は、シミュレーターのアカウントが所有するリソース共有に、12 桁のアカウント ID のプリンシパルを関連付ける。新しいプリンシパルごとに保留中の招待を 1 件作り、承諾と拒否はそのアカウント宛ての招待にだけ働く。リソース ARN、権限、組織のプリンシパルは拒否し、実際には何も共有しない。共有の削除はプリンシパルと招待を同じトランザクションで消す。[仕様と制限](../aws-resource-access-manager.md)
 

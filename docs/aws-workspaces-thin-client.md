@@ -40,7 +40,7 @@ DeleteEnvironment would answer `ConflictException` for an environment with regis
 
 ## Regions and limits
 
-The service answers only in the Regions of the pinned botocore endpoint data (ap-south-1, ca-central-1, eu-central-1, eu-west-1, eu-west-2, us-east-1 and us-west-2). Of the simulator's Regions, that is us-east-1, us-west-2 and eu-west-1. Requests signed for ap-northeast-1 answer HTTP 400 `ValidationException` naming the Region. Each Region keeps its own environments and client tokens. The limit of 50 environments per Region is a simulator choice, not a documented quota (unverified). It answers `ServiceQuotaExceededException`.
+The service answers only in the Regions of the pinned botocore endpoint data (ap-south-1, ca-central-1, eu-central-1, eu-west-1, eu-west-2, us-east-1 and us-west-2). Of the simulator's Regions, that is us-east-1, us-west-2 and eu-west-1. In ap-northeast-1, callers can still list, read and delete environments saved by earlier versions. An empty list and other operations return HTTP 400 `ValidationException` naming the Region. Each Region keeps its own environments and client tokens. The limit of 50 environments per Region is a simulator choice, not a documented quota (unverified). It answers `ServiceQuotaExceededException`.
 
 SDK clients must disable host-prefix injection (botocore `inject_host_prefix=False`), because the official `api.` host prefix cannot address the loopback endpoint.
 

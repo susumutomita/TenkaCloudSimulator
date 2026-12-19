@@ -640,3 +640,49 @@ func TestThinClientReservedTagPrefix(t *testing.T) {
 		t.Fatalf("aws:old is still stored: %s", l.raw)
 	}
 }
+
+func TestThinClientReplayAuthorizesStoredEnvironment(t *testing.T) {
+	h := newTCHarness(t)
+	input := map[string]any{"name": "tagged", "clientToken": "tagged-token", "tags": map[string]any{"key": "value"}}
+	env := h.mustCreate(input)
+	arn := env["arn"].(string)
+	h.decisions["thinclient:TagResource "+arn] = "explicitDeny"
+	before := h.state()
+	if r := h.create("us-east-1", input); r.status != 403 || before != h.state() {
+		t.Fatalf("denied replay: %d %s", r.status, r.raw)
+	}
+	delete(h.decisions, "thinclient:TagResource "+arn)
+	h.decisions["thinclient:TagResource"] = "implicitDeny"
+	h.decisions["thinclient:TagResource "+arn] = "allowed"
+	if r := h.create("us-east-1", input); r.status != 201 || before != h.state() {
+		t.Fatalf("allowed replay: %d %s", r.status, r.raw)
+	}
+}
+
+func TestThinClientLegacyRegionCleanupPreservesEFSToken(t *testing.T) {
+	h := newTCHarness(t)
+	inject(t, h.db, "INSERT INTO aws_catalog_idempotency VALUES('efs','us-east-1','CreateFileSystem','legacy','f','a',1)")
+	env := h.mustCreate(map[string]any{"name": "legacy", "clientToken": "saved"})
+	id := env["id"].(string)
+	inject(t, h.db, "UPDATE aws_catalog_resources SET region='ap-northeast-1', arn=replace(arn,'us-east-1','ap-northeast-1'), document=replace(document,'us-east-1','ap-northeast-1') WHERE service='workspaces-thin-client'")
+	h.start()
+	const region = "ap-northeast-1"
+	if r := h.call(region, "GET", "/environments", nil); r.status != 200 || len(r.body["environments"].([]any)) != 1 {
+		t.Fatalf("legacy list: %d %s", r.status, r.raw)
+	}
+	if r := h.call(region, "GET", "/environments/"+id, nil); r.status != 200 {
+		t.Fatalf("legacy read: %d %s", r.status, r.raw)
+	}
+	if r := h.create(region, map[string]any{"name": "new"}); r.status != 400 {
+		t.Fatalf("legacy create: %d %s", r.status, r.raw)
+	}
+	for range 2 {
+		if r := h.call(region, "DELETE", "/environments/"+id+"?clientToken=cleanup", nil); r.status != 204 {
+			t.Fatalf("legacy delete: %d %s", r.status, r.raw)
+		}
+	}
+	var count int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_idempotency WHERE service='efs' AND token='legacy'").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("legacy EFS token count %d: %v", count, err)
+	}
+}

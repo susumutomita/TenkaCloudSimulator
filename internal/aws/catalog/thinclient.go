@@ -145,6 +145,19 @@ func (q *request) thinClientTagAuthorization(arn string) error {
 	return nil
 }
 
+// An older simulator could create environments without a regional endpoint.
+// Keep them discoverable for cleanup, with the same authorization as a normal list.
+func thinClientList(q *request) (map[string]any, error) {
+	out, err := q.list()
+	if err == nil && !thinClientRegions[q.region] {
+		items, _ := out["environments"].([]any)
+		if len(items) == 0 {
+			return nil, invalid("Amazon WorkSpaces Thin Client has no endpoint in %s.", q.region)
+		}
+	}
+	return out, err
+}
+
 // thinClientDelete deletes an environment and records its client token, so a
 // retry of a delete that succeeded answers success again instead of
 // ResourceNotFoundException. The token is checked before the row is read.
@@ -186,7 +199,7 @@ func thinClientDelete(q *request) (map[string]any, error) {
 		if token == "" {
 			return nil
 		}
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND created<=?", thinClientModel, q.region, q.op.Name, q.now().Unix()-idempotencyLifetime); err != nil {
 			return err
 		}
 		var rows int
