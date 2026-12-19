@@ -142,8 +142,183 @@
   {
    "op": "start_query_execution",
    "args": {
-    "QueryString": "SELECT 1",
+    "QueryString": "SELECT product, quantity FROM SimulatorLocal.demo.sales WHERE region = 'tokyo' AND quantity >= 2 ORDER BY quantity DESC",
     "WorkGroup": "fixture-analysts"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "create_work_group",
+   "args": {
+    "Name": "fixture-managed",
+    "Configuration": {
+     "ManagedQueryResultsConfiguration": {
+      "Enabled": true
+     }
+    }
+   }
+  },
+  {
+   "op": "start_query_execution",
+   "args": {
+    "QueryString": "SHOW TABLES",
+    "WorkGroup": "fixture-managed"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "start_query_execution",
+   "args": {
+    "QueryString": "SELECT product, quantity FROM SimulatorLocal.demo.sales WHERE region = 'tokyo' AND quantity >= 2 ORDER BY quantity DESC",
+    "WorkGroup": "fixture-managed",
+    "ClientRequestToken": "fixture-athena-idempotency-token-0001"
+   },
+   "save": {
+    "query": "QueryExecutionId"
+   }
+  },
+  {
+   "op": "start_query_execution",
+   "args": {
+    "QueryString": "SELECT product, quantity FROM SimulatorLocal.demo.sales WHERE region = 'tokyo' AND quantity >= 2 ORDER BY quantity DESC",
+    "WorkGroup": "fixture-managed",
+    "ClientRequestToken": "fixture-athena-idempotency-token-0001"
+   },
+   "expect": {
+    "QueryExecutionId": "${query}"
+   }
+  },
+  {
+   "op": "get_query_execution",
+   "args": {
+    "QueryExecutionId": "${query}"
+   },
+   "until": {
+    "QueryExecution.Status.State": "SUCCEEDED"
+   },
+   "expect": {
+    "QueryExecution.WorkGroup": "fixture-managed",
+    "QueryExecution.StatementType": "DML",
+    "QueryExecution.ManagedQueryResultsConfiguration.Enabled": true
+   }
+  },
+  {
+   "op": "get_query_results",
+   "args": {
+    "QueryExecutionId": "${query}",
+    "MaxResults": 3
+   },
+   "save": {
+    "page": "NextToken"
+   },
+   "expect": {
+    "ResultSet.Rows#count": 3,
+    "ResultSet.Rows[0].Data[0].VarCharValue": "product",
+    "ResultSet.Rows[1].Data[0].VarCharValue": "mouse",
+    "ResultSet.Rows[1].Data[1].VarCharValue": "7",
+    "ResultSet.Rows[2].Data[0].VarCharValue": "keyboard",
+    "ResultSet.ResultSetMetadata.ColumnInfo[1].Type": "integer"
+   }
+  },
+  {
+   "op": "get_query_results",
+   "args": {
+    "QueryExecutionId": "${query}",
+    "NextToken": "${page}"
+   },
+   "expect": {
+    "ResultSet.Rows#count": 1,
+    "ResultSet.Rows[0].Data[0].VarCharValue": "monitor",
+    "ResultSet.Rows[0].Data[1].VarCharValue": "2"
+   }
+  },
+  {
+   "op": "start_query_execution",
+   "args": {
+    "QueryString": "SELECT order_id FROM sales WHERE quantity > 8",
+    "WorkGroup": "fixture-managed",
+    "QueryExecutionContext": {
+     "Catalog": "SimulatorLocal",
+     "Database": "demo"
+    }
+   },
+   "save": {
+    "stopped": "QueryExecutionId"
+   }
+  },
+  {
+   "op": "stop_query_execution",
+   "args": {
+    "QueryExecutionId": "${stopped}"
+   }
+  },
+  {
+   "op": "get_query_execution",
+   "args": {
+    "QueryExecutionId": "${stopped}"
+   },
+   "expect": {
+    "QueryExecution.Status.State": "CANCELLED"
+   }
+  },
+  {
+   "op": "get_query_results",
+   "args": {
+    "QueryExecutionId": "${stopped}"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "start_query_execution",
+   "args": {
+    "QueryString": "SELECT order_id FROM SimulatorLocal.demo.orders",
+    "WorkGroup": "fixture-managed"
+   },
+   "save": {
+    "failed": "QueryExecutionId"
+   }
+  },
+  {
+   "op": "get_query_execution",
+   "args": {
+    "QueryExecutionId": "${failed}"
+   },
+   "until": {
+    "QueryExecution.Status.State": "FAILED"
+   },
+   "expect": {
+    "QueryExecution.Status.AthenaError.ErrorType": 1110,
+    "QueryExecution.Status.AthenaError.ErrorCategory": 2
+   }
+  },
+  {
+   "op": "list_query_executions",
+   "args": {
+    "WorkGroup": "fixture-managed"
+   },
+   "expect": {
+    "QueryExecutionIds#count": 3,
+    "QueryExecutionIds[0]": "${failed}",
+    "QueryExecutionIds[2]": "${query}"
+   }
+  },
+  {
+   "op": "delete_work_group",
+   "args": {
+    "WorkGroup": "fixture-managed"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "batch_get_query_execution",
+   "args": {
+    "QueryExecutionIds": [
+     "${query}"
+    ]
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -170,6 +345,14 @@
    "expect": {
     "DataCatalogsSummary#count": 0
    }
+  },
+  {
+   "op": "list_query_executions",
+   "args": {
+    "WorkGroup": "fixture-managed"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
   }
  ],
  "after_restart": [
@@ -191,6 +374,43 @@
    "expect": {
     "DataCatalog.Description": "Updated catalog"
    }
+  },
+  {
+   "op": "get_query_execution",
+   "args": {
+    "QueryExecutionId": "${query}"
+   },
+   "expect": {
+    "QueryExecution.Status.State": "SUCCEEDED"
+   }
+  },
+  {
+   "op": "get_query_execution",
+   "args": {
+    "QueryExecutionId": "${stopped}"
+   },
+   "expect": {
+    "QueryExecution.Status.State": "CANCELLED"
+   }
+  },
+  {
+   "op": "get_query_results",
+   "args": {
+    "QueryExecutionId": "${query}"
+   },
+   "expect": {
+    "ResultSet.Rows#count": 4,
+    "ResultSet.Rows[3].Data[0].VarCharValue": "monitor"
+   }
+  },
+  {
+   "op": "list_query_executions",
+   "args": {
+    "WorkGroup": "fixture-managed"
+   },
+   "expect": {
+    "QueryExecutionIds#count": 3
+   }
   }
  ],
  "cleanup": [
@@ -200,6 +420,21 @@
     "WorkGroup": "fixture-analysts",
     "RecursiveDeleteOption": true
    }
+  },
+  {
+   "op": "delete_work_group",
+   "args": {
+    "WorkGroup": "fixture-managed",
+    "RecursiveDeleteOption": true
+   }
+  },
+  {
+   "op": "get_query_execution",
+   "args": {
+    "QueryExecutionId": "${query}"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
   },
   {
    "op": "delete_data_catalog",

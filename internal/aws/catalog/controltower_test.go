@@ -953,12 +953,29 @@ func TestControlTowerParameterLimitsAndExactDocumentNumbers(t *testing.T) {
 	arn := str(r.body["arn"])
 	expect(t, f.ct("update-enabled-control", map[string]any{"enabledControlIdentifier": arn, "parameters": params(ctMaxParameters + 1)}), 400, "ValidationException")
 	// A document number keeps its exact text, beyond float64 precision.
-	req := httptest.NewRequest("POST", "/update-enabled-control", strings.NewReader(`{"enabledControlIdentifier":"`+arn+`","parameters":[{"key":"P0","value":12345678901234567890},{"key":"P1","value":{"n":0.1000000000000000055511151231257827}}]}`))
-	sign(req, "controltower", "us-east-1")
-	expect(t, f.do(req), 200, "")
+	update := func(parameters string) reply {
+		req := httptest.NewRequest("POST", "/update-enabled-control", strings.NewReader(`{"enabledControlIdentifier":"`+arn+`","parameters":`+parameters+`}`))
+		sign(req, "controltower", "us-east-1")
+		return f.do(req)
+	}
+	expect(t, update(`[{"key":"P0","value":12345678901234567890},{"key":"P1","value":{"n":0.1000000000000000055511151231257827,"m":1.50,"tiny":1e-400}}]`), 200, "")
 	r = f.ct("get-enabled-control", map[string]any{"enabledControlIdentifier": arn})
-	if !strings.Contains(r.raw, `"value":12345678901234567890`) || !strings.Contains(r.raw, `"n":0.1000000000000000055511151231257827`) {
-		t.Fatalf("document numbers changed: %s", r.raw)
+	for _, kept := range []string{`"value":12345678901234567890`, `"n":0.1000000000000000055511151231257827`, `"m":1.50`, `"tiny":1e-400`} {
+		if !strings.Contains(r.raw, kept) {
+			t.Fatalf("document number %s changed: %s", kept, r.raw)
+		}
+	}
+	// A number beyond the range of a double is refused, at any depth, and
+	// changes nothing.
+	before = f.ctCounts()
+	for _, parameters := range []string{`[{"key":"P0","value":1e400}]`, `[{"key":"P0","value":{"n":[-1E+309]}}]`} {
+		expect(t, update(parameters), 400, "ValidationException")
+	}
+	if f.ctCounts() != before {
+		t.Fatal("a refused document number changed state")
+	}
+	if again := f.ct("get-enabled-control", map[string]any{"enabledControlIdentifier": arn}); again.raw != r.raw {
+		t.Fatalf("a refused document number changed the control: %s", again.raw)
 	}
 	ctRestart(t, f.harness, "")
 	r = f.ct("get-enabled-control", map[string]any{"enabledControlIdentifier": arn})
