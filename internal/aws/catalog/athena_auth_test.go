@@ -33,10 +33,25 @@ func TestAthenaEveryQueryOperationIsAuthorizedOnItsWorkGroup(t *testing.T) {
 		// Denied on this workgroup only.
 		before := athenaStored(t, h.db)
 		h.policy.deny["athena:"+op+" "+athenaTestWG+"wg"] = true
+		h.policy.calls = nil
 		denied := h.athena(op, input)
-		expect(t, denied, 403, "AccessDeniedException")
-		if denied.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
-			t.Fatalf("%s decision header %q", op, denied.header.Get("X-Simulator-IAM-Decision"))
+		if _, byGroup := input["WorkGroup"]; byGroup {
+			expect(t, denied, 403, "AccessDeniedException")
+			if denied.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
+				t.Fatalf("%s decision header %q", op, denied.header.Get("X-Simulator-IAM-Decision"))
+			}
+		} else {
+			expect(t, denied, 400, "InvalidRequestException")
+			deniedChecks := len(h.policy.calls)
+			h.policy.calls = nil
+			unknown := h.athena(op, map[string]any{"QueryExecutionId": missing})
+			if deniedChecks != len(h.policy.calls) {
+				t.Fatalf("%s IAM checks: denied %d, missing %d", op, deniedChecks, len(h.policy.calls))
+			}
+			expect(t, unknown, 400, "InvalidRequestException")
+			if denied.header.Get("X-Simulator-IAM-Decision") != unknown.header.Get("X-Simulator-IAM-Decision") {
+				t.Fatalf("%s exposed the denied execution through its decision header", op)
+			}
 		}
 		if after := athenaStored(t, h.db); after != before {
 			t.Fatalf("a denied %s changed the store", op)
@@ -67,7 +82,7 @@ func TestAthenaEveryQueryOperationIsAuthorizedOnItsWorkGroup(t *testing.T) {
 	for _, op := range []string{"GetQueryExecution", "StopQueryExecution", "GetQueryResults"} {
 		h.policy.calls = nil
 		expect(t, h.athena(op, map[string]any{"QueryExecutionId": missing}), 400, "InvalidRequestException")
-		if want := []string{"simulator-admin athena:" + op + " " + athenaTestWG + "*"}; !reflect.DeepEqual(h.policy.calls, want) {
+		if want := []string{"simulator-admin athena:" + op + " " + athenaTestWG + missing, "simulator-admin athena:" + op + " " + athenaTestWG + "*"}; !reflect.DeepEqual(h.policy.calls, want) {
 			t.Fatalf("%s decisions for a missing execution %v", op, h.policy.calls)
 		}
 		h.policy.deny["athena:"+op+" "+athenaTestWG+"*"] = true
@@ -166,4 +181,18 @@ func TestAthenaStartAnswersNotFoundWhenTheWorkGroupLeavesDuringAuthorization(t *
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_athena_executions").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("executions %d %v", n, err)
 	}
+}
+
+func TestAthenaStopPreservesResultsWhenExecutionFinishesDuringAuthorization(t *testing.T) {
+	var h *harness
+	h = athenaDecisions(t, func(action, resource string) string {
+		if action == "athena:StopQueryExecution" {
+			h.wait(time.Minute)
+		}
+		return "allowed"
+	})
+	h.athenaGroup("us-east-1", "wg")
+	id := h.athenaStarted("wg", athenaTestSQL)
+	expect(t, h.athena("StopQueryExecution", map[string]any{"QueryExecutionId": id}), 200, "")
+	expect(t, h.athena("GetQueryResults", map[string]any{"QueryExecutionId": id}), 200, "")
 }

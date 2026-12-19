@@ -1095,3 +1095,22 @@ func TestAthenaWorkGroupsAreLimitedToTheDocumentedQuotaPerRegion(t *testing.T) {
 	expect(t, h.athena("CreateWorkGroup", map[string]any{"Name": "one-too-many"}), 400, "InvalidRequestException")
 	expect(t, h.athenaIn("ap-northeast-1", "CreateWorkGroup", map[string]any{"Name": "one-too-many"}), 200, "")
 }
+
+func TestAthenaReplayAfterWorkGroupDisabled(t *testing.T) {
+	h := newAthenaLab(t)
+	h.athenaGroup("us-east-1", "wg")
+	start := func() reply {
+		return h.athena("StartQueryExecution", map[string]any{
+			"WorkGroup": "wg", "QueryString": athenaTestSQL, "ClientRequestToken": strings.Repeat("t", 32),
+		})
+	}
+	first := start()
+	expect(t, first, 200, "")
+	expect(t, h.athena("UpdateWorkGroup", map[string]any{"WorkGroup": "wg", "State": "DISABLED"}), 200, "")
+	before := athenaStored(t, h.db)
+	replay := start()
+	expect(t, replay, 200, "")
+	if replay.body["QueryExecutionId"] != first.body["QueryExecutionId"] || athenaStored(t, h.db) != before {
+		t.Fatal("replay must return the original ID without changing the store")
+	}
+}

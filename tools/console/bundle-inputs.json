@@ -38014,12 +38014,12 @@
       "format": "esm"
     },
     "src/athena-queries.mjs": {
-      "bytes": 8303,
+      "bytes": 8583,
       "imports": [],
       "format": "esm"
     },
     "src/athena-queries.jsx": {
-      "bytes": 6520,
+      "bytes": 6647,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -40890,7 +40890,7 @@
       "format": "esm"
     },
     "src/incident-manager.jsx": {
-      "bytes": 10488,
+      "bytes": 10532,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44921,17 +44921,27 @@
       "format": "esm"
     },
     "src/acm-certificate.mjs": {
-      "bytes": 3778,
+      "bytes": 5908,
       "imports": [],
       "format": "esm"
     },
     "src/acm-certificate.jsx": {
-      "bytes": 5484,
+      "bytes": 8162,
       "imports": [
         {
           "path": "node_modules/react/index.js",
           "kind": "import-statement",
           "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
         },
         {
           "path": "node_modules/@cloudscape-design/components/alert/index.js",
@@ -45769,7 +45779,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 105441,
+      "bytes": 105556,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -51711,7 +51721,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 69393
+          "bytesInOutput": 69463
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -51756,10 +51766,10 @@
           "bytesInOutput": 6378
         },
         "src/athena-queries.jsx": {
-          "bytesInOutput": 5631
+          "bytesInOutput": 5794
         },
         "src/athena-queries.mjs": {
-          "bytesInOutput": 4247
+          "bytesInOutput": 4375
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4536
@@ -51987,7 +51997,7 @@
           "bytesInOutput": 2619
         },
         "src/incident-manager.jsx": {
-          "bytesInOutput": 8237
+          "bytesInOutput": 8300
         },
         "src/incident-manager.mjs": {
           "bytesInOutput": 3331
@@ -52320,10 +52330,10 @@
           "bytesInOutput": 1811
         },
         "src/acm-certificate.jsx": {
-          "bytesInOutput": 4717
+          "bytesInOutput": 7039
         },
         "src/acm-certificate.mjs": {
-          "bytesInOutput": 1714
+          "bytesInOutput": 2854
         },
         "src/appflow-runs.jsx": {
           "bytesInOutput": 2661
@@ -52494,7 +52504,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4307119
+      "bytes": 4311005
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

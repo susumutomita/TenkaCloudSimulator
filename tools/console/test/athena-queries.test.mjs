@@ -233,3 +233,23 @@ test('an invalid workgroup name is refused without a request, and dispose aborts
   await loading;
   assert.deepEqual(queries.snapshot().list.items, []);
 });
+
+test('list IDs and completed execution metadata survive separate detail and result failures', async () => {
+  const api = fakeAPI((operation, input) => {
+    if (operation === 'ListQueryExecutions') return reply(200, {QueryExecutionIds: ['restricted', 'expired']});
+    if (operation === 'GetQueryResults') return reply(400, {Message: 'expired results'});
+    if (input.QueryExecutionId === 'restricted') return reply(403, {Message: 'access denied'});
+    return reply(200, execution('expired', 'SUCCEEDED'));
+  });
+  const queries = createQueries({request: api.request, region: 'us-east-1'});
+  await queries.showGroup('wg');
+  const {items} = queries.snapshot().list;
+  assert.deepEqual(items.map(item => item.id), ['restricted', 'expired']);
+  assert.equal(items[0].error, 'access denied');
+  assert.equal(items[1].state, 'SUCCEEDED');
+  await queries.open('expired');
+  const {detail} = queries.snapshot();
+  assert.equal(detail.execution.state, 'SUCCEEDED');
+  assert.equal(detail.table, null);
+  assert.equal(detail.error, 'expired results');
+});

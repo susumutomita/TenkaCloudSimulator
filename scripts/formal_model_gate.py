@@ -8933,6 +8933,9 @@ REQUIRED_SOURCE_SCOPES['IncidentManagerRecords'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/openapi.go',
+    'test/e2e/ssm_incidents_workflow.py',
+    'test/e2e/ssm_incidents_console.cjs',
 }
 
 BASE_MODELS.add('ShieldProtectionGroups')
@@ -8997,6 +9000,10 @@ BASE_INVARIANTS['ACMCertificates'] = {
     'ExportOnlyPrivate',
     'DeleteRemovesKey',
     'RefusalFrame',
+    'RenewOnlyExported',
+    'RevokeOnlyExported',
+    'NoRenewAfterRevoke',
+    'ExportNeverRevoked',
 }
 REQUIRED_MUTANTS['ACMCertificates'] = {
     'IssueWithoutActiveAuthority',
@@ -9015,6 +9022,11 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
     'RequestAfterExplicitDeny',
     'ImportOnImplicitDeny',
     'DeleteAfterStorageFailure',
+    'RenewWithoutExport',
+    'RevokeWithoutExport',
+    'RenewFromInactiveAuthority',
+    'RenewRevokedCertificate',
+    'ExportRevokedCertificate',
 }
 REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/acm_certificates.go',
