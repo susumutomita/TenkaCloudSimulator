@@ -44,7 +44,7 @@
  {
   "model": "appconfig",
   "official": 45,
-  "operations": 23,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "AWS AppConfig"
  },
@@ -177,7 +177,7 @@
  {
   "model": "braket",
   "official": 17,
-  "operations": 7,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Braket"
  },
@@ -226,7 +226,7 @@
  {
   "model": "cleanrooms",
   "official": 87,
-  "operations": 13,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS Clean Rooms"
  },
@@ -310,7 +310,7 @@
  {
   "model": "codeguruprofiler",
   "official": 23,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon CodeGuru Profiler"
  },
@@ -352,7 +352,7 @@
  {
   "model": "connect",
   "official": 341,
-  "operations": 30,
+  "operations": 41,
   "protocol": "rest-json",
   "title": "Amazon Connect"
  },
@@ -457,7 +457,7 @@
  {
   "model": "dms",
   "official": 119,
-  "operations": 20,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS Database Migration Service"
  },
@@ -583,7 +583,7 @@
  {
   "model": "forecast",
   "official": 63,
-  "operations": 11,
+  "operations": 16,
   "protocol": "json",
   "title": "Amazon Forecast"
  },
@@ -695,9 +695,16 @@
  {
   "model": "iot",
   "official": 272,
-  "operations": 27,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "AWS IoT"
+ },
+ {
+  "model": "iot-jobs-data",
+  "official": 5,
+  "operations": 4,
+  "protocol": "rest-json",
+  "title": "AWS IoT Jobs data plane"
  },
  {
   "model": "iotfleetwise",
@@ -716,7 +723,7 @@
  {
   "model": "iottwinmaker",
   "official": 40,
-  "operations": 13,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "AWS IoT TwinMaker"
  },
@@ -758,7 +765,7 @@
  {
   "model": "kendra",
   "official": 66,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Kendra"
  },
@@ -807,9 +814,16 @@
  {
   "model": "lexv2-models",
   "official": 102,
-  "operations": 13,
+  "operations": 38,
   "protocol": "rest-json",
   "title": "Amazon Lex Model Building V2"
+ },
+ {
+  "model": "lexv2-runtime",
+  "official": 6,
+  "operations": 3,
+  "protocol": "rest-json",
+  "title": "Amazon Lex Runtime V2"
  },
  {
   "model": "license-manager",
@@ -828,7 +842,7 @@
  {
   "model": "location",
   "official": 60,
-  "operations": 28,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "Amazon Location Service"
  },
@@ -952,6 +966,13 @@
   "title": "Amazon Managed Workflows for Apache Airflow"
  },
  {
+  "model": "neptune-graph",
+  "official": 34,
+  "operations": 18,
+  "protocol": "rest-json",
+  "title": "Amazon Neptune Analytics"
+ },
+ {
   "model": "network-firewall",
   "official": 79,
   "operations": 18,
@@ -989,7 +1010,7 @@
  {
   "model": "opensearch",
   "official": 82,
-  "operations": 4,
+  "operations": 8,
   "protocol": "rest-json",
   "title": "Amazon OpenSearch Service"
  },
@@ -1003,7 +1024,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 16,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },
@@ -1031,14 +1052,21 @@
  {
   "model": "personalize",
   "official": 71,
-  "operations": 20,
+  "operations": 35,
   "protocol": "json",
   "title": "Amazon Personalize"
  },
  {
+  "model": "personalize-runtime",
+  "official": 3,
+  "operations": 1,
+  "protocol": "rest-json",
+  "title": "Amazon Personalize Runtime"
+ },
+ {
   "model": "pinpoint",
   "official": 122,
-  "operations": 3,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "Amazon Pinpoint"
  },
@@ -1087,7 +1115,7 @@
  {
   "model": "rds",
   "official": 163,
-  "operations": 24,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon Relational Database Service"
  },
@@ -1185,7 +1213,7 @@
  {
   "model": "securitylake",
   "official": 31,
-  "operations": 4,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Security Lake"
  },
@@ -1269,7 +1297,7 @@
  {
   "model": "storagegateway",
   "official": 96,
-  "operations": 6,
+  "operations": 27,
   "protocol": "json",
   "title": "AWS Storage Gateway"
  },

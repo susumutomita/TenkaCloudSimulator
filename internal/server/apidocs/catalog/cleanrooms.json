@@ -1,6 +1,256 @@
 {
  "components": {
   "schemas": {
+   "AggregateColumn": {
+    "additionalProperties": false,
+    "properties": {
+     "columnNames": {
+      "items": {
+       "maxLength": 127,
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "function": {
+      "enum": [
+       "SUM",
+       "SUM_DISTINCT",
+       "COUNT",
+       "COUNT_DISTINCT",
+       "AVG"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "columnNames",
+     "function"
+    ],
+    "type": "object"
+   },
+   "AggregationConstraint": {
+    "additionalProperties": false,
+    "properties": {
+     "columnName": {
+      "maxLength": 127,
+      "minLength": 1,
+      "type": "string"
+     },
+     "minimum": {
+      "maximum": 100000,
+      "minimum": 2,
+      "type": "integer"
+     },
+     "type": {
+      "enum": [
+       "COUNT_DISTINCT"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "columnName",
+     "minimum",
+     "type"
+    ],
+    "type": "object"
+   },
+   "AnalysisRuleAggregation": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalAnalyses": {
+      "enum": [
+       "ALLOWED",
+       "REQUIRED",
+       "NOT_ALLOWED"
+      ],
+      "type": "string"
+     },
+     "aggregateColumns": {
+      "items": {
+       "$ref": "#/components/schemas/AggregateColumn"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "allowedJoinOperators": {
+      "items": {
+       "enum": [
+        "OR",
+        "AND"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "dimensionColumns": {
+      "items": {
+       "maxLength": 127,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "joinColumns": {
+      "items": {
+       "maxLength": 127,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "joinRequired": {
+      "enum": [
+       "QUERY_RUNNER"
+      ],
+      "type": "string"
+     },
+     "outputConstraints": {
+      "items": {
+       "$ref": "#/components/schemas/AggregationConstraint"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "scalarFunctions": {
+      "items": {
+       "enum": [
+        "ABS",
+        "CAST",
+        "CEILING",
+        "COALESCE",
+        "CONVERT",
+        "CURRENT_DATE",
+        "DATEADD",
+        "EXTRACT",
+        "FLOOR",
+        "GETDATE",
+        "LN",
+        "LOG",
+        "LOWER",
+        "ROUND",
+        "RTRIM",
+        "SQRT",
+        "SUBSTRING",
+        "TO_CHAR",
+        "TO_DATE",
+        "TO_NUMBER",
+        "TO_TIMESTAMP",
+        "TRIM",
+        "TRUNC",
+        "UPPER"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "aggregateColumns",
+     "joinColumns",
+     "dimensionColumns",
+     "scalarFunctions",
+     "outputConstraints"
+    ],
+    "type": "object"
+   },
+   "AnalysisRuleCustom": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalAnalyses": {
+      "enum": [
+       "ALLOWED",
+       "REQUIRED",
+       "NOT_ALLOWED"
+      ],
+      "type": "string"
+     },
+     "allowedAnalyses": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 0,
+       "type": "string"
+      },
+      "minItems": 0,
+      "type": "array"
+     },
+     "allowedAnalysisProviders": {
+      "items": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      },
+      "minItems": 0,
+      "type": "array"
+     },
+     "differentialPrivacy": {
+      "$ref": "#/components/schemas/DifferentialPrivacyConfiguration"
+     },
+     "disallowedOutputColumns": {
+      "items": {
+       "maxLength": 127,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "allowedAnalyses"
+    ],
+    "type": "object"
+   },
+   "AnalysisRuleList": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalAnalyses": {
+      "enum": [
+       "ALLOWED",
+       "REQUIRED",
+       "NOT_ALLOWED"
+      ],
+      "type": "string"
+     },
+     "allowedJoinOperators": {
+      "items": {
+       "enum": [
+        "OR",
+        "AND"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "joinColumns": {
+      "items": {
+       "maxLength": 127,
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "listColumns": {
+      "items": {
+       "maxLength": 127,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "joinColumns",
+     "listColumns"
+    ],
+    "type": "object"
+   },
    "AthenaTableReference": {
     "additionalProperties": false,
     "properties": {
@@ -67,6 +317,18 @@
      "workGroup",
      "databaseName",
      "tableName"
+    ],
+    "type": "object"
+   },
+   "BilledResourceUtilization": {
+    "additionalProperties": false,
+    "properties": {
+     "units": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "units"
     ],
     "type": "object"
    },
@@ -305,6 +567,28 @@
     ],
     "type": "object"
    },
+   "ComputeConfiguration": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "worker": {
+      "$ref": "#/components/schemas/WorkerComputeConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "ConfigurationDetails": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "directAnalysisConfigurationDetails": {
+      "$ref": "#/components/schemas/DirectAnalysisConfigurationDetails"
+     }
+    },
+    "type": "object"
+   },
    "ConfiguredTable": {
     "additionalProperties": false,
     "properties": {
@@ -394,6 +678,242 @@
      "analysisRuleTypes",
      "analysisMethod",
      "allowedColumns"
+    ],
+    "type": "object"
+   },
+   "ConfiguredTableAnalysisRule": {
+    "additionalProperties": false,
+    "properties": {
+     "configuredTableArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "configuredTableId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "policy": {
+      "$ref": "#/components/schemas/ConfiguredTableAnalysisRulePolicy"
+     },
+     "type": {
+      "enum": [
+       "AGGREGATION",
+       "LIST",
+       "CUSTOM"
+      ],
+      "type": "string"
+     },
+     "updateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "configuredTableId",
+     "configuredTableArn",
+     "policy",
+     "type",
+     "createTime",
+     "updateTime"
+    ],
+    "type": "object"
+   },
+   "ConfiguredTableAnalysisRulePolicy": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "v1": {
+      "$ref": "#/components/schemas/ConfiguredTableAnalysisRulePolicyV1"
+     }
+    },
+    "type": "object"
+   },
+   "ConfiguredTableAnalysisRulePolicyV1": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "aggregation": {
+      "$ref": "#/components/schemas/AnalysisRuleAggregation"
+     },
+     "custom": {
+      "$ref": "#/components/schemas/AnalysisRuleCustom"
+     },
+     "list": {
+      "$ref": "#/components/schemas/AnalysisRuleList"
+     }
+    },
+    "type": "object"
+   },
+   "ConfiguredTableAssociation": {
+    "additionalProperties": false,
+    "properties": {
+     "analysisRuleTypes": {
+      "items": {
+       "enum": [
+        "AGGREGATION",
+        "LIST",
+        "CUSTOM"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "arn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "configuredTableArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "configuredTableId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "membershipArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "membershipId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "roleArn": {
+      "maxLength": 512,
+      "minLength": 32,
+      "type": "string"
+     },
+     "updateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "arn",
+     "id",
+     "configuredTableId",
+     "configuredTableArn",
+     "membershipId",
+     "membershipArn",
+     "roleArn",
+     "name",
+     "createTime",
+     "updateTime"
+    ],
+    "type": "object"
+   },
+   "ConfiguredTableAssociationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "analysisRuleTypes": {
+      "items": {
+       "enum": [
+        "AGGREGATION",
+        "LIST",
+        "CUSTOM"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "arn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "configuredTableId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "membershipArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "membershipId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "updateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "configuredTableId",
+     "membershipId",
+     "membershipArn",
+     "name",
+     "createTime",
+     "updateTime",
+     "id",
+     "arn"
     ],
     "type": "object"
    },
@@ -492,6 +1012,101 @@
      "allowJoinsOnColumnsWithDifferentNames",
      "preserveNulls"
     ],
+    "type": "object"
+   },
+   "DifferentialPrivacyColumn": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "DifferentialPrivacyConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "columns": {
+      "items": {
+       "$ref": "#/components/schemas/DifferentialPrivacyColumn"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "columns"
+    ],
+    "type": "object"
+   },
+   "DifferentialPrivacyParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "sensitivityParameters": {
+      "items": {
+       "$ref": "#/components/schemas/DifferentialPrivacySensitivityParameters"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "sensitivityParameters"
+    ],
+    "type": "object"
+   },
+   "DifferentialPrivacySensitivityParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "aggregationExpression": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "aggregationType": {
+      "enum": [
+       "AVG",
+       "COUNT",
+       "COUNT_DISTINCT",
+       "SUM",
+       "STDDEV"
+      ],
+      "type": "string"
+     },
+     "maxColumnValue": {
+      "type": "number"
+     },
+     "minColumnValue": {
+      "type": "number"
+     },
+     "userContributionLimit": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "aggregationType",
+     "aggregationExpression",
+     "userContributionLimit"
+    ],
+    "type": "object"
+   },
+   "DirectAnalysisConfigurationDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "receiverAccountIds": {
+      "items": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
     "type": "object"
    },
    "GlueTableReference": {
@@ -637,6 +1252,440 @@
     ],
     "type": "object"
    },
+   "MemberSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "abilities": {
+      "items": {
+       "enum": [
+        "CAN_QUERY",
+        "CAN_RECEIVE_RESULTS",
+        "CAN_RUN_JOB"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "accountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "displayName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "membershipArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "membershipId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "mlAbilities": {
+      "$ref": "#/components/schemas/MLMemberAbilities"
+     },
+     "paymentConfiguration": {
+      "$ref": "#/components/schemas/PaymentConfiguration"
+     },
+     "status": {
+      "enum": [
+       "INVITED",
+       "ACTIVE",
+       "LEFT",
+       "REMOVED"
+      ],
+      "type": "string"
+     },
+     "updateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "accountId",
+     "status",
+     "displayName",
+     "abilities",
+     "createTime",
+     "updateTime",
+     "paymentConfiguration"
+    ],
+    "type": "object"
+   },
+   "Membership": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "collaborationArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "collaborationCreatorAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "collaborationCreatorDisplayName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "collaborationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "collaborationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "defaultJobResultConfiguration": {
+      "$ref": "#/components/schemas/MembershipProtectedJobResultConfiguration"
+     },
+     "defaultResultConfiguration": {
+      "$ref": "#/components/schemas/MembershipProtectedQueryResultConfiguration"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "jobLogStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "memberAbilities": {
+      "items": {
+       "enum": [
+        "CAN_QUERY",
+        "CAN_RECEIVE_RESULTS",
+        "CAN_RUN_JOB"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "mlMemberAbilities": {
+      "$ref": "#/components/schemas/MLMemberAbilities"
+     },
+     "paymentConfiguration": {
+      "$ref": "#/components/schemas/MembershipPaymentConfiguration"
+     },
+     "queryLogStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "REMOVED",
+       "COLLABORATION_DELETED"
+      ],
+      "type": "string"
+     },
+     "updateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "arn",
+     "collaborationArn",
+     "collaborationId",
+     "collaborationCreatorAccountId",
+     "collaborationCreatorDisplayName",
+     "collaborationName",
+     "createTime",
+     "updateTime",
+     "status",
+     "memberAbilities",
+     "queryLogStatus",
+     "paymentConfiguration"
+    ],
+    "type": "object"
+   },
+   "MembershipJobComputePaymentConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "isResponsible": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "isResponsible"
+    ],
+    "type": "object"
+   },
+   "MembershipMLPaymentConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "modelInference": {
+      "$ref": "#/components/schemas/MembershipModelInferencePaymentConfig"
+     },
+     "modelTraining": {
+      "$ref": "#/components/schemas/MembershipModelTrainingPaymentConfig"
+     },
+     "syntheticDataGeneration": {
+      "$ref": "#/components/schemas/MembershipSyntheticDataGenerationPaymentConfig"
+     }
+    },
+    "type": "object"
+   },
+   "MembershipModelInferencePaymentConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "isResponsible": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "isResponsible"
+    ],
+    "type": "object"
+   },
+   "MembershipModelTrainingPaymentConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "isResponsible": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "isResponsible"
+    ],
+    "type": "object"
+   },
+   "MembershipPaymentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "jobCompute": {
+      "$ref": "#/components/schemas/MembershipJobComputePaymentConfig"
+     },
+     "machineLearning": {
+      "$ref": "#/components/schemas/MembershipMLPaymentConfig"
+     },
+     "queryCompute": {
+      "$ref": "#/components/schemas/MembershipQueryComputePaymentConfig"
+     }
+    },
+    "required": [
+     "queryCompute"
+    ],
+    "type": "object"
+   },
+   "MembershipProtectedJobOutputConfiguration": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "s3": {
+      "$ref": "#/components/schemas/ProtectedJobS3OutputConfigurationInput"
+     }
+    },
+    "type": "object"
+   },
+   "MembershipProtectedJobResultConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "outputConfiguration": {
+      "$ref": "#/components/schemas/MembershipProtectedJobOutputConfiguration"
+     },
+     "roleArn": {
+      "maxLength": 512,
+      "minLength": 32,
+      "type": "string"
+     }
+    },
+    "required": [
+     "outputConfiguration",
+     "roleArn"
+    ],
+    "type": "object"
+   },
+   "MembershipProtectedQueryOutputConfiguration": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "s3": {
+      "$ref": "#/components/schemas/ProtectedQueryS3OutputConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "MembershipProtectedQueryResultConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "outputConfiguration": {
+      "$ref": "#/components/schemas/MembershipProtectedQueryOutputConfiguration"
+     },
+     "roleArn": {
+      "maxLength": 512,
+      "minLength": 32,
+      "type": "string"
+     }
+    },
+    "required": [
+     "outputConfiguration"
+    ],
+    "type": "object"
+   },
+   "MembershipQueryComputePaymentConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "isResponsible": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "isResponsible"
+    ],
+    "type": "object"
+   },
+   "MembershipSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "collaborationArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "collaborationCreatorAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "collaborationCreatorDisplayName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "collaborationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "collaborationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "memberAbilities": {
+      "items": {
+       "enum": [
+        "CAN_QUERY",
+        "CAN_RECEIVE_RESULTS",
+        "CAN_RUN_JOB"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "mlMemberAbilities": {
+      "$ref": "#/components/schemas/MLMemberAbilities"
+     },
+     "paymentConfiguration": {
+      "$ref": "#/components/schemas/MembershipPaymentConfiguration"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "REMOVED",
+       "COLLABORATION_DELETED"
+      ],
+      "type": "string"
+     },
+     "updateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "arn",
+     "collaborationArn",
+     "collaborationId",
+     "collaborationCreatorAccountId",
+     "collaborationCreatorDisplayName",
+     "collaborationName",
+     "createTime",
+     "updateTime",
+     "status",
+     "memberAbilities",
+     "paymentConfiguration"
+    ],
+    "type": "object"
+   },
+   "MembershipSyntheticDataGenerationPaymentConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "isResponsible": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "isResponsible"
+    ],
+    "type": "object"
+   },
    "ModelInferencePaymentConfig": {
     "additionalProperties": false,
     "properties": {
@@ -679,6 +1728,375 @@
     ],
     "type": "object"
    },
+   "ProtectedJobS3OutputConfigurationInput": {
+    "additionalProperties": false,
+    "properties": {
+     "bucket": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "keyPrefix": {
+      "maxLength": 512,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "bucket"
+    ],
+    "type": "object"
+   },
+   "ProtectedQuery": {
+    "additionalProperties": false,
+    "properties": {
+     "computeConfiguration": {
+      "$ref": "#/components/schemas/ComputeConfiguration"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "differentialPrivacy": {
+      "$ref": "#/components/schemas/DifferentialPrivacyParameters"
+     },
+     "error": {
+      "$ref": "#/components/schemas/ProtectedQueryError"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "membershipArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "membershipId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "result": {
+      "$ref": "#/components/schemas/ProtectedQueryResult"
+     },
+     "resultConfiguration": {
+      "$ref": "#/components/schemas/ProtectedQueryResultConfiguration"
+     },
+     "sqlParameters": {
+      "$ref": "#/components/schemas/ProtectedQuerySQLParameters"
+     },
+     "statistics": {
+      "$ref": "#/components/schemas/ProtectedQueryStatistics"
+     },
+     "status": {
+      "enum": [
+       "SUBMITTED",
+       "STARTED",
+       "CANCELLED",
+       "CANCELLING",
+       "FAILED",
+       "SUCCESS",
+       "TIMED_OUT"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "membershipId",
+     "membershipArn",
+     "createTime",
+     "status"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryDistributeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "memberList": {
+      "items": {
+       "$ref": "#/components/schemas/ProtectedQuerySingleMemberOutput"
+      },
+      "type": "array"
+     },
+     "s3": {
+      "$ref": "#/components/schemas/ProtectedQueryS3Output"
+     }
+    },
+    "type": "object"
+   },
+   "ProtectedQueryDistributeOutputConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "locations": {
+      "items": {
+       "$ref": "#/components/schemas/ProtectedQueryDistributeOutputConfigurationLocation"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "locations"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryDistributeOutputConfigurationLocation": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "member": {
+      "$ref": "#/components/schemas/ProtectedQueryMemberOutputConfiguration"
+     },
+     "s3": {
+      "$ref": "#/components/schemas/ProtectedQueryS3OutputConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "ProtectedQueryError": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message",
+     "code"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryMemberOutputConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountId"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryOutput": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "distribute": {
+      "$ref": "#/components/schemas/ProtectedQueryDistributeOutput"
+     },
+     "memberList": {
+      "items": {
+       "$ref": "#/components/schemas/ProtectedQuerySingleMemberOutput"
+      },
+      "type": "array"
+     },
+     "s3": {
+      "$ref": "#/components/schemas/ProtectedQueryS3Output"
+     }
+    },
+    "type": "object"
+   },
+   "ProtectedQueryOutputConfiguration": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "distribute": {
+      "$ref": "#/components/schemas/ProtectedQueryDistributeOutputConfiguration"
+     },
+     "member": {
+      "$ref": "#/components/schemas/ProtectedQueryMemberOutputConfiguration"
+     },
+     "s3": {
+      "$ref": "#/components/schemas/ProtectedQueryS3OutputConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "ProtectedQueryResult": {
+    "additionalProperties": false,
+    "properties": {
+     "output": {
+      "$ref": "#/components/schemas/ProtectedQueryOutput"
+     }
+    },
+    "required": [
+     "output"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryResultConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "outputConfiguration": {
+      "$ref": "#/components/schemas/ProtectedQueryOutputConfiguration"
+     }
+    },
+    "required": [
+     "outputConfiguration"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryS3Output": {
+    "additionalProperties": false,
+    "properties": {
+     "location": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "location"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryS3OutputConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "bucket": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "keyPrefix": {
+      "maxLength": 512,
+      "minLength": 0,
+      "type": "string"
+     },
+     "resultFormat": {
+      "enum": [
+       "CSV",
+       "PARQUET"
+      ],
+      "type": "string"
+     },
+     "singleFileOutput": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "resultFormat",
+     "bucket"
+    ],
+    "type": "object"
+   },
+   "ProtectedQuerySQLParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "analysisTemplateArn": {
+      "maxLength": 200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "parameters": {
+      "additionalProperties": {
+       "maxLength": 250,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "queryString": {
+      "maxLength": 500000,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProtectedQuerySingleMemberOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountId"
+    ],
+    "type": "object"
+   },
+   "ProtectedQueryStatistics": {
+    "additionalProperties": false,
+    "properties": {
+     "billedResourceUtilization": {
+      "$ref": "#/components/schemas/BilledResourceUtilization"
+     },
+     "totalDurationInMillis": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ProtectedQuerySummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "membershipArn": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "membershipId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "receiverConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/ReceiverConfiguration"
+      },
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "SUBMITTED",
+       "STARTED",
+       "CANCELLED",
+       "CANCELLING",
+       "FAILED",
+       "SUCCESS",
+       "TIMED_OUT"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "membershipId",
+     "membershipArn",
+     "createTime",
+     "status",
+     "receiverConfigurations"
+    ],
+    "type": "object"
+   },
    "QueryComputePaymentConfig": {
     "additionalProperties": false,
     "properties": {
@@ -688,6 +2106,25 @@
     },
     "required": [
      "isResponsible"
+    ],
+    "type": "object"
+   },
+   "ReceiverConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "analysisType": {
+      "enum": [
+       "DIRECT_ANALYSIS",
+       "ADDITIONAL_ANALYSIS"
+      ],
+      "type": "string"
+     },
+     "configurationDetails": {
+      "$ref": "#/components/schemas/ConfigurationDetails"
+     }
+    },
+    "required": [
+     "analysisType"
     ],
     "type": "object"
    },
@@ -797,11 +2234,50 @@
      }
     },
     "type": "object"
+   },
+   "WorkerComputeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "number": {
+      "maximum": 400,
+      "minimum": 2,
+      "type": "integer"
+     },
+     "properties": {
+      "$ref": "#/components/schemas/WorkerComputeConfigurationProperties"
+     },
+     "type": {
+      "enum": [
+       "CR.1X",
+       "CR.4X"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkerComputeConfigurationProperties": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "spark": {
+      "additionalProperties": {
+       "maxLength": 500,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Clean Rooms Service API (2022-02-17). Every other official operation returns HTTP 501 UnknownOperationException. Configured tables and collaborations are stored records: no data is read from the referenced table, no query or job is run, no result is produced, and no other account is invited. StartProtectedQuery, StartProtectedJob, PopulateIdMappingTable, PreviewPrivacyImpact, schemas and every other official operation return UnknownOperationException with HTTP 501. Memberships, members, analysis templates, privacy budget templates, configured table associations and analysis rules are not implemented. A membership is created by the invited account and the creator's own membership appears with the collaboration, which a one-account simulator cannot model, and an analysis rule would have to appear in the analysisRuleTypes of its table. A configured table therefore always reports an empty analysisRuleTypes list and a collaboration reports no membershipId or membershipArn. A collaboration has only its creator: members must be an empty list, so no invitation is sent and the member status is always ACTIVE. creatorMemberAbilities is validated as a list of the documented abilities and then dropped because nothing in the stored model can use it, and creatorMLMemberAbilities and creatorPaymentConfiguration are refused. A configured table points at an AWS Glue or Amazon Athena table by name; the reference is not resolved and Snowflake references are refused because they name a secret. selectedAnalysisMethods, when given, must list at least two methods as documented. Deleting a configured table does not check collaborations. Tags are stored from the create operations and by TagResource on the ARN. The limits of 100 configured tables and 50 collaborations per Region are local. GetCollaboration, UpdateCollaboration and DeleteCollaboration model no not-found exception, so an unknown collaboration fails with ValidationException.",
+  "description": "Bounded simulator subset of the official AWS Clean Rooms Service API (2022-02-17). Every other official operation returns HTTP 501 UnknownOperationException. Implemented: collaborations (CreateCollaboration, GetCollaboration, ListCollaborations, UpdateCollaboration, DeleteCollaboration, ListMembers), memberships (CreateMembership, GetMembership, ListMemberships, UpdateMembership, DeleteMembership), configured tables (Create, Get, List, Update, Delete), their analysis rule (CreateConfiguredTableAnalysisRule, GetConfiguredTableAnalysisRule, DeleteConfiguredTableAnalysisRule), configured table associations (Create, Get, List, Delete), protected SQL queries (StartProtectedQuery, GetProtectedQuery, ListProtectedQueries) and TagResource, UntagResource and ListTagsForResource on collaborations, configured tables, memberships and associations. Every other official operation returns UnknownOperationException with HTTP 501, among them UpdateConfiguredTableAnalysisRule, UpdateConfiguredTableAssociation, UpdateProtectedQuery, DeleteMember, schemas, analysis templates, privacy budgets, change requests, ID mapping, protected jobs, association analysis rules and Clean Rooms ML. The simulator has one account, so the creator is the only member who can join: members other than the creator are stored with status INVITED and never join, and DeleteMember is not implemented. A new collaboration reports the creator as INVITED until the creator's CreateMembership makes it ACTIVE; the API reference read does not state the creator's initial status, so this is unverified. The creator cannot delete its membership while the collaboration exists (ConflictException, a simulator choice); DeleteCollaboration sets the creator's membership to COLLABORATION_DELETED and DeleteMembership then removes it with its protected queries, after its associations are deleted (ConflictException otherwise, a simulator choice). Up to 10 invited members per collaboration, 500 collaborations, 500 memberships and 250 configured tables per Region, 100 associations per membership, 100 allowed columns per table and 100 KB per analysis rule are the documented quotas (ServiceQuotaExceededException). One member may pay for query compute; without a named payer the members with CAN_QUERY pay, as documented. ML abilities and ML payment, dataEncryptionMetadata, PARQUET, member and distribute outputs, defaultJobResultConfiguration and the CLEAN_ROOMS_SQL engine (unavailable after July 16, 2025) are refused with ValidationException; autoApprovedChangeRequestTypes, jobLogStatus and queryLogStatus are stored but no change request is processed and no log is written. A collaboration stored by the previous release keeps its stored memberStatus, lists its creator with no abilities and cannot be joined (ValidationException). Only an AGGREGATION analysis rule is accepted (LIST, CUSTOM and additionalAnalyses REQUIRED are refused); its columns must be allowed columns of the table and a dimension column cannot also be a join or aggregate column. While a rule exists, UpdateConfiguredTable cannot remove a column it names, and a configured table with an association cannot be deleted (ConflictException). UpdateConfiguredTable also checks cleanrooms:UpdateConfiguredTableAllowedColumns and cleanrooms:UpdateConfiguredTableReference when those members are sent, create operations with tags check cleanrooms:TagResource on the new resource, and CreateMembership, UpdateMembership and CreateConfiguredTableAssociation check iam:PassRole on the role they name, as the service authorization reference lists. Association names are stored in lowercase. A Glue table reference must name a table of the local Glue Data Catalog in its Region (ResourceNotFoundException otherwise, at create and on an update that changes the reference); Athena references are stored unresolved and cannot be queried. Up to 200 tags per resource (the TagMap maximum of the model) and no key starting with aws: in any letter case (ValidationException). StartProtectedQuery runs inside the request and returns SUCCESS or FAILED at once (SUBMITTED, STARTED, CANCELLING, CANCELLED and TIMED_OUT never occur; totalDurationInMillis is 0 and computeConfiguration is only recorded). The membership must be ACTIVE with CAN_QUERY and CAN_RECEIVE_RESULTS, results go to S3 in CSV in the query's Region (allowedResultRegions must include it) at \u003ckeyPrefix\u003e/\u003cquery id\u003e/result.csv, a simulator choice, written with the membership's result role or, without one, with the caller's own s3:PutObject. The SQL is SELECT of dimension columns and COUNT, SUM or AVG (with DISTINCT as the rule allows) of one column, FROM one association name, an optional WHERE of = or \u003c\u003e comparisons joined by AND and an optional GROUP BY; joins, scalar functions, expressions, ORDER BY, LIMIT and everything else fail with MALFORMED_QUERY, as does a query the rule does not allow. Every output row whose group has fewer distinct values of an output constraint column than its minimum is removed. Rows are ordered by the group values and aggregate columns are named like sum(amount) unless aliased (simulator choices). The data is read with the association's role, which must trust cleanrooms.amazonaws.com and allow glue:GetTable on the Glue table, s3:ListBucket on the bucket and s3:GetObject on the objects (RESOURCE_ACCESS_DENIED otherwise). The Glue table must be in the query's Region, unpartitioned, TextInputFormat with LazySimpleSerDe (field.delim one character, default Ctrl-A), skip.header.line.count 0 or 1 and columns of type string, int, bigint or double (INVALID_RESOURCE otherwise). Objects directly under the table location whose names do not start with _ or . are read, at most 100 objects, 1 MiB and 10000 rows (INSUFFICIENT_COMPUTE, simulator limits); \\N and numbers that do not parse are NULL. A failed query writes nothing. A membership keeps at most 1000 protected queries (ServiceQuotaExceededException, a simulator choice) until it is deleted; lists return 50 items by default (a simulator choice).",
   "title": "AWS Clean Rooms (simulator catalog)",
   "version": "2022-02-17"
  },
@@ -1279,6 +2755,91 @@
     ]
    }
   },
+  "/collaborations/{collaborationIdentifier}/members": {
+   "get": {
+    "operationId": "cleanroomsListMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "collaborationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 10240,
+       "minLength": 0,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "memberSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/MemberSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 10240,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListMembers",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
   "/configuredTables": {
    "get": {
     "operationId": "cleanroomsListConfiguredTables",
@@ -1688,6 +3249,1193 @@
     ]
    }
   },
+  "/configuredTables/{configuredTableIdentifier}/analysisRule": {
+   "post": {
+    "operationId": "cleanroomsCreateConfiguredTableAnalysisRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuredTableIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "analysisRulePolicy": {
+          "$ref": "#/components/schemas/ConfiguredTableAnalysisRulePolicy"
+         },
+         "analysisRuleType": {
+          "enum": [
+           "AGGREGATION",
+           "LIST",
+           "CUSTOM"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "analysisRulePolicy",
+         "analysisRuleType"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "analysisRule": {
+           "$ref": "#/components/schemas/ConfiguredTableAnalysisRule"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateConfiguredTableAnalysisRule",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
+  "/configuredTables/{configuredTableIdentifier}/analysisRule/{analysisRuleType}": {
+   "delete": {
+    "operationId": "cleanroomsDeleteConfiguredTableAnalysisRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "analysisRuleType",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AGGREGATION",
+        "LIST",
+        "CUSTOM"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuredTableIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteConfiguredTableAnalysisRule",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   },
+   "get": {
+    "operationId": "cleanroomsGetConfiguredTableAnalysisRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "analysisRuleType",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AGGREGATION",
+        "LIST",
+        "CUSTOM"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuredTableIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "analysisRule": {
+           "$ref": "#/components/schemas/ConfiguredTableAnalysisRule"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetConfiguredTableAnalysisRule",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
+  "/memberships": {
+   "get": {
+    "operationId": "cleanroomsListMemberships",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 10240,
+       "minLength": 0,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "ACTIVE",
+        "REMOVED",
+        "COLLABORATION_DELETED"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "membershipSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/MembershipSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 10240,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListMemberships",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   },
+   "post": {
+    "operationId": "cleanroomsCreateMembership",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "collaborationIdentifier": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "defaultJobResultConfiguration": {
+          "$ref": "#/components/schemas/MembershipProtectedJobResultConfiguration"
+         },
+         "defaultResultConfiguration": {
+          "$ref": "#/components/schemas/MembershipProtectedQueryResultConfiguration"
+         },
+         "jobLogStatus": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         },
+         "paymentConfiguration": {
+          "$ref": "#/components/schemas/MembershipPaymentConfiguration"
+         },
+         "queryLogStatus": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "collaborationIdentifier",
+         "queryLogStatus"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "membership": {
+           "$ref": "#/components/schemas/Membership"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMembership",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
+  "/memberships/{membershipIdentifier}": {
+   "delete": {
+    "operationId": "cleanroomsDeleteMembership",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteMembership",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   },
+   "get": {
+    "operationId": "cleanroomsGetMembership",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "membership": {
+           "$ref": "#/components/schemas/Membership"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetMembership",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   },
+   "patch": {
+    "operationId": "cleanroomsUpdateMembership",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "defaultJobResultConfiguration": {
+          "$ref": "#/components/schemas/MembershipProtectedJobResultConfiguration"
+         },
+         "defaultResultConfiguration": {
+          "$ref": "#/components/schemas/MembershipProtectedQueryResultConfiguration"
+         },
+         "jobLogStatus": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         },
+         "queryLogStatus": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "membership": {
+           "$ref": "#/components/schemas/Membership"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateMembership",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
+  "/memberships/{membershipIdentifier}/configuredTableAssociations": {
+   "get": {
+    "operationId": "cleanroomsListConfiguredTableAssociations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 10240,
+       "minLength": 0,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "configuredTableAssociationSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/ConfiguredTableAssociationSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 10240,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListConfiguredTableAssociations",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   },
+   "post": {
+    "operationId": "cleanroomsCreateConfiguredTableAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "configuredTableIdentifier": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 255,
+          "minLength": 0,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+         },
+         "roleArn": {
+          "maxLength": 512,
+          "minLength": 32,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "configuredTableIdentifier",
+         "name",
+         "roleArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "configuredTableAssociation": {
+           "$ref": "#/components/schemas/ConfiguredTableAssociation"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateConfiguredTableAssociation",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
+  "/memberships/{membershipIdentifier}/configuredTableAssociations/{configuredTableAssociationIdentifier}": {
+   "delete": {
+    "operationId": "cleanroomsDeleteConfiguredTableAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuredTableAssociationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteConfiguredTableAssociation",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   },
+   "get": {
+    "operationId": "cleanroomsGetConfiguredTableAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuredTableAssociationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "configuredTableAssociation": {
+           "$ref": "#/components/schemas/ConfiguredTableAssociation"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetConfiguredTableAssociation",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
+  "/memberships/{membershipIdentifier}/protectedQueries": {
+   "get": {
+    "operationId": "cleanroomsListProtectedQueries",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 10240,
+       "minLength": 0,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "SUBMITTED",
+        "STARTED",
+        "CANCELLED",
+        "CANCELLING",
+        "FAILED",
+        "SUCCESS",
+        "TIMED_OUT"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 10240,
+           "minLength": 0,
+           "type": "string"
+          },
+          "protectedQueries": {
+           "items": {
+            "$ref": "#/components/schemas/ProtectedQuerySummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListProtectedQueries",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   },
+   "post": {
+    "operationId": "cleanroomsStartProtectedQuery",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "computeConfiguration": {
+          "$ref": "#/components/schemas/ComputeConfiguration"
+         },
+         "resultConfiguration": {
+          "$ref": "#/components/schemas/ProtectedQueryResultConfiguration"
+         },
+         "sqlParameters": {
+          "$ref": "#/components/schemas/ProtectedQuerySQLParameters"
+         },
+         "type": {
+          "enum": [
+           "SQL"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "sqlParameters",
+         "type"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "protectedQuery": {
+           "$ref": "#/components/schemas/ProtectedQuery"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartProtectedQuery",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
+  "/memberships/{membershipIdentifier}/protectedQueries/{protectedQueryIdentifier}": {
+   "get": {
+    "operationId": "cleanroomsGetProtectedQuery",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "cleanrooms"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "membershipIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "protectedQueryIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "protectedQuery": {
+           "$ref": "#/components/schemas/ProtectedQuery"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetProtectedQuery",
+    "tags": [
+     "AWS Clean Rooms"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "cleanroomsUntagResource",
@@ -1905,7 +4653,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Clean Rooms Service API (2022-02-17). Every other official operation returns HTTP 501 UnknownOperationException. Configured tables and collaborations are stored records: no data is read from the referenced table, no query or job is run, no result is produced, and no other account is invited. StartProtectedQuery, StartProtectedJob, PopulateIdMappingTable, PreviewPrivacyImpact, schemas and every other official operation return UnknownOperationException with HTTP 501. Memberships, members, analysis templates, privacy budget templates, configured table associations and analysis rules are not implemented. A membership is created by the invited account and the creator's own membership appears with the collaboration, which a one-account simulator cannot model, and an analysis rule would have to appear in the analysisRuleTypes of its table. A configured table therefore always reports an empty analysisRuleTypes list and a collaboration reports no membershipId or membershipArn. A collaboration has only its creator: members must be an empty list, so no invitation is sent and the member status is always ACTIVE. creatorMemberAbilities is validated as a list of the documented abilities and then dropped because nothing in the stored model can use it, and creatorMLMemberAbilities and creatorPaymentConfiguration are refused. A configured table points at an AWS Glue or Amazon Athena table by name; the reference is not resolved and Snowflake references are refused because they name a secret. selectedAnalysisMethods, when given, must list at least two methods as documented. Deleting a configured table does not check collaborations. Tags are stored from the create operations and by TagResource on the ARN. The limits of 100 configured tables and 50 collaborations per Region are local. GetCollaboration, UpdateCollaboration and DeleteCollaboration model no not-found exception, so an unknown collaboration fails with ValidationException.",
+   "description": "Bounded simulator subset of the official AWS Clean Rooms Service API (2022-02-17). Every other official operation returns HTTP 501 UnknownOperationException. Implemented: collaborations (CreateCollaboration, GetCollaboration, ListCollaborations, UpdateCollaboration, DeleteCollaboration, ListMembers), memberships (CreateMembership, GetMembership, ListMemberships, UpdateMembership, DeleteMembership), configured tables (Create, Get, List, Update, Delete), their analysis rule (CreateConfiguredTableAnalysisRule, GetConfiguredTableAnalysisRule, DeleteConfiguredTableAnalysisRule), configured table associations (Create, Get, List, Delete), protected SQL queries (StartProtectedQuery, GetProtectedQuery, ListProtectedQueries) and TagResource, UntagResource and ListTagsForResource on collaborations, configured tables, memberships and associations. Every other official operation returns UnknownOperationException with HTTP 501, among them UpdateConfiguredTableAnalysisRule, UpdateConfiguredTableAssociation, UpdateProtectedQuery, DeleteMember, schemas, analysis templates, privacy budgets, change requests, ID mapping, protected jobs, association analysis rules and Clean Rooms ML. The simulator has one account, so the creator is the only member who can join: members other than the creator are stored with status INVITED and never join, and DeleteMember is not implemented. A new collaboration reports the creator as INVITED until the creator's CreateMembership makes it ACTIVE; the API reference read does not state the creator's initial status, so this is unverified. The creator cannot delete its membership while the collaboration exists (ConflictException, a simulator choice); DeleteCollaboration sets the creator's membership to COLLABORATION_DELETED and DeleteMembership then removes it with its protected queries, after its associations are deleted (ConflictException otherwise, a simulator choice). Up to 10 invited members per collaboration, 500 collaborations, 500 memberships and 250 configured tables per Region, 100 associations per membership, 100 allowed columns per table and 100 KB per analysis rule are the documented quotas (ServiceQuotaExceededException). One member may pay for query compute; without a named payer the members with CAN_QUERY pay, as documented. ML abilities and ML payment, dataEncryptionMetadata, PARQUET, member and distribute outputs, defaultJobResultConfiguration and the CLEAN_ROOMS_SQL engine (unavailable after July 16, 2025) are refused with ValidationException; autoApprovedChangeRequestTypes, jobLogStatus and queryLogStatus are stored but no change request is processed and no log is written. A collaboration stored by the previous release keeps its stored memberStatus, lists its creator with no abilities and cannot be joined (ValidationException). Only an AGGREGATION analysis rule is accepted (LIST, CUSTOM and additionalAnalyses REQUIRED are refused); its columns must be allowed columns of the table and a dimension column cannot also be a join or aggregate column. While a rule exists, UpdateConfiguredTable cannot remove a column it names, and a configured table with an association cannot be deleted (ConflictException). UpdateConfiguredTable also checks cleanrooms:UpdateConfiguredTableAllowedColumns and cleanrooms:UpdateConfiguredTableReference when those members are sent, create operations with tags check cleanrooms:TagResource on the new resource, and CreateMembership, UpdateMembership and CreateConfiguredTableAssociation check iam:PassRole on the role they name, as the service authorization reference lists. Association names are stored in lowercase. A Glue table reference must name a table of the local Glue Data Catalog in its Region (ResourceNotFoundException otherwise, at create and on an update that changes the reference); Athena references are stored unresolved and cannot be queried. Up to 200 tags per resource (the TagMap maximum of the model) and no key starting with aws: in any letter case (ValidationException). StartProtectedQuery runs inside the request and returns SUCCESS or FAILED at once (SUBMITTED, STARTED, CANCELLING, CANCELLED and TIMED_OUT never occur; totalDurationInMillis is 0 and computeConfiguration is only recorded). The membership must be ACTIVE with CAN_QUERY and CAN_RECEIVE_RESULTS, results go to S3 in CSV in the query's Region (allowedResultRegions must include it) at \u003ckeyPrefix\u003e/\u003cquery id\u003e/result.csv, a simulator choice, written with the membership's result role or, without one, with the caller's own s3:PutObject. The SQL is SELECT of dimension columns and COUNT, SUM or AVG (with DISTINCT as the rule allows) of one column, FROM one association name, an optional WHERE of = or \u003c\u003e comparisons joined by AND and an optional GROUP BY; joins, scalar functions, expressions, ORDER BY, LIMIT and everything else fail with MALFORMED_QUERY, as does a query the rule does not allow. Every output row whose group has fewer distinct values of an output constraint column than its minimum is removed. Rows are ordered by the group values and aggregate columns are named like sum(amount) unless aliased (simulator choices). The data is read with the association's role, which must trust cleanrooms.amazonaws.com and allow glue:GetTable on the Glue table, s3:ListBucket on the bucket and s3:GetObject on the objects (RESOURCE_ACCESS_DENIED otherwise). The Glue table must be in the query's Region, unpartitioned, TextInputFormat with LazySimpleSerDe (field.delim one character, default Ctrl-A), skip.header.line.count 0 or 1 and columns of type string, int, bigint or double (INVALID_RESOURCE otherwise). Objects directly under the table location whose names do not start with _ or . are read, at most 100 objects, 1 MiB and 10000 rows (INSUFFICIENT_COMPUTE, simulator limits); \\N and numbers that do not parse are NULL. A failed query writes nothing. A membership keeps at most 1000 protected queries (ServiceQuotaExceededException, a simulator choice) until it is deleted; lists return 50 items by default (a simulator choice).",
    "name": "AWS Clean Rooms"
   }
  ],
