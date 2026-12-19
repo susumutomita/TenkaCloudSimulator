@@ -3074,6 +3074,12 @@ class FormalGateTests(unittest.TestCase):
             'GreengrassDeployments',
             'GameLiftStreamsAssociations',
             'MediaConnectFlows',
+            'MediaPackageOrigins',
+            'WorkspacesInstancesLifecycle',
+            'IVSChannelStreamKeys',
+            'MediaLiveSchedule',
+            'HealthImagingImports',
+            'OmicsReferenceImport',
             'M2ApplicationVersions',
         })
 

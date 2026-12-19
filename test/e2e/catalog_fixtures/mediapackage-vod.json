@@ -8,18 +8,27 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${arn}", "Tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "${arn}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${arn}"}, "expect": {"Tags": {"team": "a"}}},
+  {"op": "create_packaging_configuration", "args": {"Id": "fixture-hls", "PackagingGroupId": "fixture-group", "HlsPackage": {"HlsManifests": [{"ManifestName": "main"}]}, "Tags": {"team": "a"}}, "save": {"configArn": "Arn"}, "expect": {"PackagingGroupId": "fixture-group", "HlsPackage.HlsManifests[0].ManifestName": "main"}},
+  {"op": "create_packaging_configuration", "args": {"Id": "fixture-drm", "PackagingGroupId": "fixture-group", "DashPackage": {"DashManifests": [{"ManifestName": "d"}], "Encryption": {"SpekeKeyProvider": {"RoleArn": "arn:aws:iam::000000000000:role/fixture-speke", "SystemIds": ["81376844-f976-481e-a84e-cc25d39b0b33"], "Url": "https://keys.example.test"}}}}, "error": "UnprocessableEntityException"},
+  {"op": "describe_packaging_configuration", "args": {"Id": "fixture-hls"}, "expect": {"Arn": "${configArn}"}},
+  {"op": "list_packaging_configurations", "args": {"PackagingGroupId": "fixture-group"}, "expect": {"PackagingConfigurations#count": 1}},
+  {"op": "delete_packaging_group", "args": {"Id": "fixture-group"}, "error": "UnprocessableEntityException"},
   {"op": "create_packaging_group", "args": {"Id": "fixture-group"}, "error": "ConflictException", "status": 409},
   {"op": "create_packaging_group", "args": {"Id": "fixture-bad", "Authorization": {"CdnIdentifierSecret": "not-an-arn", "SecretsRoleArn": "arn:aws:iam::000000000000:role/fixture-packager"}}, "error": "ValidationException", "status": 400},
   {"op": "describe_packaging_group", "args": {"Id": "fixture-missing"}, "error": "NotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_packaging_groups", "args": {}, "expect": {"PackagingGroups#count": 0}}
+  {"op": "list_packaging_groups", "args": {}, "expect": {"PackagingGroups#count": 0}},
+  {"op": "list_packaging_configurations", "args": {}, "expect": {"PackagingConfigurations#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_packaging_group", "args": {"Id": "fixture-group"}, "expect": {"Authorization.SecretsRoleArn": "arn:aws:iam::000000000000:role/fixture-other"}}
+  {"op": "describe_packaging_group", "args": {"Id": "fixture-group"}, "expect": {"Authorization.SecretsRoleArn": "arn:aws:iam::000000000000:role/fixture-other"}},
+  {"op": "describe_packaging_configuration", "args": {"Id": "fixture-hls"}, "expect": {"PackagingGroupId": "fixture-group"}}
  ],
  "cleanup": [
+  {"op": "delete_packaging_configuration", "args": {"Id": "fixture-hls"}},
   {"op": "delete_packaging_group", "args": {"Id": "fixture-group"}},
   {"op": "list_packaging_groups", "args": {}, "expect": {"PackagingGroups#count": 0}}
- ]
+ ],
+ "denied": "ForbiddenException"
 }

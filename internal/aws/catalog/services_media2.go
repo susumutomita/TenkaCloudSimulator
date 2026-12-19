@@ -132,8 +132,13 @@ var mediaLive = &Service{
 	Resources: []*Resource{
 		{Kind: "inputSecurityGroup", Shape: "InputSecurityGroup", ID: "alnum:7",
 			ARN:       "arn:{partition}:medialive:{region}:{account}:inputSecurityGroup:{id}",
-			ARNMember: "Arn", IDMember: "Id", Limit: 5,
+			ARNMember: "Arn", IDMember: "Id", Limit: 5, TagOnCreate: "CreateTags",
 			Generate: map[string]any{"State": "IDLE", "Inputs": []any{}}},
+		{Kind: "input", Shape: "Input", ID: "alnum:7",
+			ARN:       "arn:{partition}:medialive:{region}:{account}:input:{id}",
+			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: mediaLiveInputLimit, TagOnCreate: "CreateTags",
+			Generate: map[string]any{"State": "DETACHED", "AttachedChannels": []any{}, "Destinations": []any{}, "SecurityGroups": []any{},
+				"InputSourceType": "STATIC", "InputNetworkLocation": "AWS", "MediaConnectFlows": []any{}, "InputDevices": []any{}, "InputPartnerIds": []any{}}},
 		{Kind: "network", Shape: "DescribeNetworkResponse", Summary: "DescribeNetworkSummary", ID: "alnum:7",
 			ARN:       "arn:{partition}:medialive:{region}:{account}:network:{id}",
 			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20,
@@ -144,11 +149,17 @@ var mediaLive = &Service{
 			Generate: map[string]any{"State": "IDLE", "Inputs": []any{}}},
 		{Kind: "channel", Shape: "Channel", Summary: "ChannelSummary", ID: "alnum:7",
 			ARN:       "arn:{partition}:medialive:{region}:{account}:channel:{id}",
-			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20,
-			Generate: map[string]any{"State": "IDLE", "PipelinesRunningCount": 0, "ChannelClass": "STANDARD", "EgressEndpoints": []any{}}},
+			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20, TagOnCreate: "CreateTags", CheckCreate: mediaLiveAttachments,
+			Generate: map[string]any{"State": "IDLE", "PipelinesRunningCount": 0, "ChannelClass": "STANDARD", "EgressEndpoints": []any{}, "InputAttachments": []any{}}},
 	},
 	Ops: []Op{
 		{Name: "CreateInputSecurityGroup", Kind: Create, Resource: "inputSecurityGroup", Check: mediaLiveWhitelist},
+		{Name: "CreateInput", Kind: Create, Resource: "input", Check: mediaLiveInput},
+		{Name: "DescribeInput", Kind: Read, Resource: "input", Lookup: "InputId", By: "id"},
+		{Name: "ListInputs", Kind: List, Resource: "input"},
+		{Name: "UpdateInput", Kind: Update, Resource: "input", Lookup: "InputId", By: "id", Fields: []string{"Name", "Sources", "InputClass"},
+			Check: mediaLiveInput, CheckUpdate: mediaLiveInputUpdate},
+		{Name: "DeleteInput", Kind: Delete, Resource: "input", Lookup: "InputId", By: "id", CheckInUse: mediaLiveInputDeletable},
 		{Name: "DescribeInputSecurityGroup", Kind: Read, Resource: "inputSecurityGroup", Lookup: "InputSecurityGroupId"},
 		{Name: "ListInputSecurityGroups", Kind: List, Resource: "inputSecurityGroup"},
 		{Name: "UpdateInputSecurityGroup", Kind: Update, Resource: "inputSecurityGroup", Lookup: "InputSecurityGroupId",
@@ -167,17 +178,23 @@ var mediaLive = &Service{
 		{Name: "CreateChannel", Kind: Create, Resource: "channel", Check: mediaLiveChannel},
 		{Name: "DescribeChannel", Kind: Read, Resource: "channel", Lookup: "ChannelId"},
 		{Name: "ListChannels", Kind: List, Resource: "channel"},
-		{Name: "UpdateChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Check: mediaLiveChannel,
-			Fields: []string{"CdiInputSpecification", "Destinations", "EncoderSettings", "InputSpecification", "LogLevel", "Maintenance", "Name", "RoleArn", "ChannelEngineVersion"}},
-		{Name: "DeleteChannel", Kind: Delete, Resource: "channel", Lookup: "ChannelId"},
-		{Name: "CreateTags", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "UpdateChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Check: mediaLiveChannel, CheckUpdate: mediaLiveChannelUpdate,
+			Fields: []string{"CdiInputSpecification", "Destinations", "EncoderSettings", "InputAttachments", "InputSpecification", "LogLevel", "Maintenance", "Name", "RoleArn", "ChannelEngineVersion"}},
+		{Name: "DeleteChannel", Kind: Delete, Resource: "channel", Lookup: "ChannelId", CheckInUse: mediaLiveChannelDeletable},
+		{Name: "BatchUpdateSchedule", Kind: Native, Handle: mediaLiveBatchUpdateSchedule, Check: mediaLiveScheduleInput},
+		{Name: "DescribeSchedule", Kind: Native, Handle: mediaLiveDescribeSchedule},
+		{Name: "DeleteSchedule", Kind: Native, Handle: mediaLiveDeleteSchedule},
+		{Name: "CreateTags", Kind: Tag, Lookup: "ResourceArn", Check: mediaLiveTags},
 		{Name: "DeleteTags", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Input security groups, networks, SDI sources and channels are stored records: a channel stays IDLE with no pipeline, encoder, egress endpoint or output, and no input, device, cluster or multiplex exists. StartChannel, StopChannel, RestartChannelPipelines, UpdateChannelClass, schedule actions, inputs and partner inputs (their push destinations and pull credentials), input devices, clusters, nodes, channel placement groups, multiplexes, signal maps, the CloudWatch alarm and EventBridge rule templates and groups (whose group template counts the catalog cannot maintain), offerings and reservations (purchases), thumbnails, alerts, account configuration and ListVersions return UnknownOperationException with HTTP 501.",
-		"Channels cannot attach inputs, so InputAttachments, Vpc, AnywhereSettings, Reserved and DryRun true are refused. Any stream name, user name or password parameter anywhere in Destinations or EncoderSettings is refused because the catalog stores no stream key or credential reference; the official model requires none of the channel members, so a channel with no encoder settings is accepted where AWS demands them. Role ARNs and S3 or RTMP destination URLs are stored without being resolved or contacted.",
-		"Input security groups are IDLE with no inputs and accept IPv4 CIDR whitelist rules; UpdateInputSecurityGroup changes the rules and refuses Tags (use CreateTags and DeleteTags). Networks are IDLE with no associated clusters, and their CIDRs must be IPv4 ranges. Update operations replace the supplied members whole. Limits per Region are simulator limits, not AWS quotas.",
+		"No channel ever runs: the simulator has no encoder, so StartChannel, StopChannel, RestartChannelPipelines and UpdateChannelClass return UnknownOperationException with HTTP 501, a channel stays IDLE with no pipeline, egress endpoint or output, no source URL is contacted, no media is ingested or written, and no schedule action executes, is marked active or is cleaned up. Inputs of other types and partner inputs, input devices, clusters, nodes, channel placement groups, multiplexes, signal maps, the CloudWatch alarm and EventBridge rule templates and groups, offerings and reservations, thumbnails, alerts, account configuration and ListVersions return UnknownOperationException with HTTP 501 as well.",
+		"Inputs: CreateInput accepts only the pull types URL_PULL, MP4_FILE, TS_FILE and RTMP_PULL with one source (InputClass SINGLE_PIPELINE) or two sources (STANDARD), each a Url of the form scheme://location; the AWS pages that were read list no allowed schemes, so none is checked. Every other type, Destinations, InputSecurityGroups, InputDevices, MediaConnectFlows, RoleArn, Vpc, SrtSettings, MulticastSettings, Smpte2110ReceiverGroupSettings, SdiSources, RouterSettings, InputNetworkLocation ON_PREMISES, source Username and PasswordParam, and dynamic sources ($urlPath$) answer BadRequestException. An input is DETACHED when created (AWS reports CREATING first; nothing is created here) and ATTACHED while a channel attaches it, with that channel in AttachedChannels. UpdateInput changes Name and Sources; an input attached to a STANDARD channel cannot become single-pipeline. DeleteInput of an attached input answers ConflictException (the DeleteInput reference lists HTTP 409 without naming a cause; this cause is a simulator choice). RequestId makes CreateInput and CreateChannel idempotent. At most 50 inputs exist per Region (a simulator limit: the quota pages that were read give no number).",
+		"Channels attach inputs through InputAttachments, checked in the write transaction: each InputId must be an input of the same Region, an input can be attached to only one channel and only once per channel, attachment names are unique, a channel attaches at most 20 inputs (MediaLive limitations and rules), and a STANDARD channel attaches only STANDARD inputs while a SINGLE_PIPELINE channel attaches either class. A refusal answers UnprocessableEntityException with ValidationErrors (ElementPath and ErrorMessage). UpdateChannel replaces the attachments, detaching dropped inputs, and cannot remove an attachment an input switch action of the schedule names; DeleteChannel detaches its inputs and deletes its schedule in the same transaction. Vpc, AnywhereSettings, Reserved and DryRun true are refused, and so is any stream name, user name or password parameter in Destinations or EncoderSettings; role ARNs and destination URLs are stored without being resolved or contacted. The official model requires none of the channel members, so a channel without encoder settings is accepted where AWS demands them.",
+		"Schedules: BatchUpdateSchedule applies Deletes, then Creates, in one transaction, so either every change is made or none. Each created action needs a unique ActionName without control characters, exactly one start setting (fixed with a UTC Time of the form yyyy-mm-ddThh:mm:ss.nnnZ, follow with a ReferenceActionName in the schedule or the same batch, or immediate) and exactly one action setting; an input switch must name an input attachment of the channel, and UrlPath (dynamic inputs) is refused. A deleted action must be in the schedule, and an action that a remaining follow action references cannot be deleted without it (\"you must delete the entire follow chain\"). A schedule holds at most 1500 actions (MediaLive limitations and rules). These refusals answer UnprocessableEntityException with ValidationErrors; an empty batch or a name repeated in Deletes answers BadRequestException. Actions may be added to the IDLE channel; the AWS pages that were read do not say whether AWS allows immediate actions or past fixed times on an idle channel, so both are stored. Fixed times are not compared with the clock. DescribeSchedule lists actions in creation order, 100 per page by default and at most (the model gives MaxResults no range), with a NextToken bound to the channel. DeleteSchedule removes every action.",
+		"IAM: CreateChannel and UpdateChannel check iam:PassRole on RoleArn before anything else; CreateInput, CreateChannel and CreateInputSecurityGroup check medialive:CreateTags on the new ARN when tags are given, as the service authorization reference lists. UpdateChannel lists CreateTags too but has no Tags member, so nothing is checked for it. The schedule operations check their own action on the channel ARN before the channel is read. A denied request answers ForbiddenException with HTTP 403, the exception every MediaLive operation models. Tag keys starting with aws: (any letter case) are refused on creates and CreateTags.",
+		"Input security groups are IDLE with no inputs and accept IPv4 CIDR whitelist rules; UpdateInputSecurityGroup changes the rules and refuses Tags (use CreateTags and DeleteTags). Networks are IDLE with no associated clusters, and their CIDRs must be IPv4 ranges. Update operations replace the supplied members whole. Limits per Region other than the documented ones above are simulator limits, not AWS quotas.",
 	},
 }
 
@@ -194,6 +211,9 @@ func cidrRules(items any, member, label string) error {
 }
 
 func mediaLiveWhitelist(input map[string]any) error {
+	if err := mediaLiveTags(input); err != nil {
+		return err
+	}
 	return cidrRules(input["WhitelistRules"], "Cidr", "Whitelist rules")
 }
 
@@ -206,7 +226,7 @@ func mediaLiveNetwork(input map[string]any) error {
 
 // mediaLiveChannelRefused lists channel input members whose targets (inputs,
 // VPC network interfaces, clusters) the catalog does not store.
-var mediaLiveChannelRefused = []string{"InputAttachments", "Vpc", "AnywhereSettings", "Reserved"}
+var mediaLiveChannelRefused = []string{"Vpc", "AnywhereSettings", "Reserved"}
 
 // mediaLiveSecrets are members that name a stream key or a credential.
 var mediaLiveSecrets = map[string]bool{"StreamName": true, "PasswordParam": true, "Username": true}
@@ -224,7 +244,7 @@ func mediaLiveChannel(input map[string]any) error {
 	if hasSecretMember(input) {
 		return Failure("BadRequestException", "Stream names, user names and password parameters are not stored by the simulator.")
 	}
-	return nil
+	return mediaLiveTags(input)
 }
 
 // hasSecretMember reports a stream key or credential member at any depth.
@@ -258,7 +278,7 @@ var ivs = &Service{
 	Resources: []*Resource{
 		{Kind: "playbackRestrictionPolicy", Shape: "PlaybackRestrictionPolicy", Summary: "PlaybackRestrictionPolicySummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:playback-restriction-policy/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 100,
+			ARNMember: "arn", NameMember: "name", Limit: 3,
 			Generate: map[string]any{"enableStrictOriginEnforcement": false}},
 		{Kind: "recordingConfiguration", Shape: "RecordingConfiguration", Summary: "RecordingConfigurationSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:recording-configuration/{id}",
@@ -266,26 +286,49 @@ var ivs = &Service{
 			Generate: map[string]any{"state": "ACTIVE", "recordingReconnectWindowSeconds": 0}},
 	},
 	Ops: []Op{
-		{Name: "CreatePlaybackRestrictionPolicy", Kind: Create, Resource: "playbackRestrictionPolicy"},
+		{Name: "CreatePlaybackRestrictionPolicy", Kind: Create, Resource: "playbackRestrictionPolicy", Check: ivsReservedTags},
 		{Name: "GetPlaybackRestrictionPolicy", Kind: Read, Resource: "playbackRestrictionPolicy", Lookup: "arn"},
 		{Name: "ListPlaybackRestrictionPolicies", Kind: List, Resource: "playbackRestrictionPolicy"},
 		{Name: "UpdatePlaybackRestrictionPolicy", Kind: Update, Resource: "playbackRestrictionPolicy", Lookup: "arn",
 			Fields: []string{"allowedCountries", "allowedOrigins", "enableStrictOriginEnforcement", "name"}},
-		{Name: "DeletePlaybackRestrictionPolicy", Kind: Delete, Resource: "playbackRestrictionPolicy", Lookup: "arn"},
+		{Name: "DeletePlaybackRestrictionPolicy", Kind: Delete, Resource: "playbackRestrictionPolicy", Lookup: "arn", CheckInUse: ivsReferencedBy("playbackRestrictionPolicyArn")},
 		{Name: "CreateRecordingConfiguration", Kind: Create, Resource: "recordingConfiguration", Check: ivsRecording},
 		{Name: "GetRecordingConfiguration", Kind: Read, Resource: "recordingConfiguration", Lookup: "arn"},
 		{Name: "ListRecordingConfigurations", Kind: List, Resource: "recordingConfiguration"},
-		{Name: "DeleteRecordingConfiguration", Kind: Delete, Resource: "recordingConfiguration", Lookup: "arn"},
+		{Name: "DeleteRecordingConfiguration", Kind: Delete, Resource: "recordingConfiguration", Lookup: "arn", CheckInUse: ivsReferencedBy("recordingConfigurationArn")},
+		{Name: "CreateChannel", Kind: Native, Handle: ivsCreateChannel},
+		{Name: "GetChannel", Kind: Native, Handle: ivsGetChannel},
+		{Name: "BatchGetChannel", Kind: Native, Handle: ivsBatchGetChannel},
+		{Name: "ListChannels", Kind: Native, Handle: ivsListChannels},
+		{Name: "UpdateChannel", Kind: Native, Handle: ivsUpdateChannel},
+		{Name: "DeleteChannel", Kind: Native, Handle: ivsDeleteChannel},
+		{Name: "CreateStreamKey", Kind: Native, Handle: ivsCreateStreamKey},
+		{Name: "GetStreamKey", Kind: Native, Handle: ivsGetStreamKey},
+		{Name: "BatchGetStreamKey", Kind: Native, Handle: ivsBatchGetStreamKey},
+		{Name: "ListStreamKeys", Kind: Native, Handle: ivsListStreamKeys},
+		{Name: "DeleteStreamKey", Kind: Native, Handle: ivsDeleteStreamKey},
+		{Name: "GetStream", Kind: Native, Handle: ivsOffline},
+		{Name: "StopStream", Kind: Native, Handle: ivsOffline},
+		{Name: "PutMetadata", Kind: Native, Handle: ivsOffline},
+		{Name: "GetStreamSession", Kind: Native, Handle: ivsOffline},
+		{Name: "ListStreamSessions", Kind: Native, Handle: ivsOffline},
+		{Name: "ListStreams", Kind: Native, Handle: ivsListStreams},
 	},
 	Bounds: []string{
-		"Playback restriction policies and recording configurations are stored records: no channel, stream key, stream, stream session or recording exists, no ingest or playback endpoint is created, nothing is written to Amazon S3, and a recording configuration is ACTIVE at once. CreateChannel and the other channel and stream key operations are not bound because the official CreateChannel output carries a stream key, a secret the catalog never generates; ImportPlaybackKeyPair and the playback key pair operations are not bound because they store key material. GetStream, GetStreamSession, ListStreams, ListStreamSessions, StopStream, PutMetadata and the viewer session revocation operations return UnknownOperationException with HTTP 501.",
-		"A recording configuration needs an S3 destination; the bucket is stored by name and is not looked up or written to, and an in-use configuration is never refused deletion because no channel can reference it. Rendition and thumbnail settings are stored without producing renditions or thumbnails. Update operations replace the supplied members whole; limits per Region are simulator limits, not AWS quotas.",
+		"Channels and stream keys are native: CreateChannel, GetChannel, BatchGetChannel, ListChannels, UpdateChannel, DeleteChannel, CreateStreamKey, GetStreamKey, BatchGetStreamKey, ListStreamKeys and DeleteStreamKey keep them in SQLite. CreateChannel stores the channel and its one stream key atomically and returns the key with its value, a random secret of the simulator's own form sk_<region>_<36 letters and digits> (AWS documents no format). Defaults follow the CreateChannel reference: type STANDARD, latencyMode LOW, containerFormat TS, authorized and insecureIngest false, preset empty except HIGHER_BANDWIDTH_DELIVERY for ADVANCED_SD and ADVANCED_HD, recording and playback restriction ARNs empty. preset given for BASIC or STANDARD, multitrack input on a non-STANDARD channel, enabled multitrack input without policy and maximumResolution, or with a containerFormat other than FRAGMENTED_MP4 answer ValidationException. A named recording configuration or playback restriction policy must exist in the Region (ResourceNotFoundException); UpdateChannel replaces only the supplied members.",
+		"No ingest, transcoding or playback server exists. Channels report no ingestEndpoint, playbackUrl or srt endpoint rather than AWS hostnames, and no stream ever goes live: GetStream, StopStream and PutMetadata on an existing channel answer ChannelNotBroadcasting (HTTP 404), GetStreamSession answers ResourceNotFoundException, and ListStreams and ListStreamSessions return empty lists. PutMetadata refuses metadata over the documented 1 KB first. Channel names, tags and stream-key tags are stored; tag keys starting with aws: in any letter case and control characters are refused with ValidationException, here and on the generic creates.",
+		"Documented quotas from the IVS service quotas page: 5,000 channels per Region and 1 stream key per channel (ServiceQuotaExceededException, HTTP 402; delete the key to create another), 3 playback restriction policies and 20 recording configurations per Region. BatchGetChannel and BatchGetStreamKey take 1 to 50 ARNs and report unknown ones as ResourceNotFoundException entries in errors. ListChannels pages 1 to 100 (default 100) and refuses more than one filter with ConflictException, as documented; ListStreamKeys pages 1 to 50 (default 1). Tokens are bound to the operation, Region and filters. API call rate quotas are not enforced.",
+		"Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource.",
+		"Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. ImportPlaybackKeyPair and the playback key pair operations, BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole.",
 		"TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
 	},
 }
 
 // ivsRecording checks the S3 destination and custom rendition selection.
 func ivsRecording(input map[string]any) error {
+	if err := ivsReservedTags(input); err != nil {
+		return err
+	}
 	destination, _ := input["destinationConfiguration"].(map[string]any)
 	if _, ok := destination["s3"]; !ok {
 		return Failure("ValidationException", "destinationConfiguration must name an S3 bucket.")
