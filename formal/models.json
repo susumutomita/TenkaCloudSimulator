@@ -72012,6 +72012,163 @@
           "expect_invariant": "DeniedChangesNothing"
         }
       ]
+    },
+    {
+      "id": "GreengrassDeployments",
+      "model": "formal/GreengrassDeployments.tla",
+      "config": "formal/GreengrassDeployments.cfg",
+      "bounds": "Three deployment IDs, two targets, two component versions, authorization and target-existence outcomes for every create, cancel and delete of deployments and create and delete of component versions.",
+      "properties": [
+        "TypeOK",
+        "OneActivePerTarget",
+        "ActiveIsLatest",
+        "RevisionsUnique",
+        "RefusedWriteFrame",
+        "DeleteOnlyCanceled",
+        "CancelOnlyActive",
+        "DeployedVersionStored"
+      ],
+      "limits": "The finite model checks one active revision per target, revision numbering that never repeats after a delete, cancel-before-delete, cancel-only-active, deployments that name only stored component versions and unchanged state after a refused request. It abstracts the HTTP wire, recipes, tags, pagination, Regions and SQLite, which the Go tests in internal/aws/catalog/greengrass_test.go and greengrass_deployments_test.go exercise.",
+      "source_scope": [
+        "internal/aws/catalog/greengrass.go",
+        "internal/aws/catalog/greengrass_components.go",
+        "internal/aws/catalog/greengrass_deployments.go",
+        "internal/aws/catalog/greengrass_test.go",
+        "internal/aws/catalog/greengrass_deployments_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/greengrassv2.json",
+        "test/e2e/catalog_fixtures/greengrassv2.json",
+        "test/e2e/greengrass_deployments.py",
+        "tools/console/src/greengrass-v2.jsx",
+        "tools/console/src/greengrass-v2.mjs",
+        "tools/console/test/greengrass-v2.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/GreengrassDeployments.tla",
+        "formal/GreengrassDeployments.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "KeepPreviousActiveRevision",
+          "edits": [
+            {
+              "old": "ELSE IF tgt[e]=t /\\ status[e]=\"ACTIVE\" THEN \"CANCELED\" ELSE status[e]",
+              "new": "ELSE status[e]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneActivePerTarget"
+        },
+        {
+          "id": "ReuseRevisionNumber",
+          "edits": [
+            {
+              "old": "[rev EXCEPT ![d]=revs[t]+1]",
+              "new": "[rev EXCEPT ![d]=revs[t]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveIsLatest"
+        },
+        {
+          "id": "CountRevisionsFromLiveRows",
+          "edits": [
+            {
+              "old": "[rev EXCEPT ![d]=revs[t]+1]",
+              "new": "[rev EXCEPT ![d]=Cardinality({e \\in Ids : tgt[e]=t /\\ status[e] \\in {\"ACTIVE\",\"CANCELED\"}})+1]",
+              "count": 1
+            },
+            {
+              "old": "[revs EXCEPT ![t]=revs[t]+1]",
+              "new": "[revs EXCEPT ![t]=Cardinality({e \\in Ids : tgt[e]=t /\\ status[e] \\in {\"ACTIVE\",\"CANCELED\"}})+1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevisionsUnique"
+        },
+        {
+          "id": "IgnoreCreateDeny",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ target /\\ v \\in comps",
+              "new": "LET ok == TRUE /\\ target /\\ v \\in comps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "SkipTargetCheck",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ target /\\ v \\in comps",
+              "new": "LET ok == allowed /\\ TRUE /\\ v \\in comps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "IgnoreVersionDeleteDeny",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ v \\in comps",
+              "new": "LET ok == v \\in comps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DeployUnstoredVersion",
+          "edits": [
+            {
+              "old": "allowed /\\ target /\\ v \\in comps",
+              "new": "allowed /\\ target",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "DeployedVersionStored"
+        },
+        {
+          "id": "DeleteActiveDeployment",
+          "edits": [
+            {
+              "old": "allowed /\\ status[d]=\"CANCELED\"",
+              "new": "allowed /\\ status[d] \\in {\"ACTIVE\",\"CANCELED\"}",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "DeleteOnlyCanceled"
+        },
+        {
+          "id": "CancelCanceledDeployment",
+          "edits": [
+            {
+              "old": "allowed /\\ status[d]=\"ACTIVE\"",
+              "new": "allowed /\\ status[d] \\in {\"ACTIVE\",\"CANCELED\"}",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "CancelOnlyActive"
+        },
+        {
+          "id": "UnknownCanceledStatus",
+          "edits": [
+            {
+              "old": "[status EXCEPT ![d]=\"CANCELED\"]",
+              "new": "[status EXCEPT ![d]=\"CANCELLED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

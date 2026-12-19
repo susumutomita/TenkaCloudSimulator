@@ -40092,6 +40092,82 @@
       ],
       "format": "esm"
     },
+    "src/greengrass-v2.mjs": {
+      "bytes": 4683,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/greengrass-v2.jsx": {
+      "bytes": 13478,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/greengrass-v2.mjs",
+          "kind": "import-statement",
+          "original": "./greengrass-v2.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/swf-workflows.mjs": {
       "bytes": 2980,
       "imports": [],
@@ -49102,7 +49178,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 119536,
+      "bytes": 119863,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49318,6 +49394,16 @@
           "path": "src/cleanrooms-queries.mjs",
           "kind": "import-statement",
           "original": "./cleanrooms-queries.mjs"
+        },
+        {
+          "path": "src/greengrass-v2.jsx",
+          "kind": "import-statement",
+          "original": "./greengrass-v2.jsx"
+        },
+        {
+          "path": "src/greengrass-v2.mjs",
+          "kind": "import-statement",
+          "original": "./greengrass-v2.mjs"
         },
         {
           "path": "src/swf-workflows.jsx",
@@ -54836,7 +54922,7 @@
           "bytesInOutput": 924
         },
         "src/ec2-native-security-groups.mjs": {
-          "bytesInOutput": 7137
+          "bytesInOutput": 7145
         },
         "src/ec2-security-group-inventory.mjs": {
           "bytesInOutput": 1078
@@ -55394,7 +55480,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 77096
+          "bytesInOutput": 77252
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55596,6 +55682,12 @@
         },
         "src/cleanrooms-queries.mjs": {
           "bytesInOutput": 1475
+        },
+        "src/greengrass-v2.jsx": {
+          "bytesInOutput": 10780
+        },
+        "src/greengrass-v2.mjs": {
+          "bytesInOutput": 2269
         },
         "src/swf-workflows.jsx": {
           "bytesInOutput": 7033
@@ -56444,7 +56536,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4810666
+      "bytes": 4823879
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

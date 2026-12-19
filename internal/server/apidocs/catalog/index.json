@@ -646,7 +646,7 @@
  {
   "model": "greengrassv2",
   "official": 29,
-  "operations": 3,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "AWS IoT Greengrass"
  },

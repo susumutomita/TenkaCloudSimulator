@@ -41,6 +41,8 @@ import ManagedBlockchainInvitations from './managedblockchain-invitations.jsx';
 import {fabricOperations, invitationOperations} from './managedblockchain-fabric.mjs';
 import CleanRoomsQueries from './cleanrooms-queries.jsx';
 import {cleanRoomsOperations} from './cleanrooms-queries.mjs';
+import GreengrassV2 from './greengrass-v2.jsx';
+import {greengrassOperations} from './greengrass-v2.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
 import ConfigRecording from './config-recording.jsx';
 import {configPanel} from './config-recording.mjs';
@@ -1101,6 +1103,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='managedblockchain' && invitationOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainInvitations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='cleanrooms' && cleanRoomsOperations.every(op=>service.operations.includes(op)) && <CleanRoomsQueries key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='greengrassv2' && greengrassOperations.every(op=>service.operations.includes(op)) && <GreengrassV2 key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {mgnPanel(service) && <MGNServers key={region} region={region} request={request} t={t} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}

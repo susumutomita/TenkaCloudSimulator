@@ -29,6 +29,8 @@ AWS Serverless Application Repository also lists the nested applications a versi
 AWS Resilience Hub stores resiliency policies and applications, takes a topology template as the draft of an application, and publishes and lists numbered versions of it; it resolves no resources and runs no assessment. [Operations and limits](docs/aws-resilience-hub.md)
 
 AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. Reattaching the same custom lens restores its saved review. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
+AWS IoT Greengrass V2 stores private component versions from JSON or YAML recipes and deployments to local AWS IoT things and thing groups, with revisions, cancel and delete; no device runs them, and the V1 API, which AWS retired on October 7, 2026, is not served. [Greengrass workflow](docs/aws-iot-greengrass.md)
+
 
 Amazon GuardDuty generates sample findings of seven documented types, archives new findings that match suppression rules, queries them with finding criteria, and stores member accounts; nothing is detected from real data sources. [Findings and members](docs/aws-guardduty.md)
 

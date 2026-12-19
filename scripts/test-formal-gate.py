@@ -3071,6 +3071,7 @@ class FormalGateTests(unittest.TestCase):
             'SecureBrowserAssociations',
             'QBusinessDocumentIndex',
             'OdbClusterLifecycle',
+            'GreengrassDeployments',
         })
 
         for model in registry['models']:

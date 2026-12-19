@@ -145,6 +145,12 @@ func (q *request) execute() (map[string]any, error) {
 			}
 		}
 	}
+	// The service authorization reference lists iam:PassRole for the Greengrass service role.
+	if q.b.spec.Model == ggModel && q.op.Name == "AssociateServiceRoleToAccount" {
+		if err := q.authorizeAction("iam:PassRole", dataText(q.input["roleArn"])); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err
