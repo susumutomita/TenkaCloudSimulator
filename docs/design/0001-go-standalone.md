@@ -527,7 +527,7 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 
 ### Resource Explorer の検索
 
-Resource Explorer の `Search` と `ListResources` は、リクエスト時に同じ SQLite の読み取りトランザクションで保存済みのカタログリソースを読み、インデックスの Region と種別（LOCAL は自 Region、AGGREGATOR はインデックスを持つ全 Region、グローバルリソースはどちらにも含む）とビューのフィルターを適用して返す。バックグラウンドの索引付けはなく、存在しないリソースは返さない。クエリは文書化した部分集合（`service:`、`region:`、`resourcetype:`、`accountid:`、`id:`、`tag:`、`tag.key:`、`tag.value:`、否定、前方一致）だけを受け付け、自由入力のキーワードなど範囲外は `ValidationException` で拒否し、空や部分的な結果を返さない。S3・DynamoDB・IAM・EC2 など独自ストアを持つサービスは索引対象外である。認可はビューに対する `resource-explorer-2:Search` を読み取り前に評価する。[範囲と構文](../aws-resource-explorer.md)
+Resource Explorer の `Search` と `ListResources` は、リクエスト時に同じ SQLite の読み取りトランザクションで保存済みのカタログリソースを読み、インデックスの Region と種別（LOCAL は自 Region、AGGREGATOR はインデックスを持つ全 Region、グローバルリソースはどちらにも含む）とビューのフィルターを適用して返す。バックグラウンドの索引付けはなく、存在しないリソースは返さない。クエリは文書化した部分集合（`service:`、`region:`、`resourcetype:`、`accountid:`、`id:`、`tag:`、`tag.key:`、`tag.value:`、否定、前方一致）だけを受け付け、自由入力のキーワードなど範囲外は `ValidationException` で拒否し、空や部分的な結果を返さない。S3 バケット、DynamoDB テーブル、IAM ロール・カスタマー管理ポリシー・インスタンスプロファイル、EC2 のネットワークリソース、Lambda 関数、SQS、SNS、KMS、Secrets Manager、CloudWatch Logs、Systems Manager、ALB、Route 53、CloudFront、API Gateway、CloudFormation、Cognito、CloudWatch アラーム、WAF など独自ストアを持つサービスのリソースも、同じ読み取りトランザクションで各サービスのテーブルから読み、公式のサポート対象リソースタイプ名で返す。結果はカタログ行の作成順、続いてネイティブリソースの ARN 順で、ページトークンはカタログ行のシーケンスまたはネイティブリソースの ARN の後から続ける。EC2 インスタンスや子オブジェクトなどは対象外である。認可はビューに対する `resource-explorer-2:Search` を読み取り前に評価する。[範囲と構文](../aws-resource-explorer.md)
 
 ### Serverless Application Repository のバージョン
 
