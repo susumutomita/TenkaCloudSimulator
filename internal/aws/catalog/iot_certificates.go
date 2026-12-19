@@ -67,10 +67,6 @@ type iotCert struct {
 	updated, seq                      int64
 }
 
-func iotNotFound(message string) error {
-	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: message}
-}
-
 func iotState(message string) error {
 	return &fault{kind: "conflict", code: "CertificateStateException", message: message}
 }
@@ -79,7 +75,7 @@ func iotConflict(message string) error {
 	return &fault{kind: "conflict", code: "DeleteConflictException", message: message}
 }
 
-func iotRequest(message string) error {
+func iotCertRequest(message string) error {
 	return Failure("InvalidRequestException", message)
 }
 
@@ -96,7 +92,7 @@ func (q *request) iotNamedARN(kind, name string) string {
 func (q *request) iotCertTarget(text, member string) (string, bool, error) {
 	match := iotCertARNPattern.FindStringSubmatch(text)
 	if match == nil {
-		return "", false, iotRequest(member + " must be the ARN of an X.509 certificate (arn:aws:iot:<region>:<account>:cert/<certificateId>); thing groups, Amazon Cognito identities and other principals are not supported by the simulator.")
+		return "", false, iotCertRequest(member + " must be the ARN of an X.509 certificate (arn:aws:iot:<region>:<account>:cert/<certificateId>); thing groups, Amazon Cognito identities and other principals are not supported by the simulator.")
 	}
 	return match[3], match[1] == q.region && match[2] == q.e.cfg.Account, nil
 }
@@ -148,7 +144,7 @@ func (q *request) iotStoreCert(tx *sql.Tx, c iotCert) error {
 		return &fault{kind: "conflict", code: "ResourceAlreadyExistsException", message: "The certificate is already registered.", fields: map[string]any{"resourceId": c.id, "resourceArn": q.iotCertARN(c.id)}}
 	}
 	if n >= iotMaxCertificates || used+int64(len(c.pem)) > iotMaxCertificateBytes {
-		return iotRequest(fmt.Sprintf("The simulator stores at most %d certificates per Region and 32 MiB of certificate PEM per team.", iotMaxCertificates))
+		return iotCertRequest(fmt.Sprintf("The simulator stores at most %d certificates per Region and 32 MiB of certificate PEM per team.", iotMaxCertificates))
 	}
 	seq, err := nextSeq(tx)
 	if err != nil {
@@ -272,7 +268,7 @@ func iotRegisterCertificateWithoutCA(q *request) (map[string]any, error) {
 		status = "INACTIVE"
 	}
 	if status != "ACTIVE" && status != "INACTIVE" {
-		return nil, iotRequest("status must be ACTIVE or INACTIVE; the other statuses cannot be set when a certificate is registered by the simulator.")
+		return nil, iotCertRequest("status must be ACTIVE or INACTIVE; the other statuses cannot be set when a certificate is registered by the simulator.")
 	}
 	text, _ := q.input["certificatePem"].(string)
 	cert, der, err := iotParseCertificate(text)
@@ -331,7 +327,7 @@ func (q *request) iotPage(items []iotItem, scope string, ascending bool, tokenIn
 	if token, ok := q.input[tokenIn].(string); ok {
 		after, valid := pageAfter(token, q.op.Name, q.region, scope)
 		if !valid {
-			return iotRequest("The pagination token does not belong to this request.")
+			return iotCertRequest("The pagination token does not belong to this request.")
 		}
 		start = len(items)
 		for i, item := range items {
@@ -410,7 +406,7 @@ func iotUpdateCertificate(q *request) (map[string]any, error) {
 	id := iotCertID(q.input)
 	status, _ := q.input["newStatus"].(string)
 	if status != "ACTIVE" && status != "INACTIVE" && status != "REVOKED" {
-		return nil, iotRequest("newStatus must be ACTIVE, INACTIVE or REVOKED: PENDING_TRANSFER and PENDING_ACTIVATION are internal to AWS IoT and REGISTER_INACTIVE is deprecated.")
+		return nil, iotCertRequest("newStatus must be ACTIVE, INACTIVE or REVOKED: PENDING_TRANSFER and PENDING_ACTIVATION are internal to AWS IoT and REGISTER_INACTIVE is deprecated.")
 	}
 	if err := q.authorize(q.iotCertARN(id)); err != nil {
 		return nil, err
@@ -646,16 +642,16 @@ func iotAttachThingPrincipal(q *request) (map[string]any, error) {
 			return err
 		}
 		if exclusiveOthers > 0 {
-			return iotRequest("The certificate is attached exclusively to another thing; detach it from that thing first.")
+			return iotCertRequest("The certificate is attached exclusively to another thing; detach it from that thing first.")
 		}
 		if exclusive == 1 && others > 0 {
-			return iotRequest("The certificate is attached to other things, so it cannot be attached exclusively.")
+			return iotCertRequest("The certificate is attached to other things, so it cannot be attached exclusively.")
 		}
 		if err := tx.QueryRow("SELECT count(*) FROM aws_iot_thing_principals WHERE region=?", q.region).Scan(&total); err != nil {
 			return err
 		}
 		if total >= iotMaxThingPrincipals {
-			return iotRequest(fmt.Sprintf("The simulator stores at most %d thing-principal attachments per Region.", iotMaxThingPrincipals))
+			return iotCertRequest(fmt.Sprintf("The simulator stores at most %d thing-principal attachments per Region.", iotMaxThingPrincipals))
 		}
 		seq, err := nextSeq(tx)
 		if err != nil {
@@ -770,7 +766,7 @@ func iotThingUnattached(db querier, r row) error {
 		return err
 	}
 	if n > 0 {
-		return iotRequest("The thing has attached principals; detach them with DetachThingPrincipal first.")
+		return iotCertRequest("The thing has attached principals; detach them with DetachThingPrincipal first.")
 	}
 	return nil
 }

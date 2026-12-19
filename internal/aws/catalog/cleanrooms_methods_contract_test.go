@@ -5,7 +5,8 @@ import "testing"
 func TestCleanRoomsSelectedAnalysisMethodsAreDistinct(t *testing.T) {
 	for _, mode := range []string{"create", "update"} {
 		t.Run(mode, func(t *testing.T) {
-			h := newHarness(t, cleanRooms)
+			h := newHarness(t, glue, cleanRooms)
+			crGlueOrders(h, "order_id:string", "region:string")
 			table := map[string]any{"name": "orders", "analysisMethod": "MULTIPLE",
 				"tableReference": map[string]any{"glue": map[string]any{"databaseName": "sales", "tableName": "orders"}},
 				"allowedColumns": []any{"order_id"}, "selectedAnalysisMethods": []any{"DIRECT_QUERY", "DIRECT_JOB"}}

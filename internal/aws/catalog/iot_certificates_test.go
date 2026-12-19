@@ -39,7 +39,7 @@ func (h *harness) iotCall(region, method, path string, input any, headers map[st
 	return h.do(req)
 }
 
-func (h *harness) iot(method, path string, input any) reply {
+func (h *harness) iotCert(method, path string, input any) reply {
 	h.t.Helper()
 	return h.iotCall("us-east-1", method, path, input, nil)
 }
@@ -84,7 +84,7 @@ func (h *harness) iotRegister(region, status string) (string, string) {
 
 func (h *harness) iotPolicy(name string) {
 	h.t.Helper()
-	expect(h.t, h.iot("POST", "/policies/"+name, map[string]any{"policyDocument": `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"iot:Connect","Resource":"*"}]}`}), 200, "")
+	expect(h.t, h.iotCert("POST", "/policies/"+name, map[string]any{"policyDocument": `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"iot:Connect","Resource":"*"}]}`}), 200, "")
 }
 
 func (h *harness) iotCount(table string) int {
@@ -99,7 +99,7 @@ func (h *harness) iotCount(table string) int {
 func TestIoTCreateKeysAndCertificateWireShape(t *testing.T) {
 	h := newHarness(t, iotCore)
 	h.now = time.Date(2026, 11, 6, 12, 0, 0, 123e6, time.UTC)
-	created := h.iot("POST", "/keys-and-certificate?setAsActive=true", nil)
+	created := h.iotCert("POST", "/keys-and-certificate?setAsActive=true", nil)
 	expect(t, created, 200, "")
 	id := str(created.body["certificateId"])
 	block, _ := pem.Decode([]byte(str(created.body["certificatePem"])))
@@ -123,7 +123,7 @@ func TestIoTCreateKeysAndCertificateWireShape(t *testing.T) {
 	if strings.Contains(h.rawCert(id), "PRIVATE") {
 		t.Fatal("the private key must not be stored")
 	}
-	described := h.iot("GET", "/certificates/"+id, nil)
+	described := h.iotCert("GET", "/certificates/"+id, nil)
 	expect(t, described, 200, "")
 	d := described.body["certificateDescription"].(map[string]any)
 	if d["status"] != "ACTIVE" || d["certificateMode"] != "DEFAULT" || d["ownedBy"] != "000000000000" || d["certificatePem"] != created.body["certificatePem"] {
@@ -136,8 +136,8 @@ func TestIoTCreateKeysAndCertificateWireShape(t *testing.T) {
 	if n, ok := validity["notAfter"].(json.Number); !ok || n.String() != fmt.Sprint(iotCertNotAfter.Unix()) {
 		t.Fatalf("validity %v", validity)
 	}
-	inactive := h.iot("POST", "/keys-and-certificate", nil)
-	if h.iot("GET", "/certificates/"+str(inactive.body["certificateId"]), nil).body["certificateDescription"].(map[string]any)["status"] != "INACTIVE" {
+	inactive := h.iotCert("POST", "/keys-and-certificate", nil)
+	if h.iotCert("GET", "/certificates/"+str(inactive.body["certificateId"]), nil).body["certificateDescription"].(map[string]any)["status"] != "INACTIVE" {
 		t.Fatal("setAsActive defaults to an INACTIVE certificate")
 	}
 }
@@ -168,25 +168,25 @@ func TestIoTRegisterCertificateWithoutCAValidatesTheCertificate(t *testing.T) {
 		"trailing bytes": good + "x",
 	}
 	for name, text := range cases {
-		r := h.iot("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": text})
+		r := h.iotCert("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": text})
 		if r.status != 400 || r.code() != "CertificateValidationException" {
 			t.Fatalf("%s: %d %s", name, r.status, r.raw)
 		}
 	}
-	expect(t, h.iot("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": good, "status": "REVOKED"}), 400, "InvalidRequestException")
+	expect(t, h.iotCert("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": good, "status": "REVOKED"}), 400, "InvalidRequestException")
 	if h.iotCount("aws_iot_certificates") != 0 {
 		t.Fatal("refused registrations must store nothing")
 	}
-	r := h.iot("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": "\n" + good + "\n"})
+	r := h.iotCert("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": "\n" + good + "\n"})
 	expect(t, r, 200, "")
-	d := h.iot("GET", "/certificates/"+str(r.body["certificateId"]), nil).body["certificateDescription"].(map[string]any)
+	d := h.iotCert("GET", "/certificates/"+str(r.body["certificateId"]), nil).body["certificateDescription"].(map[string]any)
 	if d["status"] != "INACTIVE" || d["certificateMode"] != "SNI_ONLY" {
 		t.Fatalf("registered %v", d)
 	}
 	if n := d["validity"].(map[string]any)["notBefore"].(json.Number).String(); n != fmt.Sprint(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Unix()) {
 		t.Fatalf("notBefore %s", n)
 	}
-	dup := h.iot("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": good, "status": "ACTIVE"})
+	dup := h.iotCert("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": good, "status": "ACTIVE"})
 	expect(t, dup, 409, "ResourceAlreadyExistsException")
 	if dup.body["resourceId"] != r.body["certificateId"] {
 		t.Fatalf("duplicate %s", dup.raw)
@@ -194,54 +194,54 @@ func TestIoTRegisterCertificateWithoutCAValidatesTheCertificate(t *testing.T) {
 	// The same certificate may be registered in another Region.
 	expect(t, h.iotCall("ap-northeast-1", "POST", "/certificate/register-no-ca", map[string]any{"certificatePem": good}, nil), 200, "")
 	upper := strings.ToUpper(str(r.body["certificateId"]))
-	expect(t, h.iot("GET", "/certificates/0x"+upper[2:], nil), 404, "ResourceNotFoundException")
-	expect(t, h.iot("GET", "/certificates/"+upper, nil), 200, "")
+	expect(t, h.iotCert("GET", "/certificates/0x"+upper[2:], nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("GET", "/certificates/"+upper, nil), 200, "")
 }
 
 func TestIoTCertificateStatusAndDeletionRules(t *testing.T) {
 	h := newHarness(t, iotCore)
 	id, arn := h.iotRegister("us-east-1", "ACTIVE")
 	h.iotPolicy("p1")
-	expect(t, h.iot("POST", "/things/t1", map[string]any{}), 200, "")
-	expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus=PENDING_TRANSFER", nil), 400, "InvalidRequestException")
-	expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus=REGISTER_INACTIVE", nil), 400, "InvalidRequestException")
-	expect(t, h.iot("DELETE", "/certificates/"+id, nil), 406, "CertificateStateException")
-	before := h.iot("GET", "/certificates/"+id, nil).body["certificateDescription"].(map[string]any)
+	expect(t, h.iotCert("POST", "/things/t1", map[string]any{}), 200, "")
+	expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus=PENDING_TRANSFER", nil), 400, "InvalidRequestException")
+	expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus=REGISTER_INACTIVE", nil), 400, "InvalidRequestException")
+	expect(t, h.iotCert("DELETE", "/certificates/"+id, nil), 406, "CertificateStateException")
+	before := h.iotCert("GET", "/certificates/"+id, nil).body["certificateDescription"].(map[string]any)
 	h.now = h.now.Add(time.Hour)
-	expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus=ACTIVE", nil), 200, "")
-	same := h.iot("GET", "/certificates/"+id, nil).body["certificateDescription"].(map[string]any)
+	expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus=ACTIVE", nil), 200, "")
+	same := h.iotCert("GET", "/certificates/"+id, nil).body["certificateDescription"].(map[string]any)
 	if same["lastModifiedDate"] != before["lastModifiedDate"] || same["generationId"] != before["generationId"] {
 		t.Fatal("an update to the current status changes nothing")
 	}
-	expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus=INACTIVE", nil), 200, "")
-	changed := h.iot("GET", "/certificates/"+id, nil).body["certificateDescription"].(map[string]any)
+	expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus=INACTIVE", nil), 200, "")
+	changed := h.iotCert("GET", "/certificates/"+id, nil).body["certificateDescription"].(map[string]any)
 	if changed["status"] != "INACTIVE" || changed["lastModifiedDate"] == before["lastModifiedDate"] || changed["generationId"] == before["generationId"] {
 		t.Fatalf("update %v", changed)
 	}
-	expect(t, h.iot("PUT", "/target-policies/p1", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("PUT", "/target-policies/p1", map[string]any{"target": arn}), 200, "")
 	expect(t, h.iotPrincipal("PUT", "/things/t1/principals", arn), 200, "")
-	expect(t, h.iot("DELETE", "/policies/p1", nil), 409, "DeleteConflictException")
-	expect(t, h.iot("DELETE", "/things/t1", nil), 400, "InvalidRequestException")
-	expect(t, h.iot("DELETE", "/certificates/"+id+"?forceDelete=true", nil), 409, "DeleteConflictException")
+	expect(t, h.iotCert("DELETE", "/policies/p1", nil), 409, "DeleteConflictException")
+	expect(t, h.iotCert("DELETE", "/things/t1", nil), 400, "InvalidRequestException")
+	expect(t, h.iotCert("DELETE", "/certificates/"+id+"?forceDelete=true", nil), 409, "DeleteConflictException")
 	expect(t, h.iotPrincipal("DELETE", "/things/t1/principals", arn), 200, "")
-	expect(t, h.iot("DELETE", "/certificates/"+id, nil), 409, "DeleteConflictException")
+	expect(t, h.iotCert("DELETE", "/certificates/"+id, nil), 409, "DeleteConflictException")
 	if h.iotCount("aws_iot_certificates") != 1 || h.iotCount("aws_iot_policy_targets") != 1 {
 		t.Fatal("refused deletions change nothing")
 	}
-	expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus=REVOKED", nil), 200, "")
+	expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus=REVOKED", nil), 200, "")
 	for _, status := range []string{"ACTIVE", "INACTIVE"} {
-		expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus="+status, nil), 406, "CertificateStateException")
+		expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus="+status, nil), 406, "CertificateStateException")
 	}
-	expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus=REVOKED", nil), 200, "")
-	expect(t, h.iot("DELETE", "/certificates/"+id+"?forceDelete=true", nil), 200, "")
+	expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus=REVOKED", nil), 200, "")
+	expect(t, h.iotCert("DELETE", "/certificates/"+id+"?forceDelete=true", nil), 200, "")
 	if h.iotCount("aws_iot_certificates") != 0 || h.iotCount("aws_iot_policy_targets") != 0 {
 		t.Fatal("forceDelete removes the certificate and its policy attachments")
 	}
-	expect(t, h.iot("GET", "/certificates/"+id, nil), 404, "ResourceNotFoundException")
-	expect(t, h.iot("PUT", "/certificates/"+id+"?newStatus=ACTIVE", nil), 404, "ResourceNotFoundException")
-	expect(t, h.iot("DELETE", "/certificates/"+id, nil), 404, "ResourceNotFoundException")
-	expect(t, h.iot("DELETE", "/policies/p1", nil), 200, "")
-	expect(t, h.iot("DELETE", "/things/t1", nil), 200, "")
+	expect(t, h.iotCert("GET", "/certificates/"+id, nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("PUT", "/certificates/"+id+"?newStatus=ACTIVE", nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("DELETE", "/certificates/"+id, nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("DELETE", "/policies/p1", nil), 200, "")
+	expect(t, h.iotCert("DELETE", "/things/t1", nil), 200, "")
 }
 
 func TestIoTPolicyAttachmentsAndLimit(t *testing.T) {
@@ -250,20 +250,20 @@ func TestIoTPolicyAttachmentsAndLimit(t *testing.T) {
 	for i := range 11 {
 		h.iotPolicy(fmt.Sprintf("p%02d", i))
 	}
-	expect(t, h.iot("PUT", "/target-policies/missing", map[string]any{"target": arn}), 404, "ResourceNotFoundException")
-	expect(t, h.iot("PUT", "/target-policies/p00", map[string]any{"target": "arn:aws:iot:us-east-1:000000000000:cert/" + strings.Repeat("a", 64)}), 404, "ResourceNotFoundException")
-	expect(t, h.iot("PUT", "/target-policies/p00", map[string]any{"target": "arn:aws:iot:us-east-1:000000000000:thinggroup/g"}), 400, "InvalidRequestException")
-	expect(t, h.iot("PUT", "/target-policies/p00", map[string]any{"target": "us-east-1:cognito-id"}), 400, "InvalidRequestException")
+	expect(t, h.iotCert("PUT", "/target-policies/missing", map[string]any{"target": arn}), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("PUT", "/target-policies/p00", map[string]any{"target": "arn:aws:iot:us-east-1:000000000000:cert/" + strings.Repeat("a", 64)}), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("PUT", "/target-policies/p00", map[string]any{"target": "arn:aws:iot:us-east-1:000000000000:thinggroup/g"}), 400, "InvalidRequestException")
+	expect(t, h.iotCert("PUT", "/target-policies/p00", map[string]any{"target": "us-east-1:cognito-id"}), 400, "InvalidRequestException")
 	for i := range 10 {
-		expect(t, h.iot("PUT", fmt.Sprintf("/target-policies/p%02d", i), map[string]any{"target": arn}), 200, "")
+		expect(t, h.iotCert("PUT", fmt.Sprintf("/target-policies/p%02d", i), map[string]any{"target": arn}), 200, "")
 	}
-	expect(t, h.iot("PUT", "/target-policies/p00", map[string]any{"target": arn}), 200, "")
-	limit := h.iot("PUT", "/target-policies/p10", map[string]any{"target": arn})
+	expect(t, h.iotCert("PUT", "/target-policies/p00", map[string]any{"target": arn}), 200, "")
+	limit := h.iotCert("PUT", "/target-policies/p10", map[string]any{"target": arn})
 	expect(t, limit, 410, "LimitExceededException")
 	if h.iotCount("aws_iot_policy_targets") != 10 {
 		t.Fatal("the eleventh policy must not be attached")
 	}
-	page := h.iot("POST", "/attached-policies/"+url.PathEscape(arn)+"?pageSize=4", nil)
+	page := h.iotCert("POST", "/attached-policies/"+url.PathEscape(arn)+"?pageSize=4", nil)
 	expect(t, page, 200, "")
 	var names []string
 	for page.status == 200 {
@@ -278,26 +278,26 @@ func TestIoTPolicyAttachmentsAndLimit(t *testing.T) {
 		if marker == "" {
 			break
 		}
-		page = h.iot("POST", "/attached-policies/"+url.PathEscape(arn)+"?pageSize=4&marker="+marker, nil)
+		page = h.iotCert("POST", "/attached-policies/"+url.PathEscape(arn)+"?pageSize=4&marker="+marker, nil)
 	}
 	if strings.Join(names, ",") != "p00,p01,p02,p03,p04,p05,p06,p07,p08,p09" {
 		t.Fatalf("attached %v", names)
 	}
-	expect(t, h.iot("POST", "/attached-policies/"+url.PathEscape(arn)+"?recursive=true", nil), 200, "")
-	targets := h.iot("POST", "/policy-targets/p03", nil)
+	expect(t, h.iotCert("POST", "/attached-policies/"+url.PathEscape(arn)+"?recursive=true", nil), 200, "")
+	targets := h.iotCert("POST", "/policy-targets/p03", nil)
 	if list := targets.body["targets"].([]any); len(list) != 1 || list[0] != arn {
 		t.Fatalf("targets %s", targets.raw)
 	}
-	expect(t, h.iot("POST", "/policy-targets/missing", nil), 404, "ResourceNotFoundException")
-	expect(t, h.iot("POST", "/target-policies/p03", map[string]any{"target": arn}), 200, "")
-	expect(t, h.iot("POST", "/target-policies/p03", map[string]any{"target": arn}), 200, "")
-	expect(t, h.iot("POST", "/target-policies/missing", map[string]any{"target": arn}), 200, "")
-	if list := h.iot("POST", "/policy-targets/p03", nil).body["targets"].([]any); len(list) != 0 {
+	expect(t, h.iotCert("POST", "/policy-targets/missing", nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("POST", "/target-policies/p03", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("POST", "/target-policies/p03", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("POST", "/target-policies/missing", map[string]any{"target": arn}), 200, "")
+	if list := h.iotCert("POST", "/policy-targets/p03", nil).body["targets"].([]any); len(list) != 0 {
 		t.Fatal("detached policy still lists its target")
 	}
-	expect(t, h.iot("PUT", "/target-policies/p10", map[string]any{"target": arn}), 200, "")
-	expect(t, h.iot("DELETE", "/policies/p03", nil), 200, "")
-	expect(t, h.iot("POST", "/attached-policies/"+url.PathEscape("arn:aws:iot:us-east-1:000000000000:cert/"+strings.Repeat("b", 64)), nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("PUT", "/target-policies/p10", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("DELETE", "/policies/p03", nil), 200, "")
+	expect(t, h.iotCert("POST", "/attached-policies/"+url.PathEscape("arn:aws:iot:us-east-1:000000000000:cert/"+strings.Repeat("b", 64)), nil), 404, "ResourceNotFoundException")
 	_ = id
 }
 
@@ -306,7 +306,7 @@ func TestIoTThingPrincipalsAndExclusiveThings(t *testing.T) {
 	_, a := h.iotRegister("us-east-1", "ACTIVE")
 	_, b := h.iotRegister("us-east-1", "ACTIVE")
 	for _, name := range []string{"t1", "t2", "t3"} {
-		expect(t, h.iot("POST", "/things/"+name, map[string]any{}), 200, "")
+		expect(t, h.iotCert("POST", "/things/"+name, map[string]any{}), 200, "")
 	}
 	expect(t, h.iotPrincipal("PUT", "/things/missing/principals", a), 404, "ResourceNotFoundException")
 	expect(t, h.iotPrincipal("PUT", "/things/t1/principals", "arn:aws:iot:us-east-1:000000000000:cert/"+strings.Repeat("c", 64)), 404, "ResourceNotFoundException")
@@ -320,16 +320,16 @@ func TestIoTThingPrincipalsAndExclusiveThings(t *testing.T) {
 	if h.iotCount("aws_iot_thing_principals") != 3 {
 		t.Fatal("refused attachments must store nothing")
 	}
-	first := h.iot("GET", "/things/t1/principals?maxResults=1", nil)
+	first := h.iotCert("GET", "/things/t1/principals?maxResults=1", nil)
 	if list := first.body["principals"].([]any); len(list) != 1 || list[0] != a || str(first.body["nextToken"]) == "" {
 		t.Fatalf("first page %s", first.raw)
 	}
-	second := h.iot("GET", "/things/t1/principals?maxResults=1&nextToken="+str(first.body["nextToken"]), nil)
+	second := h.iotCert("GET", "/things/t1/principals?maxResults=1&nextToken="+str(first.body["nextToken"]), nil)
 	if list := second.body["principals"].([]any); len(list) != 1 || list[0] != b || second.body["nextToken"] != nil {
 		t.Fatalf("second page %s", second.raw)
 	}
-	expect(t, h.iot("GET", "/things/t2/principals?nextToken="+str(first.body["nextToken"]), nil), 400, "InvalidRequestException")
-	expect(t, h.iot("GET", "/things/missing/principals", nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("GET", "/things/t2/principals?nextToken="+str(first.body["nextToken"]), nil), 400, "InvalidRequestException")
+	expect(t, h.iotCert("GET", "/things/missing/principals", nil), 404, "ResourceNotFoundException")
 	things := h.iotPrincipal("GET", "/principals/things", b)
 	if list := things.body["things"].([]any); len(list) != 2 || list[0] != "t1" || list[1] != "t2" {
 		t.Fatalf("things %s", things.raw)
@@ -341,15 +341,15 @@ func TestIoTThingPrincipalsAndExclusiveThings(t *testing.T) {
 	expect(t, h.iotPrincipal("DELETE", "/things/missing/principals", a), 404, "ResourceNotFoundException")
 	expect(t, h.iotPrincipal("PUT", "/things/t2/principals", a), 200, "")
 	// A thing is identified by its name only, never by its generated id.
-	id := str(h.iot("GET", "/things/t3", nil).body["thingId"])
-	expect(t, h.iot("GET", "/things/"+id+"/principals", nil), 404, "ResourceNotFoundException")
+	id := str(h.iotCert("GET", "/things/t3", nil).body["thingId"])
+	expect(t, h.iotCert("GET", "/things/"+id+"/principals", nil), 404, "ResourceNotFoundException")
 }
 
 func TestIoTCertificateOperationsAuthorizeBeforeDisclosure(t *testing.T) {
 	h := newHarness(t, iotCore)
 	id, arn := h.iotRegister("us-east-1", "INACTIVE")
 	h.iotPolicy("p")
-	expect(t, h.iot("POST", "/things/t", map[string]any{}), 200, "")
+	expect(t, h.iotCert("POST", "/things/t", map[string]any{}), 200, "")
 	thingARN := "arn:aws:iot:us-east-1:000000000000:thing/t"
 	policyARN := "arn:aws:iot:us-east-1:000000000000:policy/p"
 	escaped := url.PathEscape(arn)
@@ -358,21 +358,21 @@ func TestIoTCertificateOperationsAuthorizeBeforeDisclosure(t *testing.T) {
 		send             func() reply
 	}
 	calls := []call{
-		{"iot:CreateKeysAndCertificate", "*", func() reply { return h.iot("POST", "/keys-and-certificate", nil) }},
+		{"iot:CreateKeysAndCertificate", "*", func() reply { return h.iotCert("POST", "/keys-and-certificate", nil) }},
 		{"iot:RegisterCertificateWithoutCA", "*", func() reply {
-			return h.iot("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": iotECDSACert(t)})
+			return h.iotCert("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": iotECDSACert(t)})
 		}},
-		{"iot:DescribeCertificate", arn, func() reply { return h.iot("GET", "/certificates/"+id, nil) }},
-		{"iot:ListCertificates", "*", func() reply { return h.iot("GET", "/certificates", nil) }},
-		{"iot:UpdateCertificate", arn, func() reply { return h.iot("PUT", "/certificates/"+id+"?newStatus=REVOKED", nil) }},
-		{"iot:DeleteCertificate", arn, func() reply { return h.iot("DELETE", "/certificates/"+id, nil) }},
-		{"iot:AttachPolicy", arn, func() reply { return h.iot("PUT", "/target-policies/p", map[string]any{"target": arn}) }},
-		{"iot:DetachPolicy", arn, func() reply { return h.iot("POST", "/target-policies/p", map[string]any{"target": arn}) }},
-		{"iot:ListAttachedPolicies", "*", func() reply { return h.iot("POST", "/attached-policies/"+escaped, nil) }},
-		{"iot:ListTargetsForPolicy", policyARN, func() reply { return h.iot("POST", "/policy-targets/p", nil) }},
+		{"iot:DescribeCertificate", arn, func() reply { return h.iotCert("GET", "/certificates/"+id, nil) }},
+		{"iot:ListCertificates", "*", func() reply { return h.iotCert("GET", "/certificates", nil) }},
+		{"iot:UpdateCertificate", arn, func() reply { return h.iotCert("PUT", "/certificates/"+id+"?newStatus=REVOKED", nil) }},
+		{"iot:DeleteCertificate", arn, func() reply { return h.iotCert("DELETE", "/certificates/"+id, nil) }},
+		{"iot:AttachPolicy", arn, func() reply { return h.iotCert("PUT", "/target-policies/p", map[string]any{"target": arn}) }},
+		{"iot:DetachPolicy", arn, func() reply { return h.iotCert("POST", "/target-policies/p", map[string]any{"target": arn}) }},
+		{"iot:ListAttachedPolicies", "*", func() reply { return h.iotCert("POST", "/attached-policies/"+escaped, nil) }},
+		{"iot:ListTargetsForPolicy", policyARN, func() reply { return h.iotCert("POST", "/policy-targets/p", nil) }},
 		{"iot:AttachThingPrincipal", arn, func() reply { return h.iotPrincipal("PUT", "/things/t/principals", arn) }},
 		{"iot:DetachThingPrincipal", arn, func() reply { return h.iotPrincipal("DELETE", "/things/t/principals", arn) }},
-		{"iot:ListThingPrincipals", thingARN, func() reply { return h.iot("GET", "/things/t/principals", nil) }},
+		{"iot:ListThingPrincipals", thingARN, func() reply { return h.iotCert("GET", "/things/t/principals", nil) }},
 		{"iot:ListPrincipalThings", arn, func() reply { return h.iotPrincipal("GET", "/principals/things", arn) }},
 	}
 	state := func() string {
@@ -429,7 +429,7 @@ func TestIoTCertificateOperationsAuthorizeBeforeDisclosure(t *testing.T) {
 	}
 	// A denied caller learns nothing about a certificate that does not exist.
 	h.policy.deny["iot:DescribeCertificate"] = true
-	expect(t, h.iot("GET", "/certificates/"+strings.Repeat("e", 64), nil), 403, "AccessDeniedException")
+	expect(t, h.iotCert("GET", "/certificates/"+strings.Repeat("e", 64), nil), 403, "AccessDeniedException")
 }
 
 func TestIoTCertificatesAreIsolatedByRegion(t *testing.T) {
@@ -449,17 +449,17 @@ func TestIoTCertificatesAreIsolatedByRegion(t *testing.T) {
 	expect(t, h.iotCall("ap-northeast-1", "GET", "/principals/things", nil, map[string]string{"x-amzn-principal": arn}), 404, "ResourceNotFoundException")
 	expect(t, h.iotCall("ap-northeast-1", "POST", "/target-policies/p", map[string]any{"target": arn}, nil), 200, "")
 	foreign := strings.Replace(arn, "000000000000", "111111111111", 1)
-	expect(t, h.iot("PUT", "/target-policies/p", map[string]any{"target": foreign}), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("PUT", "/target-policies/p", map[string]any{"target": foreign}), 404, "ResourceNotFoundException")
 	if h.iotCount("aws_iot_policy_targets")+h.iotCount("aws_iot_thing_principals") != before {
 		t.Fatal("a certificate of another Region or account was attached")
 	}
-	expect(t, h.iot("PUT", "/target-policies/p", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("PUT", "/target-policies/p", map[string]any{"target": arn}), 200, "")
 	expect(t, h.iotCall("ap-northeast-1", "POST", "/target-policies/p", map[string]any{"target": arn}, nil), 200, "")
 	if h.iotCount("aws_iot_policy_targets") != 1 {
 		t.Fatal("a detach in another Region removed this Region's attachment")
 	}
 	expect(t, h.iotCall("ap-northeast-1", "DELETE", "/policies/p", nil, nil), 200, "")
-	expect(t, h.iot("DELETE", "/policies/p", nil), 409, "DeleteConflictException")
+	expect(t, h.iotCert("DELETE", "/policies/p", nil), 409, "DeleteConflictException")
 }
 
 func TestIoTListCertificatesPagesInBothOrders(t *testing.T) {
@@ -477,7 +477,7 @@ func TestIoTListCertificatesPagesInBothOrders(t *testing.T) {
 			if marker != "" {
 				path += "&marker=" + marker
 			}
-			r := h.iot("GET", path, nil)
+			r := h.iotCert("GET", path, nil)
 			expect(t, r, 200, "")
 			for _, c := range r.body["certificates"].([]any) {
 				cert := c.(map[string]any)
@@ -501,15 +501,15 @@ func TestIoTListCertificatesPagesInBothOrders(t *testing.T) {
 			t.Fatalf("descending %v", descending)
 		}
 	}
-	first := h.iot("GET", "/certificates?pageSize=2", nil)
-	expect(t, h.iot("GET", "/certificates?isAscendingOrder=true&marker="+str(first.body["nextMarker"]), nil), 400, "InvalidRequestException")
-	expect(t, h.iot("GET", "/certificates?marker=00", nil), 400, "InvalidRequestException")
-	if list := h.iot("GET", "/certificates", nil).body["certificates"].([]any); len(list) != 5 {
+	first := h.iotCert("GET", "/certificates?pageSize=2", nil)
+	expect(t, h.iotCert("GET", "/certificates?isAscendingOrder=true&marker="+str(first.body["nextMarker"]), nil), 400, "InvalidRequestException")
+	expect(t, h.iotCert("GET", "/certificates?marker=00", nil), 400, "InvalidRequestException")
+	if list := h.iotCert("GET", "/certificates", nil).body["certificates"].([]any); len(list) != 5 {
 		t.Fatal("the default page holds 25 certificates")
 	}
 	// A token stays valid when the certificate it continues after is deleted.
-	expect(t, h.iot("DELETE", "/certificates/"+ids[3], nil), 200, "")
-	next := h.iot("GET", "/certificates?pageSize=2&marker="+str(first.body["nextMarker"]), nil)
+	expect(t, h.iotCert("DELETE", "/certificates/"+ids[3], nil), 200, "")
+	next := h.iotCert("GET", "/certificates?pageSize=2&marker="+str(first.body["nextMarker"]), nil)
 	if list := next.body["certificates"].([]any); len(list) != 2 || list[0].(map[string]any)["certificateId"] != ids[2] {
 		t.Fatalf("after delete %s", next.raw)
 	}
@@ -520,7 +520,7 @@ func TestIoTCertificateStateSurvivesRestartAndUpgrade(t *testing.T) {
 	// Rows the previous release stored: a thing and a policy, with no
 	// certificate tables yet.
 	h.iotPolicy("legacy")
-	expect(t, h.iot("POST", "/things/legacy-thing", map[string]any{"attributePayload": map[string]any{"attributes": map[string]any{"a": "b"}}}), 200, "")
+	expect(t, h.iotCert("POST", "/things/legacy-thing", map[string]any{"attributePayload": map[string]any{"attributes": map[string]any{"a": "b"}}}), 200, "")
 	for _, table := range []string{"aws_iot_thing_principals", "aws_iot_policy_targets", "aws_iot_certificates"} {
 		if _, err := h.db.Exec("DROP TABLE " + table); err != nil {
 			t.Fatal(err)
@@ -535,16 +535,16 @@ func TestIoTCertificateStateSurvivesRestartAndUpgrade(t *testing.T) {
 	}
 	restart()
 	_, arn := h.iotRegister("us-east-1", "ACTIVE")
-	expect(t, h.iot("PUT", "/target-policies/legacy", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("PUT", "/target-policies/legacy", map[string]any{"target": arn}), 200, "")
 	expect(t, h.iotPrincipal("PUT", "/things/legacy-thing/principals", arn), 200, "")
 	restart()
-	if list := h.iot("GET", "/things/legacy-thing/principals", nil).body["principals"].([]any); len(list) != 1 || list[0] != arn {
+	if list := h.iotCert("GET", "/things/legacy-thing/principals", nil).body["principals"].([]any); len(list) != 1 || list[0] != arn {
 		t.Fatal("thing principals did not survive a restart")
 	}
-	if list := h.iot("POST", "/policy-targets/legacy", nil).body["targets"].([]any); len(list) != 1 {
+	if list := h.iotCert("POST", "/policy-targets/legacy", nil).body["targets"].([]any); len(list) != 1 {
 		t.Fatal("policy targets did not survive a restart")
 	}
-	if list := h.iot("GET", "/certificates", nil).body["certificates"].([]any); len(list) != 1 || list[0].(map[string]any)["status"] != "ACTIVE" {
+	if list := h.iotCert("GET", "/certificates", nil).body["certificates"].([]any); len(list) != 1 || list[0].(map[string]any)["status"] != "ACTIVE" {
 		t.Fatal("certificates did not survive a restart")
 	}
 }
@@ -561,12 +561,12 @@ func TestIoTConcurrentAttachmentsRespectTheLimit(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			results <- h.iot("PUT", fmt.Sprintf("/target-policies/c%02d", i), map[string]any{"target": arn})
+			results <- h.iotCert("PUT", fmt.Sprintf("/target-policies/c%02d", i), map[string]any{"target": arn})
 		}()
 		go func() {
 			defer wg.Done()
 			status := []string{"ACTIVE", "INACTIVE"}[i%2]
-			results <- h.iot("PUT", "/certificates/"+id+"?newStatus="+status, nil)
+			results <- h.iotCert("PUT", "/certificates/"+id+"?newStatus="+status, nil)
 		}()
 	}
 	wg.Wait()
@@ -589,9 +589,9 @@ func TestIoTConcurrentAttachmentsRespectTheLimit(t *testing.T) {
 
 func TestIoTUnboundCertificateOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, iotCore)
-	expect(t, h.iot("POST", "/certificate/register", map[string]any{"certificatePem": "x"}), 501, "UnknownOperationException")
-	expect(t, h.iot("POST", "/policies/p/version", map[string]any{"policyDocument": "{}"}), 501, "UnknownOperationException")
-	expect(t, h.iot("POST", "/cacertificate", map[string]any{"caCertificate": "x"}), 501, "UnknownOperationException")
+	expect(t, h.iotCert("POST", "/certificate/register", map[string]any{"certificatePem": "x"}), 501, "UnknownOperationException")
+	expect(t, h.iotCert("POST", "/policies/p/version", map[string]any{"policyDocument": "{}"}), 501, "UnknownOperationException")
+	expect(t, h.iotCert("POST", "/cacertificate", map[string]any{"caCertificate": "x"}), 501, "UnknownOperationException")
 }
 
 func TestIoTCreatePolicyWithTagsIsAuthorizedAsTagResource(t *testing.T) {
@@ -599,16 +599,16 @@ func TestIoTCreatePolicyWithTagsIsAuthorizedAsTagResource(t *testing.T) {
 	document := `{"Statement":[{"Effect":"Allow","Action":"iot:Connect","Resource":"*"}]}`
 	tagged := map[string]any{"policyDocument": document, "tags": []any{map[string]any{"Key": "team", "Value": "a"}}}
 	h.policy.deny["iot:TagResource arn:aws:iot:us-east-1:000000000000:policy/denied"] = true
-	expect(t, h.iot("POST", "/policies/denied", tagged), 403, "AccessDeniedException")
-	expect(t, h.iot("GET", "/policies/denied", nil), 404, "ResourceNotFoundException")
+	expect(t, h.iotCert("POST", "/policies/denied", tagged), 403, "AccessDeniedException")
+	expect(t, h.iotCert("GET", "/policies/denied", nil), 404, "ResourceNotFoundException")
 	h.policy.calls = nil
-	expect(t, h.iot("POST", "/policies/allowed", tagged), 200, "")
+	expect(t, h.iotCert("POST", "/policies/allowed", tagged), 200, "")
 	if strings.Join(h.policy.calls, "|") != "simulator-admin iot:CreatePolicy arn:aws:iot:us-east-1:000000000000:policy/allowed|simulator-admin iot:TagResource arn:aws:iot:us-east-1:000000000000:policy/allowed" {
 		t.Fatalf("calls %v", h.policy.calls)
 	}
 	h.policy.deny["iot:TagResource"] = true
 	h.policy.calls = nil
-	expect(t, h.iot("POST", "/policies/untagged", map[string]any{"policyDocument": document}), 200, "")
+	expect(t, h.iotCert("POST", "/policies/untagged", map[string]any{"policyDocument": document}), 200, "")
 	if len(h.policy.calls) != 1 {
 		t.Fatalf("a create without tags checks only iot:CreatePolicy: %v", h.policy.calls)
 	}
@@ -624,12 +624,12 @@ func TestIoTRefusesUnsupportedSignatureAlgorithmsAndMalformedPrincipals(t *testi
 		t.Fatal(err)
 	}
 	sha1 := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	expect(t, h.iot("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": sha1}), 400, "CertificateValidationException")
+	expect(t, h.iotCert("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": sha1}), 400, "CertificateValidationException")
 	h.iotPolicy("p")
-	expect(t, h.iot("POST", "/things/t", map[string]any{}), 200, "")
+	expect(t, h.iotCert("POST", "/things/t", map[string]any{}), 200, "")
 	group := "arn:aws:iot:us-east-1:000000000000:thinggroup/g"
-	expect(t, h.iot("POST", "/target-policies/p", map[string]any{"target": group}), 400, "InvalidRequestException")
-	expect(t, h.iot("POST", "/attached-policies/"+url.PathEscape(group), nil), 400, "InvalidRequestException")
+	expect(t, h.iotCert("POST", "/target-policies/p", map[string]any{"target": group}), 400, "InvalidRequestException")
+	expect(t, h.iotCert("POST", "/attached-policies/"+url.PathEscape(group), nil), 400, "InvalidRequestException")
 	expect(t, h.iotPrincipal("DELETE", "/things/t/principals", "us-east-1:identity"), 400, "InvalidRequestException")
 	expect(t, h.iotPrincipal("GET", "/principals/things", "us-east-1:identity"), 400, "InvalidRequestException")
 	if len(h.policy.calls) != 2 {
@@ -639,7 +639,7 @@ func TestIoTRefusesUnsupportedSignatureAlgorithmsAndMalformedPrincipals(t *testi
 
 func TestIoTSimulatorBudgetsRefuseWithoutChange(t *testing.T) {
 	h := newHarness(t, iotCore)
-	expect(t, h.iot("POST", "/things/t", map[string]any{}), 200, "")
+	expect(t, h.iotCert("POST", "/things/t", map[string]any{}), 200, "")
 	// Fill the Region to the certificate and attachment budgets directly.
 	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000)
 		INSERT INTO aws_iot_certificates SELECT 'us-east-1', printf('%064x', i), 'INACTIVE', 'SNI_ONLY', 'x', 0, 0, 0, 0, 'g', 1000000+i FROM n`); err != nil {
@@ -648,7 +648,7 @@ func TestIoTSimulatorBudgetsRefuseWithoutChange(t *testing.T) {
 	if _, err := h.db.Exec(`INSERT INTO aws_iot_thing_principals SELECT region, 'arn:aws:iot:us-east-1:000000000000:thing/t', id, 0, seq FROM aws_iot_certificates`); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, h.iot("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": iotECDSACert(t)}), 400, "InvalidRequestException")
+	expect(t, h.iotCert("POST", "/certificate/register-no-ca", map[string]any{"certificatePem": iotECDSACert(t)}), 400, "InvalidRequestException")
 	if h.iotCount("aws_iot_certificates") != 10000 {
 		t.Fatal("a certificate beyond the budget was stored")
 	}
@@ -658,7 +658,7 @@ func TestIoTSimulatorBudgetsRefuseWithoutChange(t *testing.T) {
 	if _, err := h.db.Exec("DELETE FROM aws_iot_thing_principals WHERE region='us-east-1' AND certificate=?", fmt.Sprintf("%064x", 1)); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, h.iot("POST", "/things/u", map[string]any{}), 200, "")
+	expect(t, h.iotCert("POST", "/things/u", map[string]any{}), 200, "")
 	expect(t, h.iotPrincipal("PUT", "/things/u/principals", "arn:aws:iot:us-east-1:000000000000:cert/"+fmt.Sprintf("%064x", 1)), 200, "")
 	expect(t, h.iotPrincipal("PUT", "/things/u/principals", "arn:aws:iot:us-east-1:000000000000:cert/"+fmt.Sprintf("%064x", 2)), 400, "InvalidRequestException")
 	if h.iotCount("aws_iot_thing_principals") != 10001 {
@@ -670,19 +670,19 @@ func TestIoTListsRejectForeignPaginationTokens(t *testing.T) {
 	h := newHarness(t, iotCore)
 	_, arn := h.iotRegister("us-east-1", "ACTIVE")
 	h.iotPolicy("p")
-	expect(t, h.iot("PUT", "/target-policies/p", map[string]any{"target": arn}), 200, "")
-	expect(t, h.iot("POST", "/things/t", map[string]any{}), 200, "")
+	expect(t, h.iotCert("PUT", "/target-policies/p", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("POST", "/things/t", map[string]any{}), 200, "")
 	expect(t, h.iotPrincipal("PUT", "/things/t/principals", arn), 200, "")
 	h.iotPolicy("q")
-	expect(t, h.iot("PUT", "/target-policies/q", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iotCert("PUT", "/target-policies/q", map[string]any{"target": arn}), 200, "")
 	// A real marker from ListAttachedPolicies is foreign to the other two lists.
-	foreign := str(h.iot("POST", "/attached-policies/"+url.PathEscape(arn)+"?pageSize=1", nil).body["nextMarker"])
+	foreign := str(h.iotCert("POST", "/attached-policies/"+url.PathEscape(arn)+"?pageSize=1", nil).body["nextMarker"])
 	if foreign == "" {
 		t.Fatal("the first page must carry a marker")
 	}
-	expect(t, h.iot("POST", "/attached-policies/"+url.PathEscape(arn)+"?marker=bogus", nil), 400, "InvalidRequestException")
+	expect(t, h.iotCert("POST", "/attached-policies/"+url.PathEscape(arn)+"?marker=bogus", nil), 400, "InvalidRequestException")
 	for _, token := range []string{"bogus", url.QueryEscape(foreign)} {
-		expect(t, h.iot("POST", "/policy-targets/p?marker="+token, nil), 400, "InvalidRequestException")
+		expect(t, h.iotCert("POST", "/policy-targets/p?marker="+token, nil), 400, "InvalidRequestException")
 		expect(t, h.iotPrincipal("GET", "/principals/things?nextToken="+token, arn), 400, "InvalidRequestException")
 	}
 }
@@ -702,7 +702,7 @@ func TestIoTCreateKeysAndCertificateRefusedOverBudget(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := h.iotCount("aws_iot_certificates")
-			refused := h.iot("POST", "/keys-and-certificate?setAsActive=true", nil)
+			refused := h.iotCert("POST", "/keys-and-certificate?setAsActive=true", nil)
 			expect(t, refused, 400, "InvalidRequestException")
 			if _, leaked := refused.body["keyPair"]; leaked || h.iotCount("aws_iot_certificates") != before {
 				t.Fatalf("a refused create stored a certificate or returned keys: %s", refused.raw)

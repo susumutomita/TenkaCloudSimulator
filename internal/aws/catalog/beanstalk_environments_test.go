@@ -571,7 +571,7 @@ func TestBeanstalkDeletionsRespectEnvironments(t *testing.T) {
 
 func TestBeanstalkUnboundOperationsStayUnimplemented(t *testing.T) {
 	h := newHarness(t, elasticBeanstalk)
-	for _, action := range []string{"CreateConfigurationTemplate", "DescribeConfigurationSettings", "DescribeEnvironmentHealth", "DescribeEnvironmentResources", "RebuildEnvironment",
+	for _, action := range []string{"ValidateConfigurationSettings", "DeleteEnvironmentConfiguration", "DescribeEnvironmentHealth", "DescribeEnvironmentResources", "RebuildEnvironment",
 		"RestartAppServer", "SwapEnvironmentCNAMEs", "AbortEnvironmentUpdate", "ListAvailableSolutionStacks", "CheckDNSAvailability", "UpdateTagsForResource", "ComposeEnvironments"} {
 		if reply := h.beanstalk(action); reply.status != 501 || reply.code() != "UnknownOperationException" && reply.code() != "UnknownOperation" {
 			t.Errorf("%s: %d %s", action, reply.status, reply.raw)
