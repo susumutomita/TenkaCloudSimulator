@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -53,6 +54,10 @@ type request struct {
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.
 	docdbErr error
+	// lexErr records a Lex locale whose build state could not be read.
+	lexErr error
+	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
+	lexAliases []string
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -148,6 +153,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "rds" {
 		return q.docdbExecute()
+	}
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexExecute()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -517,6 +525,9 @@ func (q *request) authorize(resource string) error {
 	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
+	}
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexAuthorize(resource)
 	}
 	if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource); err != nil {
 		return err
@@ -1796,6 +1807,9 @@ func (q *request) remove() (map[string]any, error) {
 				}
 			}
 		}
+		if err := lexDeleting(tx, r); err != nil {
+			return err
+		}
 		if r.Service == "elasticbeanstalk" {
 			if err := q.beanstalkDeleting(tx, r); err != nil {
 				return err
@@ -2146,6 +2160,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "rds" {
 		q.docdbView(res, r, doc)
 	}
+	if q.b.spec.Model == "lexv2-models" && res.Kind == "botLocale" {
+		q.lexLocaleView(r, doc)
+	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
 	}
@@ -2204,6 +2221,12 @@ func (q *request) output(r row, parent *row) map[string]any {
 			document[k] = v
 		}
 		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
+	}
+	if q.b.spec.Model == "lexv2-models" && r.Kind == "botLocale" {
+		// The locale operations answer with the locale description itself.
+		document := maps.Clone(r.Document)
+		q.lexLocaleView(r, document)
 		r.Document = document
 	}
 	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {

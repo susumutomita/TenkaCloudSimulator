@@ -3050,6 +3050,7 @@ class FormalGateTests(unittest.TestCase):
             'PushLocalSink',
             'ConnectTaskContacts',
             'KendraIndexDocuments',
+            'LexDialogLifecycle',
         })
 
         for model in registry['models']:

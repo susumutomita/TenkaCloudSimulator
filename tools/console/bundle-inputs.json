@@ -40590,6 +40590,87 @@
       ],
       "format": "esm"
     },
+    "src/lex-conversation.mjs": {
+      "bytes": 6143,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/lex-conversation.jsx": {
+      "bytes": 9123,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/lex-conversation.mjs",
+          "kind": "import-statement",
+          "original": "./lex-conversation.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/idle-selection.mjs": {
       "bytes": 1083,
       "imports": [],
@@ -47626,7 +47707,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 113047,
+      "bytes": 113403,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -47892,6 +47973,16 @@
           "path": "src/docdb-lifecycle.mjs",
           "kind": "import-statement",
           "original": "./docdb-lifecycle.mjs"
+        },
+        {
+          "path": "src/lex-conversation.jsx",
+          "kind": "import-statement",
+          "original": "./lex-conversation.jsx"
+        },
+        {
+          "path": "src/lex-conversation.mjs",
+          "kind": "import-statement",
+          "original": "./lex-conversation.mjs"
         },
         {
           "path": "src/datapipeline.jsx",
@@ -53291,10 +53382,10 @@
           "bytesInOutput": 504
         },
         "node_modules/@cloudscape-design/components/wizard/internal.js": {
-          "bytesInOutput": 3606
+          "bytesInOutput": 3608
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-form.js": {
-          "bytesInOutput": 2756
+          "bytesInOutput": 2758
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-actions.js": {
           "bytesInOutput": 1670
@@ -53312,13 +53403,13 @@
           "bytesInOutput": 1612
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-form-header.js": {
-          "bytesInOutput": 227
+          "bytesInOutput": 228
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-navigation.js": {
-          "bytesInOutput": 1741
+          "bytesInOutput": 1743
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-step-list.js": {
-          "bytesInOutput": 2339
+          "bytesInOutput": 2341
         },
         "node_modules/@cloudscape-design/components/wizard/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
@@ -53738,7 +53829,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 73817
+          "bytesInOutput": 73984
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -53982,6 +54073,12 @@
         },
         "src/docdb-lifecycle.mjs": {
           "bytesInOutput": 3295
+        },
+        "src/lex-conversation.jsx": {
+          "bytesInOutput": 7048
+        },
+        "src/lex-conversation.mjs": {
+          "bytesInOutput": 3175
         },
         "src/datapipeline.jsx": {
           "bytesInOutput": 7500
@@ -54668,7 +54765,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4583811
+      "bytes": 4594210
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
