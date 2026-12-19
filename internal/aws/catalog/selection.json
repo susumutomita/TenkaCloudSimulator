@@ -4013,6 +4013,20 @@
     "TerminateWorkspaces",
     "UpdateRulesOfIpGroup"
   ],
+  "workspaces-instances": [
+    "AssociateVolume",
+    "CreateVolume",
+    "CreateWorkspaceInstance",
+    "DeleteVolume",
+    "DeleteWorkspaceInstance",
+    "DisassociateVolume",
+    "GetWorkspaceInstance",
+    "ListRegions",
+    "ListTagsForResource",
+    "ListWorkspaceInstances",
+    "TagResource",
+    "UntagResource"
+  ],
   "workspaces-thin-client": [
     "CreateEnvironment",
     "DeleteEnvironment",

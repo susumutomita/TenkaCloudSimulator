@@ -14654,3 +14654,38 @@ REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('WorkspacesInstancesLifecycle')
+BASE_INVARIANTS['WorkspacesInstancesLifecycle'] = {
+    'TypeOK',
+    'Forward',
+    'QuotaHolds',
+    'AttachedToAllocated',
+    'DeviceUnique',
+    'DeletedDetached',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['WorkspacesInstancesLifecycle'] = {
+    'CreateWhenDenied',
+    'CreateDespiteTagDeny',
+    'CreateAfterFailedCommit',
+    'IgnoreLiveQuota',
+    'IgnoreAllocatingQuota',
+    'DeleteDeallocated',
+    'KeepVolumesOnDelete',
+    'AssociateToAllocating',
+    'ShareDevice',
+    'DeleteAssociatedVolume',
+    'DisassociateWhenDenied',
+    'DisassociateAnotherInstancesVolume',
+}
+REQUIRED_SOURCE_SCOPES['WorkspacesInstancesLifecycle'] = {
+    'internal/aws/catalog/workspaces_instances.go',
+    'internal/aws/catalog/workspaces_instances_test.go',
+    'internal/aws/catalog/models/workspaces-instances.json',
+    'test/e2e/catalog_fixtures/workspaces-instances.json',
+    'test/e2e/workspaces_instances_workflow.py',
+    'tools/console/src/workspaces-instances.jsx',
+    'tools/console/src/workspaces-instances.mjs',
+    'tools/console/test/workspaces-instances.test.mjs',
+}

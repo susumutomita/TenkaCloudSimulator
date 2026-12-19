@@ -1421,6 +1421,13 @@
   "title": "Amazon WorkSpaces"
  },
  {
+  "model": "workspaces-instances",
+  "official": 13,
+  "operations": 12,
+  "protocol": "json",
+  "title": "Amazon WorkSpaces Instances (WorkSpaces Core Managed Instances)"
+ },
+ {
   "model": "workspaces-thin-client",
   "official": 16,
   "operations": 8,
