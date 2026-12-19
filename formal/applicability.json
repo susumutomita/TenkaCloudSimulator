@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "db4651e96b696cd8e88c395d2771055e0c5ec1cb",
+  "base_sha": "d58a60074f7eb28bc52cfeb5016ff122af53218f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c84572bcfe96d578848802d09317828093ab11d4b70f4e1c2772eae7bfdb4b3d",
+      "sha256": "9968ba8de3bf2ad19f23f1b5799a1b5f1d2075a098c2901608ea0db83f3a7a0f",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Telco Network Builder console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "f381fd0facc8c29d725e88b8efda155c1c21dcda1c49e79f6224a44269188c3c",
+      "sha256": "c3e20fc1edb3d483a13d0b138b64760c8f0934ccb6f4ea0a31c048d9066f5e4d",
       "disposition": "documentation",
       "reason": "Adds one line linking the AWS Telco Network Builder document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1de477af0f91ae85b260b8e2cf8f8595b54bb2e59503ec64a5450cf36c2b1591",
+      "sha256": "51e8025843790bd7dd59dfc0d8de176853cd0e37b4937a73fa59b345d5337947",
       "disposition": "documentation",
       "reason": "Regenerated catalog service table with the Telco Network Builder operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1c7808f0cb56b414f1f787019bd9b211f75383289c3755e3b6a08db8f05bcb00",
+      "sha256": "77f19382844196a6a0291bd132eb3a9fe01b1ed4084f388c8467f6c98a3b5e4a",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on Telco Network Builder packages and network instances.",
       "models": []
@@ -85,14 +85,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "47cfa4a472d6c70dcbb6e7211e23826f15d54e903bb1b488dc727d6fae8b6617",
+      "sha256": "ee0e32745f4945d5bdabae868773fa6701b5cdd9abf3424c108e3b1cd807a29b",
       "disposition": "formal-infrastructure",
       "reason": "Registers the TNBPackageOnboarding model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "b15e40fe53c973e1e986be76e6a51b33afdab5abca3fcd1b59fe4dcc34924450",
+      "sha256": "b5d9552a47c14d985c2409a79de1252622ae2b1cb05bcf8cfe8c3ed04ffea608",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [
@@ -1345,7 +1345,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "f3a9bbc642011a51a1fcc270f4d8627d4774a64f61b2a8b5fdd00021ca7f9cb6",
+      "sha256": "b5bff04208dd2b6663b762a8cdce79650428db67595c1a6b98e66b4fa81d0c0b",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [
@@ -2621,7 +2621,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "513b36fab4236823a9c3d954286b4e73142972a10e31913c5c3164ce6e1d1bd6",
+      "sha256": "58cbbb226d01c7da4325603be04bf171b3dba11add247d7c798d3ac3730a6cd4",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [
@@ -2889,7 +2889,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "eeae0e9db68694ee7be290246f2dfe1fb67e656590e8c6c887dac91ac89eafe2",
+      "sha256": "20ef103c5afc8895fa754985f24caf07de2b6970a9b4608aa74de7e7ed5bd8c3",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [
@@ -4356,21 +4356,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "359aaf1975b7bc695878aeeb06770eae8a3f8eb19a9b75e5f629f20b51dc7161",
+      "sha256": "6d09b16444ec2c038c2f8483357e0a155517e131144852bdfa985697095ffc0e",
       "disposition": "formal-infrastructure",
       "reason": "Registers TNBPackageOnboarding invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e412fd3bca8ca59cb6fe49cdb670eeae30d3d973bb12451925d24fa29fd29354",
+      "sha256": "e0dc1f58b78e5f44c3bfe19489b64e1f229eb93f1e9a2cb62137ec42c9acadfc",
       "disposition": "formal-infrastructure",
       "reason": "Adds TNBPackageOnboarding to the expected registry ids.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "912e0fce0e04d492bfd513cceb1a93d2b4c7f3c305c00d8cac90caffd1fb7edd",
+      "sha256": "6588f6c3462098183755d9411a5a09a163fbc36be662d0cc6901f721497fab31",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [
@@ -4664,7 +4664,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "eb5041c196bd3fc0618a19752d5eec18872a536367852418c736b4533c902ef9",
+      "sha256": "e6bfe670774de07bc24f9716435eb9321ff755658581e6d233c40162581e57d2",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [
@@ -5402,7 +5402,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c31000d01ab4373ac3a1f1a6f44910a9c3a8537d4312b770e99bef5290928f7b",
+      "sha256": "f4fae6ad3467502e1f01001d2c5dc8a701a4269dc21994b28ae1a4eafc5fdae6",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [
@@ -6140,7 +6140,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "6698b7503b8dec48e51854d0f8d85787811d15bd7d1894d0d27ba9b0b8d568ab",
+      "sha256": "1e5d0c130814cc99878a2697322ee0bd9b1be257ef0a8bdbd46d1084e411cc23",
       "disposition": "modeled",
       "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
       "models": [

@@ -279,6 +279,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'acm':
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
+                if model == 'gamelift':
+                    from gamelift_hosting import fixture_values
+                    saved.update(fixture_values(a))
                 if model == 'evs':
                     # Licence keys of the documented form, generated per run.
                     from evs_environment import licence_key
@@ -293,6 +296,22 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'comprehend':
                     from comprehend_classification import fixture_values
                     saved.update(fixture_values(a))
+                if model in ('personalize', 'personalize-runtime'):
+                    from personalize_popularity import fixture_values
+                    saved.update(fixture_values())
+                if model == 'storagegateway':
+                    from storagegateway_appliance import fixture_values
+                    saved.update(fixture_values(a))
+                if model == 'braket':
+                    from braket_quantum_tasks import fixture_values
+                    saved.update(fixture_values(a))
+                if model == 'lexv2-runtime':
+                    # The runtime client cannot build a bot: the hook builds one with the models client.
+                    from lex_conversation import fixture_values
+                    saved.update(fixture_values(a))
+                if model == 'rds-data':
+                    # The Data API secret is generated per run; no password sits in the fixture.
+                    saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})
                 if model == 'tnb':
                     # CSAR archives built per run; see tnb_packages.py.
                     from tnb_packages import fixture_values
@@ -322,6 +341,9 @@ def run_group(fixtures, owner_flags=()):
                 if name == 'cloud9':
                     from cloud9_session_fixture import cleanup_cloud9_role
                     cleanup_cloud9_role(a)
+                if name == 'lexv2-runtime':
+                    from lex_conversation import cleanup_bot
+                    cleanup_bot(a, saved['bot'])
                 if name in ('ce', 'billingconductor'):
                     from cost_explorer import cleanup
                     cleanup(a)
