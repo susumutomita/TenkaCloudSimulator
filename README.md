@@ -24,12 +24,15 @@ A CloudFormation instance must use a subnet and security groups declared by that
 [Timestream for LiveAnalytics](docs/timestream-records.md) stores versioned measurements in local tables. Use the native ingest and query clients or the Cloudscape table view to write and read timestamped values.
 
 AWS Serverless Application Repository can publish, read and list application versions from a SAM template and report the derived parameters and capabilities; it deploys nothing and does not hand templates to CloudFormation. [Versions and limits](docs/aws-serverlessrepo.md)
+AWS Serverless Application Repository also lists the nested applications a version's template names and unshares an application from the team's own organization, which then cannot be shared with it again. [Nested applications and unsharing](docs/aws-serverlessrepo.md#nested-applications)
 
-AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
+AWS Resilience Hub stores resiliency policies and applications, takes a topology template as the draft of an application, and publishes and lists numbered versions of it; it resolves no resources and runs no assessment. [Operations and limits](docs/aws-resilience-hub.md)
+
+AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. Reattaching the same custom lens restores its saved review. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
 
 Amazon GuardDuty generates sample findings of seven documented types, archives new findings that match suppression rules, queries them with finding criteria, and stores member accounts; nothing is detected from real data sources. [Findings and members](docs/aws-guardduty.md)
 
-AWS Resource Explorer searches the resources stored in your simulator at request time, honouring the view filter, the index Region and type, and IAM, and refuses any query outside a documented syntax subset. [Search scope and syntax](docs/aws-resource-explorer.md)
+AWS Resource Explorer searches the resources stored in your simulator at request time, including S3 buckets, DynamoDB tables, IAM roles, EC2 network resources, Lambda functions and the other native stores listed in its page, honouring the view filter, the index Region and type, and IAM, and refuses any query outside a documented syntax subset. [Search scope and syntax](docs/aws-resource-explorer.md)
 
 AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
 
@@ -84,18 +87,83 @@ attaches a registered provider in the same pool.
 Retrying an exact signed SAML provider save returns its existing settings
 without changing trust. Certificate rotation is not supported by this API.
 
+### Sign in to an existing loopback SAML service provider
+
+Use [`entra-saml`](docs/azure-entra-local-saml.md#run-with-an-existing-service-provider)
+with an existing SP entity ID, exact HTTPS assertion consumer URL and public
+request-signing certificate. This command runs one isolated synthetic Entra
+identity provider. The SP administrator registers the returned metadata.
+No directory, client or application is created on the SP.
+Use [deferred enrollment](docs/azure-entra-local-saml.md#publish-metadata-before-the-service-provider-exists)
+to publish metadata before the SP has issued its request-signing certificate.
+
 ### Optional: set up local SAML for your own test app
 
-Use [`local-saml-setup`](docs/local-saml-setup.md) to start with a new Cognito
-pool and an app client that cannot sign in yet. Register the built-in local
-Entra fixture through the signed management API, then attach it to that same
-client ID. This separate command uses a disposable HTTPS loopback environment
-and requires your own local application callback. It does not preconfigure
-the provider for you or change ordinary Simulator startup. Add an explicit
+Use [`local-saml-setup`](docs/local-saml-setup.md) with your own local HTTPS
+callback. The command starts a disposable loopback environment with a
+new Cognito pool and an inactive app client. Use the signed management API
+to register the built-in Entra fixture and attach it to that client.
+The optional `--client-scopes` argument sets the client's allowed scopes
+at creation. The client stays inactive until the caller completes both steps.
+In `--interactive` mode a request without `identity_provider` opens the
+Cognito login page. It offers the currently assigned SAML providers that
+support the requested callback and scopes. Direct SAML sign-in is unchanged.
+An active client's registered HTTPS callback origin can read the pool's
+public verification keys from a same-site browser fetch without credentials.
+Ordinary Simulator startup is unchanged. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
-fixture's signed Cognito single logout; this does not revoke existing JWTs.
+fixture's signed Cognito single logout. Existing JWTs retain their own expiry.
+The exact app root `/` is a valid sign-out target. Direct SAML sign-in
+accepts Cognito's optional `lang` parameter. The ID token carries the verified
+federated identity in `identities`. Use `--provider-name` to name the local
+Entra registration and `--pre-token-generation` to opt in to an application
+trigger over an inherited private socket. Add `--parameter-store` only if the
+application needs signed `GetParameter` and `PutParameter` for this run.
+For repeated manual tests, add `--interactive` together with `--logout-url`.
+The test sign-in page links to the running Entra fixture's read-only SAML
+settings. Sign out before signing back in, or opt in to independent sessions
+with `--parallel-sign-ins`. Every sign-in needs a fresh signed request and a
+new private code. The interactive directory lasts up to eight hours. The
+default run still allows one sign-in and lasts ten minutes.
 
 With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes and deliver them to the team's native S3 bucket under an existing Firehose IAM role. [Firehose delivery](docs/firehose-delivery.md)
+
+### Route AWS CLI and SDK requests through one endpoint
+
+[Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
+For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM
+in this process and delegates the other supported signing services to a
+separately started local AWS Emulator. An explicit `--aws-emulator-dir`
+supplies the local port and TLS configuration. Clients keep one
+`AWS_ENDPOINT_URL`. The default startup requires no second process.
+
+With S3 delegated, a client can read bucket encryption settings and upload
+large objects in parts. Each request and response is limited to 16 MiB.
+The selected S3 backend owns the upload ID, parts and final object.
+You can also delegate Application Auto Scaling and CodePipeline to inspect
+resources created by the same backend's CloudFormation service.
+
+For S3-backed mixed stacks, the optional [delegated provider build](tools/aws-emulator-provider/)
+adds an IAM policy, software-token MFA provisioning and operator-supplied
+Lambda layers inside the process that creates the resources.
+
+The optional [CloudFormation resource providers](docs/aws-service-routing.md#cloudformation-resource-providers)
+support WAF control-plane resources and software-token MFA on new,
+pool-only stacks. Unfiltered `DescribeStacks` includes composite outputs when
+all routed stacks in the region are ready and fit in one response. The separate
+[Entra application directory](docs/azure-entra-graph.md) supports explicit
+application registration and read-only client credentials on loopback.
+
+When AWS Emulator runs in a container, opt in to
+[loopback CloudFront viewers](docs/aws-service-routing.md#loopback-cloudfront-viewers)
+to read objects from S3-backed distributions on the host.
+
+For an isolated [HTTPS SDK profile](docs/aws-service-routing.md#temporary-https-sdk-profile),
+add `--aws-sdk-dir` with a new directory path. The generated profile uses
+path-style S3 URLs and signs request bodies. A separate `--ssm-key-file`
+enables [Standard SecureString](docs/ssm-parameters.md#securestring) in the
+native Parameter Store. Keep that private key with the matching state across
+restarts. Use only test data.
 
 ## Try it: run a Python Lambda and read its output
 
@@ -162,6 +230,8 @@ console, CloudFormation adapter or Challenge integration.
 - [CodeCommit](docs/aws-codecommit.md) stores local Git files, commits and branch tips in the owning repository. Open its Console details to edit a file, inspect a parent commit or create a branch at that revision.
 - **Identity and secrets:** [IAM](docs/iam.md), [native SDK / STS](docs/sts-native.md),
   [Secrets Manager](docs/secrets-manager.md), [KMS](docs/kms.md), [WAFv2](docs/wafv2.md).
+  [IAM access-key metadata](docs/iam.md#ユーザーとアクセスキーのメタデータ) supports listing
+  keys and changing their saved status. It does not issue usable credentials.
   A [local KMS grant](docs/kms.md#grants-for-a-local-iam-role) can give an existing IAM role access to one key’s metadata. Create, list and revoke it with the KMS SDK. The SDK also supports [scheduling and canceling key deletion](docs/kms.md#scheduled-key-deletion).
   Manage role trust in the IAM Console, read the role in the API reference and
   assume it through the local STS SDK.
@@ -177,7 +247,7 @@ console, CloudFormation adapter or Challenge integration.
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached TCP/IPv4 rules](docs/ec2-read-discovery.md#security-group-readback),
   [tags on EC2-managed security groups in SDK and Console](docs/ec2-read-discovery.md#native-security-group-tag-editing),
-  [detached network ACL workflow and bounded IPv4 rule API](docs/ec2-detached-network-acls.md),
+  [network ACL rules and saved native IPv4 subnet associations](docs/ec2-detached-network-acls.md),
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
   [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
   [VPC deletion with a review of its components in the Console](docs/ec2-vpc-console.md#delete-a-vpc-with-its-components),
@@ -229,55 +299,86 @@ console, CloudFormation adapter or Challenge integration.
 - **SES v2 local mail.** `SendEmail` accepts simple UTF-8 messages and saved templates for a verified local sender. The operator can inspect a local receipt and download the MIME bytes that reached the team inbox. [Local mail workflow](docs/ses-domain-identities.md#send-and-inspect-a-local-message)
 - **Google Cloud Interconnect locations.** Browse published Dedicated Interconnect facilities and matching Cross-Cloud Interconnect provider locations through Compute v1. [Location discovery](docs/gcp-interconnect-locations.md)
 - **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
-- **EC2 Image Builder.** The console and SDK manage components, image recipes, infrastructure configurations and image pipelines, and follow a local image lifecycle. Nothing is built and no AMI is produced. [Image Builder operations](docs/aws-imagebuilder.md)
+- **EC2 Image Builder.** The console and SDK manage components, image recipes, infrastructure configurations and image pipelines, and follow a local image lifecycle. The SDK can update the infrastructure configuration or pipeline and start a build manually even if the pipeline is disabled. Nothing is built and no AMI is produced. [Image Builder operations](docs/aws-imagebuilder.md)
 - **AWS B2B Data Interchange.** Profiles, capabilities, transformers and partnerships are stored records. `StartTransformerJob` reads one X12 850 004010 purchase order from S3 and writes the purchase-order JSON of the AWS inbound tutorial back to S3; `GetTransformerJob` reports it. The stored mapping template is not evaluated. [Job behaviour and limits](docs/aws-b2b-data-interchange.md)
 - **Amazon Managed Service for Prometheus.** Workspaces, rule groups namespaces and alert manager definitions through the SDK and console, plus a bounded data plane: remote write ingestion, instant queries over a PromQL subset, and alerting rules evaluated on read. No notification is sent. [Operations and limits](docs/aws-managed-prometheus.md)
 - **AWS User Notifications.** The console and SDK manage notification configurations, event rules and channel associations; a CodeCommit branch change that matches an active rule becomes a notification readable in its Region. Nothing is delivered to channels. [User Notifications](docs/aws-user-notifications.md)
 - **AWS Elastic Beanstalk.** Create applications, versions and environments, update and terminate environments, and read the events of their deployments from the console or SDK. The simulator runs no instance, so every launch and update is recorded as failed. [Environment lifecycle](docs/aws-elasticbeanstalk.md)
+- **Amazon EC2 Auto Scaling.** Create Auto Scaling groups on launch configurations, add simple and step scaling policies, and change the desired capacity inside the group limits by hand or by executing a policy, with cooldowns. The simulator launches no instance, so a group never has instances. [Groups, policies and cooldowns](docs/aws-ec2-auto-scaling.md)
 - **Amazon EMR clusters and steps.** The SDK can run a cluster; the console lists clusters and steps, adds S3DistCp steps that copy S3 objects with the instance profile role, cancel a step and terminate the cluster. No Hadoop or instance runs. [EMR operations](docs/aws-emr.md)
+- **AWS Audit Manager.** Custom controls and frameworks, assessments, manual evidence (text or a local S3 object) and a JSON assessment report written to the local S3 bucket. No evidence is collected automatically. [Audit workflow](docs/aws-audit-manager.md)
+- **Amazon Fraud Detector.** The SDK defines variables, event types, detectors, rules, detector versions and model metadata, and `GetEventPrediction` evaluates the rules of a detector version locally; the console lists a detector's versions and rules and requests a prediction. No model is trained and no event is stored. [Fraud Detector operations](docs/aws-fraud-detector.md)
+- **AWS CloudTrail.** Look up the management events of the requests your team made to the catalog services, filter them by one attribute or a time range, and start or stop the saved logging state of a trail. Request bodies are not recorded and no log file is delivered. [Event history and limits](docs/aws-cloudtrail.md)
+- **AWS IAM Identity Center.** The console and SDK assign a principal ID to a permission set in the local account, follow the creation and deletion requests, and list the assignments. An assignment is a record only: there is no identity store, IAM role, portal or SSO token. [Account assignments](docs/aws-iam-identity-center.md)
 - **AWS Account Management.** The console and SDK can rename the local account, replace its primary contact, and manage its three alternate contacts. Each team keeps its own account data. [Account operations](docs/aws-account-management.md)
+- **AWS CodeDeploy.** The console and SDK can create deployment groups and deployments for the Server platform, read and list them, and stop a deployment. Nothing is deployed: a deployment fails with `NO_INSTANCES` after 10 seconds unless it is stopped, and a rollback request only records a message. [CodeDeploy operations and limits](docs/aws-codedeploy.md)
 - **AWS Glue visual job runs.** The console and SDK can start a visual Glue job that maps one S3 CSV object to another with the job's IAM role, then list its runs; scripts, crawlers and triggers stay unsupported. [Glue operations](docs/aws-glue.md)
 - **Amazon Braket quantum tasks.** The SDK can run OpenQASM 3 circuits (up to 12 qubits, an explicit gate list) on a local state-vector device served under SV1's ARN; each task finishes in its create call and writes `results.json` to local S3. The console shows the device and the tasks. It is the simulator's own backend, not AWS's SV1; QPUs and hybrid jobs stay unsupported. [Braket operations](docs/aws-braket.md)
 - **AWS Resource Access Manager.** The console and SDK can create resource shares, associate and disassociate account principals, and accept or reject the invitations addressed to the local account. Resources are not shared. Each team keeps its own state. [RAM operations](docs/aws-resource-access-manager.md)
 - **AWS License Manager.** The console and SDK can associate license configurations with named EC2 instances and AMIs, read consumption and usage, and have an enforced license count refuse one more instance association. Associations are synthetic: nothing is discovered or launched, and they are not connected to EC2 instance launches. [License associations](docs/aws-license-manager.md)
+- **AWS Service Catalog.** Administrators publish CloudFormation products from local S3 templates in portfolios and grant IAM principals access; end users provision a version as a stack of the local CloudFormation engine and terminate it. [Products and provisioning](docs/aws-service-catalog.md)
 - **Amazon CloudSearch.** The SDK defines text index fields, deploys them with IndexDocuments, uploads JSON document batches and runs simple one-word searches through local endpoints; the console manages the index fields. Each team keeps its own domains and documents. [CloudSearch operations](docs/aws-cloudsearch.md)
-- **AWS Entity Resolution.** Schema mappings, rule-based matching workflows and deterministic local record matching through `GenerateMatchId`; no Glue table is read and no matching job runs. [Entity Resolution](docs/aws-entityresolution.md)
-- **AWS Data Exchange.** The console and SDK import local S3 objects into owned data set revisions as assets, list and rename them, and export them to another local bucket; jobs complete when started. Each team keeps its own data. [Asset jobs](docs/aws-data-exchange.md)
+- **AWS Entity Resolution.** Workflow creation, updates and job starts require `iam:PassRole` on the workflow role. Schema mappings, rule-based matching workflows, matching jobs that read CSV Glue tables from the local S3 store with the workflow role and write CSV results, and deterministic local record matching through `GenerateMatchId`, `GetMatchId` and `BatchDeleteUniqueId`. [Entity Resolution](docs/aws-entityresolution.md)
+- **AWS Data Exchange.** The console and SDK import local S3 objects into owned data set revisions as assets, list and rename them, and export them to another local bucket; jobs complete when started. The embedded API reference reads and changes the same state. Each team keeps its own data. [Asset jobs](docs/aws-data-exchange.md)
 - **AWS Savings Plans (part of the service).** Record plans from synthetic offerings that you supply in a file with `--savingsplans-offerings-file` (they are not AWS prices; without the file there are none), queue, delete and return them, and tag them. No payment or utilization report exists. [Savings Plans](docs/aws-savings-plans.md)
 - **AWS Launch Wizard (part of the service).** Validate deployment specifications against local workload definitions that you supply in a file with `--launchwizard-workloads-file` (they are not AWS content; without the file there are none), dry-run, record, list, tag and delete deployments with their events. Nothing is provisioned, so every recorded deployment is `FAILED`. [Launch Wizard](docs/aws-launch-wizard.md)
 - **AWS Control Tower and AWS Control Catalog (part of the service).** Enable, update, list and disable controls on organizational units of the local AWS Organizations store, with operation history and tags, using synthetic controls that you supply in a file with `--controlcatalog-controls-file` (they are not AWS control definitions; without the file there are none). Enabling stores a record only: nothing is deployed or enforced, and landing zones and baselines are not served. [Control Tower](docs/aws-control-tower.md)
 - **AWS Health (part of the service).** Read synthetic events, event types and affected entities that you supply in a file with `--health-events-file` (they are not AWS events; without the file there are none), with account visibility, clock-derived status and paging. The organizational view is not served. [AWS Health](docs/aws-health.md)
 - **AWS Trusted Advisor (part of the service).** Read checks, recommendations and resource findings from a synthetic file that you supply with `--trustedadvisor-data-file` (they are not AWS findings; without the file there are none), move prioritized recommendations through their lifecycle and include or exclude resources. Nothing is inspected and no check runs. [Trusted Advisor](docs/aws-trusted-advisor.md)
-- **Amazon Managed Blockchain.** The console and SDK can create Hyperledger Fabric networks with their first member and manage its peer nodes as stored metadata only; no ledger or transaction exists. [Managed Blockchain operations](docs/aws-managed-blockchain.md)
+- **AWS Compute Optimizer (part of the service).** Opt a Region in and out, and list EC2 instance recommendations from synthetic data that you supply in a file with `--compute-optimizer-recommendations-file` (they are not AWS findings; the simulator analyzes nothing and without the file there are none). [Compute Optimizer](docs/aws-compute-optimizer.md)
+- **AWS Artifact (part of the service).** List reports and customer agreements, and read report metadata, from synthetic records that you supply in a file with `--artifact-documents-file` (they are not AWS compliance reports or agreements; without the file there are none). Report documents and terms cannot be downloaded and agreements cannot be accepted or terminated. [AWS Artifact](docs/aws-artifact.md)
+- **Amazon Managed Blockchain.** The console and SDK can create Hyperledger Fabric networks, add and remove members through proposals that the network's voting policy decides, accept or reject invitations and manage peer nodes, as stored metadata only; no ledger or transaction exists. [Managed Blockchain operations](docs/aws-managed-blockchain.md)
 - **Amazon Simple Workflow Service.** Deciders and activity workers written with the SDK can run workflow executions against the local simulator, with domains, types, history, timeouts and the console panel kept in the team's database. Polls return at once instead of holding the connection. [SWF operations and limits](docs/aws-swf.md)
 - **AWS Marketplace Catalog API.** Sellers can create draft SaaS products and fill in their product information through change sets that settle after a short preparation window, cancel open change sets, and list, describe and tag products and change sets in us-east-1. Nothing is released, priced or purchased, so agreements and entitlements are not served. [Marketplace Catalog operations and limits](docs/aws-marketplace-catalog.md)
 - **AWS DataSync (S3 locations).** The console and SDK create S3 locations and tasks, start task executions that copy filtered objects between local S3 buckets with each location's bucket access role and verify them, and cancel or queue executions. A failed or cancelled execution leaves the destination unchanged. Agents and other location types are not served. [Transfers and limits](docs/aws-datasync.md)
+- **Amazon Elastic VMware Service.** Environment requests are validated against the official model and documented rules and kept in the team's database; nothing is deployed, so environments stay `CREATING` and host and VLAN operations answer the documented refusals. [EVS operations and limits](docs/aws-evs.md)
+- **AWS End User Messaging Social.** WhatsApp Business Accounts and phone numbers are linked through a local signup fixture that stands in for Meta, with event destinations, tags, Region isolation and a read-only console view kept in the team's database. Messages, media and templates are refused. [Operations and limits](docs/aws-socialmessaging.md)
+- **AWS CodePipeline.** A pipeline of Amazon S3 source, manual approval and Amazon S3 deploy actions runs locally: StartPipelineExecution copies the source object through the artifact bucket to the deploy bucket as the pipeline role, with versions, superseded and queued executions, stop, approval timeouts and a console panel. Other action providers are stored but not run. [CodePipeline operations and limits](docs/aws-codepipeline.md)
+- **Amazon Athena.** `StartQueryExecution`, `GetQueryExecution`, `StopQueryExecution`, `GetQueryResults` and `ListQueryExecutions` run a bounded `SELECT` subset against one built-in sample table in a workgroup with managed query results; other SQL, S3 output locations, Glue and federated catalogs are refused. [Athena operations and limits](docs/aws-athena.md)
 - **Amazon Verified Permissions.** Policy stores keep a schema and static Cedar policies, and the console, SDK and Scalar evaluate authorization requests with a documented bounded Cedar subset. [Policies and limits](docs/aws-verifiedpermissions.md)
+- **AWS Payment Cryptography (part of the service).** Symmetric keys, aliases and tags are kept per Region, and the data plane encrypts and decrypts (TDES and AES, ECB and CBC), computes and verifies HMAC and CMAC, and generates and verifies CVV and CVV2 with published, tested algorithms. It is not a hardware security module and gives no PCI assurance; asymmetric keys, key import and export, PIN, DUKPT and EMV operations are refused. [Payment Cryptography operations and limits](docs/aws-payment-cryptography.md)
+- **Amazon Macie (part of the service).** A one-time classification job applies your custom data identifiers to text objects in local S3 buckets and stores a sensitive data finding for each object with matches; the console and SDK list jobs, findings and buckets. Managed data identifiers, schedules and policy findings are not implemented. [Macie operations and limits](docs/aws-macie.md)
 - **AWS Signer (part of the service).** Notation signing profiles sign a payload with a local ECDSA P-384 key, and the jobs can be described, listed and revoked. The returned signature verifies offline. StartSigningJob is not implemented. [Signer operations and limits](docs/aws-signer.md)
 - **AWS Outposts.** The console and SDK keep sites, site addresses, rack properties and Outposts as local records with filtered, paged lists. No hardware is ordered or provisioned. [Outposts operations](docs/aws-outposts.md)
 - **AWS Backup (part of the service).** Back up an Amazon Timestream for LiveAnalytics table into a vault's recovery point and restore the copy into a new table, with retention evaluated against the clock; backup plans and selections are stored but never start a job, and other resource types are refused. [Backup and restore](docs/aws-backup.md)
+- **Amazon Detective.** The console and SDK keep one behavior graph per Region and its invited member accounts, verified against the local Organizations account ledger. Nothing is ingested, no email is sent, and investigations are refused. [Detective operations](docs/aws-detective.md)
+- **Amazon Keyspaces (for Apache Cassandra).** Keyspaces, table schemas and settings, user-defined types and tags are local records with the documented quotas and IAM actions. There is no CQL endpoint, so no rows are read or written. [Keyspaces operations](docs/aws-keyspaces.md)
 - **Amazon MQ.** The SDK manages broker configurations, revisions, brokers with a clock-evaluated lifecycle and ActiveMQ users; the console lists brokers and reboots or deletes them. No broker endpoint or message transport is served. [Amazon MQ operations](docs/aws-mq.md)
+- **Amazon MemoryDB (part of the service).** The SDK manages clusters, ACLs, users, subnet groups and parameter groups with a clock-evaluated lifecycle, the built-in open-access ACL and default user, documented node quotas and engine upgrade paths; the console lists clusters and ACLs and deletes clusters. No node, endpoint or Redis OSS or Valkey data plane exists. [MemoryDB operations](docs/aws-memorydb.md)
 - **Amazon Lightsail.** The SDK keeps block storage disks and static IPs as local records with tags and paged lists; the console lists, creates and removes them. No instance runs, nothing is attached and no workload exists. [Amazon Lightsail operations](docs/aws-lightsail.md)
+- **Amazon ElastiCache.** The SDK manages cache clusters and replication groups with a clock-evaluated lifecycle and takes, lists and deletes their snapshots, including a final snapshot on delete; the console lists all three with their status. No cache engine, endpoint or cache protocol is served, and a snapshot holds configuration only. [Amazon ElastiCache operations](docs/aws-elasticache.md)
 - **Amazon MWAA.** Create, read, list, update and delete Managed Workflows for Apache Airflow environments as validated configuration metadata, with the documented value sets and quotas (Airflow versions follow the current API reference). No Airflow runs, so environments stay `CREATING` and no DAG run exists. [MWAA environments](docs/aws-mwaa.md)
+- **Amazon Managed Grafana.** Create, read, list, update and delete workspaces, store their configuration string and data source lists, list and upgrade Grafana versions, and add or revoke Admin, Editor and Viewer roles of IAM Identity Center user and group IDs with the documented quotas and IAM actions. No Grafana server runs: there is no workspace URL, dashboard or visualization. [Managed Grafana workspaces](docs/aws-managed-grafana.md)
 - **AWS App Runner services.** The console and SDK can create image-based services and pause, resume, deploy and delete them (UpdateService is available through the SDK) with an operation history. The state is control-plane only: no image is pulled or run. [Service lifecycle](docs/aws-apprunner.md)
 - **Amazon SageMaker projects and domains.** Create, list, describe, update and delete project and domain metadata, including a domain's VPC and subnet connection settings. Nothing is provisioned and no Studio application or compute runs; those operations are refused. [Projects and domains](docs/aws-sagemaker.md)
 - **AWS AppFabric.** The console and SDK can manage app bundles, app authorizations, ingestions and ingestion destinations as stored configuration. No application is contacted, no audit log is collected and nothing is delivered. [AppFabric operations and limits](docs/aws-appfabric.md)
-- **Amazon Managed Service for Apache Flink.** Create, read, list, update and delete applications with their versions and tags as validated control-plane metadata. No Flink job runs, so applications stay `READY` and start, stop, rollback and snapshot operations return HTTP 501. [Flink applications](docs/aws-managed-flink.md)
+- **Amazon VPC Lattice.** The console and SDK can manage service networks, services, listeners, service and VPC associations and auth policies, and one local request to a service is resolved through the associations, authorized by the identity and auth policies and answered by the listener's fixed response. Nothing is forwarded to a target and no network exists. [VPC Lattice operations and limits](docs/aws-vpc-lattice.md)
+- **Amazon Managed Service for Apache Flink.** Create, read, list, update and delete applications with their versions and tags as validated control-plane metadata. No Flink job runs, so applications stay `READY`, a runtime can be upgraded in place to another Flink runtime as AWS documents for `READY` applications, and start, stop, rollback and snapshot operations return HTTP 501. [Flink applications](docs/aws-managed-flink.md)
 - **AWS Data Pipeline.** Define a pipeline of one Default object, two S3DataNodes and one CopyActivity, validate and activate it, and the simulator copies one local S3 text object to another key under the pipeline role's permissions, with runs, attempts, cancellation and deletion. No EC2, EMR, task runner or schedule exists. [AWS Data Pipeline](docs/aws-datapipeline.md)
+- **AWS End User Messaging SMS.** Request sender IDs, group them in pools and call SendTextMessage: the message is stored in a local sink that only the team operator reads, with the documented Success or Failure outcome of the AWS destination simulator number it was sent to, and a message feedback record that fails after one hour. Nothing reaches a carrier; phone numbers, voice, MMS, registrations and event destinations do not exist. [AWS End User Messaging SMS](docs/aws-end-user-messaging-sms.md)
+- **AWS AppSync.** Upload a GraphQL schema, which is parsed and checked locally, add data sources and attach UNIT resolvers to schema fields; read, replace and delete them with stock SDKs. No GraphQL endpoint is served and no query, mapping template or resolver code runs. [AWS AppSync](docs/aws-appsync.md)
+- **AWS Transfer Family.** Create service-managed users with SSH public keys, tags, roles, session policies and home directory mappings, and directory-group accesses, on stored servers, with the documented user, key and access quotas, a simulator limit of 1,000 directory mappings (AWS allows 2,000 per user), IAM checks and cascade on server deletion. No SFTP, FTPS, FTP or AS2 endpoint listens, so servers stay `OFFLINE`, nobody can log in, no file moves, and `StartServer`, `StopServer` and the transfer operations return HTTP 501. [Transfer Family users and accesses](docs/aws-transfer-family.md)
+- **Amazon DevOps Guru.** Keep a per-Region resource collection of CloudFormation stacks or one tag key, and list, search, describe and delete insights with their recommendations and events, and give feedback. Insights are operator-supplied synthetic data from `--devopsguru-insights-file`, evaluated against the engine clock; the simulator performs no analysis, and the official end-of-support dates (no new customers from 2026-10-29, no access after 2027-09-30) are enforced. [Amazon DevOps Guru](docs/aws-devops-guru.md)
+- **Amazon Elastic File System.** The SDK and console manage file systems, access points and mount targets placed in native EC2 subnets and security groups, with the documented quotas, placement rules and throughput limits. No NFS endpoint is served, so nothing can be mounted and no file data exists. [Amazon EFS](docs/aws-efs.md)
 - **AWS Security Incident Response.** Create, update, move through the documented statuses and close self-managed cases from the console or SDK. AWS responders and AWS-supported cases are not simulated. [Case workflow and limits](docs/aws-security-incident-response.md)
 - **AWS X-Ray.** `PutTraceSegments` stores segment documents locally, and `BatchGetTraces` and `GetTraceSummaries` read them back for up to 30 days. Sampling rules are stored but never applied. Service maps, insights and sampling targets return HTTP 501. [Trace workflow and limits](docs/aws-xray.md)
-- **AWS Systems Manager Incident Manager.** A replication set, incident records started from a response plan's template (with deduplication into an open incident), updates and resolution, timeline events and related items, with timestamps from the simulator clock. Nothing is paged, engaged, posted or run; engagements and runbooks stay stored references. Findings and resource policies return HTTP 501. [Incident workflow and limits](docs/aws-incident-manager.md)
+- **AWS Systems Manager Incident Manager.** A replication set, incident records started from a response plan's template (with deduplication into an open incident), updates and resolution, timeline events and related items, with timestamps from the simulator clock. Nothing is paged, engaged, posted or run; engagements and runbooks stay stored references. Findings and resource policies return HTTP 501. AWS closed the service to new customers on November 7, 2025; the simulator serves it as for an account where it is already enabled. [Incident workflow and limits](docs/aws-incident-manager.md)
 - **Amazon EventBridge.** `PutEvents` matches each entry against the enabled rules of a custom event bus with a documented subset of the event-pattern operators and delivers it to a Standard SQS queue or another custom bus, recording every delivered and failed attempt. Targets, input paths and input transformers are applied for real or refused. Scheduled rules, the default bus, API destinations, replays and Pipes, Scheduler and Schemas return an error. [Routing workflow and limits](docs/aws-eventbridge.md)
 - **Amazon S3 Glacier vault archives.** Upload an archive to a vault with its SHA-256 tree hash, start an archive or inventory retrieval job, and download the output once the simulator clock completes the job. Vault archives share no state with S3 objects or their Glacier storage classes. [Vault workflow and limits](docs/aws-glacier.md)
 - **AWS Private CA.** Create a root or subordinate certificate authority with a real local key pair, sign its request, issue certificates from three templates and record revocations. The keys are simulator-only software keys, and no CRL or OCSP response is produced. [Local PKI workflow and limits](docs/aws-private-ca.md)
-- **AWS Certificate Manager.** Request private certificates signed by a local Private CA authority, import certificates with their keys, read them with GetCertificate and export them with an encrypted private key. Public requests stay PENDING_VALIDATION: the simulator validates no domain and issues no public certificate. [Local certificate workflow and limits](docs/aws-acm.md)
+- **AWS Certificate Manager.** Request private certificates signed by a local Private CA authority, import certificates with their keys, read them with GetCertificate and export them with an encrypted private key. Renew and revoke exported private certificates. Public requests stay PENDING_VALIDATION and read VALIDATION_TIMED_OUT after 72 hours: the simulator validates no domain and issues no public certificate. [Local certificate workflow and limits](docs/aws-acm.md)
 - **Amazon Aurora DSQL.** Create single-Region clusters and peer two clusters across Regions with a witness Region. Deletion protection, a customer managed key from the local KMS and a versioned resource-based policy are checked and stored. No SQL endpoint runs. [Cluster workflow and limits](docs/aws-aurora-dsql.md)
+- **AWS Security Hub.** Enable the Security Hub CSPM hub of a Region, enable three standards and switch their controls, keep member records, and import, query and update custom ASFF findings with the documented provider and customer rules and retention. No security check runs and no account is invited. See [docs/aws-security-hub.md](docs/aws-security-hub.md).
 - **AWS Shield.** Create a Shield Advanced subscription, protect CloudFront distributions, Route 53 hosted zones, Application Load Balancers and Global Accelerator accelerators that exist in the simulator, and group them with members computed from the protections. Response team access and emergency contacts are stored, no attack ever happens and nobody is contacted. [Subscription workflow and limits](docs/aws-shield.md)
 - **AWS Global Accelerator.** Disabled standard accelerators take listeners and endpoint groups with port ranges, port overrides, health check settings, traffic dials and weighted endpoints, under the documented quotas, served only in us-west-2 as AWS does. No address is allocated, no health check runs (endpoints stay INITIAL) and no traffic is routed. [Listeners and endpoint groups](docs/aws-global-accelerator.md)
+- **AWS Elemental MediaTailor.** Playback configurations return local HLS endpoint prefixes; server-side and client-side ad insertion sessions read origin manifests from the simulator's own S3 store (after s3:GetObject) and rewrite them deterministically. The ad decision server is never contacted and no ad is inserted, so breaks keep the underlying content; DASH, channel assembly playback and other origins are not served. [Playback sessions and limits](docs/aws-mediatailor.md)
+- **AWS Firewall Manager.** Set the default administrator account in the local organization, create Shield Advanced policies over the Application Load Balancers and CloudFront distributions that exist in the simulator, and read their compliance, evaluated on every read. A policy with remediation creates the missing Shield Advanced protections when it is put; no web ACL is created and nothing runs in the background. [Administrator, policies and limits](docs/aws-firewall-manager.md)
 - **Amazon Application Recovery Controller routing control.** Clusters, control panels, routing controls and safety rules can be created, and routing control states change atomically under assertion and gating rules, wait periods and overrides. Zonal shift is not implemented. [Routing control](docs/aws-arc.md)
 - **Amazon Data Lifecycle Manager.** Lifecycle policies are stored and validated, and the console shows when each schedule of an enabled policy is next due. No snapshot is ever created. [Policies and schedules](docs/aws-dlm.md)
 - **AWS CodeArtifact generic packages.** Publish a generic package version with its SHA-256, download exactly the stored bytes, list, archive, dispose and delete versions, within simulator size and count limits. Repository endpoints, authorization tokens, upstreams and external connections are refused, so no package manager or public registry is involved. [Package workflow and limits](docs/aws-codeartifact.md)
 - **Amazon Comprehend Medical analysis jobs.** Start, describe and list the five asynchronous job types with the documented validation, filters, paging, client request tokens and `iam:PassRole` check. The simulator has no clinical language model, so every job is recorded as FAILED with the reason, stopping is refused and the Detect and Infer operations return HTTP 501. [Job lifecycle and limits](docs/aws-comprehend-medical.md)
+
+- **[AWS CodeBuild builds](docs/aws-codebuild.md).** Start, read, list, stop and delete bounded builds. Run inline `NO_SOURCE` commands or enable a local IAM-authorized S3 ZIP with `--aws-route codebuild=tenka`. For CloudFormation projects owned by AWS Emulator, add `--aws-route codebuild.projects=aws-emulator --aws-route iam=aws-emulator` to keep the project and role there while Tenka runs the build. The standalone binary supports both project stores for built-in commands. Select each worker SDK permission independently with `--codebuild-allow-action`. An [optional offline worker](docs/aws-codebuild.md#optional-nodejs-24-worker) runs Node.js 24 in a disposable container for trusted test projects. It accepts matching build regions and a 12-digit account ID. Worker lifecycle events go to local CloudWatch Logs. Choose the Logs backend independently of project ownership. Operators can separately allow [role-scoped SDK operations](docs/aws-codebuild.md#optional-sdk-operations-in-a-build) for DynamoDB items, native Parameter Store reads, bounded S3 object transfers and one level of child builds. Each project runs with its own role. An operator can pin a local Linux tool image by ID with `--codebuild-node-image=sha256:…` on the launcher. With AWS CLI v2 installed, `aws s3 cp` can transfer single objects up to 16 MiB through the same role checks. Use `--codebuild-history-env` for specific non-secret job identifiers. Automatic buildspec artifact uploads remain unsupported.
 - **Amazon Polly lexicons.** The console and SDK store, read, list and delete PLS pronunciation lexicons with the attributes the service derives. Speech synthesis, synthesis tasks and voices are refused; the simulator has no speech engine. [Polly operations](docs/aws-polly.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
@@ -306,9 +407,18 @@ console, CloudFormation adapter or Challenge integration.
   configuration. Instance status is still `creating` (`deleting` in a successful
   delete response), with no database endpoint.
   These do not run workloads, provide data planes or provision real cloud resources.
-  AppFlow stores S3-to-S3 flow definitions only. An `OnDemand` definition
+  AppFlow stores S3-to-S3 flow definitions. An `OnDemand` definition
   rejects schedule settings; a `Scheduled` definition requires a nonblank
-  schedule expression. AppFlow does not start jobs or move objects.
+  schedule expression. `StartFlow` runs an `OnDemand` flow once, between two
+  local S3 buckets, and `DescribeFlowExecutionRecords` lists its runs; there is
+  no scheduler, connector profile or other transfer. [AppFlow](docs/aws-appflow.md)
+  AWS IoT FleetWise stores signal catalogs, vehicle models, decoder manifests,
+  vehicles with their AWS IoT things, fleets and campaigns, and checks each
+  against the others; campaigns move between approval, running and suspended,
+  but nothing is collected because the API has no ingestion operation.
+  Creating a resource, and UpdateVehicle, also check the action on every
+  resource the request references, as the service authorization reference lists.
+  [IoT FleetWise](docs/aws-iot-fleetwise.md)
   AWS Batch validates job-queue time-limit actions against the queue family
   and allows time limits from 600 to 86,400 seconds; it does not execute them.
   A scheduling policy cannot be deleted while a saved job queue references it.
@@ -391,3 +501,7 @@ DeleteDomain practice examples. Put replaces one named attribute; whole-domain
 cleanup must target only a disposable domain owned by the caller.
 
 AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).
+
+The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
+
+[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support read-only local service discovery and navigation in a disposable test profile. API Gateway REST and HTTP APIs share the same endpoint inventory.

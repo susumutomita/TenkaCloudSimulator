@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "8ace5ac94eae9a57e71204497e06144a6f583793",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "1d2e3b3757c8f01d4cccc664fda3e76458a05cf770d977d5377bcd9f3ce9a867",
+      "sha256": "53f98c82e6e8eadd5070cd060d424136cb649b232f1d90a6af03ce6fcd0931a6",
       "disposition": "formal-infrastructure",
       "reason": "#250: Adds the Braket console unit test to the existing panel test step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "216765ec2f0277c972faa4265db214ebc93bd4b765cb3ae4583b9e1636d6abe8",
+      "sha256": "b4c760b6a703f1b840d6f7aed0bf1dcb4e2a0bf488d441f55eeb8bece743b539",
       "disposition": "documentation",
       "reason": "#250: One README line for the Braket quantum task contract.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "93c61d0d09575e69c37a08e33dff6b75056f72069b5eaaf406ece16aaab4624e",
+      "sha256": "33b6eaa9d4b1cb7ea1ecc2628c4f25ad346033f64b49617d9886e2e380416e88",
       "disposition": "documentation",
       "reason": "#250: Regenerated service table with the Braket device and task operations and bounds.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5c464fd4393ac20630069b36c4094427f211e2222a9ba51d7901d4534004fab5",
+      "sha256": "2e2feb5f5b55ab2ecaade1038265be374b81ba796328d2ca20e0a69838c9a046",
       "disposition": "documentation",
       "reason": "#250: One design paragraph on the local Braket backend.",
       "models": []
@@ -85,7 +85,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "9530cb7f35d2cd13af50ab1a2fb383fd41e5803d15ee930536df71e34b3d2c3e",
+      "sha256": "87e259331276a12453c205821c90bd8f7d56ded2c57b96b357594eccd9b6c5b7",
       "disposition": "formal-infrastructure",
       "reason": "#250: Registers the BraketQuantumTasks model, its properties, limits, scope and mutants.",
       "models": []
@@ -230,7 +230,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "d89ac6dbc057f077325d52314772dc79bde848f498a1151611034f4312c7e153",
+      "sha256": "ee0305ab61b6e39e5d0f8006986299299ea8aafb94100d04dcb44915a475eef5",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -1369,7 +1369,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "6c0edb54db5ddef34bbf9a24b85b1213d38871d1f0065e2d548eecfc2937a091",
+      "sha256": "fb81d2f88f93990d186a0f865d0ff6b210b41ad0b425ce7136e751e555bf508d",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -2276,7 +2276,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops2.go",
-      "sha256": "c696aaccd95c4e47dc26bd102df0fe4db47c2f52edbfac4ee326cbd7ba77b7ea",
+      "sha256": "a12171b788817faacfdc0ab16457b17f467a5bff699c60c98bca5356a8dc33a2",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -2333,7 +2333,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops2_test.go",
-      "sha256": "8cb932dfd822abf695317c1552d27d661797f2cde0e845cb4221d6bd48ab3704",
+      "sha256": "eb80ca44004aa93671194f199535dba1004e25ac983314e411c0a01e7b894ec6",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; the BraketQuantumTasks model covers this change.",
       "models": [
@@ -2386,7 +2386,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "0c9e7dab769ac1adcb3620cdea21915d76d9c3cac97f4867ef973c2b1ec26b9e",
+      "sha256": "ed3a7d6159f8fa5c67ac7e106c65bbd29923692eae0b354d2f60c39dafe25e09",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -2647,7 +2647,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "5d6b247bf94d9b4cdc54196a3396b248729d389740d5ae6fed938cf00d88ff80",
+      "sha256": "336101503d486a896f9e528957892f6d3a17a78a877c2d7148884ba0908d52af",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -4104,7 +4104,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "07aafac957aa40ffdd08f5cc567140e5630aaf7d2c189c3c1df972283029c54c",
+      "sha256": "28600fd2b733c79efacbb69e134cc7456e3ae3c0883457c90001be045fd29ce7",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -5556,21 +5556,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f6d005c2434767c97597f610d68b54491ba671930cab62781c449aba1be25e13",
+      "sha256": "b838f8de11e3d5913c00fd69cf05b119196730f6000ea35f076e0cebe6fcaa94",
       "disposition": "formal-infrastructure",
       "reason": "#250: Requires the BraketQuantumTasks invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "cf89a68612d36b15a80324af07cf0d502b796732c8542aeeb9f4690e9c0ba463",
+      "sha256": "2c1147b21962ee55d05eb87559f9c0d999bf3806ea9f6b488b4738521757fe21",
       "disposition": "formal-infrastructure",
       "reason": "#250: Adds BraketQuantumTasks to the registry id set.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "b102a2fae43b9e49b51ebdab287ace29ce5a0773cea50bab888e84b3c192f7f3",
+      "sha256": "ef64ffce849a0dfc8012ebfecee46ea647752b969bcec6a1c94fc31a4988b1f4",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -5841,7 +5841,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "eacd4ba4da06f734d30a56c46b678e6004b64315803e0923b5a9fa26bbf4caed",
+      "sha256": "e3fa13206f116d76d1680ea8bf6a1c42fd0935f3c6e45e973653b01b57d1f5c8",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -6564,7 +6564,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e623ff9b9f90993418e953eb96e7a465173246e1d99ad41d72e8e3cc20adc1d2",
+      "sha256": "bb4fe741e8a5c4f2162e469356dc629edaa16d33a332673c862a2e82a515ed27",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
@@ -7333,7 +7333,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d3f8b0f79fb407a9a4a87839ff9056de406a3e98207d9e9e92f11659139f4404",
+      "sha256": "0166de48abb1b6eb3fcb2f7e844ce0f8514c760865da0fe9ead8c0ce46622a50",
       "disposition": "modeled",
       "reason": "#250: Braket devices and quantum tasks; a shared file also in the scope of the bound models.",
       "models": [
