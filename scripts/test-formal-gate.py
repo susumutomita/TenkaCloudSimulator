@@ -3060,6 +3060,8 @@ class FormalGateTests(unittest.TestCase):
             'GameLiftAnywhereHosting',
             'AuroraClusterData',
             'WorkSpacesLifecycle',
+            'TNBPackageOnboarding',
+            'WorkMailMailboxes',
             'BeanstalkConfigurationTemplates',
         })
 

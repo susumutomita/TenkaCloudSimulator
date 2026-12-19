@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "d58a60074f7eb28bc52cfeb5016ff122af53218f",
+  "base_sha": "330ed0d9159714a7a82c47be7a43345174e34559",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "a23e6acf115e9352b3647d2a1906bb462a4adcd1bbd7c1c12fcd815752239291",
+      "sha256": "e317a38c0c9841d7c8d7cfd4007a82f6085b434b7d1d1465615de4a0cc34f030",
       "disposition": "documentation",
       "reason": "#107: The Elastic Beanstalk line names configuration templates, option settings and failed configuration changes.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4d5e90812b401c60360f313c62d1117470b9a7a2a129134cb610abdfa2dfed66",
+      "sha256": "13c004202532cf90a2f885b6287c62bfbd0d6d04f7ab0e3ec4da7459b3110c4e",
       "disposition": "documentation",
       "reason": "#107: Regenerated service table with the new Elastic Beanstalk operations and bounds.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "82d51a26965e9d4c2c4484c1056766510671c445fd7bff13041da3fab5c8bb07",
+      "sha256": "c08e5aca20ad16781627fb4a7eccde5986a0f0d5e691a8d26cb7af0b2d81346e",
       "disposition": "documentation",
       "reason": "#107: Japanese paragraph on Elastic Beanstalk configuration and its limits.",
       "models": []
@@ -74,7 +74,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "5c833828df4a2fd46b250faf0617da7d61d8a9e888952fd966af933a2bbdd26a",
+      "sha256": "4641efdfc36fae201d7758484ae844ec4307cc6403db437abc4080a00ad4b891",
       "disposition": "formal-infrastructure",
       "reason": "#107: Registers BeanstalkConfigurationTemplates with properties, limits, source scope and ten mutants.",
       "models": []
@@ -259,7 +259,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "aad7586a24d47de32489388353befdbf7541127b589dbad38b2c454d422a4d7b",
+      "sha256": "0e0fa4b801591ac746e2f5ee4e7033a55ace59b844c1a4f394a0881f1edfedd1",
       "disposition": "modeled",
       "reason": "#107: Selects the five Elastic Beanstalk configuration operations of the pinned model; no other service changes.",
       "models": [
@@ -2148,7 +2148,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "7c798b39472bf7b3c074b1050d341f5ff9fcfccda9d2ad63698e4e747b9ca572",
+      "sha256": "9070cb4f2e27de8e8663d13caf5b2dd9f94052b527220b396b1c9add1e659bc1",
       "disposition": "modeled",
       "reason": "#107: Regenerated API reference index with the Elastic Beanstalk operation count; other entries unchanged.",
       "models": [
@@ -2409,7 +2409,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "5eb216272a39c7ecdc12d49ebdd3bc97dcb39bda41809a289998ed4b97e3a810",
+      "sha256": "ef49aec525b2d14f3ffc941fdd6a881fbbcb922c09e091871aed2193e88c6d67",
       "disposition": "modeled",
       "reason": "#107: Rebuilt console bundle with the Elastic Beanstalk configuration panels; other panels unchanged.",
       "models": [
@@ -3874,14 +3874,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b0514a2acf24c83b9a23fa01b59e5465cc2b022cc89cf5e8f11fea643b49c947",
+      "sha256": "705ef7f4817a4824bb009c7744b364d02bf67a881cdba4f0a7adc5e2d9892dda",
       "disposition": "formal-infrastructure",
       "reason": "#107: Adds the required invariants, mutants and source scope of BeanstalkConfigurationTemplates.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "248894c45f3182f04019112dde89eb04577228099b89f75ba5ae4d86f9eed65f",
+      "sha256": "2b24acdc25bd65ab1501ea9c3eb55a4425b909fb54dae0b88697716d564a88b6",
       "disposition": "formal-infrastructure",
       "reason": "#107: Adds BeanstalkConfigurationTemplates to the registry ids the gate test expects.",
       "models": []
@@ -4008,7 +4008,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "7cdc4cc9e537ca05f6e034ce39e4af54595c7f99e89cd92ff206c315ad9f6eef",
+      "sha256": "e0a26a3c64dd9ea099d20b1293b747b8789110f4c121c853c61acdc379cd63b9",
       "disposition": "modeled",
       "reason": "#107: Rebuilt bundle digests.",
       "models": [
@@ -4744,7 +4744,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "82a7026329fedf94e71d237f55325b574470cba516172b1284be383591c4e4b6",
+      "sha256": "b33627923c26a35d5d47238550a57cb164327968c7ded01282f34868925406ed",
       "disposition": "modeled",
       "reason": "#107: Rebuilt bundle inputs.",
       "models": [
@@ -5558,7 +5558,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "56e7a42a568a13177004bc7bb6fadac75b2fd6465f33d56e003349479aaee43f",
+      "sha256": "ca59dbc903c0ab6ff6c64f71bbe793b16c360bfad71bc7308ba74bcd637cb050",
       "disposition": "modeled",
       "reason": "#107: Registers the Elastic Beanstalk configuration templates panel; other panels unchanged.",
       "models": [

@@ -1353,7 +1353,7 @@
  {
   "model": "tnb",
   "official": 33,
-  "operations": 13,
+  "operations": 25,
   "protocol": "rest-json",
   "title": "AWS Telco Network Builder"
  },
@@ -1409,7 +1409,7 @@
  {
   "model": "workmail",
   "official": 92,
-  "operations": 23,
+  "operations": 32,
   "protocol": "json",
   "title": "Amazon WorkMail"
  },

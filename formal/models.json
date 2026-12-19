@@ -70278,6 +70278,315 @@
       ]
     },
     {
+      "id": "TNBPackageOnboarding",
+      "model": "formal/TNBPackageOnboarding.tla",
+      "config": "formal/TNBPackageOnboarding.cfg",
+      "bounds": "One Region with two function packages, two network packages, two VNFD IDs and three network instance slots under a quota of two; create, onboard (every VNFD and every NSD reference subset), enable, disable and delete of each package and create and delete of each instance, one request at a time from an empty Region.",
+      "properties": [
+        "TypeOK",
+        "EnabledOnboarded",
+        "UniqueVNFD",
+        "RefsResolved",
+        "FunctionUsage",
+        "NetworkUsage",
+        "InstanceTarget",
+        "InstanceQuota",
+        "DeletedClean"
+      ],
+      "limits": "Finite single-request abstraction of the package and instance state rules, not Go or SQLite refinement. It models onboarding as atomic success with refusal as no change, and does not model the CSAR, YAML or TOSCA parsing, the descriptor rules, IAM, Regions other than one, tags, pagination, the wire, storage faults, concurrent requests or crash recovery; the Go tests, the boto3 fixture and the console script provide separate implementation evidence. Instances never leave NOT_INSTANTIATED because instantiation is not served.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/tnb.json",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/tnb.go",
+        "internal/aws/catalog/tnb_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/tnb.json",
+        "test/e2e/tnb_packages.py",
+        "test/e2e/tnb_packages_console.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/tnb-packages.jsx",
+        "tools/console/src/tnb-packages.mjs",
+        "tools/console/test/tnb-packages.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "EnableCreatedPackage",
+          "edits": [
+            {
+              "old": "/\\ fpOn[f] # \"none\" /\\ (v=\"ENABLED\" => fpOn[f]=\"ONBOARDED\")",
+              "new": "/\\ fpOn[f] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledOnboarded"
+        },
+        {
+          "id": "ShareVNFDAcrossPackages",
+          "edits": [
+            {
+              "old": "/\\ \\A g \\in F \\ {f} : fpOn[g]=\"ONBOARDED\" => fpD[g] # d\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueVNFD"
+        },
+        {
+          "id": "OnboardUnresolvedNSD",
+          "edits": [
+            {
+              "old": "/\\ \\A d \\in R : \\E f \\in F : fpOn[f]=\"ONBOARDED\" /\\ fpD[f]=d\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefsResolved"
+        },
+        {
+          "id": "DeleteFunctionInUse",
+          "edits": [
+            {
+              "old": "DeleteFP(f) == /\\ fpOn[f] # \"none\" /\\ fpOp[f]=\"DISABLED\" /\\ fpUse[f]=\"NOT_IN_USE\"",
+              "new": "DeleteFP(f) == /\\ fpOn[f] # \"none\" /\\ fpOp[f]=\"DISABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefsResolved"
+        },
+        {
+          "id": "KeepFunctionUsageAfterNetworkDelete",
+          "edits": [
+            {
+              "old": "/\\ fpUse'=[f \\in F |-> IF fpOn[f]=\"ONBOARDED\" /\\ Used(f, npOn', npRefs') THEN \"IN_USE\" ELSE \"NOT_IN_USE\"]\n               /\\ UNCHANGED <<fpOn,fpOp,fpD,npOp,npUse,inst>>",
+              "new": "/\\ UNCHANGED <<fpOn,fpOp,fpD,fpUse,npOp,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionUsage"
+        },
+        {
+          "id": "SkipFunctionUsageOnOnboard",
+          "edits": [
+            {
+              "old": "/\\ fpUse'=[f \\in F |-> IF fpOn[f]=\"ONBOARDED\" /\\ fpD[f] \\in R THEN \"IN_USE\" ELSE fpUse[f]]\n              /\\ UNCHANGED <<fpOn,fpOp,fpD,npOp,npUse,inst>>",
+              "new": "/\\ UNCHANGED <<fpOn,fpOp,fpD,fpUse,npOp,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionUsage"
+        },
+        {
+          "id": "NetworkUnusedAfterAnyInstanceDelete",
+          "edits": [
+            {
+              "old": "IF \\E j \\in I \\ {i} : inst[j]=inst[i] THEN \"IN_USE\" ELSE \"NOT_IN_USE\"",
+              "new": "\"NOT_IN_USE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkUsage"
+        },
+        {
+          "id": "DeleteNetworkWithInstances",
+          "edits": [
+            {
+              "old": "DeleteNP(n) == /\\ npOn[n] # \"none\" /\\ npOp[n]=\"DISABLED\" /\\ npUse[n]=\"NOT_IN_USE\"",
+              "new": "DeleteNP(n) == /\\ npOn[n] # \"none\" /\\ npOp[n]=\"DISABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceTarget"
+        },
+        {
+          "id": "InstanceFromCreatedPackage",
+          "edits": [
+            {
+              "old": "CreateInst(i,n) == /\\ inst[i]=\"none\" /\\ npOn[n]=\"ONBOARDED\" /\\ npOp[n]=\"ENABLED\"",
+              "new": "CreateInst(i,n) == /\\ inst[i]=\"none\" /\\ npOn[n]=\"CREATED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceTarget"
+        },
+        {
+          "id": "IgnoreInstanceQuota",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live) < Max\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceQuota"
+        },
+        {
+          "id": "DeleteKeepsDescriptor",
+          "edits": [
+            {
+              "old": "/\\ fpOn'=[fpOn EXCEPT ![f]=\"none\"] /\\ fpD'=[fpD EXCEPT ![f]=\"-\"]\n               /\\ UNCHANGED <<fpOp,fpUse,npOn,npOp,npRefs,npUse,inst>>",
+              "new": "/\\ fpOn'=[fpOn EXCEPT ![f]=\"none\"]\n               /\\ UNCHANGED <<fpOp,fpD,fpUse,npOn,npOp,npRefs,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedClean"
+        }
+      ]
+    },
+    {
+      "id": "WorkMailMailboxes",
+      "model": "formal/WorkMailMailboxes.tla",
+      "config": "formal/WorkMailMailboxes.cfg",
+      "bounds": "One organization that starts Active or Creating (stored by an earlier release) and can be deleted, two users, two addresses on the organization's mail domain and one foreign address, the four user and mailbox changes (create, register, deregister, delete) under three IAM outcomes, and a DescribeUser read.",
+      "properties": [
+        "TypeOK",
+        "UniqueAddress",
+        "EnabledHasDomainAddress",
+        "DeleteOnlyDisabled",
+        "RefusedFrame",
+        "UsersNeedActiveOrganization",
+        "DescribeAfterAuthorization",
+        "DescribeMatchesState"
+      ],
+      "limits": "The finite model checks that an address on the organization's domain is held by at most one user and exactly by enabled users, that only a disabled user is deleted, that a denied change leaves users and addresses unchanged, that users exist only in an Active organization and go with it, and that DescribeUser answers only after authorization and reports the stored user. It abstracts the HTTP wire, SQLite, identifiers and lookups, case-insensitive address comparison, quotas, timestamps, paging and the console, which native tests and SDK clients exercise.",
+      "source_scope": [
+        "internal/aws/catalog/workmail_users.go",
+        "internal/aws/catalog/workmail_users_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/models/workmail.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/workmail.json",
+        "test/e2e/workmail_mailboxes.py",
+        "test/e2e/workmail_console.py",
+        "tools/console/src/workmail-users.jsx",
+        "tools/console/src/workmail-users.mjs",
+        "tools/console/test/workmail-users.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "RegisterForeignAddress",
+          "edits": [
+            {
+              "old": "/\\ addr \\in Domain /\\ Free(addr, u)",
+              "new": "/\\ Free(addr, u)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledHasDomainAddress"
+        },
+        {
+          "id": "RegisterUsedAddress",
+          "edits": [
+            {
+              "old": "/\\ addr \\in Domain /\\ Free(addr, u)",
+              "new": "/\\ addr \\in Domain",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueAddress"
+        },
+        {
+          "id": "DeregisterKeepsAddress",
+          "edits": [
+            {
+              "old": "nextMail == CASE k=\"register\" -> addr [] OTHER -> \"none\"",
+              "new": "nextMail == CASE k=\"register\" -> addr [] k=\"deregister\" -> mail[u] [] OTHER -> \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledHasDomainAddress"
+        },
+        {
+          "id": "DeleteEnabledUser",
+          "edits": [
+            {
+              "old": "[] OTHER -> st[u]=\"DISABLED\"",
+              "new": "[] OTHER -> st[u]#\"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteOnlyDisabled"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == a=\"allow\" /\\ guard",
+              "new": "ok == guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == a=\"allow\" /\\ guard",
+              "new": "ok == a#\"deny\" /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UsersInCreatingOrganization",
+          "edits": [
+            {
+              "old": "LET guard == /\\ org=\"Active\"",
+              "new": "LET guard == /\\ org#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UsersNeedActiveOrganization"
+        },
+        {
+          "id": "DeleteOrganizationKeepsUsers",
+          "edits": [
+            {
+              "old": "/\\ st'=[u \\in Users |-> \"absent\"] /\\ mail'=[u \\in Users |-> \"none\"]",
+              "new": "/\\ UNCHANGED <<st,mail>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UsersNeedActiveOrganization"
+        },
+        {
+          "id": "DescribeBeforeAuthorization",
+          "edits": [
+            {
+              "old": "answer'=IF a#\"allow\" THEN \"denied\" ELSE IF org#\"Active\"",
+              "new": "answer'=IF st[u]=\"absent\" THEN \"notfound\" ELSE IF a#\"allow\" THEN \"denied\" ELSE IF org#\"Active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DescribeAfterAuthorization"
+        },
+        {
+          "id": "DescribeReportsMissingUser",
+          "edits": [
+            {
+              "old": "ELSE IF st[u]=\"absent\" THEN \"notfound\" ELSE \"found\"",
+              "new": "ELSE \"found\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DescribeMatchesState"
+        }
+      ]
+    },
+    {
       "id": "BeanstalkConfigurationTemplates",
       "model": "formal/BeanstalkConfigurationTemplates.tla",
       "config": "formal/BeanstalkConfigurationTemplates.cfg",

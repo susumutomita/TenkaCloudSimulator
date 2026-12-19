@@ -106,6 +106,8 @@ AWS Backup は、ボールト・バックアッププラン（バージョン）
 
 AWS Outposts は、サイトと Outpost を SQLite の保存レコードとして管理する。サイトの住所とラック物理プロパティを保存し、Outpost は存在するサイトを必須とする。ハードウェアの発注・出荷・設置は行わず、旧版が保存した行はそのまま読み取れる。ListAssets と ListAssetInstances は Region 内の保存済み Outpost を認可してから引き、設置されたハードウェアがないため空の一覧を返す。カタログ、注文、キャパシティタスクは AWS のデータや設置済みの容量を必要とするため 501 のままとする。[保存と認可の仕様](../aws-outposts.md)
 
+Amazon WorkMail は、組織、ユーザー、メールボックスのメタデータを SQLite に保存する。新しい組織は作成時点で Active となり、テスト用メールドメイン <alias>.awsapps.com を持つ。ユーザーの作成、有効化（RegisterToWorkMail）、無効化、削除、メールボックスのクォータ変更は組織の ARN で認可し、組織が存在して Active であることを確かめてから行う。メールの受信・保存・送信は行わず、メールボックスのサイズは常に 0 MB である。旧版が保存した Creating の組織はそのまま読み取れるが、そのユーザーは管理できない。[ユーザーとメールボックスの仕様](../aws-workmail.md)
+
 Amazon Detective は、リージョンごとに 1 つの動作グラフと、管理者アカウントが招待したメンバーアカウントを SQLite に保存する。招待は同じチームのローカル AWS Organizations アカウント台帳と照合し、ID とメールアドレスが一致すれば INVITED、一致しなければ VERIFICATION_FAILED とする。メールは送信せず、データの取り込み、メンバー側の応答、データソースパッケージ、調査は行わない（HTTP 501）。[保存と認可の仕様](../aws-detective.md)
 
 Amazon Keyspaces (for Apache Cassandra) は、キースペース、テーブルのスキーマと設定、ユーザー定義型、タグをチームごとの SQLite にリージョン別に保存する。型の参照は同じキースペース内で解決し、使用中の型は削除できない。公式のクォータと IAM アクション（読み取りは system キースペースへの Select）を適用する。CQL エンドポイントは持たず、行の読み書きは行わない。[操作と制限](../aws-keyspaces.md)
@@ -163,6 +165,8 @@ AWS Storage Gateway は、シミュレーター自身のローカルアプライ
 Amazon Redshift Data API は、redshift モデルのプロビジョニング済みクラスターに対して ExecuteStatement、DescribeStatement、GetStatementResult、CancelStatement、ListStatements を提供する。SQL エンジンは持たず、シミュレーター自身が「int4 範囲の整数リテラルを AS 別名付きで並べた SELECT」だけを評価し、それ以外の SQL・ワークグループ・Secrets Manager・パラメーター・セッション・CSV 結果は何も保存せずに ValidationException で拒否する。ステートメントは送信時に完了し、データベース名とユーザーがクラスターの DBName と MasterUsername に一致すれば FINISHED（1 行の結果を保存）、一致しなければ FAILED となる。別名が Amazon Redshift の予約語なら FAILED（シミュレーターのメッセージ syntax error at or near）とし、Data API ドキュメントが挙げる rg.* と ra3.* 以外のノードタイプのクラスターでは ValidationException で拒否する。Region ごとに保存するステートメントの文・名前・結果・エラーは合計 32 MiB まで（シミュレーターの選択）とする。結果の列メタデータは Data API ドキュメントの SELECT 1 の例に従う。ステートメントは実行した主体と Region だけが参照でき、24 時間の保持期間と 8 時間のクライアントトークンは公式の値で、読み取り時にエンジンの時計で評価する。クラスターは作成応答では creating、ClusterCreateTime から 1 秒後の読み取りから available と報告する（シミュレーターの選択。以前のリリースが保存した creating の行も同じく読み替え、行は書き換えない）。認可は redshift-data:ExecuteStatement（クラスター ARN）と redshift:GetClusterCredentials（dbuser ARN）を読み取りより前に確認する。[Redshift Data API の仕様](../aws-redshift-data.md)
 
 Amazon Application Recovery Controller は、制御プレーン（クラスター、コントロールパネル、ルーティングコントロール、セーフティルール）とデータプレーン（ルーティングコントロール状態の取得と更新）を、チームごとの SQLite の専用テーブルで提供する。状態の更新は、アサーションルールとゲーティングルール、待機時間、上書き指定を評価した後に 1 つのトランザクションで適用し、拒否された要求は何も変更しない。待機時間は要求時にエンジンの時計で評価し、バックグラウンド処理を持たない。ゾーンシフトは対象のロードバランサーに可用性ゾーン単位のトラフィックモデルがないため実装しない。[仕様と制限](../aws-arc.md)
+
+AWS Telco Network Builder は、関数パッケージとネットワークパッケージの CSAR アーカイブを受け取り、tnb_simple_yaml_1_0 の VNFD と NSD を検証してオンボードし、アーカイブと記述子をチームごとの SQLite の専用テーブルに保存する。有効化、使用状態、削除の条件と、リージョンごとの文書化されたクォータは 1 つのトランザクションで評価し、拒否された要求は何も変更しない。ネットワークインスタンスは NOT_INSTANTIATED の記録として作成と削除だけを行い、インスタンス化、更新、終了、ネットワーク操作は EKS、VPC、Helm を実際に構築できないため実装しない。[仕様と制限](../aws-tnb.md)
 
 AWS Security Incident Response は、メンバーシップに加えて自己管理ケースだけを、チームごとの SQLite にリージョン別に保存する。AWS 対応者が必要な `resolverType` が `AWS` のケース、コメント、添付、変更履歴は扱わず 501 または検証エラーで拒否する。状態遷移は UpdateCaseStatus のリファレンスにある自己管理用の表に従い(終了は CloseCase のみ)、終了したケースは読み取り専用で残る。アクティブなケースの上限は 100 件で、認可は実在するケース ARN に対して行う。[仕様と未確認事項](../aws-security-incident-response.md)
 

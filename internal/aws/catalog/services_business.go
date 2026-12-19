@@ -467,17 +467,18 @@ var chimeMediaPipelines = &Service{
 	},
 }
 
-// workMail serves Amazon WorkMail organizations and the access and
-// impersonation configuration they own as stored records. No mail service
-// runs: nothing is received, stored, sent or delivered, and no mailbox, user,
-// group or resource exists.
+// workMail serves Amazon WorkMail organizations, their users and the mailbox
+// metadata of those users, and the access and impersonation configuration
+// organizations own, as stored records. No mail service runs: nothing is
+// received, stored, sent or delivered, and no group or resource exists.
 var workMail = &Service{
 	Model: "workmail", Title: "Amazon WorkMail", IAMPrefix: "workmail", Issues: []int{100},
 	Resources: []*Resource{
 		{Kind: "organization", Shape: "DescribeOrganizationResponse", Summary: "OrganizationSummary", ID: "hex:32:m-", Unique: true, Limit: 5, Cascade: true,
 			ARN: "arn:{partition}:workmail:{region}:{account}:organization/{id}", ARNMember: "ARN", IDMember: "OrganizationId", NameMember: "Alias",
-			Aliases:  map[string]string{"EnableInteroperability": "InteroperabilityEnabled"},
-			Generate: map[string]any{"State": "Creating", "InteroperabilityEnabled": false}},
+			Aliases:      map[string]string{"EnableInteroperability": "InteroperabilityEnabled"},
+			InitDocument: workMailOrganizationDomain,
+			Generate:     map[string]any{"State": "Active", "InteroperabilityEnabled": false, "CompletedDate": "$now"}},
 		{Kind: "impersonationRole", Shape: "GetImpersonationRoleResponse", Summary: "ImpersonationRole", ID: "alnum:20", Limit: 30, Parent: "organization", ParentMember: "OrganizationId",
 			ARN: "arn:{partition}:workmail:{region}:{account}:organization/{parent}/impersonation-role/{id}", IDMember: "ImpersonationRoleId",
 			Generate: map[string]any{"DateCreated": "$now", "DateModified": "$now"}},
@@ -495,7 +496,7 @@ var workMail = &Service{
 		{Name: "CreateOrganization", Kind: Create, Resource: "organization", Check: workMailOrganization},
 		{Name: "DescribeOrganization", Kind: Read, Resource: "organization", Lookup: "OrganizationId"},
 		{Name: "ListOrganizations", Kind: List, Resource: "organization"},
-		{Name: "DeleteOrganization", Kind: Delete, Resource: "organization", Lookup: "OrganizationId", Set: map[string]any{"State": "Deleted"},
+		{Name: "DeleteOrganization", Kind: Delete, Resource: "organization", Lookup: "OrganizationId", Set: map[string]any{"State": "Deleted"}, CheckDelete: workMailDeleteUsers,
 			Accept: []string{"ClientToken", "DeleteDirectory", "ForceDelete", "DeleteIdentityCenterApplication"}},
 		{Name: "CreateImpersonationRole", Kind: Create, Resource: "impersonationRole", Parent: "OrganizationId"},
 		{Name: "GetImpersonationRole", Kind: Read, Resource: "impersonationRole", Parent: "OrganizationId", Lookup: "ImpersonationRoleId"},
@@ -517,16 +518,28 @@ var workMail = &Service{
 		{Name: "UpdateAvailabilityConfiguration", Kind: Update, Resource: "availabilityConfiguration", Parent: "OrganizationId", Lookup: "DomainName", Touch: []string{"DateModified"},
 			Fields: []string{"LambdaProvider", "ProviderType"}, Check: workMailAvailability},
 		{Name: "DeleteAvailabilityConfiguration", Kind: Delete, Resource: "availabilityConfiguration", Parent: "OrganizationId", Lookup: "DomainName"},
+		{Name: "CreateUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "DescribeUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "ListUsers", Kind: Native, Handle: workMailUser},
+		{Name: "UpdateUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "DeleteUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "RegisterToWorkMail", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "DeregisterFromWorkMail", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "GetMailboxDetails", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "UpdateMailboxQuota", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN", Check: workMailOrganizationARN},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN", Check: workMailOrganizationARN},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN", Check: workMailOrganizationARN},
 	},
 	Bounds: []string{
-		"Organizations, impersonation roles, mobile device access rules, access control rules and availability configurations are stored records: no mail is received, stored, sent or delivered, no SMTP, IMAP, EWS or ActiveSync endpoint exists, and rules are stored without being evaluated. Users, groups, resources, aliases, mailbox permissions and exports, delegates, mail domains, retention policies, passwords and personal access tokens, identity provider and Identity Center configuration, the effect and test operations and every other official operation return UnknownOperationException with HTTP 501.",
-		"An organization stays in state Creating, as the other provisioned records of this catalog do, and reports no DirectoryId, DirectoryType, DefaultMailDomain or MigrationAdmin because no directory or mail domain exists. CreateOrganization refuses DirectoryId, Domains and KmsKeyArn, which name a directory, mail domains or a key that would have to exist; Alias is the unique organization name; EnableInteroperability is stored as InteroperabilityEnabled. DeleteOrganization returns state Deleted, accepts but ignores DeleteDirectory, ForceDelete and DeleteIdentityCenterApplication, and deletes everything the organization owns, a cascade the official operation does not document. At most 5 organizations per Region exist as a simulator limit.",
+		"Organizations, users, mailbox metadata, impersonation roles, mobile device access rules, access control rules and availability configurations are stored records: no mail is received, stored, sent or delivered, no SMTP, IMAP, EWS or ActiveSync endpoint exists, and rules are stored without being evaluated. Groups, resources, aliases, mailbox permissions and exports, delegates, mail domains, retention policies, passwords and personal access tokens, identity provider and Identity Center configuration, the effect and test operations and every other official operation return UnknownOperationException with HTTP 501.",
+		"A new organization is Active at once, with CompletedDate set to its creation time, and reports DefaultMailDomain <alias in lower case>.awsapps.com, the documented form of the free test domain; the time AWS takes to reach Active is not documented, and no other mail domain can be added. It reports no DirectoryId, DirectoryType or MigrationAdmin: the simulator's user table is the only directory. An organization stored by an earlier release stays in state Creating, as stored, and its users cannot be managed (OrganizationStateException). CreateOrganization refuses DirectoryId, Domains and KmsKeyArn, which name a directory, mail domains or a key that would have to exist; Alias is the unique organization name and must be runs of letters and digits joined by single hyphens, not starting with d- (the model's OrganizationName pattern, checked by hand because its lookahead does not compile in Go; the pattern has no end anchor, and the simulator requires the whole alias to match, which was not verified against AWS); EnableInteroperability is stored as InteroperabilityEnabled. DeleteOrganization returns state Deleted, accepts but ignores DeleteDirectory, ForceDelete and DeleteIdentityCenterApplication, and deletes everything the organization owns, a cascade the official operation does not document. At most 5 organizations per Region exist as a simulator limit.",
 		"Impersonation roles, mobile device access rules, access control rules and availability configurations are scoped to an organization; 30 roles, 10 mobile device access rules, 10 access control rules and 10 availability configurations per organization are simulator limits. Mobile device access rule names are unique per organization; PutAccessControlRule replaces a rule of the same name as documented. The user IDs, impersonation role IDs, Lambda ARN and domain name that rules and configurations mention are stored without being resolved.",
 		"Availability configurations accept only a LambdaProvider: the EwsProvider carries an Exchange user name and password and is refused, so no password is stored. They report ProviderType LAMBDA. The organization, role, rule and configuration ID forms (m-, 20 character IDs) are inferred, and the child ARNs used for IAM evaluation are not defined by AWS.",
 		"Tags apply to organizations only, by ARN (arn:aws:workmail:region:account:organization/id); the ARNs of the stored child records are refused.",
+		"Users: CreateUser, DescribeUser, ListUsers, UpdateUser, DeleteUser, RegisterToWorkMail, DeregisterFromWorkMail, GetMailboxDetails and UpdateMailboxQuota authorize their own workmail action on the organization ARN, the only resource the service authorization reference lists for them, before anything is read; then the organization must exist in the Region (OrganizationNotFoundException) and be Active (OrganizationStateException). A new user has a UUID UserId, state DISABLED and role USER unless Role is given. Names are unique per organization, compared exactly (NameAvailabilityException). Password, a non-empty IdentityProviderUserId, the SYSTEM_USER and RESOURCE roles and control characters in stored text are refused with InvalidParameterException: no password is stored and no IAM Identity Center exists. Users are looked up by UserId, by user name (exactly) or by email address (case-insensitively). At most 1,000 users exist per organization, the documented default quota (InvalidParameterException beyond it).",
+		"RegisterToWorkMail enables a DISABLED user with an address on the organization's mail domain (MailDomainNotFoundException otherwise) that no other user holds (EmailAddressInUseException); domains and addresses are compared case-insensitively, a simulator choice since the reference states no rule; an ENABLED user is refused with EntityAlreadyRegisteredException and nothing changes. It sets EnabledDate and MailboxProvisionedDate and clears the disable dates. DeregisterFromWorkMail disables an ENABLED user (EntityStateException otherwise), sets DisabledDate and MailboxDeprovisionedDate and releases the address. DeleteUser requires DISABLED (EntityStateException) and removes the user; deleting a user that does not exist changes nothing, because the operation declares no not-found error. Deleting the organization deletes its users. The 30-day mailbox retention after a disable or delete has nothing to retain: no mail is stored.",
+		"GetMailboxDetails reports MailboxSize 0 MB, since no mail is stored, and MailboxQuota, 51,200 MB (the documented 50 GB maximum mailbox size) until UpdateMailboxQuota changes it to 1 to 51,200 MB; both require an ENABLED user (EntityNotFoundException and EntityStateException, as the operations declare). ListUsers returns users in creation order, at most MaxResults and 100 without it (the simulator's choice), with a NextToken bound to the organization, Region and filters; the prefix filters compare case-sensitively and IdentityProviderUserIdPrefix matches no user. AWS ends support for WorkMail on March 31, 2027 and stopped accepting new customers on April 30, 2026 (Amazon WorkMail end of support); the simulator does not enforce either date.",
 	},
 }
 
@@ -537,6 +550,12 @@ func workMailOrganization(input map[string]any) error {
 		if _, ok := input[member]; ok {
 			return Failure("InvalidParameterException", member+" is not supported: no directory, mail domain or key exists in the simulator.")
 		}
+	}
+	// The model's OrganizationName pattern has a lookahead that RE2 cannot
+	// compile, so the alias is checked here: runs of letters and digits joined
+	// by single hyphens, not starting with "d-".
+	if alias, ok := input["Alias"].(string); ok && (!workMailAliasPattern.MatchString(alias) || strings.HasPrefix(alias, "d-")) {
+		return Failure("InvalidParameterException", "Alias must be letters and digits joined by single hyphens and must not start with d-.")
 	}
 	return nil
 }
@@ -555,6 +574,7 @@ func workMailAvailability(input map[string]any) error {
 }
 
 var (
+	workMailAliasPattern        = regexp.MustCompile(`^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$`)
 	workMailOrganizationPattern = regexp.MustCompile(`^arn:[a-z-]+:workmail:[a-z0-9-]*:[0-9]{12}:organization/[^/]+$`)
 	workMailActions             = []string{"ActiveSync", "AutoDiscover", "EWS", "IMAP", "SMTP", "WindowsOutlook", "WebMail"}
 )

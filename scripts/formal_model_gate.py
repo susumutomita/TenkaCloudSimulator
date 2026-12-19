@@ -13957,6 +13957,96 @@ REQUIRED_SOURCE_SCOPES['WorkSpacesLifecycle'] = {
     'internal/aws/catalog/openapi_test.go',
 }
 
+
+# Telco Network Builder packages: onboarding, usage, enablement and network instance rules.
+BASE_MODELS.add('TNBPackageOnboarding')
+BASE_INVARIANTS['TNBPackageOnboarding'] = {
+    'TypeOK',
+    'EnabledOnboarded',
+    'UniqueVNFD',
+    'RefsResolved',
+    'FunctionUsage',
+    'NetworkUsage',
+    'InstanceTarget',
+    'InstanceQuota',
+    'DeletedClean',
+}
+REQUIRED_MUTANTS['TNBPackageOnboarding'] = {
+    'EnableCreatedPackage',
+    'ShareVNFDAcrossPackages',
+    'OnboardUnresolvedNSD',
+    'DeleteFunctionInUse',
+    'KeepFunctionUsageAfterNetworkDelete',
+    'SkipFunctionUsageOnOnboard',
+    'NetworkUnusedAfterAnyInstanceDelete',
+    'DeleteNetworkWithInstances',
+    'InstanceFromCreatedPackage',
+    'IgnoreInstanceQuota',
+    'DeleteKeepsDescriptor',
+}
+REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/tnb.json',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/tnb.go',
+    'internal/aws/catalog/tnb_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/tnb.json',
+    'test/e2e/tnb_packages.py',
+    'test/e2e/tnb_packages_console.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/tnb-packages.jsx',
+    'tools/console/src/tnb-packages.mjs',
+    'tools/console/test/tnb-packages.test.mjs',
+}
+BASE_MODELS.add('WorkMailMailboxes')
+BASE_INVARIANTS['WorkMailMailboxes'] = {
+    'TypeOK',
+    'UniqueAddress',
+    'EnabledHasDomainAddress',
+    'DeleteOnlyDisabled',
+    'RefusedFrame',
+    'UsersNeedActiveOrganization',
+    'DescribeAfterAuthorization',
+    'DescribeMatchesState',
+}
+REQUIRED_MUTANTS['WorkMailMailboxes'] = {
+    'RegisterForeignAddress',
+    'RegisterUsedAddress',
+    'DeregisterKeepsAddress',
+    'DeleteEnabledUser',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'UsersInCreatingOrganization',
+    'DeleteOrganizationKeepsUsers',
+    'DescribeBeforeAuthorization',
+    'DescribeReportsMissingUser',
+}
+REQUIRED_SOURCE_SCOPES['WorkMailMailboxes'] = {
+    'internal/aws/catalog/workmail_users.go',
+    'internal/aws/catalog/workmail_users_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/models/workmail.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/workmail.json',
+    'test/e2e/workmail_mailboxes.py',
+    'test/e2e/workmail_console.py',
+    'tools/console/src/workmail-users.jsx',
+    'tools/console/src/workmail-users.mjs',
+    'tools/console/test/workmail-users.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('BeanstalkConfigurationTemplates')
 BASE_INVARIANTS['BeanstalkConfigurationTemplates'] = {
     'TypeOK',
