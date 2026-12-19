@@ -33,6 +33,7 @@ import LocationTracking from './location-tracking.jsx';
 import ForecastImports from './forecast-imports.jsx';
 import TelcoNetworkBuilder from './tnb-packages.jsx';
 import GameLiftStreamsGroups from './gameliftstreams-groups.jsx';
+import OmicsReferences from './omics-references.jsx';
 import BackupRecovery from './backup-recovery.jsx';
 import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
@@ -79,8 +80,11 @@ import StorageGatewayPanel from './storagegateway.jsx';
 import A2IHumanLoops from './a2i-human-loops.jsx';
 import {a2iOperations} from './a2i-human-loops.mjs';
 import RedshiftStatements,{redshiftDataOperations} from './redshift-data.jsx';
+import DataZoneCatalog from './datazone-catalog.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
+import ChatbotNotifications from './chatbot-notifications.jsx';
 import MQBrokers from './mq-brokers.jsx';
+import SiteWiseAssets from './sitewise-assets.jsx';
 import ElastiCacheCaches from './elasticache-caches.jsx';
 import {panelOperations as elastiCacheOperations} from './elasticache-caches.mjs';
 import MemoryDBClusters from './memorydb-clusters.jsx';
@@ -135,6 +139,8 @@ import {groupOperations as autoScalingGroupOperations} from './autoscaling-group
 import GlueJobRuns from './glue-job-runs.jsx';
 import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
+import MedicalImagingImageSets from './medicalimaging-imagesets.jsx';
+import {medicalImagingService} from './medicalimaging-imagesets.mjs';
 import EntityResolution from './entity-resolution.jsx';
 import PersonalizeWorkflow from './personalize.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
@@ -151,6 +157,8 @@ import OutpostsAssets from './outposts-assets.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import CodeBuildBuilds from './codebuild-builds.jsx';
 import {codeBuildPanel} from './codebuild-builds.mjs';
+import CloudDirectoryGraph from './clouddirectory-graph.jsx';
+import {cloudDirectoryPanel} from './clouddirectory-graph.mjs';
 import ComprehendClassification from './comprehend-classification.jsx';
 import BraketTasks from './braket-tasks.jsx';
 import SecureBrowser from './secure-browser.jsx';
@@ -161,10 +169,16 @@ import {flinkPanel} from './flink-applications.mjs';
 import ComprehendMedicalJobs from './comprehendmedical-jobs.jsx';
 import Aurora from './aurora.jsx';
 import {auroraPanel} from './aurora.mjs';
+import MediaLiveSchedule from './medialive-schedule.jsx';
+import {schedulePanel} from './medialive-schedule.mjs';
+import AgentCoreRuntimes from './agentcore-runtimes.jsx';
+import {agentCorePanel} from './agentcore-runtimes.mjs';
 import {medicalPanel} from './comprehendmedical-jobs.mjs';
 import EVSEnvironments from './evs-environments.jsx';
 import MGNServers from './mgn.jsx';
 import {mgnPanel} from './mgn.mjs';
+import M2ApplicationVersions from './m2-versions.jsx';
+import {OPERATIONS as m2VersionOperations} from './m2-versions.mjs';
 import {evsPanel} from './evs-environments.mjs';
 import AppConfigRollout from './appconfig-rollout.jsx';
 import ConnectTasks from './connect-tasks.jsx';
@@ -173,6 +187,8 @@ import WorkSpacesNative from './workspaces-native.jsx';
 import {wspPanel} from './workspaces-native.mjs';
 import WorkspacesInstances from './workspaces-instances.jsx';
 import {wsiPanel} from './workspaces-instances.mjs';
+import QuickSightPanel from './quicksight-panel.jsx';
+import {quickSightPanel} from './quicksight-panel.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -1118,8 +1134,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='greengrassv2' && greengrassOperations.every(op=>service.operations.includes(op)) && <GreengrassV2 key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {mgnPanel(service) && <MGNServers key={region} region={region} request={request} t={t} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='m2' && m2VersionOperations.every(op=>service.operations.includes(op)) && <M2ApplicationVersions key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
+   {quickSightPanel(service) && <QuickSightPanel key={region} region={region} request={request} account={service.account} t={t}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1138,6 +1156,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');
     return project?.operations.list&&domain?.operations.list&&domain.operations.read&&<SageMakerStudio key={region} region={region} call={call} projects={{list:project.operations.list}} domains={{list:domain.operations.list,read:domain.operations.read}}/>})()}
    {imageBuilderService(service) && <ImageBuilderBuilds key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {medicalImagingService(service) && <MedicalImagingImageSets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='entityresolution' && service.operations.includes('GenerateMatchId') && <EntityResolution key={region} region={region} request={request}/>}
    {service.model==='comprehend' && ['ListDocumentClassifiers','ListDocumentClassificationJobs'].every(op=>service.operations.includes(op)) && <ComprehendClassification key={region} region={region} request={request}/>}
    {service.model==='personalize' && ['CreateDatasetImportJob','CreateSolutionVersion','CreateCampaign','ListCampaigns'].every(op=>service.operations.includes(op)) && <PersonalizeWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1157,6 +1176,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='opensearch' && ['DescribeDomain','CreateIndex','GetIndex','UpdateIndex','DeleteIndex'].every(op=>service.operations.includes(op)) && <OpenSearchIndexes key={region} region={region} request={request}/>}
    {service.model==='eks' && eksPanelOperations.every(op=>service.operations.includes(op)) && <EKSClusters key={region} region={region} request={request}/>}
    {auroraPanel(service) && <Aurora key={region} region={region} request={request} t={t}/>}
+   {schedulePanel(service) && <MediaLiveSchedule key={region} region={region} request={request} t={t}/>}
    {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='rds' && docdbOperations.every(op=>service.operations.includes(op)) && <DocDBLifecycle key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='iot' && iotJobsOperations.every(op=>service.operations.includes(op)) && <IoTJobs key={region} region={region} account={service.account} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1171,6 +1191,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='network-firewall' && nfOperations.every(op=>service.operations.includes(op)) && <NetworkFirewalls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='odb' && odbOperations.every(op=>service.operations.includes(op)) && <OdbClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
+   {service.model==='iotsitewise' && ['ListAssetModels','ListAssets','DescribeAsset','GetAssetPropertyValue'].every(op=>service.operations.includes(op)) && <SiteWiseAssets key={region} region={region} request={request}/>}
+   {agentCorePanel(service) && <AgentCoreRuntimes key={region} region={region} request={request} t={t} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='memorydb' && ['DescribeClusters','DescribeACLs','DeleteCluster'].every(op=>service.operations.includes(op)) && <MemoryDBClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {connectPanel(service) && <ConnectTasks key={region} region={region} request={request} t={t}/>}
    {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
@@ -1179,6 +1201,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='gameliftstreams' && ['ListStreamGroups','GetStreamGroup','UpdateStreamGroup','ListApplications','AddStreamGroupLocations','RemoveStreamGroupLocations','AssociateApplications','DisassociateApplications'].every(op=>service.operations.includes(op)) && <GameLiftStreamsGroups key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='tnb' && ['ListSolFunctionPackages','ListSolNetworkPackages','ListSolNetworkInstances','PutSolFunctionPackageContent','GetSolFunctionPackageDescriptor','CreateSolNetworkInstance','DeleteSolNetworkInstance'].every(op=>service.operations.includes(op)) && <TelcoNetworkBuilder key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='omics' && ['ListReferenceStores','StartReferenceImportJob','GetReferenceImportJob','ListReferenceImportJobs','ListReferences','GetReferenceMetadata','GetReference','DeleteReference'].every(op=>service.operations.includes(op)) && <OmicsReferences key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&
     <BackupRecovery key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='artifact' && ['ListReports','GetReportMetadata','ListCustomerAgreements'].every(op=>service.operations.includes(op)) && <ArtifactDocuments key="artifact" request={request}/>}
@@ -1186,6 +1209,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='elasticache' && elastiCacheOperations.every(op=>service.operations.includes(op)) && <ElastiCacheCaches key={region} region={region} request={request}/>}
    {service.model==='servicecatalog' && ['SearchProductsAsAdmin','ListProvisioningArtifacts','ScanProvisionedProducts','ProvisionProduct','TerminateProvisionedProduct'].every(op=>service.operations.includes(op)) && <ServiceCatalog key={region} region={region} request={request}/>}
    {codeBuildPanel(service) && <CodeBuildBuilds key={region} region={region} request={request} t={t}/>}
+   {cloudDirectoryPanel(service) && <CloudDirectoryGraph key={region} region={region} request={request} t={t}/>}
    {service.model==='fis' && FIS_OPERATIONS.every(op=>service.operations.includes(op)) && <FISExperiments key={region} region={region} request={request} onPending={onSaving}/>}
    {service.model==='securitylake' && securityLakeOperations.every(op=>service.operations.includes(op)) && <SecurityLakePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dms' && dmsOperations.every(op=>service.operations.includes(op)) && <DmsReplication key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1197,6 +1221,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {alerts}
    {service.model==='route53-recovery-cluster'&&arcOperations.every(op=>service.operations.includes(op))&&
     <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='datazone'&&['SearchListings','ListSubscriptionRequests','ListSubscriptions','CreateListingChangeSet'].every(op=>service.operations.includes(op))&&
+    <DataZoneCatalog key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='storagegateway'&&['ActivateGateway','ListGateways','DescribeGatewayInformation'].every(op=>service.operations.includes(op))&&
     <StorageGatewayPanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -1256,6 +1282,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>load('',parent,scope)}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
+   {service.model==='chatbot'&&<ChatbotNotifications request={request}/>}
    {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
    {service.model==='mediapackage-vod'&&service.operations.includes('ListPackagingConfigurations')&&<MediaPackageOrigins key={'vod'+region} kind="configurations" region={region} request={request}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}

@@ -173,9 +173,15 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == dlModel || b.spec.Model == "ivs" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == iwModel || b.spec.Model == "outposts" || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == mtModel || b.spec.Model == "dataexchange" || b.spec.Model == mgnModel {
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == dlModel || b.spec.Model == "m2" || b.spec.Model == omicsModel || b.spec.Model == miModel || b.spec.Model == "medialive" || b.spec.Model == "ivs" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == iwModel || b.spec.Model == "outposts" || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == dzModel || b.spec.Model == mtModel || b.spec.Model == "dataexchange" || b.spec.Model == mgnModel {
 			// Unsigned requests need the signing service on these shared REST paths;
 			// MGN shares its POST /<Operation> paths with Elastic Disaster Recovery.
+			routeHeader["required"] = true
+			routeHeader["example"] = service
+			routeSchema["default"] = service
+		}
+		if b.spec.Model == "chatbot" {
+			// Chatbot's REST paths are routed by the header for unsigned Send.
 			routeHeader["required"] = true
 			routeHeader["example"] = service
 			routeSchema["default"] = service
@@ -210,6 +216,9 @@ func (b *binding) openAPI() map[string]any {
 						}
 					}
 				}
+			}
+			if b.spec.Model == "medialive" {
+				mediaLiveResponses(op.Name, operation["responses"].(map[string]any))
 			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)
@@ -265,6 +274,9 @@ func (b *binding) openAPI() map[string]any {
 								"Body":    map[string]any{"Text": map[string]string{"Data": "Hello from the local inbox."}},
 							}},
 						}
+					}
+					if b.spec.Model == "chatbot" && (op.Name == "DescribeChimeWebhookConfigurations" || op.Name == "ListCustomActions") {
+						media["example"] = map[string]any{}
 					}
 					if b.spec.Model == reModel && op.Name == "Search" {
 						media["example"] = map[string]any{"QueryString": "service:s3"}

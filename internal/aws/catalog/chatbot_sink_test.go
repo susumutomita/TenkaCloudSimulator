@@ -1,0 +1,249 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"testing"
+)
+
+func chatbotChime(name string, topics []any, tags bool) map[string]any {
+	input := map[string]any{"ConfigurationName": name, "WebhookDescription": "ops room", "WebhookUrl": "https://hooks.chime.aws/incomingwebhooks/abc?token=x",
+		"SnsTopicArns": topics, "IamRoleArn": "arn:aws:iam::000000000000:role/chat"}
+	if tags {
+		input["Tags"] = []any{map[string]any{"TagKey": "team", "TagValue": "a"}}
+	}
+	return input
+}
+
+// decide answers decision for one action and allows the rest.
+func (h *harness) decide(action, decision string) {
+	h.engine.cfg.Authorize = func(_ context.Context, principal, a, resource string) (string, error) {
+		h.policy.calls = append(h.policy.calls, principal+" "+a+" "+resource)
+		if a == action {
+			return decision, nil
+		}
+		return "allowed", nil
+	}
+}
+
+// CreateChimeWebhookConfiguration and UpdateChimeWebhookConfiguration need
+// iam:PassRole on the role, and a create with tags needs chatbot:TagResource,
+// as the service authorization reference lists; a refused request stores
+// nothing.
+func TestChatbotChecksPassRoleAndTagResource(t *testing.T) {
+	topics := []any{"arn:aws:sns:us-east-1:000000000000:alerts"}
+	for _, decision := range []string{"implicitDeny", "explicitDeny"} {
+		for _, action := range []string{"iam:PassRole", "chatbot:TagResource"} {
+			h := opsHarness(t)
+			h.decide(action, decision)
+			r := h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("a", topics, true))
+			if r.status != 403 || r.code() != "AccessDeniedException" || opsRows(t, h, "chatbot") != 0 {
+				t.Fatalf("%s %s: %d %s rows %d", action, decision, r.status, r.raw, opsRows(t, h, "chatbot"))
+			}
+			if action == "chatbot:TagResource" {
+				// Without tags, TagResource is not needed.
+				expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("a", topics, false)), 201, "")
+				r = h.rest("chatbot", "POST", "/create-custom-action", map[string]any{"ActionName": "x", "Definition": map[string]any{"CommandText": "echo"},
+					"Tags": []any{map[string]any{"TagKey": "k", "TagValue": "v"}}})
+				if r.status != 403 {
+					t.Fatalf("custom action with tags under %s: %s", decision, r.raw)
+				}
+				expect(t, h.rest("chatbot", "POST", "/create-custom-action", map[string]any{"ActionName": "x", "Definition": map[string]any{"CommandText": "echo"}}), 201, "")
+				continue
+			}
+			// PassRole on an update only when the role is supplied.
+			h.decide("", "")
+			expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("a", topics, false)), 201, "")
+			h.decide(action, decision)
+			arn := "arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/a"
+			expect(t, h.rest("chatbot", "POST", "/update-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": arn, "LoggingLevel": "INFO"}), 200, "")
+			r = h.rest("chatbot", "POST", "/update-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": arn, "IamRoleArn": "arn:aws:iam::000000000000:role/other", "LoggingLevel": "ERROR"})
+			if r.status != 403 {
+				t.Fatalf("update role %s: %s", decision, r.raw)
+			}
+			got := h.rest("chatbot", "POST", "/describe-chime-webhook-configurations", map[string]any{"ChatConfigurationArn": arn}).body["WebhookConfigurations"].([]any)[0].(map[string]any)
+			if got["IamRoleArn"] != "arn:aws:iam::000000000000:role/chat" || got["LoggingLevel"] != "INFO" {
+				t.Fatalf("a refused update changed the configuration: %v", got)
+			}
+		}
+	}
+	h := opsHarness(t)
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("a", topics, true)), 201, "")
+	want := map[string]bool{"chatbot:CreateChimeWebhookConfiguration": false, "chatbot:TagResource": false, "iam:PassRole": false}
+	for _, call := range h.policy.calls {
+		for action := range want {
+			if strings.Contains(call, " "+action+" ") {
+				want[action] = true
+			}
+		}
+		if strings.Contains(call, " iam:PassRole ") && !strings.HasSuffix(call, " arn:aws:iam::000000000000:role/chat") {
+			t.Fatalf("PassRole on the wrong resource: %s", call)
+		}
+	}
+	for action, seen := range want {
+		if !seen {
+			t.Fatalf("%s was not checked: %v", action, h.policy.calls)
+		}
+	}
+}
+
+func chatbotSinkTables(t *testing.T, h *harness) {
+	t.Helper()
+	inject(t, h.db, `CREATE TABLE aws_sns_messages(id TEXT PRIMARY KEY, topic_arn TEXT NOT NULL, message TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', published REAL NOT NULL)`)
+}
+
+func chatbotDeliver(t *testing.T, h *harness, topic, id string) error {
+	t.Helper()
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO aws_sns_messages VALUES(?,?,?,'',1.5)`, id, topic, "body "+id); err != nil {
+		t.Fatal(err)
+	}
+	if err := ChatbotDeliver(context.Background(), tx, topic, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// A publication reaches exactly the Chime configurations that name its topic,
+// once each; deleting a configuration removes its deliveries.
+func TestChatbotDeliverMatchesConfigurationTopics(t *testing.T) {
+	h := opsHarness(t)
+	chatbotSinkTables(t, h)
+	a, b := "arn:aws:sns:us-east-1:000000000000:a", "arn:aws:sns:us-east-1:000000000000:b"
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{a}, false)), 201, "")
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("two", []any{a, b}, false)), 201, "")
+	// A custom action row never receives a notification.
+	expect(t, h.rest("chatbot", "POST", "/create-custom-action", map[string]any{"ActionName": "x", "Definition": map[string]any{"CommandText": "echo"}}), 201, "")
+	for i, topic := range []string{a, b, "arn:aws:sns:us-east-1:000000000000:c", a + "x"} {
+		if err := chatbotDeliver(t, h, topic, "m"+string(rune('0'+i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := func(name string) string {
+		list, more, err := h.engine.ChatbotSinkList(context.Background(), name)
+		if err != nil || more {
+			t.Fatalf("%s: %v %v", name, err, more)
+		}
+		var ids []string
+		for _, d := range list {
+			ids = append(ids, d.MessageID+"@"+d.TopicARN[len(d.TopicARN)-1:])
+		}
+		return strings.Join(ids, " ")
+	}
+	if got("one") != "m0@a" || got("two") != "m1@b m0@a" {
+		t.Fatalf("one %q two %q", got("one"), got("two"))
+	}
+	for _, name := range []string{"", "x y", "nope", strings.Repeat("a", 129)} {
+		if _, _, err := h.engine.ChatbotSinkList(context.Background(), name); err != sql.ErrNoRows {
+			t.Fatalf("%q: %v", name, err)
+		}
+	}
+	expect(t, h.rest("chatbot", "POST", "/delete-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": "arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/two"}), 204, "")
+	var left int
+	if err := h.db.QueryRow(`SELECT count(*) FROM aws_chatbot_deliveries`).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("deliveries left: %d %v", left, err)
+	}
+}
+
+// A database without the chatbot sink records nothing; a stored configuration
+// whose document is not JSON fails the publication instead of skipping it, and
+// a delivery that lost its message fails the read.
+func TestChatbotDeliverRefusesDamagedState(t *testing.T) {
+	plain := newHarness(t, resourceExplorer)
+	tx, err := plain.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ChatbotDeliver(context.Background(), tx, "arn:aws:sns:us-east-1:000000000000:a", "m"); err != nil {
+		t.Fatal(err)
+	}
+	tx.Rollback()
+
+	h := opsHarness(t)
+	chatbotSinkTables(t, h)
+	topic := "arn:aws:sns:us-east-1:000000000000:a"
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{topic}, false)), 201, "")
+	if err := chatbotDeliver(t, h, topic, "m1"); err != nil {
+		t.Fatal(err)
+	}
+	inject(t, h.db, `DELETE FROM aws_sns_messages`)
+	if _, _, err := h.engine.ChatbotSinkList(context.Background(), "one"); err == nil || !strings.Contains(err.Error(), "lost its SNS message") {
+		t.Fatalf("orphan delivery: %v", err)
+	}
+	inject(t, h.db, `UPDATE aws_catalog_resources SET document='not json' WHERE service='chatbot'`)
+	if err := chatbotDeliver(t, h, topic, "m2"); err == nil {
+		t.Fatal("a damaged configuration was skipped")
+	}
+}
+
+// The served reference routes an unsigned Scalar Send to Chatbot, and the
+// examples of the two list operations are requests the simulator accepts.
+func TestChatbotReferenceRoutesUnsignedSend(t *testing.T) {
+	h := opsHarness(t)
+	paths := h.engine.OpenAPI()["chatbot"]["paths"].(map[string]any)
+	for path, item := range paths {
+		header := item.(map[string]any)["post"].(map[string]any)["parameters"].([]any)[0].(map[string]any)
+		if header["name"] != "X-Simulator-Service" || header["required"] != true || header["example"] != "chatbot" || header["schema"].(map[string]any)["default"] != "chatbot" {
+			t.Fatalf("%s route header: %v", path, header)
+		}
+	}
+	for _, path := range []string{"/describe-chime-webhook-configurations", "/list-custom-actions"} {
+		example := paths[path].(map[string]any)["post"].(map[string]any)["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["example"]
+		if example == nil || len(example.(map[string]any)) != 0 {
+			t.Fatalf("%s example: %v", path, example)
+		}
+		expect(t, h.rest("chatbot", "POST", path, example), 200, "")
+	}
+	if other := h.engine.OpenAPI()["account"]["paths"].(map[string]any); other["/getContactInformation"].(map[string]any)["post"].(map[string]any)["parameters"].([]any)[0].(map[string]any)["required"] != false {
+		t.Fatal("the required route header must stay specific to the services that need it")
+	}
+}
+
+// Every storage failure while recording a delivery fails the publication and
+// leaves the database as it was; every storage failure while reading the sink
+// is reported.
+func TestChatbotSinkStorageFailures(t *testing.T) {
+	prepare := func(t *testing.T, db *sql.DB) *Engine {
+		cfg := Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+			Authorize: func(context.Context, string, string, string) (string, error) { return "allowed", nil }}
+		e, err := New(db, cfg, []*Service{chatbot})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := &harness{t: t, db: db, engine: e, policy: &policy{deny: map[string]bool{}}}
+		chatbotSinkTables(t, h)
+		expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{"arn:aws:sns:us-east-1:000000000000:a"}, false)), 201, "")
+		if err := chatbotDeliver(t, h, "arn:aws:sns:us-east-1:000000000000:a", "m0"); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	deliver := func(t *testing.T, db *sql.DB) func(context.Context) error {
+		prepare(t, db)
+		return func(ctx context.Context) error {
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			defer tx.Rollback()
+			if err := ChatbotDeliver(ctx, tx, "arn:aws:sns:us-east-1:000000000000:a", "m1"); err != nil {
+				return err
+			}
+			return tx.Commit()
+		}
+	}
+	list := func(t *testing.T, db *sql.DB) func(context.Context) error {
+		e := prepare(t, db)
+		return func(ctx context.Context) error {
+			_, _, err := e.ChatbotSinkList(ctx, "one")
+			return err
+		}
+	}
+	t.Run("deliver", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, deliver) })
+	t.Run("list", func(t *testing.T) { sweepFaultsMode(t, faultReported, list) })
+}
