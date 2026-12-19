@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "8dd76c90754ab5dfb36d178fda1ff444759f4633",
+  "base_sha": "29983dc03895926f449aa8c7e08b743b8573ce1c",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c3e1c29bc2378ca906c2ae64647c08f91d8352f144b7e84e602ae51612e84240",
+      "sha256": "5b00103bc3319258412136e2084ceb482226c609c7d2f8da465d7f7d04db6e76",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Amazon DataZone console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "e1fc7ed3ee29b68b704ed7d23313171cab08042b0e1a7d534060930aa9ac62da",
+      "sha256": "74114419ca5803b21b952e19481eff04e8b7e1856ad9390072816ed764fe87cc",
       "disposition": "documentation",
       "reason": "Adds one line linking the Amazon DataZone document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4bfd1edfdfe894ac02ca0f6123f2dfbdca984b59aedca0316ca27c8b247e2b77",
+      "sha256": "47f54fcc566085fee8969b1f3d77e89c58a204bcf5d10fe9c7cd33c1ad2fc6dc",
       "disposition": "documentation",
       "reason": "Regenerated service table from the Amazon DataZone specification and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c0379dd36f009bb46cadea6d2f2eb2563949e6d0b49d1e4780f27aa0cc951e5c",
+      "sha256": "6fd0573555f22d15e549c87ad9a3790acc6439a66572abb467e23f83c09efb4d",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the Amazon DataZone catalog and subscription state.",
       "models": []
@@ -91,7 +91,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "75e2548794b252827c1f0e935e465a511a714770b03d3fe387ed9508e8962d0d",
+      "sha256": "dcef6ccbfba4b9dac7b898610314072791acaaa1fe94cb9494a9d985620237ea",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DataZoneSubscriptions model, its properties, limits, source scope and mutants.",
       "models": []
@@ -254,7 +254,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "1425f269bee645d5d7ce25444184ad4a16e4c8445dbddba25f6bd3f15468721f",
+      "sha256": "36effc6f744aad36f6a74ffd1779a68f319eb01dfb6b1fcb403df00f012c4443",
       "disposition": "modeled",
       "reason": "Creates the DataZone tables at start-up without writing rows.",
       "models": [
@@ -1853,7 +1853,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "891d0aa690c309811cec8e293232f3fcabd18da96b0c67c3d6a506d89d9cbde7",
+      "sha256": "91658713a0b1c95e45d22af3f9f11ae23bd69f3b32fd5c1f7bb0ecdffaec7487",
       "disposition": "modeled",
       "reason": "Requires the X-Simulator-Service routing header in the DataZone reference so Scalar Send reaches DataZone.",
       "models": [
@@ -2107,7 +2107,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "d90aef00905d3364194917d5d0e21ac72f8ed2315ec213ea5eb23c824cb09315",
+      "sha256": "7169ba0edbaf0fe274ec3d64e5ed987b8a740e8425cba1eade36a9ca186ff3bb",
       "disposition": "modeled",
       "reason": "Regenerated selection with the newly bound DataZone operations.",
       "models": [
@@ -3487,7 +3487,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "eaa776ea876ce319be728b41b2ff544b060fd2a58b21a1d74a608daf90a83ba9",
+      "sha256": "45ebb96551566aef60488376e77ced2acbecd7a460ab09a86cff8d1b1b1f54f6",
       "disposition": "modeled",
       "reason": "Adds the $principal generator so CreateProject records its caller in createdBy.",
       "models": [
@@ -4688,7 +4688,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "96d0034cd1fd8b8245889e09d6506177ec765df7b08b7585ca15a416ac54809a",
+      "sha256": "946a9c41745f8a4f41ad67430b2d5061e71dea18f01ad2baedcf96b3afd4c199",
       "disposition": "modeled",
       "reason": "Generated reference index digest for the regenerated Amazon DataZone reference.",
       "models": [
@@ -4968,7 +4968,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "3e26bd372c9de10492373a2128c03297355a179a26212ec9a3edefb69b4d7f93",
+      "sha256": "3e7286895d8f38f458ae4a3c00b0bb38830f1d8dfcd91e6af8bc7fb1e8df13ef",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Amazon DataZone panel.",
       "models": [
@@ -6744,14 +6744,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8ab3174b75dc6af81b5a152bce9246d9b43c8774b905a61ddb6da313770440a1",
+      "sha256": "91857da0e4b9aef23851c9aa5996c0a084d2077a842898b6b2180d090ee20b79",
       "disposition": "formal-infrastructure",
       "reason": "Registers DataZoneSubscriptions in the gate: base invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e5bdaad8a4b8847d9b695aa43f17ed4286272f1c470dccc1e5c8bbc2de2b1180",
+      "sha256": "f64eaca8c0ec21a672d1eba0d52753f6b27bcc87f489e4e64fb328667958a19f",
       "disposition": "formal-infrastructure",
       "reason": "Adds DataZoneSubscriptions to the expected set of registry ids.",
       "models": []
@@ -7127,7 +7127,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "318d587848e6a915fbfdf336a734d3d4d9c84241aff561f5e814a8bdd3d81737",
+      "sha256": "6c09ab1c8b76f917e24b1e2409e4b836615ba32cc48485684679fb341690d3c6",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle digests.",
       "models": [
@@ -8160,7 +8160,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "f89001a54400e586299f77f7ca68f1e1730032f1f6bd1fff35347bad7316fdef",
+      "sha256": "4d156b84dad1718747f19918e4e297711812c6b92911932a1df62e454bca5764",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle inputs.",
       "models": [
@@ -9193,7 +9193,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "fe9de16e6771c0e024280eccae45668288a814848588b9a5ddb77a121c9e6b81",
+      "sha256": "96b9898c682ad19a37d96d224309a44b6a46f80fe89129716ada46dd6af3acc3",
       "disposition": "modeled",
       "reason": "Registers the Amazon DataZone panel beside the generic domain and project views.",
       "models": [

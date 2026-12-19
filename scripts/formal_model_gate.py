@@ -14554,6 +14554,107 @@ REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
     'tools/console/bundle-inputs.json',
 }
 
+
+# AWS Elemental MediaConnect flows, sources and outputs.
+BASE_MODELS.add('MediaConnectFlows')
+BASE_INVARIANTS['MediaConnectFlows'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'NeverStarted',
+    'ChildrenHaveLiveFlow',
+    'SourceBounds',
+    'OutputLimit',
+    'FlowQuota',
+    'PrimaryIsSource',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaConnectFlows'] = {
+    'RemoveOutputLosesOwner',
+    'GrantImplicitDeny',
+    'GrantExplicitDeny',
+    'CreateFlowSkipsDependentActions',
+    'DeleteFlowSkipsDependentActions',
+    'StartFlowServed',
+    'DeleteFlowKeepsChildren',
+    'RemoveLastSource',
+    'SkipSourceQuota',
+    'SkipOutputQuota',
+    'SkipFlowQuota',
+    'RemovePrimarySource',
+    'PrimaryFromAnotherFlow',
+    'DeleteFlowKeepsPrimary',
+    'AddOutputToPeerFlow',
+}
+REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'internal/aws/catalog/mediaconnect_flows.go',
+    'internal/aws/catalog/mediaconnect_flows_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mediaconnect.json',
+    'test/e2e/catalog_fixtures/mediaconnect.json',
+    'tools/console/src/mediaconnect-flows.jsx',
+    'tools/console/src/mediaconnect-flows.mjs',
+    'tools/console/test/mediaconnect-flows.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('MediaPackageOrigins')
+BASE_INVARIANTS['MediaPackageOrigins'] = {
+    'TypeOK',
+    'NoOrphanEndpoints',
+    'NoOrphanConfigurations',
+    'EndpointQuota',
+    'ConfigQuota',
+    'NoDRMStored',
+    'DeniedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaPackageOrigins'] = {
+    'DeleteChannelWithEndpoints',
+    'EndpointWithoutChannel',
+    'DeleteGroupWithConfigs',
+    'ConfigWithoutGroup',
+    'SkipEndpointQuota',
+    'SkipConfigQuota',
+    'StoreEndpointDRM',
+    'StoreConfigDRM',
+    'SkipCreateChannelAuthorization',
+    'SkipDeleteChannelAuthorization',
+    'SkipCreateEndpointAuthorization',
+    'SkipDeleteEndpointAuthorization',
+    'SkipCreateGroupAuthorization',
+    'SkipDeleteGroupAuthorization',
+    'SkipCreateConfigAuthorization',
+    'SkipDeleteConfigAuthorization',
+    'CreateChannelInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
+    'internal/aws/catalog/mediapackage_endpoints.go',
+    'internal/aws/catalog/mediapackage_endpoints_test.go',
+    'internal/aws/catalog/services_media.go',
+    'internal/aws/catalog/services_media_test.go',
+    'internal/aws/catalog/models/mediapackage.json',
+    'internal/aws/catalog/models/mediapackage-vod.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/mediapackage.json',
+    'test/e2e/catalog_fixtures/mediapackage-vod.json',
+    'test/e2e/mediapackage_origins.py',
+    'tools/console/src/mediapackage-origins.jsx',
+    'tools/console/src/mediapackage-origins.mjs',
+    'tools/console/test/mediapackage-origins.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('DataZoneSubscriptions')
 BASE_INVARIANTS['DataZoneSubscriptions'] = {
     'TypeOK',

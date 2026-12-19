@@ -1231,6 +1231,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(r.Document, "Authorization.SecretsRoleArn")); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1595,6 +1600,11 @@ func (q *request) update() (map[string]any, error) {
 	}
 	if r.Service == "grafana" {
 		if err := q.grafanaPassRole(q.input["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(q.input, "Authorization.SecretsRoleArn")); err != nil {
 			return nil, err
 		}
 	}

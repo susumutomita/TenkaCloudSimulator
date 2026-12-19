@@ -26,6 +26,7 @@ import MacieJobs from './macie-jobs.jsx';
 import {maciePanel} from './macie-jobs.mjs';
 import ServiceCatalog from './service-catalog.jsx';
 import GameLiftHosting from './gamelift-hosting.jsx';
+import MediaPackageOrigins from './mediapackage-origins.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
 import LocationTracking from './location-tracking.jsx';
@@ -101,6 +102,8 @@ import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import IoTCertificates from './iot-certificates.jsx';
 import {iotCertificateOperations} from './iot-certificates.mjs';
+import MediaConnectFlows from './mediaconnect-flows.jsx';
+import {mcFlowOperations} from './mediaconnect-flows.mjs';
 import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
 import GlobalAcceleratorListeners from './global-accelerator.jsx';
@@ -1140,6 +1143,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
    {service.model==='iot' && iotCertificateOperations.every(op=>service.operations.includes(op)) && <IoTCertificates key={region} region={region} request={request}/>}
    {service.model==='qbusiness' && qBusinessOperations.every(op=>service.operations.includes(op)) && <QBusinessDocuments key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='mediaconnect' && mcFlowOperations.every(op=>service.operations.includes(op)) && <MediaConnectFlows key={region} region={region} request={request}/>}
    {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
    {service.model==='opensearch' && ['DescribeDomain','CreateIndex','GetIndex','UpdateIndex','DeleteIndex'].every(op=>service.operations.includes(op)) && <OpenSearchIndexes key={region} region={region} request={request}/>}
    {service.model==='eks' && eksPanelOperations.every(op=>service.operations.includes(op)) && <EKSClusters key={region} region={region} request={request}/>}
@@ -1244,6 +1248,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>load('',parent,scope)}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
+   {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
+   {service.model==='mediapackage-vod'&&service.operations.includes('ListPackagingConfigurations')&&<MediaPackageOrigins key={'vod'+region} kind="configurations" region={region} request={request}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}
    {service.model==='wellarchitected'&&resource.kind==='customLens'?<LensLibrary key={region} request={request} region={region} lock={lockCustomReview}/>:wirelessDevicePanel(service,resource)?<WirelessDevices key={region} request={request} region={region} t={t}/>:service.model==='elasticbeanstalk'&&resource.kind==='environment'&&beanstalkOperations.every(op=>service.operations.includes(op))?<BeanstalkEnvironments key={region} request={request} region={region} t={t} busy={busy}
     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:service.model==='elasticbeanstalk'&&resource.kind==='configurationTemplate'&&beanstalkTemplateOperations.every(op=>service.operations.includes(op))?<BeanstalkTemplates key={region} request={request} region={region} t={t} busy={busy}

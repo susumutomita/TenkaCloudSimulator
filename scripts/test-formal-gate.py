@@ -3074,6 +3074,8 @@ class FormalGateTests(unittest.TestCase):
             'OdbClusterLifecycle',
             'GreengrassDeployments',
             'GameLiftStreamsAssociations',
+            'MediaConnectFlows',
+            'MediaPackageOrigins',
         })
 
         for model in registry['models']:
