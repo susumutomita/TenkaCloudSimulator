@@ -39053,6 +39053,72 @@
       ],
       "format": "esm"
     },
+    "src/mediapackage-origins.mjs": {
+      "bytes": 3954,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/mediapackage-origins.jsx": {
+      "bytes": 8113,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/mediapackage-origins.mjs",
+          "kind": "import-statement",
+          "original": "./mediapackage-origins.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/savings-plans.mjs": {
       "bytes": 3046,
       "imports": [],
@@ -49340,7 +49406,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 120611,
+      "bytes": 121053,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49481,6 +49547,11 @@
           "path": "src/gamelift-hosting.jsx",
           "kind": "import-statement",
           "original": "./gamelift-hosting.jsx"
+        },
+        {
+          "path": "src/mediapackage-origins.jsx",
+          "kind": "import-statement",
+          "original": "./mediapackage-origins.jsx"
         },
         {
           "path": "src/savings-plans.jsx",
@@ -55084,7 +55155,7 @@
           "bytesInOutput": 8281
         },
         "src/ec2-network-acls.mjs": {
-          "bytesInOutput": 11867
+          "bytesInOutput": 11887
         },
         "src/ec2-route-table-pages.mjs": {
           "bytesInOutput": 2299
@@ -55657,7 +55728,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 77643
+          "bytesInOutput": 77965
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -55781,6 +55852,12 @@
         },
         "src/gamelift-hosting.mjs": {
           "bytesInOutput": 3347
+        },
+        "src/mediapackage-origins.jsx": {
+          "bytesInOutput": 6376
+        },
+        "src/mediapackage-origins.mjs": {
+          "bytesInOutput": 1981
         },
         "src/savings-plans.jsx": {
           "bytesInOutput": 7701
@@ -56725,7 +56802,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4847472
+      "bytes": 4856171
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

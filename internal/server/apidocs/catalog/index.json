@@ -898,14 +898,14 @@
  {
   "model": "mediapackage",
   "official": 19,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaPackage"
  },
  {
   "model": "mediapackage-vod",
   "official": 17,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaPackage VOD"
  },

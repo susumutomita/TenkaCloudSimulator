@@ -3074,6 +3074,7 @@ class FormalGateTests(unittest.TestCase):
             'GreengrassDeployments',
             'GameLiftStreamsAssociations',
             'MediaConnectFlows',
+            'MediaPackageOrigins',
         })
 
         for model in registry['models']:

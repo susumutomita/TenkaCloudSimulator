@@ -1,100 +1,98 @@
 {
   "version": 1,
-  "base_sha": "8dd76c90754ab5dfb36d178fda1ff444759f4633",
+  "base_sha": "aefbae01862cf809d8541cd6e272f5b29d81f6f4",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "d60bcc509bc81dd6b65f78072ebb5b7ac1bbb0180453cd3edf9633d2c677bfb8",
+      "sha256": "cb16546f4aceea047b2e2255821908557cde363de63df2219d28cc9538608e92",
       "disposition": "formal-infrastructure",
-      "reason": "#220: Appends tools/console/test/mediaconnect-flows.test.mjs to the existing native catalog panel test step; no other CI change.",
+      "reason": "#223: Appends the MediaPackage console helper test to the existing native catalog panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "21495783d9729bcf3df9bcbd363b84a51b1b4bec8a56651ac1af14063ab7c803",
+      "sha256": "f42fa9a550018798486cee14be0c63f45196177e9a0048d7986c7e1b35bf2f27",
       "disposition": "documentation",
-      "reason": "#220: One line for the MediaConnect flow workflow and the media transport it does not carry.",
+      "reason": "#223: One README line for MediaPackage origin endpoints and VOD packaging configurations with the DRM and egress limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "c96ff5043eefc95d2531d84e3477e8dc07932fb2f0f1eb2abeb6e15d0371b2d9",
+      "sha256": "ebf227cbead87b4830f1b4ad96ca278e3c0eb7414abcaa2b0d4b49be19be77f4",
       "disposition": "documentation",
-      "reason": "#220: Regenerated service table with the new MediaConnect Bounds.",
+      "reason": "#223: Regenerated service table rows with the new MediaPackage and MediaPackage VOD Bounds.",
       "models": []
     },
     {
-      "path": "docs/aws-mediaconnect.md",
-      "sha256": "3b97b8bb9fa4510b1448608aaab2529f31b6284941968af941b8866836972cb0",
+      "path": "docs/aws-mediapackage.md",
+      "sha256": "d6cf27c9f3087a333fd7129253c23560f12c4548a867df2b3f49b79f7eb5a00b",
       "disposition": "documentation",
-      "reason": "#220: Documents the MediaConnect flow, source and output operations, their errors, quotas, authorization with dependent actions, console and tests, and what stays unserved.",
+      "reason": "#223: Documents origin endpoints and packaging configurations, the sources read, IAM actions, quotas, errors and why no egress path is served.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "534b2466b666930cac5de8ec06f25f54b1955a02ad76a1dd4fca443819cc345e",
+      "sha256": "cd4cf2bece8a55ca59a6599acb6f80e12dfa7db5c89671e1ab2a76592eef5730",
       "disposition": "documentation",
-      "reason": "#220: One Japanese paragraph on MediaConnect flow storage, the refused members and the missing media transport.",
+      "reason": "#223: One Japanese paragraph describing the MediaPackage subset and its limits.",
       "models": []
     },
     {
-      "path": "formal/MediaConnectFlows.cfg",
-      "sha256": "f22cab0267cffe0164f9b82e43f8a7d42a8c359e91313df7fc235b66e65eb8b3",
+      "path": "formal/MediaPackageOrigins.cfg",
+      "sha256": "19c62f2595f6074b9b8504dd5b5f1c9fbb39193b1737502efbd449073bf215ab",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: the finite model configuration.",
+      "reason": "#223: The finite model configuration.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "formal/MediaConnectFlows.tla",
-      "sha256": "3a7fe919472e836390bde1b7be226c07d27ef45dbcdfb3ce36fb227331198838",
+      "path": "formal/MediaPackageOrigins.tla",
+      "sha256": "3d0e2451bcdb3df8afae2417abf9e163133e122f92eb25d28b9a45db8b000ac7",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: the finite model itself.",
+      "reason": "#223: The finite model itself.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "86f2f849980648b12fa9d0e7fe122a91bae2edc4aec3f810da92f4766b297aff",
+      "sha256": "bd27f6d17599a2e71a89d8522da7becec80e6c15c5a8e9f6286b7de20c42fbc6",
       "disposition": "formal-infrastructure",
-      "reason": "#220: Registers MediaConnectFlows with its properties, limits, source scope and mutants; no other model changes.",
+      "reason": "#223: Registers MediaPackageOrigins with its properties, limits, source scope and seventeen mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "a1f9213c34a06e9841f54f5ac87e1706def9912d0048c5f4281cb4698ddbfdf6",
+      "sha256": "74332a2b2e667dfb4324f276baef54889dd174ed682bfbb375e0f0c37b9f461a",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: MediaConnect denials use the modeled ForbiddenException where the operation models it.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1281,73 +1279,70 @@
           "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/mediaconnect_flows.go",
-      "sha256": "dff4857dd6bf30d3b85fc3dfdfe7c3840a61ee9bb9e22eb137749b6061f7ee5a",
+      "path": "internal/aws/catalog/mediapackage_endpoints.go",
+      "sha256": "e021ab125fc1f92d8b01b28c791f758a7d9887e383d263d0a32dcdcc8592e582",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: the native handlers, validation, authorization with dependent actions and storage.",
+      "reason": "#223: Implements origin endpoints and packaging configurations: parent existence and protection, quotas, DRM refusal and authorization before reads checked by MediaPackageOrigins.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/mediaconnect_flows_test.go",
-      "sha256": "6016b13c11dcebb8dbbe7dc4665eefeaf510885bc00f1dba46551073834fe8a6",
+      "path": "internal/aws/catalog/mediapackage_endpoints_test.go",
+      "sha256": "75b9a8a6f766ee02f318013276dea6267b6df9e3016d17e0a3e6a8a805fac15d",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: Go tests of the handlers.",
+      "reason": "#223: Tests the parent, quota, DRM, authorization, dependent-action and Region isolation behaviour the model checks.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/mediaconnect.json",
-      "sha256": "937c881f604cbd4cd87aaefb188a225cbbd6027aefa6cc4df6bb2604bf76ccf8",
+      "path": "internal/aws/catalog/models/mediapackage-vod.json",
+      "sha256": "d867d624c28a2b428995b7fda3c8dde32ad92f4e74cc0f161e4d859ce06ae87a",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: regenerated embedded model subset with the flow operations.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1369,27 +1364,67 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/mediapackage.json",
+      "sha256": "ad79817eb39653df30ddf34773cc738d27a5b7bb65fdc4e17aaf9b76b615dd4d",
+      "disposition": "modeled",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "MediaPackageOrigins",
+          "properties": [
+            "TypeOK",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "d35651ec3ab6991262a345608ab62cf3012cbd5b9a1b9506d3387197bcb3d8ed",
+      "sha256": "86ce01230b51dc5128a62eab03ad53891ed4c4b2472a1f243106681a701a10b5",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: the served API reference requires X-Simulator-Service for unsigned MediaConnect requests.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1559,29 +1594,14 @@
             "SameCapacityFrame"
           ],
           "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
-        },
-        {
-          "id": "MediaConnectFlows",
-          "properties": [
-            "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "bf25d32b18528c3e6bda169d90d4f6f2247b2ea2ea0cc77d9a72f9f198974690",
+      "sha256": "4106f7f58162c776eaa528f0767cd23ec2f6ae7e4a9eff5b0d5540c097e82d3f",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: selects the eleven bound flow operations.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2591,27 +2611,26 @@
           "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_media2.go",
-      "sha256": "28eb77b194873ca35d5eeaeef57a462b296dda19daa871f38501358b055f248a",
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "86da78b9dc8cd943afcd178fef66229be77e1af18af32a24e30bec375813d78a",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: binds the native operations, refuses reserved tag keys, adds TagResource for tagged router network interfaces and rewrites the Bounds.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2633,50 +2652,971 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "ECSTaskRevisionLifecycle",
+          "properties": [
+            "CommitRequiresAdmission",
+            "HistoryImmutable",
+            "RevisionIdentity",
+            "CleanupExact",
+            "TypeOK"
+          ],
+          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
+        },
+        {
+          "id": "SARPolicyAuthorizationTarget",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
+          ],
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
+        },
+        {
+          "id": "RDSPrivatePostgresTopology",
+          "properties": [
+            "TypeOK",
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
+          ],
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
+        },
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "TypeOK",
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
+        },
+        {
+          "id": "ServiceQuotaDiscovery",
+          "properties": [
+            "TypeOK",
+            "ReadPreservesFrame",
+            "ReadProjectionCorrect",
+            "PeerPreserved",
+            "RestartPreservesFrame"
+          ],
+          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
+        },
+        {
+          "id": "ServiceQuotaRequests",
+          "properties": [
+            "TypeOK",
+            "Admissions",
+            "CommitFrame",
+            "StoredFields",
+            "Capacity",
+            "Visibility",
+            "Lookup",
+            "PageScope",
+            "PrivateStage",
+            "ContenderFrame",
+            "RestartFrame"
+          ],
+          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
+        },
+        {
+          "id": "CodeCommitGitReferences",
+          "properties": [
+            "TypeOK",
+            "AtomicVisibility",
+            "PeerFrame",
+            "LegacyMetadataPreserved",
+            "CASExpectedParent",
+            "DefaultBranchCorrect",
+            "ForkIsolation",
+            "HistoryRetained",
+            "LifetimeIsolation",
+            "ReferenceIntegrity",
+            "ReadExact"
+          ],
+          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
+        },
+        {
+          "id": "SESLocalDomainProof",
+          "properties": [
+            "TypeOK",
+            "ReadCurrentProof",
+            "Rights",
+            "RefusalFrame",
+            "ReadRestartFrame",
+            "PeerIdentityFrame",
+            "FreshGeneration",
+            "DeleteFrame",
+            "AbortVisible",
+            "PhysicalZoneCapture",
+            "DNSWriteFrame"
+          ],
+          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
+        },
+        {
+          "id": "SESLocalMailbox",
+          "properties": [
+            "TypeOK",
+            "Publication",
+            "ContentBinding",
+            "UnpublishedFrame",
+            "Admission",
+            "NoFalseAck",
+            "Capacity",
+            "Deletion",
+            "ReadProjection"
+          ],
+          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
+        },
+        {
+          "id": "KinesisVideoRetention",
+          "properties": [
+            "TypeOK",
+            "ReplyKind",
+            "FragmentNumber",
+            "FragmentTimecode",
+            "RefusedFrame",
+            "RetentionVersion",
+            "ReturnedMedia",
+            "RetainedRows",
+            "PeerRows"
+          ],
+          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "TypeOK",
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "TimestreamRecordLifecycle",
+          "properties": [
+            "TypeOK",
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
+          ],
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "TypeOK",
+            "DeletionGuard",
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "RejectedUnchanged"
+          ],
+          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "TypeOK",
+            "CreationHistory",
+            "FailedWriteFrame",
+            "NameOnly",
+            "CompleteReplacement",
+            "OneAlternate",
+            "LocalRead",
+            "PrivateRead",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "ConductorPricingMembership",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "Admission",
+            "ReverseCoherent",
+            "CountsCoherent",
+            "CreateReceipt",
+            "ReplayReply"
+          ],
+          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
+        },
+        {
+          "id": "ConductorGroupBilling",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "GroupAdmission",
+            "MembershipCoherent",
+            "ChargeAdmission",
+            "ReplayOutcome",
+            "DailyObservations",
+            "ReadOnly",
+            "ResultVisible",
+            "ExactBase",
+            "ExactPrice",
+            "ExactMargin"
+          ],
+          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ARCSafetyRules",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AtomicApply",
+            "AssertionGuard",
+            "GateGuard",
+            "WaitGuard"
+          ],
+          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+        },
+        {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        },
+        {
+          "id": "ServerlessRepoVersions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "AtomicCreate",
+            "NoDuplicates",
+            "BoundedVersions",
+            "NoOrphans",
+            "LatestIsNewest"
+          ],
+          "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "EventBridgeRouting",
+          "properties": [
+            "TypeOK",
+            "TargetCap",
+            "NoOrphanTargets",
+            "QueueHoldsDelivered",
+            "RecordsCoverAttempts",
+            "FailedNeverDelivered",
+            "OnlyEnabledRoutes",
+            "OnlyMatchingRoutes"
+          ],
+          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        },
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "TypeOK",
+            "WriteOnlyWhenRunning",
+            "RefusedWriteFrame",
+            "PendingAppliedAtReboot",
+            "NameReuseAfterDeletion",
+            "ReadMatchesClock",
+            "ConfigurationInUse"
+          ],
+          "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
+        },
+        {
+          "id": "MWAAEnvironmentRules",
+          "properties": [
+            "TypeOK",
+            "CapacityOrdered",
+            "ClassSchedulers",
+            "FailedWriteFrame",
+            "RegionIsolation",
+            "RegionLimit",
+            "StatusStaysCreating",
+            "DeleteRemoves",
+            "VersionFamilyStable"
+          ],
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+        },
+        {
+          "id": "AppRunnerServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "DeleteIsFinal",
+            "DocumentedTransitions",
+            "WindowRespected",
+            "ConfigInUseProtected",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+        },
+        {
+          "id": "CloudSearchIndex",
+          "properties": [
+            "TypeOK",
+            "DeployOnlyByIndex",
+            "RefusedUploadChangesNothing",
+            "AdmittedUpload",
+            "SearchSeesDeployedOnly",
+            "StaleEndpointRefused",
+            "RecreatedDomainEmpty"
+          ],
+          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
+        },
+        {
+          "id": "EntityResolutionMatching",
+          "properties": [
+            "TypeOK",
+            "SameKeySameGroup",
+            "IsolatedStaysAlone",
+            "GroupIsEarliest",
+            "RefusalFrame",
+            "ResubmitFrame",
+            "RecordCap",
+            "NoDanglingSchema",
+            "DeleteClears",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "AppFabricResources",
+          "properties": [
+            "TypeOK",
+            "ParentsExist",
+            "DestinationsHaveIngestion",
+            "NoDanglingAuthorizationDelete",
+            "AuthorizationNeverConnected",
+            "IngestionStaysDisabled",
+            "DestinationQuota",
+            "CredentialsNotStored"
+          ],
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "DataExchangeAssets",
+          "properties": [
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
+          ],
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "B2BITransformerJob",
+          "properties": [
+            "TypeOK",
+            "AcceptedOnlyIfPermitted",
+            "RefusedStartFrame",
+            "FailedJobNoOutput",
+            "OutputFromInput",
+            "ReadScope",
+            "Retention"
+          ],
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+        },
+        {
+          "id": "SavingsPlanPurchase",
+          "properties": [
+            "TypeOK",
+            "OnlyCatalogOfferings",
+            "TokenOnce",
+            "DeletedBeforeStart",
+            "ReturnWindow",
+            "ReturnLimit",
+            "StoredStateOnlyByRequests"
+          ],
+          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "ManagedFlinkApplications",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "PeerFrame",
+            "StaleNeverCommits",
+            "CreateStartsAtOne",
+            "UpdateAdvancesByOne",
+            "DeleteNeedsMatchingStamp",
+            "DeleteRemovesVersions",
+            "VersionsContiguous"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
+        },
+        {
+          "id": "BeanstalkEnvironmentDeployments",
+          "properties": [
+            "TypeOK",
+            "NeverHealthy",
+            "FailedUpdateKeepsVersion",
+            "RefusedFrame",
+            "OnlyReadyChanges",
+            "OnlyLegitimateChanges",
+            "FailureNotEarly",
+            "TerminatedUnlisted",
+            "FailureAtWindowEnd",
+            "RegionIsolation",
+            "StatusChangesAtWindowEnd",
+            "OnlyStartAndOutcomeEvents"
+          ],
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request and that an accepted request records only its start event and that one outcome event, that the status leaves Launching, Updating or Terminating exactly when that outcome event becomes due, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        },
+        {
+          "id": "ManagedBlockchainFabric",
+          "properties": [
+            "TypeOK",
+            "NodeLimit",
+            "NoOrphans",
+            "FailedWriteFrame",
+            "CascadeDelete",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
+          "id": "ResourceShareInvitations",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "InvitationMatchesAssociation",
+            "ForeignInvitationUnanswered",
+            "AnswerOnce",
+            "PendingQuota"
+          ],
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+        },
+        {
+          "id": "AWSLicenseManagerAssociations",
+          "properties": [
+            "TypeOK",
+            "FailedUpdateFrame",
+            "NoOrphanAssociation",
+            "SameRegion",
+            "CountableInstances",
+            "PerResourceQuota",
+            "HardLimitAdmission",
+            "DisabledServesNoInstance",
+            "DurableRestart"
+          ],
+          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
+        },
+        {
+          "id": "UserNotificationsDelivery",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "MatchOnly",
+            "RegionalRead",
+            "RetainedRead",
+            "CompleteRead",
+            "Cascade",
+            "RuleQuota"
+          ],
+          "limits": "The finite model checks that a CodeCommit change notifies exactly the live non-aggregating configurations with a matching CodeCommit rule in the Region of the change, that reads return exactly the retained notifications of the requested Region, that deletion removes rules and notifications, the per-configuration rule quota and that refused writes change nothing. It abstracts the HTTP wire, SQLite, IAM, event patterns, channels, paging, the per-Region notification cap and other quotas, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "BackupRecoveryPoints",
+          "properties": [
+            "TypeOK",
+            "SnapshotCopy",
+            "RestoreFromCopy",
+            "FailedRestoreFrame",
+            "DeleteKeepsTables",
+            "RetentionOnRead",
+            "VaultGuard",
+            "DeniedFrame",
+            "RefusedFrame",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that a recovery point keeps the copy taken at backup time, that a restore writes that copy into a new table or changes nothing, that deleting a recovery point never touches a table, that a read at or after DeleteAt reports nothing, that a vault with a retained recovery point is never deleted, that denied and refused requests change nothing, and that a request in one Region leaves the other Region unchanged. It abstracts the HTTP wire, SQLite, plans, selections, jobs, paging, idempotency, tags, record limits and cold storage, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "LaunchWizardDeployments",
+          "properties": [
+            "TypeOK",
+            "ActiveQuotaPerRegion",
+            "OnlyValidSpecifications",
+            "OnlyAuthorizedWrites",
+            "DryRunStoresNothing",
+            "NeverProvisioned",
+            "CleanupRemovesEvents",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "MarketplaceChangeSets",
+          "properties": [
+            "TypeOK",
+            "LockExclusive",
+            "OpenQuota",
+            "OnlySucceededApplied",
+            "CancelledBeforeDue",
+            "SettledAtDue",
+            "TerminalStable"
+          ],
+          "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code."
+        },
+        {
+          "id": "DataSyncExecutions",
+          "properties": [
+            "TypeOK",
+            "OneLaunching",
+            "WritesOnlyFromSuccess",
+            "SuccessWrote",
+            "RunsAfterDelay",
+            "QueueBounded",
+            "FifoLaunch",
+            "QueueingDisabledNeverQueued"
+          ],
+          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code."
+        },
+        {
+          "id": "MediaPackageOrigins",
+          "properties": [
+            "TypeOK",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_media2_test.go",
-      "sha256": "d758a374fb2689681e9302ab3717a96ae6601d8fdac32f47e978fd556730939d",
+      "path": "internal/aws/catalog/services_media.go",
+      "sha256": "d6ea2399a84c7c3166ad01b627dd2fd2ab9249f7cec962c7046715a1b1863996",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: the old flow 501 check now addresses StartFlow, which stays unbound.",
+      "reason": "#223: Binds the native operations, documented quotas, tag-on-create and parent protection of the MediaPackage services.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "CatalogResourceLifecycle",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "MediaPackageOrigins",
+          "properties": [
+            "TypeOK",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_media_test.go",
+      "sha256": "7a6788c0394d35c5003b90f5308f167c0aa2cfa23f793b0c87e4bc5da7c3afe3",
+      "disposition": "modeled",
+      "reason": "#223: Drops the now-bound operations from the 501 lists of the existing MediaPackage tests.",
+      "models": [
+        {
+          "id": "MediaPackageOrigins",
+          "properties": [
+            "TypeOK",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "124ef4e266c7c193eb30700438fd63df021a08ba36f110999966f6758318f5dc",
+      "sha256": "d0a13b46f0076ce43c07fadf97fc22ad2ba46daceba9fcda8b5e0e564b705e84",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: regenerated API reference index.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2947,17 +3887,24 @@
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/mediaconnect.json",
-      "sha256": "a50aef300f94fd5bafd6fff885c9a22f4a1ce7370887ffd75147cbd680133d81",
+      "path": "internal/server/apidocs/catalog/mediapackage-vod.json",
+      "sha256": "30618363432500734cd266de059f894c5336d752dab2e01149a2f0ff70b51d6f",
       "disposition": "presentation",
-      "reason": "#220: Regenerated served API reference for MediaConnect.",
+      "reason": "#223: Console or API reference output for the GameLift panel and operations.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/mediapackage.json",
+      "sha256": "4fecf7d66d9e0108d7c592d325269633b7eb58bbf558aa703b40a89d59f6f329",
+      "disposition": "presentation",
+      "reason": "#223: Console or API reference output for the GameLift panel and operations.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "c43c7a35cb1725f18e0ed980ace70187062d3eb3140784376ad3f37798f09ab1",
+      "sha256": "d680037d774e20321a0c4463e1a4f508f9eb69387f1011461ff243f9906a532e",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: rebuilt console bundle with the MediaConnect flow panel.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -4471,64 +5418,106 @@
           "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "852058ecde5e0fa19220cd65e3bcef758fee49f50496ce9a5ae71128fe6e1011",
+      "sha256": "b130b37a0a851552181a3b29867e6cab8929b11335fcfdeefe9ed1ac69d796ef",
       "disposition": "formal-infrastructure",
-      "reason": "#220: Adds the base invariants, required mutants and source scope of MediaConnectFlows; no other gate change.",
+      "reason": "#223: Requires the MediaPackageOrigins invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "1edd8d6946230c1e1ad0f56a830f4c77caf9f425926963ad4b776dab3dd9a970",
+      "sha256": "b84eae7f22a223807b8c218db6f25a62eabe03d51be4a114394de54e85f8adbe",
       "disposition": "formal-infrastructure",
-      "reason": "#220: Adds MediaConnectFlows to the reviewed model inventory.",
+      "reason": "#223: Adds MediaPackageOrigins to the expected registry ids.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/mediaconnect.json",
-      "sha256": "13ab2bedac925386ef108a5cd61f63ed924dc7e10b1a4d3437257674cecb69d5",
+      "path": "test/e2e/catalog_fixtures/mediapackage-vod.json",
+      "sha256": "02772b9ca81c9503b1ad0d215186174c576b8af0734e0f77a7c330403251cfbe",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: boto3 fixture steps for every bound flow operation, refusals, restart, isolation and cleanup.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/mediapackage.json",
+      "sha256": "34c69951b8a09936efb414222ac90110ac4bcf3e7079006a101c6df866f06cb3",
+      "disposition": "modeled",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
+      "models": [
+        {
+          "id": "MediaPackageOrigins",
+          "properties": [
+            "TypeOK",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/mediapackage_origins.py",
+      "sha256": "02fd3fe652f4e3acb62afd86af472cdf4467a2daef714bfdbd848467c3115572",
+      "disposition": "modeled",
+      "reason": "#223: Drives the modeled workflow with boto3 for two teams with a denial and a restart; run by hand.",
+      "models": [
+        {
+          "id": "MediaPackageOrigins",
+          "properties": [
+            "TypeOK",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "9a41ca6664912a07e464b2975f87bb863d02698a8ba44c964b643f3cb504ca2b",
+      "sha256": "2cfbd17d7560338f7b00961ebb400fdd30c47036890f48f6e0e88bc890da036b",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: rebuilt console bundle digests.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5313,27 +6302,26 @@
           "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5a6681e9979fb33cc9cf6bdfaecaff11f312af10a09f15c17bf0b7eeed6e8597",
+      "sha256": "21c4003f56b261bcd114b2d729691fab06da0f788e2cc58a56b324bda011753c",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: rebuilt console bundle inputs.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -6118,27 +7106,26 @@
           "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "a2bdd94933e35e9a79c1ae3fe9d933b26f4aeb1377c5aa6b150314e8545550b8",
+      "sha256": "f22f67488685552038c577ab942dceadd3955edaa6065b5570a39b81fd6b3b3f",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: registers the MediaConnect flow panel.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -7009,88 +7996,84 @@
           "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         },
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "tools/console/src/mediaconnect-flows.jsx",
-      "sha256": "e2c51faa0f5d848d47b8a31ef43316a723595edc24188f427505f7a033f09e23",
+      "path": "tools/console/src/mediapackage-origins.jsx",
+      "sha256": "b90dd9b151fa06124248388f09b1f37bf405055762ca892fb468878f2123c441",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: the console panel.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "tools/console/src/mediaconnect-flows.mjs",
-      "sha256": "7294771e8d981fad07061162e045a8f258fc01b92b4f71057aee81b122af5d0e",
+      "path": "tools/console/src/mediapackage-origins.mjs",
+      "sha256": "b54c346ccb55ccd3d951815ec8f24ea0044f1376377c232a0b839faabd9f8df5",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: the console request and response helpers.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     },
     {
-      "path": "tools/console/test/mediaconnect-flows.test.mjs",
-      "sha256": "ed774e2d673040ce44e8294fa2436e8164aa020302c5f3c233d1380272a6b57a",
+      "path": "tools/console/test/mediapackage-origins.test.mjs",
+      "sha256": "751ee7470badbf2c02473980b4502280bdfcfc540084c60fcb6234d409dbc376",
       "disposition": "modeled",
-      "reason": "#220: AWS Elemental MediaConnect flows, sources and outputs: console helper unit tests.",
+      "reason": "#223: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
         {
-          "id": "MediaConnectFlows",
+          "id": "MediaPackageOrigins",
           "properties": [
             "TypeOK",
-            "RefusedChangesNothing",
-            "NeverStarted",
-            "ChildrenHaveLiveFlow",
-            "SourceBounds",
-            "OutputLimit",
-            "FlowQuota",
-            "PrimaryIsSource",
+            "NoOrphanEndpoints",
+            "NoOrphanConfigurations",
+            "EndpointQuota",
+            "ConfigQuota",
+            "NoDRMStored",
+            "DeniedChangesNothing",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it."
+          "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py."
         }
       ]
     }
