@@ -180,7 +180,7 @@ func connectChild(kind, shape, summary, path string, limit int, idMember, arnMem
 	for key, value := range generate {
 		values[key] = value
 	}
-	return &Resource{Kind: kind, Shape: shape, Summary: summary, ID: "uuid", Unique: true, Limit: limit, Parent: "instance", ParentMember: "InstanceId",
+	return &Resource{Kind: kind, Shape: shape, Summary: summary, ID: "uuid", Unique: true, Limit: limit, Parent: "instance", ParentMember: "InstanceId", TagOnCreate: "TagResource",
 		ARN: "arn:{partition}:connect:{region}:{account}:instance/{parent}/" + path + "/{id}", ARNMember: arnMember, IDMember: idMember, NameMember: nameMember, Generate: values}
 }
 
@@ -205,21 +205,22 @@ var connect = &Service{
 	Model: "connect", Title: "Amazon Connect", IAMPrefix: "connect", Issues: []int{86},
 	Resources: []*Resource{
 		{Kind: "instance", Shape: "Instance", Summary: "InstanceSummary", ID: "uuid", Unique: true, Limit: 5, Cascade: true,
-			ARN: "arn:{partition}:connect:{region}:{account}:instance/{id}", ARNMember: "Arn", IDMember: "Id", NameMember: "InstanceAlias",
-			Generate: map[string]any{"CreatedTime": "$now", "InstanceStatus": "CREATION_IN_PROGRESS"}},
+			ARN: "arn:{partition}:connect:{region}:{account}:instance/{id}", ARNMember: "Arn", IDMember: "Id", NameMember: "InstanceAlias", TagOnCreate: "TagResource",
+			Generate: map[string]any{"CreatedTime": "$now", "InstanceStatus": "ACTIVE"}},
 		connectChild("hoursOfOperation", "HoursOfOperation", "HoursOfOperationSummary", "operating-hours", 100, "HoursOfOperationId", "HoursOfOperationArn", "Name", nil),
 		connectChild("queue", "Queue", "QueueSummary", "queue", 100, "QueueId", "QueueArn", "Name", map[string]any{"Status": "ENABLED", "QueueType": "STANDARD"}),
 		connectChild("quickConnect", "QuickConnect", "QuickConnectSummary", "transfer-destination", 100, "QuickConnectId", "QuickConnectARN", "Name",
 			map[string]any{"QuickConnectType": "QUEUE"}),
 		connectChild("agentStatus", "AgentStatus", "AgentStatusSummary", "agent-state", 50, "AgentStatusId", "AgentStatusARN", "Name",
 			map[string]any{"Type": "CUSTOM", "State": "ENABLED"}),
+		connectFlowResource(),
 	},
 	Ops: []Op{
 		{Name: "CreateInstance", Kind: Create, Resource: "instance", Check: connectInstance},
 		{Name: "DescribeInstance", Kind: Read, Resource: "instance", Lookup: "InstanceId"},
 		{Name: "ListInstances", Kind: List, Resource: "instance"},
 		{Name: "DeleteInstance", Kind: Delete, Resource: "instance", Lookup: "InstanceId", Accept: []string{"ClientToken"}},
-		{Name: "CreateHoursOfOperation", Kind: Create, Resource: "hoursOfOperation", Parent: "InstanceId"},
+		{Name: "CreateHoursOfOperation", Kind: Create, Resource: "hoursOfOperation", Parent: "InstanceId", Check: connectTagKeys},
 		{Name: "DescribeHoursOfOperation", Kind: Read, Resource: "hoursOfOperation", Parent: "InstanceId", Lookup: "HoursOfOperationId"},
 		{Name: "ListHoursOfOperations", Kind: List, Resource: "hoursOfOperation", Parent: "InstanceId"},
 		connectUpdate("UpdateHoursOfOperation", "hoursOfOperation", "HoursOfOperationId", "Name", "Description", "TimeZone", "Config"),
@@ -238,26 +239,75 @@ var connect = &Service{
 		connectUpdate("UpdateQuickConnectName", "quickConnect", "QuickConnectId", "Name", "Description"),
 		connectConfigUpdate(),
 		{Name: "DeleteQuickConnect", Kind: Delete, Resource: "quickConnect", Parent: "InstanceId", Lookup: "QuickConnectId"},
-		{Name: "CreateAgentStatus", Kind: Create, Resource: "agentStatus", Parent: "InstanceId"},
+		{Name: "CreateAgentStatus", Kind: Create, Resource: "agentStatus", Parent: "InstanceId", Check: connectTagKeys},
 		{Name: "DescribeAgentStatus", Kind: Read, Resource: "agentStatus", Parent: "InstanceId", Lookup: "AgentStatusId"},
 		{Name: "ListAgentStatuses", Kind: List, Resource: "agentStatus", Parent: "InstanceId"},
 		connectUpdate("UpdateAgentStatus", "agentStatus", "AgentStatusId", "Name", "Description", "State", "DisplayOrder"),
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "CreateContactFlow", Kind: Create, Resource: "contactFlow", Parent: "InstanceId", Check: connectFlowCheck},
+		{Name: "DescribeContactFlow", Kind: Read, Resource: "contactFlow", Parent: "InstanceId", Lookup: "ContactFlowId", Check: connectFlowCheck},
+		{Name: "ListContactFlows", Kind: List, Resource: "contactFlow", Parent: "InstanceId"},
+		connectFlowUpdate("UpdateContactFlowName", "Name", "Description"),
+		connectFlowContent(),
+		{Name: "DeleteContactFlow", Kind: Delete, Resource: "contactFlow", Parent: "InstanceId", Lookup: "ContactFlowId", Check: connectFlowCheck},
+		{Name: "StartTaskContact", Kind: Native, Handle: connectContactHandle},
+		{Name: "DescribeContact", Kind: Native, Handle: connectContactHandle},
+		{Name: "StopContact", Kind: Native, Handle: connectContactHandle},
+		{Name: "GetContactAttributes", Kind: Native, Handle: connectContactHandle},
+		{Name: "UpdateContactAttributes", Kind: Native, Handle: connectContactHandle},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: connectTagKeys},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Instances, hours of operation, queues, quick connects and agent statuses are stored records: no contact center runs, so nothing is answered, routed, dialed, recorded or transcribed, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, contact flows, prompts, rules, phone numbers, contacts, metrics and every other official operation return UnknownOperationException with HTTP 501.",
-		"Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. An instance stays in status CREATION_IN_PROGRESS, as the other provisioned records of this catalog do, and reports no InstanceAccessUrl or ServiceRole. The instance alias must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, a cascade the official operation does not document.",
-		"Hours of operation, queue, quick connect and agent status names are unique within an instance as the DuplicateResourceException documents; 100 hours of operation, queues and quick connects and 50 agent statuses per instance are simulator limits. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist.",
-		"Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. List operations refuse the QueueTypes, QuickConnectTypes and AgentStatusTypes filters.",
-		"Tags apply to the instance and the four child kinds by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id and agent-state/id).",
+		"Instances, hours of operation, queues, quick connects, agent statuses and flows are stored records, and task contacts run their flow inside the simulator. No telephony, chat, email, agent, routing profile, recording or transcription exists: nothing is answered, dialed, routed to an agent or recorded, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, prompts, rules, phone numbers, task templates, voice, chat and outbound contacts, contact search, tagging of contacts, flow versions, flow modules, UpdateContactFlowMetadata, metrics and every other official operation return UnknownOperationException with HTTP 501.",
+		"Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. A new instance is ACTIVE at once (the simulator has no provisioning delay) and reports no InstanceAccessUrl or ServiceRole. Instances stored by earlier simulator versions keep their stored CREATION_IN_PROGRESS status and cannot start task contacts. The instance alias follows the model pattern ^(?!d-)([\\da-zA-Z]+)([-]*[\\da-zA-Z])*$, checked in code because Go cannot compile the lookahead, and must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, its flows and contacts included, a cascade the official operation does not document.",
+		"Hours of operation, queue, quick connect, agent status and flow names are unique within an instance as the DuplicateResourceException documents (case-sensitive); 100 hours of operation, queues, quick connects and flows per instance are the documented default quotas and 50 agent statuses per instance a simulator limit. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist.",
+		"Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. ListQueues, ListQuickConnects and ListAgentStatuses refuse their QueueTypes, QuickConnectTypes and AgentStatusTypes filters.",
+		"Flows (CreateContactFlow, DescribeContactFlow, ListContactFlows with its ContactFlowTypes filter, UpdateContactFlowName, UpdateContactFlowContent, DeleteContactFlow) are looked up by ID or by the flow's own ARN (another Region, account or instance names nothing), never by name, and report FlowContentSha256, State ACTIVE and LastModifiedTime. Content is 1 to 256000 characters as documented and at most 48 KiB, a simulator storage limit. A flow created SAVED is stored without validation; a flow created PUBLISHED, or without Status (no default is documented; the simulator publishes), and every UpdateContactFlowContent is validated as Flow language version 2019-10-30 and then published, and a refusal is InvalidContactFlowException with up to ten problems. The $SAVED alias and flow versions are refused with InvalidRequestException.",
+		"Published content may hold at most 250 actions with unique identifiers of at most 50 characters, and only the action types UpdateContactAttributes (TargetContact Current, static values), Compare (a $.Attributes.<key> value with the eight documented operators and one string operand each), UpdateContactTargetQueue (a static QueueId of the instance), TransferContactToQueue and DisconnectParticipant, with the errors each action page documents. Transitions must name actions of the flow and, as a simulator rule, never lead back to an earlier action, so a run takes at most 250 steps. Other action types, JSONPath values, related contacts, agent queues and members not listed are reported as problems.",
+		"StartTaskContact needs ContactFlowId (ID or ARN) of a PUBLISHED CONTACT_FLOW flow in an ACTIVE instance (InvalidRequestException otherwise) and refuses PreviousContactId, RelatedContactId, References, ScheduledTime, TaskTemplateId, QuickConnectId and SegmentAttributes with InvalidRequestException. It runs the flow once inside the request: attributes are set all or none (over 32,768 bytes takes the error branch), Compare takes the first true condition (a missing attribute matches none), a missing queue takes NoMatchingError, and TransferContactToQueue queues the task unless the queue already holds MaxContacts active tasks (QueueAtCapacity); the queue's status is not consulted. A queued task stays active; a flow that ends otherwise ends the contact with DisconnectReason CONTACT_FLOW_DISCONNECT. An error without a matching branch ends the flow.",
+		"Task contacts report Channel TASK, InitiationMethod API, InitialContactId equal to the contact ID, QueueInfo, the initiation, enqueue, disconnect and last update timestamps, DisconnectReason and Attributes. StopContact ends an active task with DisconnectReason API and refuses DisconnectReason (campaigns only); an ended or unknown contact answers ContactNotFoundException (HTTP 410). An active task ends with DisconnectReason EXPIRED 7 days after initiation, the documented default maximum task duration, evaluated when the contact is read. Contacts are deleted 24 months after initiation as documented; the rows are removed by the next StartTaskContact of the instance. GetContactAttributes and UpdateContactAttributes read and merge attributes of ongoing and completed contacts, keys of letters, digits, dash and underscore, at most 32,768 bytes in all (InvalidParameterException).",
+		"Each instance holds at most 2,500 active tasks (the documented default quota) and, as a simulator limit, 10,000 stored contacts; both answer ServiceQuotaExceededException (HTTP 402). A ClientToken replays its contact while that contact is retained; reused with other parameters it answers InvalidRequestException, a simulator choice since the reference documents no idempotency error. StartTaskContact is authorized on the flow ARN and on the new contact ARN; the contact operations on the contact ARN (instance/<id>/contact/<id>) before anything is read.",
+		"Tags apply to the instance, the four child kinds and flows by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id, agent-state/id and contact-flow/id). Tag keys follow the model pattern ^(?!aws:)[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$ of 1 to 128 characters, checked in code because Go cannot compile the lookahead. Every create with tags also requires connect:TagResource on the new resource, as the service authorization reference lists.",
 	},
+}
+
+// connectFlowResource declares Amazon Connect flows. The list summary names
+// the type, state and status ContactFlowType, ContactFlowState and
+// ContactFlowStatus; the create output names the identity ContactFlowId and
+// ContactFlowArn.
+func connectFlowResource() *Resource {
+	res := connectChild("contactFlow", "ContactFlow", "ContactFlowSummary", "contact-flow", 100, "ContactFlowId", "ContactFlowArn", "Name",
+		map[string]any{"State": "ACTIVE"})
+	res.IdentityOnly = true
+	res.InitDocument, res.ProjectResponse = connectFlowInit, connectFlowSummary
+	return res
+}
+
+// connectFlowUpdate binds one partial update of a flow, looked up by its ID.
+func connectFlowUpdate(name string, fields ...string) Op {
+	op := connectUpdate(name, "contactFlow", "ContactFlowId", fields...)
+	op.Check, op.CheckUpdate = connectFlowCheck, connectFlowRename
+	return op
+}
+
+// connectFlowContent binds UpdateContactFlowContent, which validates and
+// publishes the new content.
+func connectFlowContent() Op {
+	op := connectFlowUpdate("UpdateContactFlowContent", "Content")
+	op.Check, op.Merged = connectFlowContentCheck, connectFlowContentMerged
+	return op
 }
 
 func connectInstance(input map[string]any) error {
 	if _, ok := input["DirectoryId"]; ok {
 		return Failure("InvalidRequestException", "DirectoryId is not supported: no directory exists in the simulator.")
+	}
+	if err := connectTagKeys(input); err != nil {
+		return err
+	}
+	if alias, ok := input["InstanceAlias"].(string); ok && !connectAlias(alias) {
+		return Failure("InvalidRequestException", "InstanceAlias must match ^(?!d-)([\\da-zA-Z]+)([-]*[\\da-zA-Z])*$.")
 	}
 	if input["IdentityManagementType"] != "CONNECT_MANAGED" {
 		return Failure("InvalidRequestException", "IdentityManagementType must be CONNECT_MANAGED: no identity provider or directory exists in the simulator.")
@@ -268,6 +318,9 @@ func connectInstance(input map[string]any) error {
 // connectQueue refuses the members that name a claimed phone number or an
 // email address, neither of which the simulator holds.
 func connectQueue(input map[string]any) error {
+	if err := connectTagKeys(input); err != nil {
+		return err
+	}
 	if _, ok := input["OutboundEmailConfig"]; ok {
 		return Failure("InvalidRequestException", "OutboundEmailConfig is not supported: no email address exists in the simulator.")
 	}
@@ -281,6 +334,9 @@ func connectQueue(input map[string]any) error {
 
 // connectQuickConnect keeps quick connects to queue destinations.
 func connectQuickConnect(input map[string]any) error {
+	if err := connectTagKeys(input); err != nil {
+		return err
+	}
 	config, _ := input["QuickConnectConfig"].(map[string]any)
 	if config == nil {
 		return nil
@@ -411,17 +467,18 @@ var chimeMediaPipelines = &Service{
 	},
 }
 
-// workMail serves Amazon WorkMail organizations and the access and
-// impersonation configuration they own as stored records. No mail service
-// runs: nothing is received, stored, sent or delivered, and no mailbox, user,
-// group or resource exists.
+// workMail serves Amazon WorkMail organizations, their users and the mailbox
+// metadata of those users, and the access and impersonation configuration
+// organizations own, as stored records. No mail service runs: nothing is
+// received, stored, sent or delivered, and no group or resource exists.
 var workMail = &Service{
 	Model: "workmail", Title: "Amazon WorkMail", IAMPrefix: "workmail", Issues: []int{100},
 	Resources: []*Resource{
 		{Kind: "organization", Shape: "DescribeOrganizationResponse", Summary: "OrganizationSummary", ID: "hex:32:m-", Unique: true, Limit: 5, Cascade: true,
 			ARN: "arn:{partition}:workmail:{region}:{account}:organization/{id}", ARNMember: "ARN", IDMember: "OrganizationId", NameMember: "Alias",
-			Aliases:  map[string]string{"EnableInteroperability": "InteroperabilityEnabled"},
-			Generate: map[string]any{"State": "Creating", "InteroperabilityEnabled": false}},
+			Aliases:      map[string]string{"EnableInteroperability": "InteroperabilityEnabled"},
+			InitDocument: workMailOrganizationDomain,
+			Generate:     map[string]any{"State": "Active", "InteroperabilityEnabled": false, "CompletedDate": "$now"}},
 		{Kind: "impersonationRole", Shape: "GetImpersonationRoleResponse", Summary: "ImpersonationRole", ID: "alnum:20", Limit: 30, Parent: "organization", ParentMember: "OrganizationId",
 			ARN: "arn:{partition}:workmail:{region}:{account}:organization/{parent}/impersonation-role/{id}", IDMember: "ImpersonationRoleId",
 			Generate: map[string]any{"DateCreated": "$now", "DateModified": "$now"}},
@@ -439,7 +496,7 @@ var workMail = &Service{
 		{Name: "CreateOrganization", Kind: Create, Resource: "organization", Check: workMailOrganization},
 		{Name: "DescribeOrganization", Kind: Read, Resource: "organization", Lookup: "OrganizationId"},
 		{Name: "ListOrganizations", Kind: List, Resource: "organization"},
-		{Name: "DeleteOrganization", Kind: Delete, Resource: "organization", Lookup: "OrganizationId", Set: map[string]any{"State": "Deleted"},
+		{Name: "DeleteOrganization", Kind: Delete, Resource: "organization", Lookup: "OrganizationId", Set: map[string]any{"State": "Deleted"}, CheckDelete: workMailDeleteUsers,
 			Accept: []string{"ClientToken", "DeleteDirectory", "ForceDelete", "DeleteIdentityCenterApplication"}},
 		{Name: "CreateImpersonationRole", Kind: Create, Resource: "impersonationRole", Parent: "OrganizationId"},
 		{Name: "GetImpersonationRole", Kind: Read, Resource: "impersonationRole", Parent: "OrganizationId", Lookup: "ImpersonationRoleId"},
@@ -461,16 +518,28 @@ var workMail = &Service{
 		{Name: "UpdateAvailabilityConfiguration", Kind: Update, Resource: "availabilityConfiguration", Parent: "OrganizationId", Lookup: "DomainName", Touch: []string{"DateModified"},
 			Fields: []string{"LambdaProvider", "ProviderType"}, Check: workMailAvailability},
 		{Name: "DeleteAvailabilityConfiguration", Kind: Delete, Resource: "availabilityConfiguration", Parent: "OrganizationId", Lookup: "DomainName"},
+		{Name: "CreateUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "DescribeUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "ListUsers", Kind: Native, Handle: workMailUser},
+		{Name: "UpdateUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "DeleteUser", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "RegisterToWorkMail", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "DeregisterFromWorkMail", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "GetMailboxDetails", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
+		{Name: "UpdateMailboxQuota", Kind: Native, Handle: workMailUser, Check: workMailUserCheck},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN", Check: workMailOrganizationARN},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN", Check: workMailOrganizationARN},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN", Check: workMailOrganizationARN},
 	},
 	Bounds: []string{
-		"Organizations, impersonation roles, mobile device access rules, access control rules and availability configurations are stored records: no mail is received, stored, sent or delivered, no SMTP, IMAP, EWS or ActiveSync endpoint exists, and rules are stored without being evaluated. Users, groups, resources, aliases, mailbox permissions and exports, delegates, mail domains, retention policies, passwords and personal access tokens, identity provider and Identity Center configuration, the effect and test operations and every other official operation return UnknownOperationException with HTTP 501.",
-		"An organization stays in state Creating, as the other provisioned records of this catalog do, and reports no DirectoryId, DirectoryType, DefaultMailDomain or MigrationAdmin because no directory or mail domain exists. CreateOrganization refuses DirectoryId, Domains and KmsKeyArn, which name a directory, mail domains or a key that would have to exist; Alias is the unique organization name; EnableInteroperability is stored as InteroperabilityEnabled. DeleteOrganization returns state Deleted, accepts but ignores DeleteDirectory, ForceDelete and DeleteIdentityCenterApplication, and deletes everything the organization owns, a cascade the official operation does not document. At most 5 organizations per Region exist as a simulator limit.",
+		"Organizations, users, mailbox metadata, impersonation roles, mobile device access rules, access control rules and availability configurations are stored records: no mail is received, stored, sent or delivered, no SMTP, IMAP, EWS or ActiveSync endpoint exists, and rules are stored without being evaluated. Groups, resources, aliases, mailbox permissions and exports, delegates, mail domains, retention policies, passwords and personal access tokens, identity provider and Identity Center configuration, the effect and test operations and every other official operation return UnknownOperationException with HTTP 501.",
+		"A new organization is Active at once, with CompletedDate set to its creation time, and reports DefaultMailDomain <alias in lower case>.awsapps.com, the documented form of the free test domain; the time AWS takes to reach Active is not documented, and no other mail domain can be added. It reports no DirectoryId, DirectoryType or MigrationAdmin: the simulator's user table is the only directory. An organization stored by an earlier release stays in state Creating, as stored, and its users cannot be managed (OrganizationStateException). CreateOrganization refuses DirectoryId, Domains and KmsKeyArn, which name a directory, mail domains or a key that would have to exist; Alias is the unique organization name and must be runs of letters and digits joined by single hyphens, not starting with d- (the model's OrganizationName pattern, checked by hand because its lookahead does not compile in Go; the pattern has no end anchor, and the simulator requires the whole alias to match, which was not verified against AWS); EnableInteroperability is stored as InteroperabilityEnabled. DeleteOrganization returns state Deleted, accepts but ignores DeleteDirectory, ForceDelete and DeleteIdentityCenterApplication, and deletes everything the organization owns, a cascade the official operation does not document. At most 5 organizations per Region exist as a simulator limit.",
 		"Impersonation roles, mobile device access rules, access control rules and availability configurations are scoped to an organization; 30 roles, 10 mobile device access rules, 10 access control rules and 10 availability configurations per organization are simulator limits. Mobile device access rule names are unique per organization; PutAccessControlRule replaces a rule of the same name as documented. The user IDs, impersonation role IDs, Lambda ARN and domain name that rules and configurations mention are stored without being resolved.",
 		"Availability configurations accept only a LambdaProvider: the EwsProvider carries an Exchange user name and password and is refused, so no password is stored. They report ProviderType LAMBDA. The organization, role, rule and configuration ID forms (m-, 20 character IDs) are inferred, and the child ARNs used for IAM evaluation are not defined by AWS.",
 		"Tags apply to organizations only, by ARN (arn:aws:workmail:region:account:organization/id); the ARNs of the stored child records are refused.",
+		"Users: CreateUser, DescribeUser, ListUsers, UpdateUser, DeleteUser, RegisterToWorkMail, DeregisterFromWorkMail, GetMailboxDetails and UpdateMailboxQuota authorize their own workmail action on the organization ARN, the only resource the service authorization reference lists for them, before anything is read; then the organization must exist in the Region (OrganizationNotFoundException) and be Active (OrganizationStateException). A new user has a UUID UserId, state DISABLED and role USER unless Role is given. Names are unique per organization, compared exactly (NameAvailabilityException). Password, a non-empty IdentityProviderUserId, the SYSTEM_USER and RESOURCE roles and control characters in stored text are refused with InvalidParameterException: no password is stored and no IAM Identity Center exists. Users are looked up by UserId, by user name (exactly) or by email address (case-insensitively). At most 1,000 users exist per organization, the documented default quota (InvalidParameterException beyond it).",
+		"RegisterToWorkMail enables a DISABLED user with an address on the organization's mail domain (MailDomainNotFoundException otherwise) that no other user holds (EmailAddressInUseException); domains and addresses are compared case-insensitively, a simulator choice since the reference states no rule; an ENABLED user is refused with EntityAlreadyRegisteredException and nothing changes. It sets EnabledDate and MailboxProvisionedDate and clears the disable dates. DeregisterFromWorkMail disables an ENABLED user (EntityStateException otherwise), sets DisabledDate and MailboxDeprovisionedDate and releases the address. DeleteUser requires DISABLED (EntityStateException) and removes the user; deleting a user that does not exist changes nothing, because the operation declares no not-found error. Deleting the organization deletes its users. The 30-day mailbox retention after a disable or delete has nothing to retain: no mail is stored.",
+		"GetMailboxDetails reports MailboxSize 0 MB, since no mail is stored, and MailboxQuota, 51,200 MB (the documented 50 GB maximum mailbox size) until UpdateMailboxQuota changes it to 1 to 51,200 MB; both require an ENABLED user (EntityNotFoundException and EntityStateException, as the operations declare). ListUsers returns users in creation order, at most MaxResults and 100 without it (the simulator's choice), with a NextToken bound to the organization, Region and filters; the prefix filters compare case-sensitively and IdentityProviderUserIdPrefix matches no user. AWS ends support for WorkMail on March 31, 2027 and stopped accepting new customers on April 30, 2026 (Amazon WorkMail end of support); the simulator does not enforce either date.",
 	},
 }
 
@@ -481,6 +550,12 @@ func workMailOrganization(input map[string]any) error {
 		if _, ok := input[member]; ok {
 			return Failure("InvalidParameterException", member+" is not supported: no directory, mail domain or key exists in the simulator.")
 		}
+	}
+	// The model's OrganizationName pattern has a lookahead that RE2 cannot
+	// compile, so the alias is checked here: runs of letters and digits joined
+	// by single hyphens, not starting with "d-".
+	if alias, ok := input["Alias"].(string); ok && (!workMailAliasPattern.MatchString(alias) || strings.HasPrefix(alias, "d-")) {
+		return Failure("InvalidParameterException", "Alias must be letters and digits joined by single hyphens and must not start with d-.")
 	}
 	return nil
 }
@@ -499,6 +574,7 @@ func workMailAvailability(input map[string]any) error {
 }
 
 var (
+	workMailAliasPattern        = regexp.MustCompile(`^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$`)
 	workMailOrganizationPattern = regexp.MustCompile(`^arn:[a-z-]+:workmail:[a-z0-9-]*:[0-9]{12}:organization/[^/]+$`)
 	workMailActions             = []string{"ActiveSync", "AutoDiscover", "EWS", "IMAP", "SMTP", "WindowsOutlook", "WebMail"}
 )
