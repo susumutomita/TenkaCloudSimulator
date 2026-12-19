@@ -15123,3 +15123,57 @@ REQUIRED_SOURCE_SCOPES['ChatbotNotificationSink'] = {
     'formal/ChatbotNotificationSink.cfg',
     'test/e2e/chatbot_sink.py',
 }
+
+
+# Amazon Cloud Directory: node and leaf link rules, directory states and refusals.
+BASE_MODELS.add('CloudDirectoryGraph')
+BASE_INVARIANTS['CloudDirectoryGraph'] = {
+    'TypeOK',
+    'NodeHasOneParent',
+    'LeafHasNoChildren',
+    'RootHasNoParent',
+    'NoCycle',
+    'LinkNamesUnique',
+    'LinksJoinLiveObjects',
+    'DepthBounded',
+    'WritesOnlyWhenEnabled',
+    'DeleteNeedsDisabled',
+    'DeletedDirectoryIsEmpty',
+    'RefusedRequestChangesNothing',
+}
+REQUIRED_MUTANTS['CloudDirectoryGraph'] = {
+    'AllowLeafParent',
+    'AttachRoot',
+    'AllowSecondParent',
+    'SkipCycleCheck',
+    'DuplicateLinkName',
+    'SkipDepthCheck',
+    'DeleteLinkedObject',
+    'CreateWhileDisabled',
+    'DeleteEnabledDirectory',
+    'KeepObjectsOnDelete',
+    'IgnoreDeny',
+}
+REQUIRED_SOURCE_SCOPES['CloudDirectoryGraph'] = {
+    'internal/aws/catalog/clouddirectory.go',
+    'internal/aws/catalog/clouddirectory_directory.go',
+    'internal/aws/catalog/clouddirectory_object.go',
+    'internal/aws/catalog/clouddirectory_test.go',
+    'internal/aws/catalog/clouddirectory_rules_test.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/clouddirectory.json',
+    'test/e2e/catalog_fixtures/clouddirectory.json',
+    'test/e2e/clouddirectory_graph.py',
+    'tools/console/src/clouddirectory-graph.jsx',
+    'tools/console/src/clouddirectory-graph.mjs',
+    'tools/console/test/clouddirectory-graph.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/CloudDirectoryGraph.tla',
+    'formal/CloudDirectoryGraph.cfg',
+}

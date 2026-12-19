@@ -314,6 +314,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == cdModel {
+			if _, err := db.Exec(cdSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "cleanrooms" {
 			if _, err := db.Exec(crSchema); err != nil {
 				return nil, err

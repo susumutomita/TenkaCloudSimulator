@@ -46250,6 +46250,77 @@
       ],
       "format": "esm"
     },
+    "src/clouddirectory-graph.mjs": {
+      "bytes": 5099,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/clouddirectory-graph.jsx": {
+      "bytes": 11728,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/clouddirectory-graph.mjs",
+          "kind": "import-statement",
+          "original": "./clouddirectory-graph.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/comprehend-classification.mjs": {
       "bytes": 2706,
       "imports": [],
@@ -50136,7 +50207,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 123839,
+      "bytes": 124078,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -50907,6 +50978,16 @@
           "path": "src/codebuild-builds.mjs",
           "kind": "import-statement",
           "original": "./codebuild-builds.mjs"
+        },
+        {
+          "path": "src/clouddirectory-graph.jsx",
+          "kind": "import-statement",
+          "original": "./clouddirectory-graph.jsx"
+        },
+        {
+          "path": "src/clouddirectory-graph.mjs",
+          "kind": "import-statement",
+          "original": "./clouddirectory-graph.mjs"
         },
         {
           "path": "src/comprehend-classification.jsx",
@@ -55887,10 +55968,10 @@
           "bytesInOutput": 27014
         },
         "node_modules/@lezer/python/dist/index.js": {
-          "bytesInOutput": 38162
+          "bytesInOutput": 38166
         },
         "node_modules/@codemirror/lang-python/dist/index.js": {
-          "bytesInOutput": 7055
+          "bytesInOutput": 7063
         },
         "src/python-editor.css": {
           "bytesInOutput": 0
@@ -56538,7 +56619,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79378
+          "bytesInOutput": 79448
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -57242,6 +57323,12 @@
         "src/codebuild-builds.mjs": {
           "bytesInOutput": 2459
         },
+        "src/clouddirectory-graph.jsx": {
+          "bytesInOutput": 8528
+        },
+        "src/clouddirectory-graph.mjs": {
+          "bytesInOutput": 2681
+        },
         "src/comprehend-classification.jsx": {
           "bytesInOutput": 4882
         },
@@ -57672,7 +57759,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4952425
+      "bytes": 4963716
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

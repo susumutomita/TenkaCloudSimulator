@@ -74377,6 +74377,173 @@
           "expect_invariant": "OnlyLiveConfigs"
         }
       ]
+    },
+    {
+      "id": "CloudDirectoryGraph",
+      "model": "formal/CloudDirectoryGraph.tla",
+      "config": "formal/CloudDirectoryGraph.cfg",
+      "bounds": "One directory with a root node, three further nodes and one leaf node, one link name, a path depth bound of three links, the three directory states, and every request with an independent authorization decision.",
+      "properties": [
+        "TypeOK",
+        "NodeHasOneParent",
+        "LeafHasNoChildren",
+        "RootHasNoParent",
+        "NoCycle",
+        "LinkNamesUnique",
+        "LinksJoinLiveObjects",
+        "DepthBounded",
+        "WritesOnlyWhenEnabled",
+        "DeleteNeedsDisabled",
+        "DeletedDirectoryIsEmpty",
+        "RefusedRequestChangesNothing"
+      ],
+      "limits": "The finite model checks the link rules of nodes and leaf nodes (one parent per node, no children of a leaf, no parent of the root, no cycle, unique link names per parent, a bounded path depth), that only live objects are linked, that the graph changes only in an enabled directory, that a directory is deleted only when disabled and is then empty, and that a denied or refused request changes nothing. It abstracts facets, attributes, schemas, pagination, Regions, the HTTP wire and SQLite, which the Go tests, the console unit test and the SDK fixture exercise; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/clouddirectory.go",
+        "internal/aws/catalog/clouddirectory_directory.go",
+        "internal/aws/catalog/clouddirectory_object.go",
+        "internal/aws/catalog/clouddirectory_test.go",
+        "internal/aws/catalog/clouddirectory_rules_test.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/services_security2_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/clouddirectory.json",
+        "test/e2e/catalog_fixtures/clouddirectory.json",
+        "test/e2e/clouddirectory_graph.py",
+        "tools/console/src/clouddirectory-graph.jsx",
+        "tools/console/src/clouddirectory-graph.mjs",
+        "tools/console/test/clouddirectory-graph.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/CloudDirectoryGraph.tla",
+        "formal/CloudDirectoryGraph.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "AllowLeafParent",
+          "edits": [
+            {
+              "old": "    /\\ IsNode(p)\n    /\\ c # Root",
+              "new": "    /\\ TRUE\n    /\\ c # Root",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LeafHasNoChildren"
+        },
+        {
+          "id": "AttachRoot",
+          "edits": [
+            {
+              "old": "    /\\ c # Root\n",
+              "new": "    /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RootHasNoParent"
+        },
+        {
+          "id": "AllowSecondParent",
+          "edits": [
+            {
+              "old": "(IsNode(c) => Parents(L, c) = {})",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodeHasOneParent"
+        },
+        {
+          "id": "SkipCycleCheck",
+          "edits": [
+            {
+              "old": "(IsNode(c) => ~(c = p \\/ Reach(L, c, p)))",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoCycle"
+        },
+        {
+          "id": "DuplicateLinkName",
+          "edits": [
+            {
+              "old": "    /\\ Child(L, p, n) = {}",
+              "new": "    /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LinkNamesUnique"
+        },
+        {
+          "id": "SkipDepthCheck",
+          "edits": [
+            {
+              "old": "Measure(L, p, \"up\") + 1 + Measure(L, c, \"down\") <= MaxDepth",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DepthBounded"
+        },
+        {
+          "id": "DeleteLinkedObject",
+          "edits": [
+            {
+              "old": "\\A l \\in links : l[1] # o /\\ l[3] # o",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LinksJoinLiveObjects"
+        },
+        {
+          "id": "CreateWhileDisabled",
+          "edits": [
+            {
+              "old": "allowed, dir = \"ENABLED\", dir,",
+              "new": "allowed, TRUE, dir,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesOnlyWhenEnabled"
+        },
+        {
+          "id": "DeleteEnabledDirectory",
+          "edits": [
+            {
+              "old": "Answer(\"deletedir\", allowed, dir = \"DISABLED\"",
+              "new": "Answer(\"deletedir\", allowed, dir # \"DELETED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteNeedsDisabled"
+        },
+        {
+          "id": "KeepObjectsOnDelete",
+          "edits": [
+            {
+              "old": "\"DELETED\", {}, {})",
+              "new": "\"DELETED\", live, links)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedDirectoryIsEmpty"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "IF allowed /\\ ok",
+              "new": "IF ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestChangesNothing"
+        }
+      ]
     }
   ]
 }

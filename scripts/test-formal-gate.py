@@ -3084,6 +3084,7 @@ class FormalGateTests(unittest.TestCase):
             'M2ApplicationVersions',
             'SiteWiseAssets',
             'AgentCoreRuntimeLifecycle',
+            'CloudDirectoryGraph',
         })
 
         for model in registry['models']:
