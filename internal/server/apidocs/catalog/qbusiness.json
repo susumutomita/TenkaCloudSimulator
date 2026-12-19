@@ -1,6 +1,50 @@
 {
  "components": {
   "schemas": {
+   "AccessConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "accessControls": {
+      "items": {
+       "$ref": "#/components/schemas/AccessControl"
+      },
+      "type": "array"
+     },
+     "memberRelation": {
+      "enum": [
+       "AND",
+       "OR"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "accessControls"
+    ],
+    "type": "object"
+   },
+   "AccessControl": {
+    "additionalProperties": false,
+    "properties": {
+     "memberRelation": {
+      "enum": [
+       "AND",
+       "OR"
+      ],
+      "type": "string"
+     },
+     "principals": {
+      "items": {
+       "$ref": "#/components/schemas/Principal"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "principals"
+    ],
+    "type": "object"
+   },
    "Application": {
     "additionalProperties": false,
     "properties": {
@@ -83,6 +127,64 @@
     ],
     "type": "object"
    },
+   "AttributeFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "andAllFilters": {
+      "items": {
+       "$ref": "#/components/schemas/AttributeFilter"
+      },
+      "type": "array"
+     },
+     "containsAll": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "containsAny": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "equalsTo": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "greaterThan": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "greaterThanOrEquals": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "lessThan": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "lessThanOrEquals": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "notFilter": {
+      "$ref": "#/components/schemas/AttributeFilter"
+     },
+     "orAllFilters": {
+      "items": {
+       "$ref": "#/components/schemas/AttributeFilter"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AudioExtractionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "audioExtractionStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "audioExtractionStatus"
+    ],
+    "type": "object"
+   },
    "AutoSubscriptionConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -104,6 +206,17 @@
     "required": [
      "autoSubscribe"
     ],
+    "type": "object"
+   },
+   "ContentSource": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "retriever": {
+      "$ref": "#/components/schemas/RetrieverContentSource"
+     }
+    },
     "type": "object"
    },
    "DateAttributeBoostingConfiguration": {
@@ -132,6 +245,94 @@
     ],
     "type": "object"
    },
+   "DeleteDocument": {
+    "additionalProperties": false,
+    "properties": {
+     "documentId": {
+      "maxLength": 1825,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "documentId"
+    ],
+    "type": "object"
+   },
+   "Document": {
+    "additionalProperties": false,
+    "properties": {
+     "accessConfiguration": {
+      "$ref": "#/components/schemas/AccessConfiguration"
+     },
+     "attributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "content": {
+      "$ref": "#/components/schemas/DocumentContent"
+     },
+     "contentType": {
+      "enum": [
+       "PDF",
+       "HTML",
+       "MS_WORD",
+       "PLAIN_TEXT",
+       "PPT",
+       "RTF",
+       "XML",
+       "XSLT",
+       "MS_EXCEL",
+       "CSV",
+       "JSON",
+       "MD"
+      ],
+      "type": "string"
+     },
+     "documentEnrichmentConfiguration": {
+      "$ref": "#/components/schemas/DocumentEnrichmentConfiguration"
+     },
+     "id": {
+      "maxLength": 1825,
+      "minLength": 1,
+      "type": "string"
+     },
+     "mediaExtractionConfiguration": {
+      "$ref": "#/components/schemas/MediaExtractionConfiguration"
+     },
+     "title": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "DocumentAttribute": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/DocumentAttributeValue"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
    "DocumentAttributeBoostingConfiguration": {
     "additionalProperties": false,
     "maxProperties": 1,
@@ -150,6 +351,40 @@
       "$ref": "#/components/schemas/StringListAttributeBoostingConfiguration"
      }
     },
+    "type": "object"
+   },
+   "DocumentAttributeCondition": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "operator": {
+      "enum": [
+       "GREATER_THAN",
+       "GREATER_THAN_OR_EQUALS",
+       "LESS_THAN",
+       "LESS_THAN_OR_EQUALS",
+       "EQUALS",
+       "NOT_EQUALS",
+       "CONTAINS",
+       "NOT_CONTAINS",
+       "EXISTS",
+       "NOT_EXISTS",
+       "BEGINS_WITH"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/DocumentAttributeValue"
+     }
+    },
+    "required": [
+     "key",
+     "operator"
+    ],
     "type": "object"
    },
    "DocumentAttributeConfiguration": {
@@ -175,6 +410,136 @@
        "DATE"
       ],
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DocumentAttributeTarget": {
+    "additionalProperties": false,
+    "properties": {
+     "attributeValueOperator": {
+      "enum": [
+       "DELETE"
+      ],
+      "type": "string"
+     },
+     "key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/DocumentAttributeValue"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
+   "DocumentAttributeValue": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "dateValue": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "longValue": {
+      "type": "integer"
+     },
+     "stringListValue": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "stringValue": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DocumentContent": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "blob": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "s3": {
+      "$ref": "#/components/schemas/S3"
+     }
+    },
+    "type": "object"
+   },
+   "DocumentDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "documentId": {
+      "maxLength": 1825,
+      "minLength": 1,
+      "type": "string"
+     },
+     "error": {
+      "$ref": "#/components/schemas/ErrorDetail"
+     },
+     "status": {
+      "enum": [
+       "RECEIVED",
+       "PROCESSING",
+       "INDEXED",
+       "UPDATED",
+       "FAILED",
+       "DELETING",
+       "DELETED",
+       "DOCUMENT_FAILED_TO_INDEX"
+      ],
+      "type": "string"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DocumentEnrichmentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "inlineConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/InlineDocumentEnrichmentConfiguration"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "postExtractionHookConfiguration": {
+      "$ref": "#/components/schemas/HookConfiguration"
+     },
+     "preExtractionHookConfiguration": {
+      "$ref": "#/components/schemas/HookConfiguration"
      }
     },
     "type": "object"
@@ -208,6 +573,65 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "FailedDocument": {
+    "additionalProperties": false,
+    "properties": {
+     "dataSourceId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "error": {
+      "$ref": "#/components/schemas/ErrorDetail"
+     },
+     "id": {
+      "maxLength": 1825,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "HookConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "invocationCondition": {
+      "$ref": "#/components/schemas/DocumentAttributeCondition"
+     },
+     "lambdaArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "roleArn": {
+      "maxLength": 1284,
+      "minLength": 0,
+      "type": "string"
+     },
+     "s3BucketName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImageExtractionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "imageExtractionStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "imageExtractionStatus"
+    ],
     "type": "object"
    },
    "Index": {
@@ -269,6 +693,24 @@
     },
     "type": "object"
    },
+   "InlineDocumentEnrichmentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "condition": {
+      "$ref": "#/components/schemas/DocumentAttributeCondition"
+     },
+     "documentContentOperator": {
+      "enum": [
+       "DELETE"
+      ],
+      "type": "string"
+     },
+     "target": {
+      "$ref": "#/components/schemas/DocumentAttributeTarget"
+     }
+    },
+    "type": "object"
+   },
    "KendraIndexConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -281,6 +723,21 @@
     "required": [
      "indexId"
     ],
+    "type": "object"
+   },
+   "MediaExtractionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "audioExtractionConfiguration": {
+      "$ref": "#/components/schemas/AudioExtractionConfiguration"
+     },
+     "imageExtractionConfiguration": {
+      "$ref": "#/components/schemas/ImageExtractionConfiguration"
+     },
+     "videoExtractionConfiguration": {
+      "$ref": "#/components/schemas/VideoExtractionConfiguration"
+     }
+    },
     "type": "object"
    },
    "NativeIndexConfiguration": {
@@ -351,6 +808,76 @@
     ],
     "type": "object"
    },
+   "Principal": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "group": {
+      "$ref": "#/components/schemas/PrincipalGroup"
+     },
+     "user": {
+      "$ref": "#/components/schemas/PrincipalUser"
+     }
+    },
+    "type": "object"
+   },
+   "PrincipalGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "access": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "membershipType": {
+      "enum": [
+       "INDEX",
+       "DATASOURCE"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "access"
+    ],
+    "type": "object"
+   },
+   "PrincipalUser": {
+    "additionalProperties": false,
+    "properties": {
+     "access": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "membershipType": {
+      "enum": [
+       "INDEX",
+       "DATASOURCE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "access"
+    ],
+    "type": "object"
+   },
    "QAppsConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -379,6 +906,43 @@
     "required": [
      "clientNamespace"
     ],
+    "type": "object"
+   },
+   "RelevantContent": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "documentAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "documentId": {
+      "maxLength": 1825,
+      "minLength": 1,
+      "type": "string"
+     },
+     "documentTitle": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "documentUri": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "scoreAttributes": {
+      "$ref": "#/components/schemas/ScoreAttributes"
+     }
+    },
     "type": "object"
    },
    "Retriever": {
@@ -427,6 +991,56 @@
      },
      "nativeIndexConfiguration": {
       "$ref": "#/components/schemas/NativeIndexConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "RetrieverContentSource": {
+    "additionalProperties": false,
+    "properties": {
+     "retrieverId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     }
+    },
+    "required": [
+     "retrieverId"
+    ],
+    "type": "object"
+   },
+   "S3": {
+    "additionalProperties": false,
+    "properties": {
+     "bucket": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "key": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "bucket",
+     "key"
+    ],
+    "type": "object"
+   },
+   "ScoreAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "scoreConfidence": {
+      "enum": [
+       "VERY_HIGH",
+       "HIGH",
+       "MEDIUM",
+       "LOW",
+       "NOT_AVAILABLE"
+      ],
+      "type": "string"
      }
     },
     "type": "object"
@@ -525,11 +1139,27 @@
      }
     },
     "type": "object"
+   },
+   "VideoExtractionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "videoExtractionStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "videoExtractionStatus"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official QBusiness API (2023-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Applications, indexes and retrievers are stored records: no index is built, no document is stored or searched, no question is answered and no web experience exists. Documents, data sources and sync jobs, plugins, web experiences, subscriptions, users and groups, conversations, Chat and ChatSync, SearchRelevantContent, data accessors, chat response configurations, chat controls (a stored record per application, which this engine cannot attach to its application) and the access policy operations return UnknownOperationException with HTTP 501. Applications must use identityType ANONYMOUS, because the other identity types need an IAM Identity Center instance, an OIDC or SAML provider or Amazon QuickSight, none of which exists; identityType is required here although the official shape makes it optional, and identityCenterInstanceArn, iamIdentityProviderArn, clientIdsForOIDC and quickSightConfiguration are refused. Applications and indexes stay in status CREATING, as the other provisioned records of this catalog do, and a retriever is stored as ACTIVE because there is nothing to provision for it. No service-linked role is created when roleArn is omitted. Indexes default to type ENTERPRISE and store their capacity configuration without limiting anything; they report no index statistics. A retriever's type must match its configuration (NATIVE_INDEX needs nativeIndexConfiguration, KENDRA_INDEX needs kendraIndexConfiguration), and the index IDs, role ARNs, KMS key and S3 locations they name are stored without being resolved. Deleting an application deletes its indexes and retrievers, a cascade the official operation does not document. Resource counts per Region (20 applications, 5 indexes and 5 retrievers per application) are simulator limits. Tags apply to applications, indexes and retrievers by ARN (arn:aws:qbusiness:region:account:application/id, application/id/index/id and application/id/retriever/id). clientToken replays the original resource for identical input.",
+  "description": "Bounded simulator subset of the official QBusiness API (2023-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Applications, indexes and retrievers are stored records with nothing provisioned behind them, and both applications and indexes are ACTIVE when created; rows stored by the earlier catalog release in status CREATING are reported ACTIVE. Documents are ingested and retrieved natively: BatchPutDocument, BatchDeleteDocument, ListDocuments and SearchRelevantContent. Conversations (Chat, ChatSync, ListConversations, ListMessages, DeleteConversation, DeleteAttachment, ListAttachments, GetMedia, PutFeedback) return UnknownOperationException with HTTP 501, because answering a question needs a text generation model, which this service does not have, and conversation history would store prompts and responses; AWS also documents that chat history is not available for anonymous application environments. GetDocumentContent, CheckDocumentAccess, data sources and sync jobs, plugins, web experiences, subscriptions, users and groups, data accessors, chat response configurations, chat controls and the access policy operations return UnknownOperationException with HTTP 501 as well. BatchPutDocument indexes each document synchronously and completely, or refuses the whole batch with ValidationException and stores nothing; failedDocuments is therefore always empty. A document must carry content.blob with contentType PLAIN_TEXT, MD, CSV or JSON, holding UTF-8 text without control characters other than tab, line feed and carriage return (a leading byte-order mark is dropped); the text is indexed as given, so Markdown, CSV and JSON syntax are not interpreted. Refused with ValidationException: content.s3, roleArn, dataSourceSyncId, accessConfiguration (anonymous applications ingest documents without access control lists), documentEnrichmentConfiguration, mediaExtractionConfiguration, any other contentType, a missing content or contentType, a document id repeated in one batch, an attribute name repeated in one document, control characters in a title or string attribute value, a dateValue outside the years 0001 to 9999 in UTC, and a _source_uri attribute that is not a stringValue matching the official Url pattern ((https?|ftp|file)://...). dateValue is kept to the millisecond. Putting an existing document id replaces the document and reports it UPDATED with its original createdAt. An index holds at most 1000 documents, a simulator limit (the Amazon Q Business quotas page states no document count per index); a batch that would exceed it is refused with ServiceQuotaExceededException (HTTP 402) and writes nothing. Requests are bounded by the catalog's 256 KiB request body. The index's documentAttributeConfigurations are stored and never consulted. BatchDeleteDocument removes documents synchronously, although AWS describes it as asynchronous, and reports each document id that is not in the index in failedDocuments with errorCode ResourceNotFound (a simulator choice); dataSourceSyncId is refused. ListDocuments lists documents in the order they were first added, with status INDEXED or UPDATED; a dataSourceIds filter matches nothing, because documents added with BatchPutDocument belong to no data source. GetIndex reports indexStatistics.textDocumentStatistics: the number of documents and the UTF-8 bytes of their stored text. Deleting an index, or an application with its indexes, deletes their documents. SearchRelevantContent searches the index named by a NATIVE_INDEX retriever of the application; a KENDRA_INDEX retriever is refused with ValidationException because no Amazon Kendra index is reachable, and a retriever whose index no longer exists answers ResourceNotFoundException. Each document is split into passages at blank lines, and longer paragraphs at whitespace into passages of at most 1000 characters. Words are lowercased runs of letters and digits, without stemming or stop words. Passages of the documents that match attributeFilter are ranked with BM25 (k1 1.2, b 0.75) over those passages, ties keep document creation order and passage order, and a passage that contains no query word is not returned. Each result carries the passage as content, documentId, documentTitle and documentAttributes as stored, documentUri from the _source_uri attribute, and scoreConfidence NOT_AVAILABLE. This retrieval is the simulator's own; it does not reproduce Amazon Q Business relevance. attributeFilter nodes must set exactly one operator; equalsTo compares any value type, containsAll and containsAny need stringListValue, and greaterThan, greaterThanOrEquals, lessThan and lessThanOrEquals need longValue or dateValue, as the official documentation lists; a document attribute of another type, or a missing attribute, does not match. Pages: ListDocuments returns 100 documents and SearchRelevantContent 10 passages when maxResults is omitted, simulator defaults (the pinned model documents none). A nextToken belongs to the index (ListDocuments) or to the same retriever, query, filter and unchanged document set (SearchRelevantContent); any other token, or a search token after the index changed, is refused with ValidationException. IAM: BatchPutDocument, BatchDeleteDocument, ListDocuments and GetIndex are authorized on the application ARN and then on the index ARN, as the service authorization reference lists both resource types, and SearchRelevantContent on the application ARN; UpdateIndex, DeleteIndex, GetRetriever, UpdateRetriever and DeleteRetriever are also authorized on the application ARN before their own. Authorization precedes every lookup, so a denied caller cannot tell whether an index exists. The reference lists iam:PassRole as a dependent action of BatchPutDocument; roleArn is refused, so it is never evaluated. CreateApplication, CreateIndex and CreateRetriever do not evaluate the qbusiness:TagResource and iam:PassRole dependent actions the reference lists, a known difference of the generic create. The Amazon Q Business page for anonymous application environments names Chat, ChatSync and PutFeedback as the only chat APIs that support them and does not mention BatchPutDocument, ListDocuments or SearchRelevantContent; the simulator serves these for anonymous applications without having verified that AWS does. AWS states that Amazon Q Business is no longer open to new customers; the simulator still serves it. Applications must use identityType ANONYMOUS, because the other identity types need an IAM Identity Center instance, an OIDC or SAML provider or Amazon QuickSight, none of which exists; identityType is required here although the official shape makes it optional, and identityCenterInstanceArn, iamIdentityProviderArn, clientIdsForOIDC and quickSightConfiguration are refused. A retriever is stored as ACTIVE because there is nothing to provision for it. No service-linked role is created when roleArn is omitted. Indexes default to type ENTERPRISE and store their capacity configuration without limiting anything. A retriever's type must match its configuration (NATIVE_INDEX needs nativeIndexConfiguration, KENDRA_INDEX needs kendraIndexConfiguration), and the index IDs, role ARNs, KMS key and S3 locations they name are stored without being resolved when the retriever is written. Deleting an application deletes its indexes, retrievers and documents, a cascade the official operation does not document. At most 50 applications are kept per Region, the quota of 50 applications per account that the Amazon Q Business quotas page states (the simulator counts it per Region); 5 indexes and 5 retrievers per application are simulator limits. Tags apply to applications, indexes and retrievers by ARN (arn:aws:qbusiness:region:account:application/id, application/id/index/id and application/id/retriever/id). clientToken replays the original resource for identical input. ResourceNotFoundException from the document and search operations carries resourceId and resourceType, and every ValidationException carries reason FIELD_VALIDATION_FAILED.",
   "title": "Amazon Q Business (simulator catalog)",
   "version": "2023-11-27"
  },
@@ -1052,6 +1682,115 @@
     ]
    }
   },
+  "/applications/{applicationId}/index/{indexId}/documents": {
+   "get": {
+    "operationId": "qbusinessListDocuments",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "qbusiness"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "applicationId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "dataSourceIds",
+      "schema": {
+       "items": {
+        "maxLength": 36,
+        "minLength": 36,
+        "type": "string"
+       },
+       "maxItems": 1,
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     {
+      "in": "path",
+      "name": "indexId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 800,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "documentDetailList": {
+           "items": {
+            "$ref": "#/components/schemas/DocumentDetails"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 800,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListDocuments",
+    "tags": [
+     "Amazon Q Business"
+    ]
+   }
+  },
   "/applications/{applicationId}/indices": {
    "get": {
     "operationId": "qbusinessListIndices",
@@ -1540,6 +2279,308 @@
      }
     },
     "summary": "UpdateIndex",
+    "tags": [
+     "Amazon Q Business"
+    ]
+   }
+  },
+  "/applications/{applicationId}/indices/{indexId}/documents": {
+   "post": {
+    "operationId": "qbusinessBatchPutDocument",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "qbusiness"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "applicationId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "indexId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dataSourceSyncId": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "documents": {
+          "items": {
+           "$ref": "#/components/schemas/Document"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "roleArn": {
+          "maxLength": 1284,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "documents"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "failedDocuments": {
+           "items": {
+            "$ref": "#/components/schemas/FailedDocument"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchPutDocument",
+    "tags": [
+     "Amazon Q Business"
+    ]
+   }
+  },
+  "/applications/{applicationId}/indices/{indexId}/documents/delete": {
+   "post": {
+    "operationId": "qbusinessBatchDeleteDocument",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "qbusiness"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "applicationId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "indexId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dataSourceSyncId": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "documents": {
+          "items": {
+           "$ref": "#/components/schemas/DeleteDocument"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "documents"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "failedDocuments": {
+           "items": {
+            "$ref": "#/components/schemas/FailedDocument"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchDeleteDocument",
+    "tags": [
+     "Amazon Q Business"
+    ]
+   }
+  },
+  "/applications/{applicationId}/relevant-content": {
+   "post": {
+    "operationId": "qbusinessSearchRelevantContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "qbusiness"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "applicationId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "attributeFilter": {
+          "$ref": "#/components/schemas/AttributeFilter"
+         },
+         "contentSource": {
+          "$ref": "#/components/schemas/ContentSource"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 800,
+          "minLength": 1,
+          "type": "string"
+         },
+         "queryText": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "contentSource",
+         "queryText"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 800,
+           "minLength": 1,
+           "type": "string"
+          },
+          "relevantContent": {
+           "items": {
+            "$ref": "#/components/schemas/RelevantContent"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "SearchRelevantContent",
     "tags": [
      "Amazon Q Business"
     ]
@@ -2231,7 +3272,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official QBusiness API (2023-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Applications, indexes and retrievers are stored records: no index is built, no document is stored or searched, no question is answered and no web experience exists. Documents, data sources and sync jobs, plugins, web experiences, subscriptions, users and groups, conversations, Chat and ChatSync, SearchRelevantContent, data accessors, chat response configurations, chat controls (a stored record per application, which this engine cannot attach to its application) and the access policy operations return UnknownOperationException with HTTP 501. Applications must use identityType ANONYMOUS, because the other identity types need an IAM Identity Center instance, an OIDC or SAML provider or Amazon QuickSight, none of which exists; identityType is required here although the official shape makes it optional, and identityCenterInstanceArn, iamIdentityProviderArn, clientIdsForOIDC and quickSightConfiguration are refused. Applications and indexes stay in status CREATING, as the other provisioned records of this catalog do, and a retriever is stored as ACTIVE because there is nothing to provision for it. No service-linked role is created when roleArn is omitted. Indexes default to type ENTERPRISE and store their capacity configuration without limiting anything; they report no index statistics. A retriever's type must match its configuration (NATIVE_INDEX needs nativeIndexConfiguration, KENDRA_INDEX needs kendraIndexConfiguration), and the index IDs, role ARNs, KMS key and S3 locations they name are stored without being resolved. Deleting an application deletes its indexes and retrievers, a cascade the official operation does not document. Resource counts per Region (20 applications, 5 indexes and 5 retrievers per application) are simulator limits. Tags apply to applications, indexes and retrievers by ARN (arn:aws:qbusiness:region:account:application/id, application/id/index/id and application/id/retriever/id). clientToken replays the original resource for identical input.",
+   "description": "Bounded simulator subset of the official QBusiness API (2023-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Applications, indexes and retrievers are stored records with nothing provisioned behind them, and both applications and indexes are ACTIVE when created; rows stored by the earlier catalog release in status CREATING are reported ACTIVE. Documents are ingested and retrieved natively: BatchPutDocument, BatchDeleteDocument, ListDocuments and SearchRelevantContent. Conversations (Chat, ChatSync, ListConversations, ListMessages, DeleteConversation, DeleteAttachment, ListAttachments, GetMedia, PutFeedback) return UnknownOperationException with HTTP 501, because answering a question needs a text generation model, which this service does not have, and conversation history would store prompts and responses; AWS also documents that chat history is not available for anonymous application environments. GetDocumentContent, CheckDocumentAccess, data sources and sync jobs, plugins, web experiences, subscriptions, users and groups, data accessors, chat response configurations, chat controls and the access policy operations return UnknownOperationException with HTTP 501 as well. BatchPutDocument indexes each document synchronously and completely, or refuses the whole batch with ValidationException and stores nothing; failedDocuments is therefore always empty. A document must carry content.blob with contentType PLAIN_TEXT, MD, CSV or JSON, holding UTF-8 text without control characters other than tab, line feed and carriage return (a leading byte-order mark is dropped); the text is indexed as given, so Markdown, CSV and JSON syntax are not interpreted. Refused with ValidationException: content.s3, roleArn, dataSourceSyncId, accessConfiguration (anonymous applications ingest documents without access control lists), documentEnrichmentConfiguration, mediaExtractionConfiguration, any other contentType, a missing content or contentType, a document id repeated in one batch, an attribute name repeated in one document, control characters in a title or string attribute value, a dateValue outside the years 0001 to 9999 in UTC, and a _source_uri attribute that is not a stringValue matching the official Url pattern ((https?|ftp|file)://...). dateValue is kept to the millisecond. Putting an existing document id replaces the document and reports it UPDATED with its original createdAt. An index holds at most 1000 documents, a simulator limit (the Amazon Q Business quotas page states no document count per index); a batch that would exceed it is refused with ServiceQuotaExceededException (HTTP 402) and writes nothing. Requests are bounded by the catalog's 256 KiB request body. The index's documentAttributeConfigurations are stored and never consulted. BatchDeleteDocument removes documents synchronously, although AWS describes it as asynchronous, and reports each document id that is not in the index in failedDocuments with errorCode ResourceNotFound (a simulator choice); dataSourceSyncId is refused. ListDocuments lists documents in the order they were first added, with status INDEXED or UPDATED; a dataSourceIds filter matches nothing, because documents added with BatchPutDocument belong to no data source. GetIndex reports indexStatistics.textDocumentStatistics: the number of documents and the UTF-8 bytes of their stored text. Deleting an index, or an application with its indexes, deletes their documents. SearchRelevantContent searches the index named by a NATIVE_INDEX retriever of the application; a KENDRA_INDEX retriever is refused with ValidationException because no Amazon Kendra index is reachable, and a retriever whose index no longer exists answers ResourceNotFoundException. Each document is split into passages at blank lines, and longer paragraphs at whitespace into passages of at most 1000 characters. Words are lowercased runs of letters and digits, without stemming or stop words. Passages of the documents that match attributeFilter are ranked with BM25 (k1 1.2, b 0.75) over those passages, ties keep document creation order and passage order, and a passage that contains no query word is not returned. Each result carries the passage as content, documentId, documentTitle and documentAttributes as stored, documentUri from the _source_uri attribute, and scoreConfidence NOT_AVAILABLE. This retrieval is the simulator's own; it does not reproduce Amazon Q Business relevance. attributeFilter nodes must set exactly one operator; equalsTo compares any value type, containsAll and containsAny need stringListValue, and greaterThan, greaterThanOrEquals, lessThan and lessThanOrEquals need longValue or dateValue, as the official documentation lists; a document attribute of another type, or a missing attribute, does not match. Pages: ListDocuments returns 100 documents and SearchRelevantContent 10 passages when maxResults is omitted, simulator defaults (the pinned model documents none). A nextToken belongs to the index (ListDocuments) or to the same retriever, query, filter and unchanged document set (SearchRelevantContent); any other token, or a search token after the index changed, is refused with ValidationException. IAM: BatchPutDocument, BatchDeleteDocument, ListDocuments and GetIndex are authorized on the application ARN and then on the index ARN, as the service authorization reference lists both resource types, and SearchRelevantContent on the application ARN; UpdateIndex, DeleteIndex, GetRetriever, UpdateRetriever and DeleteRetriever are also authorized on the application ARN before their own. Authorization precedes every lookup, so a denied caller cannot tell whether an index exists. The reference lists iam:PassRole as a dependent action of BatchPutDocument; roleArn is refused, so it is never evaluated. CreateApplication, CreateIndex and CreateRetriever do not evaluate the qbusiness:TagResource and iam:PassRole dependent actions the reference lists, a known difference of the generic create. The Amazon Q Business page for anonymous application environments names Chat, ChatSync and PutFeedback as the only chat APIs that support them and does not mention BatchPutDocument, ListDocuments or SearchRelevantContent; the simulator serves these for anonymous applications without having verified that AWS does. AWS states that Amazon Q Business is no longer open to new customers; the simulator still serves it. Applications must use identityType ANONYMOUS, because the other identity types need an IAM Identity Center instance, an OIDC or SAML provider or Amazon QuickSight, none of which exists; identityType is required here although the official shape makes it optional, and identityCenterInstanceArn, iamIdentityProviderArn, clientIdsForOIDC and quickSightConfiguration are refused. A retriever is stored as ACTIVE because there is nothing to provision for it. No service-linked role is created when roleArn is omitted. Indexes default to type ENTERPRISE and store their capacity configuration without limiting anything. A retriever's type must match its configuration (NATIVE_INDEX needs nativeIndexConfiguration, KENDRA_INDEX needs kendraIndexConfiguration), and the index IDs, role ARNs, KMS key and S3 locations they name are stored without being resolved when the retriever is written. Deleting an application deletes its indexes, retrievers and documents, a cascade the official operation does not document. At most 50 applications are kept per Region, the quota of 50 applications per account that the Amazon Q Business quotas page states (the simulator counts it per Region); 5 indexes and 5 retrievers per application are simulator limits. Tags apply to applications, indexes and retrievers by ARN (arn:aws:qbusiness:region:account:application/id, application/id/index/id and application/id/retriever/id). clientToken replays the original resource for identical input. ResourceNotFoundException from the document and search operations carries resourceId and resourceType, and every ValidationException carries reason FIELD_VALIDATION_FAILED.",
    "name": "Amazon Q Business"
   }
  ],

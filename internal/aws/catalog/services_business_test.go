@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -175,7 +176,7 @@ func TestQBusinessLifecycleOfEveryResource(t *testing.T) {
 		t.Fatalf("replay %v", replay.body)
 	}
 	got := call("GET", "/applications/"+appID, nil)
-	if got.body["status"] != "CREATING" || got.body["identityType"] != "ANONYMOUS" || got.body["description"] != "d" {
+	if got.body["status"] != "ACTIVE" || got.body["identityType"] != "ANONYMOUS" || got.body["description"] != "d" {
 		t.Fatalf("get %v", got.body)
 	}
 	expect(t, call("PUT", "/applications/"+appID, map[string]any{"displayName": "app2", "autoSubscriptionConfiguration": map[string]any{"autoSubscribe": "DISABLED"}}), 200, "")
@@ -189,7 +190,7 @@ func TestQBusinessLifecycleOfEveryResource(t *testing.T) {
 	expect(t, index, 200, "")
 	indexID := str(index.body["indexId"])
 	gotIndex := call("GET", "/applications/"+appID+"/indices/"+indexID, nil)
-	if gotIndex.body["type"] != "ENTERPRISE" || gotIndex.body["status"] != "CREATING" || gotIndex.body["indexArn"] != appARN+"/index/"+indexID || gotIndex.body["indexStatistics"] != nil {
+	if gotIndex.body["type"] != "ENTERPRISE" || gotIndex.body["status"] != "ACTIVE" || gotIndex.body["indexArn"] != appARN+"/index/"+indexID {
 		t.Fatalf("index %v", gotIndex.body)
 	}
 	expect(t, call("PUT", "/applications/"+appID+"/indices/"+indexID, map[string]any{"displayName": "idx2", "description": "x"}), 200, "")
@@ -218,7 +219,7 @@ func TestQBusinessLifecycleOfEveryResource(t *testing.T) {
 	expect(t, call("DELETE", "/v1/tags/"+bizEscapeARN(appARN)+"?tagKeys=k", nil), 200, "")
 	expect(t, call("GET", "/v1/tags/"+bizEscapeARN(appARN+"x"), nil), 404, "ResourceNotFoundException")
 
-	for _, path := range []string{"/applications/" + appID + "/chatresponseconfigurations", "/applications/" + appID + "/chatcontrols", "/applications/" + appID + "/dataaccessors", "/applications/" + appID + "/plugins", "/applications/" + appID + "/indices/" + indexID + "/datasources"} {
+	for _, path := range []string{"/applications/" + appID + "/chatresponseconfigurations", "/applications/" + appID + "/chatcontrols", "/applications/" + appID + "/dataaccessors", "/applications/" + appID + "/plugins", "/applications/" + appID + "/indices/" + indexID + "/datasources", "/applications/" + appID + "/conversations"} {
 		expect(t, call("GET", path, nil), 501, "UnknownOperationException")
 	}
 	expect(t, call("DELETE", "/applications/"+appID+"/retrievers/"+retrieverID, nil), 200, "")
@@ -311,7 +312,7 @@ func TestConnectLifecycleOfEveryResource(t *testing.T) {
 	}
 	expect(t, call("PUT", "/instance", map[string]any{"IdentityManagementType": "CONNECT_MANAGED", "InstanceAlias": "fixture-center", "InboundCallsEnabled": true, "OutboundCallsEnabled": true}), 400, "")
 	described := call("GET", "/instance/"+instanceID, nil).body["Instance"].(map[string]any)
-	if described["InstanceStatus"] != "CREATION_IN_PROGRESS" || described["InstanceAccessUrl"] != nil || described["ServiceRole"] != nil || described["InstanceAlias"] != "fixture-center" {
+	if described["InstanceStatus"] != "ACTIVE" || described["InstanceAccessUrl"] != nil || described["ServiceRole"] != nil || described["InstanceAlias"] != "fixture-center" {
 		t.Fatalf("instance %v", described)
 	}
 	listed := items(t, call("GET", "/instance", nil), "InstanceSummaryList")
@@ -541,6 +542,13 @@ func TestWorkMailCheckHooksApplyDocumentedRules(t *testing.T) {
 		ok    bool
 	}{
 		{"alias only", workMailOrganization, map[string]any{"Alias": "acme"}, true},
+		{"hyphenated alias", workMailOrganization, map[string]any{"Alias": "Acme-2-mail"}, true},
+		{"directory-like alias", workMailOrganization, map[string]any{"Alias": "d-abc"}, false},
+		{"underscore alias", workMailOrganization, map[string]any{"Alias": "a_b"}, false},
+		{"double hyphen alias", workMailOrganization, map[string]any{"Alias": "a--b"}, false},
+		{"trailing hyphen alias", workMailOrganization, map[string]any{"Alias": "ab-"}, false},
+		{"leading hyphen alias", workMailOrganization, map[string]any{"Alias": "-ab"}, false},
+		{"dotted alias", workMailOrganization, map[string]any{"Alias": "a.b"}, false},
 		{"directory", workMailOrganization, map[string]any{"DirectoryId": "d-0123456789"}, false},
 		{"domains", workMailOrganization, map[string]any{"Domains": []any{}}, false},
 		{"key", workMailOrganization, map[string]any{"KmsKeyArn": "arn"}, false},
@@ -572,6 +580,12 @@ func TestWorkMailLifecycleOfEveryResource(t *testing.T) {
 	call := func(op string, input map[string]any) reply { return h.json1("workmail", op, input) }
 
 	expect(t, call("CreateOrganization", map[string]any{"Alias": "acme", "DirectoryId": "d-0123456789"}), 400, "InvalidParameterException")
+	for _, alias := range []string{"d-abc", "a_b", "a--b"} {
+		expect(t, call("CreateOrganization", map[string]any{"Alias": alias}), 400, "InvalidParameterException")
+	}
+	if list := items(t, call("ListOrganizations", map[string]any{}), "OrganizationSummaries"); len(list) != 0 {
+		t.Fatalf("refused aliases created organizations: %v", list)
+	}
 	created := call("CreateOrganization", map[string]any{"Alias": "acme", "ClientToken": "t-1", "EnableInteroperability": true})
 	expect(t, created, 200, "")
 	org := str(created.body["OrganizationId"])
@@ -583,7 +597,8 @@ func TestWorkMailLifecycleOfEveryResource(t *testing.T) {
 	}
 	expect(t, call("CreateOrganization", map[string]any{"Alias": "acme"}), 400, "")
 	described := call("DescribeOrganization", map[string]any{"OrganizationId": org})
-	if described.body["State"] != "Creating" || described.body["InteroperabilityEnabled"] != true || described.body["DefaultMailDomain"] != nil || described.body["DirectoryId"] != nil ||
+	if described.body["State"] != "Active" || described.body["InteroperabilityEnabled"] != true || described.body["DefaultMailDomain"] != "acme.awsapps.com" || described.body["DirectoryId"] != nil ||
+		fmt.Sprint(described.body["CompletedDate"]) != fmt.Sprint(h.now.Unix()) ||
 		described.body["ARN"] != "arn:aws:workmail:us-east-1:000000000000:organization/"+org {
 		t.Fatalf("organization %v", described.body)
 	}
@@ -644,7 +659,7 @@ func TestWorkMailLifecycleOfEveryResource(t *testing.T) {
 	expect(t, call("UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": []any{"k"}}), 200, "")
 	expect(t, call("TagResource", map[string]any{"ResourceARN": arn + "/impersonation-role/" + roleID, "Tags": []any{}}), 400, "InvalidParameterException")
 
-	for _, op := range []string{"CreateUser", "CreateGroup", "CreateResource", "ResetPassword", "RegisterToWorkMail", "StartMailboxExportJob"} {
+	for _, op := range []string{"CreateGroup", "CreateResource", "ResetPassword", "StartMailboxExportJob", "CreateAlias", "ListMailDomains", "ListGroups"} {
 		expect(t, call(op, map[string]any{}), 501, "UnknownOperationException")
 	}
 	expect(t, call("DeleteAccessControlRule", map[string]any{"OrganizationId": org, "Name": "office"}), 200, "")
