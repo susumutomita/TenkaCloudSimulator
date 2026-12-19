@@ -247,6 +247,10 @@ def run_group(fixtures, owner_flags=()):
                 saved, called = {}, set()
                 if model in ("timestream-write", "timestream-query", "backup"):
                     saved["sample_millis"] = str(time.time_ns() // 1_000_000)
+                if model == "iotsitewise":
+                    # Timestamps inside the documented ingestion window, and one outside it.
+                    now = int(time.time())
+                    saved.update(now_seconds=now - 120, next_seconds=now - 60, stale_seconds=now - 8 * 24 * 3600)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".
@@ -322,6 +326,15 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'servicecatalog':
                     from servicecatalog_provision import stage_template
                     saved.update(stage_template(a))
+                if model == 'medical-imaging':
+                    # Buckets, role and synthetic DICOM objects built per run.
+                    from healthimaging_import import fixture_values as imaging_values
+                    saved.update(imaging_values(a))
+                if model == 'm2':
+                    # Runtime environments need a VPC, subnets and a security group in native EC2.
+                    from m2_environments import network
+                    net = network(a)
+                    saved.update(m2_vpc=net['vpc'], m2_subnet_a=net['subnets'][0], m2_subnet_b=net['subnets'][1], m2_group=net['group'])
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

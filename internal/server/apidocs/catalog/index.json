@@ -716,7 +716,7 @@
  {
   "model": "iotsitewise",
   "official": 104,
-  "operations": 10,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "AWS IoT SiteWise"
  },
@@ -737,7 +737,7 @@
  {
   "model": "ivs",
   "official": 35,
-  "operations": 9,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "Amazon Interactive Video Service"
  },
@@ -849,7 +849,7 @@
  {
   "model": "m2",
   "official": 37,
-  "operations": 8,
+  "operations": 14,
   "protocol": "rest-json",
   "title": "AWS Mainframe Modernization"
  },
@@ -891,7 +891,7 @@
  {
   "model": "medialive",
   "official": 123,
-  "operations": 23,
+  "operations": 31,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaLive"
  },
@@ -926,7 +926,7 @@
  {
   "model": "medical-imaging",
   "official": 18,
-  "operations": 7,
+  "operations": 16,
   "protocol": "rest-json",
   "title": "AWS HealthImaging"
  },
@@ -1003,7 +1003,7 @@
  {
   "model": "omics",
   "official": 96,
-  "operations": 22,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS HealthOmics"
  },
@@ -1419,6 +1419,13 @@
   "operations": 21,
   "protocol": "json",
   "title": "Amazon WorkSpaces"
+ },
+ {
+  "model": "workspaces-instances",
+  "official": 13,
+  "operations": 12,
+  "protocol": "json",
+  "title": "Amazon WorkSpaces Instances (WorkSpaces Core Managed Instances)"
  },
  {
   "model": "workspaces-thin-client",
