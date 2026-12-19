@@ -3076,6 +3076,7 @@ class FormalGateTests(unittest.TestCase):
             'MediaConnectFlows',
             'MediaPackageOrigins',
             'WorkspacesInstancesLifecycle',
+            'IVSChannelStreamKeys',
         })
 
         for model in registry['models']:

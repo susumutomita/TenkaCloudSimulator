@@ -42953,6 +42953,82 @@
       ],
       "format": "esm"
     },
+    "src/ivs-channels.mjs": {
+      "bytes": 4433,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/ivs-channels.jsx": {
+      "bytes": 8173,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/ivs-channels.mjs",
+          "kind": "import-statement",
+          "original": "./ivs-channels.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/xray-traces.mjs": {
       "bytes": 5006,
       "imports": [],
@@ -49477,7 +49553,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 121270,
+      "bytes": 121571,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49953,6 +50029,16 @@
           "path": "src/ecs-workloads.mjs",
           "kind": "import-statement",
           "original": "./ecs-workloads.mjs"
+        },
+        {
+          "path": "src/ivs-channels.jsx",
+          "kind": "import-statement",
+          "original": "./ivs-channels.jsx"
+        },
+        {
+          "path": "src/ivs-channels.mjs",
+          "kind": "import-statement",
+          "original": "./ivs-channels.mjs"
         },
         {
           "path": "src/apprunner-services.mjs",
@@ -55227,10 +55313,10 @@
           "bytesInOutput": 8489
         },
         "src/ec2-vpc-dns-settings.jsx": {
-          "bytesInOutput": 9368
+          "bytesInOutput": 9370
         },
         "src/ec2-vpc-dns-attributes.mjs": {
-          "bytesInOutput": 4162
+          "bytesInOutput": 4166
         },
         "src/ec2-vpc-resource-map.jsx": {
           "bytesInOutput": 8281
@@ -55809,7 +55895,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 78034
+          "bytesInOutput": 78181
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -56248,6 +56334,12 @@
         },
         "src/ecs-workloads.mjs": {
           "bytesInOutput": 3727
+        },
+        "src/ivs-channels.jsx": {
+          "bytesInOutput": 6007
+        },
+        "src/ivs-channels.mjs": {
+          "bytesInOutput": 2388
         },
         "src/xray-traces.jsx": {
           "bytesInOutput": 6084
@@ -56889,7 +56981,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4865804
+      "bytes": 4874352
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

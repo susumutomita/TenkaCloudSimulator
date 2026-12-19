@@ -58,6 +58,8 @@ Amazon ECS のタスクとサービスは、既存のクラスターとタスク
 
 Amazon WorkSpaces Applications は、Elastic フリート、スタック、その関連付け、ユーザープールとスタックの割り当てをチームごとの SQLite にリージョン別に保存する。イメージもストリーミングインスタンスもないため、イメージを使うフリートは拒否し、フリートは常に STOPPED のまま（StartFleet と StopFleet は 501）、DescribeSessions は常に空を返す。メールを送らないため、ユーザーの作成は MessageAction SUPPRESS だけを受け付ける。[操作と制限](../aws-workspaces-applications.md)
 
+Amazon IVS のチャネルとストリームキーは、チームごとの SQLite の `aws_catalog_resources` に保存する。CreateChannel はチャネルとストリームキー 1 本を同じトランザクションで作成し、キーは 1 チャネル 1 本（公式クォータ）に制限する。参照中の録画設定や再生制限ポリシーの削除は ConflictException で拒否する。インジェスト・トランスコード・再生のサーバーを持たないため、ライブ配信は一度も発生しない。GetStream・StopStream・PutMetadata は ChannelNotBroadcasting を返し、インジェストエンドポイントと再生 URL は返さない。[チャネル・キーと制限](../aws-ivs.md)
+
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
 
 AWS Entity Resolution は、ワークフロー作成・更新とジョブ開始時にロールへの `iam:PassRole` を検証する。スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。マッチングジョブ（`StartMatchingJob`）は、ワークフローのロールでローカル S3 から入力ソースの CSV 形式の Glue テーブルを読み込み、ワークフローの全レコードを再グループ化して、出力パスの下に CSV の結果を 1 つ書き込む。ジョブは呼び出しが戻る前に SUCCEEDED または FAILED になり、失敗時はレコードと S3 を元に戻す。`GetMatchId` はレコードを保存せずにマッチ ID を返し、`BatchDeleteUniqueId` はレコードを削除して残りを再グループ化する。ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)

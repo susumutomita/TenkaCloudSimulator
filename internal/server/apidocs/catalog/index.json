@@ -737,7 +737,7 @@
  {
   "model": "ivs",
   "official": 35,
-  "operations": 9,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "Amazon Interactive Video Service"
  },

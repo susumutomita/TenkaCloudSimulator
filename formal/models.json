@@ -72957,6 +72957,142 @@
           "expect_invariant": "RefusedFrame"
         }
       ]
+    },
+    {
+      "id": "IVSChannelStreamKeys",
+      "model": "formal/IVSChannelStreamKeys.tla",
+      "config": "formal/IVSChannelStreamKeys.cfg",
+      "bounds": "Two channels, three stream keys, one key per channel, one recording configuration, allow and deny decisions, DeleteChannel split into authorization and commit, and the stream operations.",
+      "properties": [
+        "TypeOK",
+        "KeysBelongToChannels",
+        "OneKeyPerChannel",
+        "ReferencedRecordingExists",
+        "RefusalChangesNothing",
+        "OnlyAuthorizedKeysDeleted",
+        "NeverLive"
+      ],
+      "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/ivs_channels.go",
+        "internal/aws/catalog/ivs_channels_test.go",
+        "internal/aws/catalog/ivs_channels_faults_test.go",
+        "internal/aws/catalog/services_media2.go",
+        "internal/aws/catalog/services_media2_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/ivs.json",
+        "test/e2e/catalog_fixtures/ivs.json",
+        "test/e2e/ivs_channels.py",
+        "tools/console/src/ivs-channels.jsx",
+        "tools/console/src/ivs-channels.mjs",
+        "tools/console/test/ivs-channels.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "KeyForUnknownChannel",
+          "edits": [
+            {
+              "old": "key' = IF ok THEN [key EXCEPT ![k] = c] ELSE key\n     /\\ uses'",
+              "new": "key' = IF ok THEN [key EXCEPT ![k] = \"other\"] ELSE key\n     /\\ uses'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "KeepKeysOfDeletedChannel",
+          "edits": [
+            {
+              "old": "IF key[k] = c THEN NoChannel ELSE key[k]",
+              "new": "IF FALSE THEN NoChannel ELSE key[k]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeysBelongToChannels"
+        },
+        {
+          "id": "IgnoreKeyQuota",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Cardinality(KeysOf(c)) < MaxKeys",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneKeyPerChannel"
+        },
+        {
+          "id": "DeleteReferencedRecording",
+          "edits": [
+            {
+              "old": "ok == \\A c \\in Channels : ~uses[c]",
+              "new": "ok == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencedRecordingExists"
+        },
+        {
+          "id": "NameMissingRecording",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ (rec \\/ ~withRec)",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencedRecordingExists"
+        },
+        {
+          "id": "CreateChannelDespiteDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ (rec \\/ ~withRec)",
+              "new": "ok == TRUE /\\ (rec \\/ ~withRec)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "CreateKeyDespiteDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Cardinality(KeysOf(c)) < MaxKeys",
+              "new": "ok == TRUE /\\ Cardinality(KeysOf(c)) < MaxKeys",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "DeleteReplacedKey",
+          "edits": [
+            {
+              "old": "ok == KeysOf(c) \\subseteq authorized[c]",
+              "new": "ok == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyAuthorizedKeysDeleted"
+        },
+        {
+          "id": "ReportLiveStream",
+          "edits": [
+            {
+              "old": "StreamOperation == /\\ live' = FALSE",
+              "new": "StreamOperation == /\\ live' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverLive"
+        }
+      ]
     }
   ]
 }
