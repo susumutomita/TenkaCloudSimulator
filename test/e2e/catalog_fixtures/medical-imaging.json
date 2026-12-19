@@ -1,24 +1,39 @@
 {
  "client": "medical-imaging",
+ "inject_host_prefix": false,
  "steps": [
   {"op": "create_datastore", "args": {"datastoreName": "fixture-scans", "tags": {"team": "a"}, "kmsKeyArn": "arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab", "losslessStorageFormat": "HTJ2K"}, "save": {"store": "datastoreId"}, "expect": {"datastoreStatus": "CREATING"}},
-  {"op": "get_datastore", "args": {"datastoreId": "${store}"}, "save": {"arn": "datastoreProperties.datastoreArn"}, "expect": {"datastoreProperties.datastoreName": "fixture-scans", "datastoreProperties.datastoreStatus": "CREATING", "datastoreProperties.losslessStorageFormat": "HTJ2K"}},
+  {"op": "get_datastore", "args": {"datastoreId": "${store}"}, "until": {"datastoreProperties.datastoreStatus": "ACTIVE"}, "save": {"arn": "datastoreProperties.datastoreArn"}, "expect": {"datastoreProperties.datastoreName": "fixture-scans", "datastoreProperties.losslessStorageFormat": "HTJ2K"}},
   {"op": "list_datastores", "args": {}, "expect": {"datastoreSummaries#count": 1, "datastoreSummaries[0].datastoreId": "${store}"}},
-  {"op": "list_datastores", "args": {"datastoreStatus": "ACTIVE"}, "expect": {"datastoreSummaries#count": 0}},
+  {"op": "list_datastores", "args": {"datastoreStatus": "CREATING"}, "expect": {"datastoreSummaries#count": 0}},
   {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"stage": "dev"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "start_dicom_import_job", "args": {"datastoreId": "${store}", "jobName": "fixture-import", "clientToken": "fixture-import-1", "dataAccessRoleArn": "${role}", "inputS3Uri": "${input}", "outputS3Uri": "${output}"}, "save": {"job": "jobId"}, "expect": {"jobStatus": "SUBMITTED", "datastoreId": "${store}"}},
+  {"op": "get_dicom_import_job", "args": {"datastoreId": "${store}", "jobId": "${job}"}, "expect": {"jobProperties.jobStatus": "COMPLETED", "jobProperties.jobName": "fixture-import", "jobProperties.dataAccessRoleArn": "${role}"}},
+  {"op": "list_dicom_import_jobs", "args": {"datastoreId": "${store}", "jobStatus": "COMPLETED"}, "expect": {"jobSummaries#count": 1, "jobSummaries[0].jobId": "${job}"}},
+  {"op": "search_image_sets", "args": {"datastoreId": "${store}"}, "save": {"set": "imageSetsMetadataSummaries[0].imageSetId"}, "expect": {"imageSetsMetadataSummaries#count": 1, "imageSetsMetadataSummaries[0].version": 1, "imageSetsMetadataSummaries[0].isPrimary": true}},
+  {"op": "get_image_set", "args": {"datastoreId": "${store}", "imageSetId": "${set}"}, "expect": {"versionId": "1", "imageSetState": "ACTIVE", "imageSetWorkflowStatus": "IMPORTED"}},
+  {"op": "get_image_set_metadata", "args": {"datastoreId": "${store}", "imageSetId": "${set}"}, "expect": {"contentType": "application/json", "contentEncoding": "gzip"}},
+  {"op": "update_image_set_metadata", "args": {"datastoreId": "${store}", "imageSetId": "${set}", "latestVersionId": "1", "updateImageSetMetadataUpdates": {"DICOMUpdates": {"updatableAttributes": "{\"SchemaVersion\":1.1,\"Patient\":{\"DICOM\":{\"PatientName\":\"Fixture^Updated\"}}}"}}}, "expect": {"latestVersionId": "2", "imageSetState": "LOCKED", "imageSetWorkflowStatus": "UPDATING"}},
+  {"op": "update_image_set_metadata", "args": {"datastoreId": "${store}", "imageSetId": "${set}", "latestVersionId": "1", "updateImageSetMetadataUpdates": {"revertToVersionId": "1"}}, "error": "ConflictException", "status": 409},
+  {"op": "list_image_set_versions", "args": {"datastoreId": "${store}", "imageSetId": "${set}"}, "expect": {"imageSetPropertiesList#count": 2}},
+  {"op": "get_image_frame", "args": {"datastoreId": "${store}", "imageSetId": "${set}", "imageFrameInformation": {"imageFrameId": "abcdefghijklmnopqrstuvwxyz012345"}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "delete_datastore", "args": {"datastoreId": "${store}"}, "error": "ConflictException", "status": 409},
   {"op": "get_datastore", "args": {"datastoreId": "abcdefghijklmnopqrstuvwxyz012345"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "create_datastore", "args": {"datastoreName": "bad name!"}, "error": "ValidationException", "status": 400},
-  {"op": "list_dicom_import_jobs", "args": {"datastoreId": "${store}"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "create_datastore", "args": {"datastoreName": "bad name!"}, "error": "ValidationException", "status": 400}
  ],
  "isolation": [
   {"op": "list_datastores", "args": {}, "expect": {"datastoreSummaries#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_datastore", "args": {"datastoreId": "${store}"}, "expect": {"datastoreProperties.datastoreArn": "${arn}", "datastoreProperties.datastoreName": "fixture-scans"}}
+  {"op": "get_datastore", "args": {"datastoreId": "${store}"}, "expect": {"datastoreProperties.datastoreArn": "${arn}", "datastoreProperties.datastoreStatus": "ACTIVE"}},
+  {"op": "get_dicom_import_job", "args": {"datastoreId": "${store}", "jobId": "${job}"}, "expect": {"jobProperties.jobStatus": "COMPLETED"}},
+  {"op": "get_image_set", "args": {"datastoreId": "${store}", "imageSetId": "${set}", "versionId": "2"}, "expect": {"versionId": "2", "imageSetWorkflowStatus": "UPDATED"}}
  ],
  "cleanup": [
+  {"op": "delete_image_set", "args": {"datastoreId": "${store}", "imageSetId": "${set}"}, "expect": {"imageSetState": "LOCKED", "imageSetWorkflowStatus": "DELETING"}},
+  {"op": "get_image_set", "args": {"datastoreId": "${store}", "imageSetId": "${set}"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "delete_datastore", "args": {"datastoreId": "${store}"}, "expect": {"datastoreStatus": "DELETING"}},
   {"op": "list_datastores", "args": {}, "expect": {"datastoreSummaries#count": 0}}
  ]
