@@ -37,8 +37,57 @@ must be rebuilt.
 This package does not start a listener or change the ordinary simulator
 runtime on import.
 
+For the opt-in interactive sign-in and read-only tenant settings, see
+[manual sign-in and SAML settings](local-saml-setup.md#repeat-a-manual-sign-in).
+The one-use limits below describe the default fixture.
+
 To try the integrated one-command sample (including the Cognito SP and
 sample application), see [local SSO startup](local-sso.md).
+
+## Run with an existing service provider
+
+First obtain the entity ID, assertion consumer service (ACS) URL and
+public signing certificate from the local SP. The certificate is a single
+base64-encoded DER X.509 certificate. Do not supply a key or PEM bundle.
+
+```sh
+parent=$(mktemp -d)
+tenkacloud-simulator entra-saml \
+  --fixture-dir "$parent/idp" \
+  --entity-id "$SP_ENTITY_ID" \
+  --acs-url "$SP_ACS_URL" \
+  --signing-certificate "$SP_PUBLIC_CERTIFICATE"
+```
+
+Use an absolute parent path with permissions 0700. The child directory
+must be new. The process prints one JSON record with `entraMetadataUrl`,
+`signInUrl`, the generated `subject` (persistent NameID) and synthetic
+`email`. Install the IdP metadata at the SP using the published metadata
+URL and the temporary `$parent/idp/local-ca.pem`. Make any user assignment
+in the SP explicitly. Open the SP in an isolated test browser and start a
+signed SAML request there. The sign-in URL alone cannot start a login.
+Enter the single-use code from `$parent/idp/login-code` at the IdP.
+
+The command serves only the IdP and does not contact the SP. It stops
+after ten minutes or on interrupt and removes its two temporary files
+and the child directory. It does not provide single logout. Remove any
+registration you made in the SP when the test ends.
+
+### Publish metadata before the service provider exists
+
+Run `tenkacloud-simulator entra-saml --fixture-dir "$parent/idp" --wait-for-sp`.
+The command emits the same registration record and serves metadata. All
+sign-ins are refused until the operator binds one SP. Publish a new private
+file at `$parent/idp.sp.json` by atomic rename in the private parent.
+Set `EntityID`, `ACS`, `LogoutACS` and `SigningCertificateDER` to the SP
+entity ID, distinct HTTPS loopback response URLs on one origin, and
+base64 DER public certificate. The operator retains ownership of the file.
+Stale files are refused. A second JSON record confirms registration.
+
+This mode lasts up to eight hours. The signing pin and directory stay
+unchanged across enrollment. Open the SP first and read the new private
+login code only after the interactive sign-in form appears. Each sign-in
+still requires a valid signed request. The binding cannot be replaced.
 
 ## Wire contract
 
