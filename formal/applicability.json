@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "8ace5ac94eae9a57e71204497e06144a6f583793",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "61d6b602eefeab2f238af8a737096d711ab6ddd915cc19811ca258de77009050",
+      "sha256": "11e26053ba5063c93ebdd906c5b31a3323c8fd34cc626739c5c0b530fabe6526",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Outposts inventory panel unit test to the existing native catalog service panels step; no step is added and nothing else changes (#108).",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "1fb6ce514c8edb3ca189c219ad8d288651e8506fe62a892e865c47b70af65837",
+      "sha256": "199e8b289ff4107d86ffecda37091b05e812d71c7a42fc1bfeabcaa00f2ea324",
       "disposition": "documentation",
       "reason": "The AWS Outposts line now names the empty asset and asset-instance inventory and the operations that stay refused (#108).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "01000f6107dce87d0fa60d57d8ae1396257b8890bdb0bd7115052fe6856583f0",
+      "sha256": "15942c929694181d40826ab3649049569aee141e4260ac2970caedb43849f061",
       "disposition": "documentation",
       "reason": "Regenerated service table: the two inventory operations are bound and the Outposts Bounds changed (#108).",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "d0abeb83899376d9ff7ea50cc1407cb7e8c80cf4216be392f56f4ca6c9e94b80",
+      "sha256": "9347a401eb3a0747e0435e0f9b861b44fff96d554a96cc67240b77fdca4167ed",
       "disposition": "documentation",
       "reason": "One Japanese sentence on the Outposts inventory reads and the refused catalog, orders and capacity tasks (#108).",
       "models": []
@@ -85,7 +85,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "6e337259e797df69b3f70be5d63955c60be88ade1a2e821853e0eb3ffa648573",
+      "sha256": "a48322fee7878814033096d8b07a20eb0c732138d0f0f6878b9f96362fafd87d",
       "disposition": "formal-infrastructure",
       "reason": "Adds the inventory properties, four mutants and the new source paths to the OutpostsSiteInventory entry; other entries are unchanged (#108).",
       "models": []
@@ -134,7 +134,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "8062d79e5ec92500c8652d06d4acc0a71f814805cd9200b2b8d9879275468417",
+      "sha256": "cf8980096bba7a2587e5c4e38c7a9b1fe621b141b0386c22bcc3c4546fafa638",
       "disposition": "modeled",
       "reason": "Requires X-Simulator-Service with the default outposts in the Outposts reference, so an unsigned Scalar request is routed to Outposts and not to S3. (#108)",
       "models": [
@@ -345,7 +345,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "cd8552cfe9535d7b3d067a70f3e5ecd694087daeefb889090432d8f0fa783e54",
+      "sha256": "477a53d1b5094e789cac7046b9fa28d9c57d8426006e7251c2e1ff83b00af7f4",
       "disposition": "modeled",
       "reason": "Regenerated: binds ListAssets and ListAssetInstances for outposts. (#108)",
       "models": [
@@ -1240,7 +1240,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute3.go",
-      "sha256": "b2bf581da9eb06737d83deb56107b2eae949f2e07011d8a44eb7ba0152283451",
+      "sha256": "f62c52874eb0b0bc83d0d69e6fac5c3172e1505f2a97d5e166fca0b287fac5a2",
       "disposition": "modeled",
       "reason": "Binds the two inventory operations and states in Bounds what they return and what stays refused. (#108)",
       "models": [
@@ -1332,7 +1332,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "4ecd5f243c87e9173f8a5bbdbc3ccdb27b85f9070274029e0dab4475fb7d8235",
+      "sha256": "9e16941e89a95b05db4a37f165e06463ac3b76d1a8d66c334a7373c24134c0a9",
       "disposition": "modeled",
       "reason": "Regenerated reference index: the Outposts entry lists the two inventory operations. (#108)",
       "models": [
@@ -1600,7 +1600,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "cbd5d221b00a3032b6a1705662e4c3467e9ce692d6adc1a80e00ba2c529aac5c",
+      "sha256": "0e4201d344a386f9d2c5d74cd9575f9001c94c05ab9fbf913814c823917be4aa",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Outpost inventory panel. (#108)",
       "models": [
@@ -3055,7 +3055,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "93561513ad3c11469d79b76c733657ebbd93358a77f6b09e3986c6fdad44158d",
+      "sha256": "280a1b41990f009807caee38bfbef60bbf7ae2b46f42c98976281a462cc683df",
       "disposition": "formal-infrastructure",
       "reason": "Adds the OutpostsSiteInventory inventory invariants, mutants and source paths to the gate sets; other models are unchanged (#108).",
       "models": []
@@ -3131,7 +3131,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "6e054e0122fbe4ae475d701569b4a58f20bd171d357577778a75800e38c5d211",
+      "sha256": "bd01ede86677cdbaa4bc2327e42d0244fb1541e99dfbac23fb6bb7066b37fc6a",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests for the new panel. (#108)",
       "models": [
@@ -3857,7 +3857,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e9d0169efd35281a91e0afbe9cc4d0d859637f15ff6f0ec98964d632a1a182a5",
+      "sha256": "eb3ab07673ad17c17d5171f13e46866238086d5bc4ed26972b6070bec19fb08e",
       "disposition": "modeled",
       "reason": "Rebuilt bundle inputs for the new panel. (#108)",
       "models": [
@@ -4583,7 +4583,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d778f2e60010baaf08775e116045008b68ea02707c0717c356f4e9b2bfa22998",
+      "sha256": "a3eb6030482c3f76be250f5e731446c8f6da24855a22ed52f1cdf00383a2685f",
       "disposition": "modeled",
       "reason": "Registers the Outpost inventory panel when both inventory operations are served. (#108)",
       "models": [
@@ -5464,7 +5464,7 @@
     },
     {
       "path": "tools/console/tests/fixtures/catalog-descriptors.json",
-      "sha256": "0f2503b8ed2568dfe95d5b4350ce7c01589dd57d5d440b9d18b3e4a70b9590f7",
+      "sha256": "3bc594be1a19c9c77ea6dc1228c3994e22cb7109a2834951fb9cd5000ac38a5d",
       "disposition": "modeled",
       "reason": "Regenerated descriptors: the Outposts operation list includes the two inventory reads. (#108)",
       "models": [
