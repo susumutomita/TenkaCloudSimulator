@@ -40466,6 +40466,72 @@
       ],
       "format": "esm"
     },
+    "src/dms-replication.mjs": {
+      "bytes": 6705,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/dms-replication.jsx": {
+      "bytes": 12383,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/dms-replication.mjs",
+          "kind": "import-statement",
+          "original": "./dms-replication.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2906,
       "imports": [],
@@ -46159,7 +46225,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 107170,
+      "bytes": 107482,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46400,6 +46466,16 @@
           "path": "src/security-lake.mjs",
           "kind": "import-statement",
           "original": "./security-lake.mjs"
+        },
+        {
+          "path": "src/dms-replication.jsx",
+          "kind": "import-statement",
+          "original": "./dms-replication.jsx"
+        },
+        {
+          "path": "src/dms-replication.mjs",
+          "kind": "import-statement",
+          "original": "./dms-replication.mjs"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -50512,7 +50588,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62788
+          "bytesInOutput": 62789
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -52000,22 +52076,22 @@
           "bytesInOutput": 0
         },
         "src/azure-console-shell.jsx": {
-          "bytesInOutput": 553
+          "bytesInOutput": 554
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 23490
+          "bytesInOutput": 23493
         },
         "src/azure-arm-nsg-rules.jsx": {
-          "bytesInOutput": 2959
+          "bytesInOutput": 2960
         },
         "src/azure-arm-nsg-rules.mjs": {
-          "bytesInOutput": 1845
+          "bytesInOutput": 1847
         },
         "src/azure-arm-key-vault-network.jsx": {
           "bytesInOutput": 1800
         },
         "src/azure-arm-key-vault-network.mjs": {
-          "bytesInOutput": 742
+          "bytesInOutput": 744
         },
         "src/azure-arm-cosmos-regions.jsx": {
           "bytesInOutput": 2014
@@ -52141,7 +52217,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 70348
+          "bytesInOutput": 70495
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -52370,6 +52446,12 @@
         },
         "src/security-lake.mjs": {
           "bytesInOutput": 3621
+        },
+        "src/dms-replication.jsx": {
+          "bytesInOutput": 8866
+        },
+        "src/dms-replication.mjs": {
+          "bytesInOutput": 3609
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3606
@@ -52951,7 +53033,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4379866
+      "bytes": 4392498
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

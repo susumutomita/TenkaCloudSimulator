@@ -3033,6 +3033,7 @@ class FormalGateTests(unittest.TestCase):
             'FISExperimentFault',
             'ComprehendClassification',
             'SecurityLakeSubscribers',
+            'DMSFullLoadCheckpoint',
         })
 
         for model in registry['models']:

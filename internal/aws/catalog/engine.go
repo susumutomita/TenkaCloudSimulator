@@ -155,6 +155,9 @@ type Config struct {
 	// training and analysis with the request's data access role, inside the
 	// caller's transaction. Refusals are *ComprehendS3Error.
 	ComprehendS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// DMS is the trusted native IAM and S3 composition that runs a Database
+	// Migration Service full load between two local S3 endpoints.
+	DMS *DMSBridge
 }
 
 // binding joins one reviewed specification with its official model.
@@ -684,6 +687,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 					return nil, fmt.Errorf("DevOps Guru insights file names Region %s, which the simulator does not serve", region)
 				}
 			}
+		}
+	}
+	if seen["dms"] {
+		if _, err := db.Exec(dmsSchema); err != nil {
+			return nil, err
 		}
 	}
 	if seen["dsql"] {
