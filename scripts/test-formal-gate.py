@@ -3055,6 +3055,9 @@ class FormalGateTests(unittest.TestCase):
             'DeviceFarmDevicePools',
             'A2IHumanLoops',
             'RedshiftDataStatements',
+            'EKSClusterLifecycle',
+            'CloudWANPolicyAttachments',
+            'GameLiftAnywhereHosting',
             'AuroraClusterData',
         })
 

@@ -499,7 +499,7 @@
  {
   "model": "eks",
   "official": 64,
-  "operations": 7,
+  "operations": 20,
   "protocol": "rest-json",
   "title": "Amazon Elastic Kubernetes Service"
  },
@@ -604,7 +604,7 @@
  {
   "model": "gamelift",
   "official": 118,
-  "operations": 18,
+  "operations": 33,
   "protocol": "json",
   "title": "Amazon GameLift Servers"
  },
@@ -982,7 +982,7 @@
  {
   "model": "networkmanager",
   "official": 95,
-  "operations": 15,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "AWS Network Manager"
  },

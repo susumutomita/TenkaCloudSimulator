@@ -10237,6 +10237,51 @@ REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
     'tools/console/bundle-inputs.json',
 }
 
+# AWS Cloud WAN policy versions and VPC attachments: numbering, LIVE execution, edges in use and refusal frames.
+BASE_MODELS.add('CloudWANPolicyAttachments')
+BASE_INVARIANTS['CloudWANPolicyAttachments'] = {
+    'TypeOK',
+    'Numbering',
+    'DeletedStaysDeleted',
+    'LiveExecuted',
+    'ReadyNewerThanLive',
+    'EdgesInUse',
+    'AttachmentTransitions',
+    'FailedWriteFrame',
+}
+REQUIRED_MUTANTS['CloudWANPolicyAttachments'] = {
+    'UnknownOutcome',
+    'VersionOverQuota',
+    'ReuseVersionNumber',
+    'ExecuteAnyVersion',
+    'KeepOlderReady',
+    'DeleteLiveVersion',
+    'ExecuteDropsUsedEdge',
+    'AttachWithoutEdge',
+    'AcceptAnyAttachment',
+    'WriteWithoutPermission',
+}
+REQUIRED_SOURCE_SCOPES['CloudWANPolicyAttachments'] = {
+    'internal/aws/catalog/cloudwan.go',
+    'internal/aws/catalog/cloudwan_policy.go',
+    'internal/aws/catalog/cloudwan_test.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/networkmanager.json',
+    'internal/server/apidocs/catalog/networkmanager.json',
+    'test/e2e/catalog_fixtures/networkmanager.json',
+    'test/e2e/cloudwan_core_network.py',
+    'tools/console/src/cloud-wan.jsx',
+    'tools/console/src/cloud-wan.mjs',
+    'tools/console/test/cloud-wan.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('GuardDutyFindings')
 BASE_INVARIANTS['GuardDutyFindings'] = {
     'TypeOK',
@@ -13714,6 +13759,102 @@ REQUIRED_SOURCE_SCOPES['RedshiftDataStatements'] = {
     'tools/console/src/redshift-data.jsx',
     'tools/console/src/redshift-data.mjs',
     'tools/console/test/redshift-data.test.mjs',
+}
+
+
+# Amazon EKS clusters, managed node groups and access entries: lifecycle, guards, cascades, authorization and Region isolation.
+BASE_MODELS.add('EKSClusterLifecycle')
+BASE_INVARIANTS['EKSClusterLifecycle'] = {
+    'TypeOK',
+    'NodegroupNeedsActiveCluster',
+    'EntriesNeedAPIModeCluster',
+    'NoOrphanAssociation',
+    'AuthorizedWrites',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['EKSClusterLifecycle'] = {
+    'SkipCreateClusterAuthorization',
+    'SkipCreateNodegroupAuthorization',
+    'SkipCreateAccessEntryAuthorization',
+    'NodegroupOnCreatingCluster',
+    'DeleteClusterWithNodegroups',
+    'AccessEntryInConfigMapMode',
+    'KeepAccessEntriesOfDeletedCluster',
+    'KeepAssociationsOfDeletedEntry',
+    'AssociateWithoutEntry',
+    'CreateClusterInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['EKSClusterLifecycle'] = {
+    'internal/aws/catalog/eks.go',
+    'internal/aws/catalog/eks_cluster.go',
+    'internal/aws/catalog/eks_nodegroup.go',
+    'internal/aws/catalog/eks_access.go',
+    'internal/aws/catalog/eks_test.go',
+    'internal/aws/catalog/eks_nodegroup_test.go',
+    'internal/aws/catalog/eks_access_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/services_compute_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/models/eks.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/eks.json',
+    'test/e2e/eks_lifecycle.py',
+    'tools/console/src/eks-clusters.jsx',
+    'tools/console/src/eks-clusters.mjs',
+    'tools/console/test/eks-clusters.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/EKSClusterLifecycle.tla',
+    'formal/EKSClusterLifecycle.cfg',
+}
+BASE_MODELS.add('GameLiftAnywhereHosting')
+BASE_INVARIANTS['GameLiftAnywhereHosting'] = {
+    'TypeOK',
+    'NoOrphanComputes',
+    'FleetQuota',
+    'ComputeQuota',
+    'ReadableBuildsOnly',
+    'DeniedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['GameLiftAnywhereHosting'] = {
+    'SkipFleetQuota',
+    'SkipComputeQuota',
+    'KeepComputesOfDeletedFleet',
+    'RegisterWithoutFleet',
+    'StoreUnreadableBuild',
+    'SkipCreateFleetAuthorization',
+    'SkipRegisterAuthorization',
+    'SkipDeregisterAuthorization',
+    'SkipDeleteFleetAuthorization',
+    'SkipCreateBuildAuthorization',
+    'SkipDeleteBuildAuthorization',
+    'CreateFleetInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['GameLiftAnywhereHosting'] = {
+    'internal/aws/catalog/gamelift_hosting.go',
+    'internal/aws/catalog/gamelift_fleets.go',
+    'internal/aws/catalog/gamelift_hosting_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/models/gamelift.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/gamelift_s3.go',
+    'internal/aws/gamelift_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/gamelift.json',
+    'test/e2e/gamelift_hosting.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/gamelift-hosting.jsx',
+    'tools/console/src/gamelift-hosting.mjs',
+    'tools/console/test/gamelift-hosting.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
 }
 
 

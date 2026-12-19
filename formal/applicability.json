@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "43cc92863e941ff90b2fd4b10c4ac6fd6783b75d",
+  "base_sha": "73c7ff6dddc39aed077504a644e1b1995b7f6629",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5f35e71b343fe01434210b4c72fa83f0d504c23fdbb0e631f58f40a265ba6060",
+      "sha256": "d57da49cb274611049a5dd1fa679ccced70ace0c17deca188adbdf89e345af15",
       "disposition": "formal-infrastructure",
       "reason": "#122: Adds tools/console/test/aurora.test.mjs to the existing native catalog panel test step; no other workflow change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "09cf0c628a9463006037b6eaf18518113da5b34b2d5b62ddc651e2db8b8b608d",
+      "sha256": "3b3e4a88aa6018444bf5d02542c8c4e6e7fa64d799bfe7e5538c8888160ab1fd",
       "disposition": "documentation",
       "reason": "#122: Adds one bullet that points to the Amazon Aurora page.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "165329925bb9022a751fb5064430d1770b04f3e4d95f472bc4bb3dd6f500ee44",
+      "sha256": "2eea4cee7499802da14447838d5884d85349376844b7fb991474fad452920c38",
       "disposition": "documentation",
       "reason": "#122: Regenerated service table with the new rds Bounds and the rds-data service.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "3317b0861efdb717a6bcdcaef1189c3ee1415bb2ade060c767b40e205750f94c",
+      "sha256": "802df9cd359624b48d37c422ca9943422835d72c45d3c487e4f9dfdf6b7e2fb4",
       "disposition": "documentation",
       "reason": "#122: Adds one Japanese paragraph on Amazon Aurora and the RDS Data API SQL subset.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "06c831670af92036b1dbb7b5b5b562b5b8e8d9b98c659ab4bdc5be7e82177aed",
+      "sha256": "703fc41e09a53ad224ae8364c0f8de27a29447ff8b612db9f3ddb02e82220788",
       "disposition": "formal-infrastructure",
       "reason": "#122: Registers AuroraClusterData with its properties, limits, source_scope and mutants; no other model changes.",
       "models": []
@@ -255,7 +255,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "1184dc9e621914066567c9ba4ffdc5b409b71c90b202515b05ced965eb077cd9",
+      "sha256": "fc9d966b3924071390b536e8e344778006fb12bf9316dfacc2c92325884c6913",
       "disposition": "modeled",
       "reason": "#122: Shared file changed for Aurora: creates the SQL tables and adds the AuroraSecret configuration.",
       "models": [
@@ -1401,7 +1401,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "533d3efc5f4cd055a9a2a2ad52ad71b19b2a67e88ebd6e5237bed28cc60de24c",
+      "sha256": "07188303107becf78b98868703ae56db33c5adfa30eda0c8342dae77cc8e77db",
       "disposition": "modeled",
       "reason": "#122: Shared file changed for Aurora: regenerated selection with the snapshot operations and ExecuteStatement.",
       "models": [
@@ -3646,7 +3646,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "9ea27578de3aa00e46f2557215aa624ff00d12d9273abb490d6108975026c6df",
+      "sha256": "14784c32edd87fbf5841d4aecde133b524d6ecc9c5b066c710fd26476e3acaf2",
       "disposition": "modeled",
       "reason": "#122: Regenerated or shared file changed for Aurora; bound to every model whose source_scope contains it.",
       "models": [
@@ -3921,7 +3921,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "0f0cbb827459d74c32cae5b5a0e1941a1a9ac8ff219fe4e2f7cfdf787b54a570",
+      "sha256": "fcc65bb26df194fa6dbf5a8ec8cd20116911b9eeb4805c362c111053e2f3b1a2",
       "disposition": "modeled",
       "reason": "#122: Shared file changed for Aurora: wires the Secrets Manager bridge into the catalog.",
       "models": [
@@ -5379,7 +5379,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "020dc341a7dab5914a005c84debe58767a6bfcf74b75b7bd7d08cd8a0c74176b",
+      "sha256": "d27b89421e017f7f20562a98a0cd58bb19c303b7b46bcbb5eeea737f403c48e3",
       "disposition": "modeled",
       "reason": "#122: Regenerated or shared file changed for Aurora; bound to every model whose source_scope contains it.",
       "models": [
@@ -6831,14 +6831,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "bab0697586083ba0cb05df944eb157985984d44e1c13858b4f512e842402b981",
+      "sha256": "b2ef32516048be3c086e02b4c6aa139dee6fb46ec13ef4f12708b0585ec0c5a4",
       "disposition": "formal-infrastructure",
       "reason": "#122: Adds the AuroraClusterData base model, invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "17454cb31f0c0066bd32ec5493ef41f5b11b4d5c4b6c7b413984e9bc1078872e",
+      "sha256": "b6ad1959cb05f1aae6ac4930b54e1b91faeb282bae8670b780e4cd9ffeb8588b",
       "disposition": "formal-infrastructure",
       "reason": "#122: Adds AuroraClusterData to the expected set of registry ids.",
       "models": []
@@ -6869,7 +6869,7 @@
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "567618b36ecbd293a3a24ceeeff629eda47fb0765ae0461114ba2b087cf5303d",
+      "sha256": "6dddd56de771f133b9e4e2def9107a9100b23d7ec8245c698159059f55d1f72d",
       "disposition": "modeled",
       "reason": "#122: Shared file changed for Aurora: generates the Data API secret value per run.",
       "models": [
@@ -7143,7 +7143,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "fac9eebb2bb2533946a3b91b61fd10155de616cad33fc5a2d62a47492fa5ac72",
+      "sha256": "4ef1d30cd94e89845dfb208f245ce8ae66405150b7af651d27ada5515fcabaa4",
       "disposition": "modeled",
       "reason": "#122: Regenerated or shared file changed for Aurora; bound to every model whose source_scope contains it.",
       "models": [
@@ -7866,7 +7866,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "27030878a72519d50c8d0561a39a068c0b9058bba3123664cdbac36f8ae4ebbd",
+      "sha256": "e7b01109b5c317a8278d060fda86fc6ec6b3d327d992caed7665bef4e9923ed9",
       "disposition": "modeled",
       "reason": "#122: Regenerated or shared file changed for Aurora; bound to every model whose source_scope contains it.",
       "models": [
@@ -8685,7 +8685,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "2ae745f2da0a39c79cdfc90635d8c7f8bb17e932670458152f7e83e0eaf81d76",
+      "sha256": "c244bc58ea4be1ba4d920826babed59db69d7db7b3cf11b40555c0de872a925b",
       "disposition": "modeled",
       "reason": "#122: Shared file changed for Aurora: shows the Aurora panel on the RDS Data API page.",
       "models": [

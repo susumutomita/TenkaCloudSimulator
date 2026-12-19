@@ -176,6 +176,10 @@ type Config struct {
 	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
 	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
 	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
+	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
+	// GameLift Servers can read a build zip file in the local S3 store with
+	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
+	GameLiftBuildObject func(context.Context, *sql.Tx, GameLiftBuildObjectRequest) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -399,6 +403,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == gaModel {
 			if _, err := db.Exec(gaSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == cwanModel {
+			if _, err := db.Exec(cwanSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -682,6 +691,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == glModel {
+			if _, err := db.Exec(gameLiftComputeSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -799,6 +813,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen[a2iModel] {
 		if _, err := db.Exec(a2iSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["eks"] {
+		if _, err := db.Exec(eksSchema); err != nil {
 			return nil, err
 		}
 	}

@@ -275,6 +275,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'acm':
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
+                if model == 'gamelift':
+                    from gamelift_hosting import fixture_values
+                    saved.update(fixture_values(a))
                 if model == 'evs':
                     # Licence keys of the documented form, generated per run.
                     from evs_environment import licence_key

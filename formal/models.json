@@ -69517,6 +69517,480 @@
       ]
     },
     {
+      "id": "EKSClusterLifecycle",
+      "model": "formal/EKSClusterLifecycle.tla",
+      "config": "formal/EKSClusterLifecycle.cfg",
+      "bounds": "Two Regions, one cluster name, one node group and one access entry with one policy association per Region, two authentication modes, three authorization decisions per request, and clock ticks that finish creation and deletion.",
+      "properties": [
+        "TypeOK",
+        "NodegroupNeedsActiveCluster",
+        "EntriesNeedAPIModeCluster",
+        "NoOrphanAssociation",
+        "AuthorizedWrites",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise.",
+      "source_scope": [
+        "internal/aws/catalog/eks.go",
+        "internal/aws/catalog/eks_cluster.go",
+        "internal/aws/catalog/eks_nodegroup.go",
+        "internal/aws/catalog/eks_access.go",
+        "internal/aws/catalog/eks_test.go",
+        "internal/aws/catalog/eks_nodegroup_test.go",
+        "internal/aws/catalog/eks_access_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/services_compute_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/models/eks.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/eks.json",
+        "test/e2e/eks_lifecycle.py",
+        "tools/console/src/eks-clusters.jsx",
+        "tools/console/src/eks-clusters.mjs",
+        "tools/console/test/eks-clusters.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/EKSClusterLifecycle.tla",
+        "formal/EKSClusterLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "SkipCreateClusterAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"none\"",
+              "new": "IF cluster[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "SkipCreateNodegroupAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "new": "IF cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "SkipCreateAccessEntryAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ mode[r]",
+              "new": "IF cluster[r] = \"ACTIVE\" /\\ mode[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "NodegroupOnCreatingCluster",
+          "edits": [
+            {
+              "old": "d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "new": "d = \"allow\" /\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"} /\\ ng[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodegroupNeedsActiveCluster"
+        },
+        {
+          "id": "DeleteClusterWithNodegroups",
+          "edits": [
+            {
+              "old": "/\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"} /\\ ng[r] = \"none\"",
+              "new": "/\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodegroupNeedsActiveCluster"
+        },
+        {
+          "id": "AccessEntryInConfigMapMode",
+          "edits": [
+            {
+              "old": "/\\ mode[r] = \"API\" /\\ ~entry[r]",
+              "new": "/\\ ~entry[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntriesNeedAPIModeCluster"
+        },
+        {
+          "id": "KeepAccessEntriesOfDeletedCluster",
+          "edits": [
+            {
+              "old": "/\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ assoc' = [assoc EXCEPT ![r] = FALSE]\n       /\\ UNCHANGED <<mode, ng>>",
+              "new": "/\\ UNCHANGED <<mode, ng, entry, assoc>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntriesNeedAPIModeCluster"
+        },
+        {
+          "id": "KeepAssociationsOfDeletedEntry",
+          "edits": [
+            {
+              "old": "THEN /\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ assoc' = [assoc EXCEPT ![r] = FALSE]\n       /\\ UNCHANGED <<cluster, mode, ng>>",
+              "new": "THEN /\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ UNCHANGED <<assoc, cluster, mode, ng>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "AssociateWithoutEntry",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ entry[r]\n  THEN /\\ assoc'",
+              "new": "IF d = \"allow\"\n  THEN /\\ assoc'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "CreateClusterInEveryRegion",
+          "edits": [
+            {
+              "old": "cluster' = [cluster EXCEPT ![r] = \"CREATING\"]",
+              "new": "cluster' = [x \\in Regions |-> IF cluster[x] = \"none\" THEN \"CREATING\" ELSE cluster[x]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
+      "id": "CloudWANPolicyAttachments",
+      "model": "formal/CloudWANPolicyAttachments.tla",
+      "config": "formal/CloudWANPolicyAttachments.cfg",
+      "bounds": "One core network with three policy version numbers, two edge locations (each version holds a non-empty set of them), two VPC attachments that may require acceptance, and an authorized or denied, valid or invalid outcome for every request.",
+      "properties": [
+        "TypeOK",
+        "Numbering",
+        "DeletedStaysDeleted",
+        "LiveExecuted",
+        "ReadyNewerThanLive",
+        "EdgesInUse",
+        "AttachmentTransitions",
+        "FailedWriteFrame"
+      ],
+      "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/cloudwan.go",
+        "internal/aws/catalog/cloudwan_policy.go",
+        "internal/aws/catalog/cloudwan_test.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/networkmanager.json",
+        "internal/server/apidocs/catalog/networkmanager.json",
+        "test/e2e/catalog_fixtures/networkmanager.json",
+        "test/e2e/cloudwan_core_network.py",
+        "tools/console/src/cloud-wan.jsx",
+        "tools/console/src/cloud-wan.mjs",
+        "tools/console/test/cloud-wan.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownOutcome",
+          "edits": [
+            {
+              "old": "THEN \"ok\" ELSE \"refused\"",
+              "new": "THEN \"done\" ELSE \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "VersionOverQuota",
+          "edits": [
+            {
+              "old": "Step(permit, st.n < 3,",
+              "new": "Step(permit, TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ReuseVersionNumber",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.n = st.n + 1, !.ver[st.n + 1] = \"ready\", !.doc[st.n + 1] = d]",
+              "new": "[st EXCEPT !.ver[st.n + 1] = \"ready\", !.doc[st.n + 1] = d]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Numbering"
+        },
+        {
+          "id": "ExecuteAnyVersion",
+          "edits": [
+            {
+              "old": "Step(permit, st.ver[v] = \"ready\" /\\ ",
+              "new": "Step(permit, st.ver[v] # \"none\" /\\ ",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedStaysDeleted"
+        },
+        {
+          "id": "KeepOlderReady",
+          "edits": [
+            {
+              "old": "ELSE IF st.ver[w] = \"ready\" THEN \"outdated\" ELSE st.ver[w]",
+              "new": "ELSE st.ver[w]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadyNewerThanLive"
+        },
+        {
+          "id": "DeleteLiveVersion",
+          "edits": [
+            {
+              "old": " /\\ v # st.live,",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveExecuted"
+        },
+        {
+          "id": "ExecuteDropsUsedEdge",
+          "edits": [
+            {
+              "old": " /\\ \\A a \\in A : Used(a) => st.att[a].edge \\in st.doc[v],",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EdgesInUse"
+        },
+        {
+          "id": "AttachWithoutEdge",
+          "edits": [
+            {
+              "old": "~Used(a) /\\ st.live # 0 /\\ e \\in st.doc[st.live]",
+              "new": "~Used(a) /\\ st.live # 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EdgesInUse"
+        },
+        {
+          "id": "AcceptAnyAttachment",
+          "edits": [
+            {
+              "old": "Step(permit, st.att[a].st = \"pending\", [st EXCEPT !.att[a].st = \"available\"])",
+              "new": "Step(permit, Used(a), [st EXCEPT !.att[a].st = \"available\"])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentTransitions"
+        },
+        {
+          "id": "WriteWithoutPermission",
+          "edits": [
+            {
+              "old": "st' = IF permit /\\ valid THEN next ELSE st",
+              "new": "st' = IF valid THEN next ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
+    },
+    {
+      "id": "GameLiftAnywhereHosting",
+      "model": "formal/GameLiftAnywhereHosting.tla",
+      "config": "formal/GameLiftAnywhereHosting.cfg",
+      "bounds": "Two Regions, two fleet IDs, two compute names, one build ID with a readable and an unreadable storage location, one fleet per Region and one compute per fleet, and an allow or deny decision on every request.",
+      "properties": [
+        "TypeOK",
+        "NoOrphanComputes",
+        "FleetQuota",
+        "ComputeQuota",
+        "ReadableBuildsOnly",
+        "DeniedChangesNothing",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py.",
+      "source_scope": [
+        "internal/aws/catalog/gamelift_hosting.go",
+        "internal/aws/catalog/gamelift_fleets.go",
+        "internal/aws/catalog/gamelift_hosting_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/models/gamelift.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/gamelift_s3.go",
+        "internal/aws/gamelift_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/gamelift.json",
+        "test/e2e/gamelift_hosting.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/gamelift-hosting.jsx",
+        "tools/console/src/gamelift-hosting.mjs",
+        "tools/console/test/gamelift-hosting.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "SkipFleetQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(fleets[r]) < FleetMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetQuota"
+        },
+        {
+          "id": "SkipComputeQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(ComputesOf(r, f)) < ComputeMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComputeQuota"
+        },
+        {
+          "id": "KeepComputesOfDeletedFleet",
+          "edits": [
+            {
+              "old": "/\\ computes' = [computes EXCEPT ![r] = @ \\ ComputesOf(r, f)]",
+              "new": "/\\ computes' = computes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanComputes"
+        },
+        {
+          "id": "RegisterWithoutFleet",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "new": "IF allowed /\\ <<f, n>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanComputes"
+        },
+        {
+          "id": "StoreUnreadableBuild",
+          "edits": [
+            {
+              "old": "allowed /\\ file = \"readable\"",
+              "new": "allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadableBuildsOnly"
+        },
+        {
+          "id": "SkipCreateFleetAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\notin fleets[r]",
+              "new": "IF TRUE /\\ f \\notin fleets[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipRegisterAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "new": "IF TRUE /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeregisterAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed THEN computes'",
+              "new": "IF TRUE THEN computes'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteFleetAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r]\n     THEN",
+              "new": "IF TRUE /\\ f \\in fleets[r]\n     THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateBuildAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ file",
+              "new": "IF TRUE /\\ file",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteBuildAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed THEN builds'",
+              "new": "IF TRUE THEN builds'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "CreateFleetInEveryRegion",
+          "edits": [
+            {
+              "old": "fleets' = [fleets EXCEPT ![r] = @ \\cup {f}]",
+              "new": "fleets' = [o \\in Regions |-> fleets[o] \\cup {f}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
       "id": "AuroraClusterData",
       "model": "formal/AuroraClusterData.tla",
       "config": "formal/AuroraClusterData.cfg",
