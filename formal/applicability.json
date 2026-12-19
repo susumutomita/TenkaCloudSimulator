@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "29983dc03895926f449aa8c7e08b743b8573ce1c",
+  "base_sha": "b5f98e4453ff2b809c51aff7653a40200cfba4e7",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "ba8a2874bcd65b0dd3651c6682666b5d50ce06adaf6f7ad655afd69b9b706036",
+      "sha256": "0a4da60b890ac98e563f462055d9a8dbff74dfba04ea5d2b4a2e3987b25ba81d",
       "disposition": "formal-infrastructure",
       "reason": "Appends the SiteWise console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "ecf8e61289c98a3b363a3a09a5408611c85bd5645cddc93d7728681a24f94a0a",
+      "sha256": "a2f483a0eca41155a9b07f115a93a8a57193d6d653cc1c7c363e12d3a5ce93b6",
       "disposition": "documentation",
       "reason": "Adds one line linking the AWS IoT SiteWise document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "26a565dc70616725ce7d4e9b0cc32059036ea8c356ddb662cb08ff8d58259602",
+      "sha256": "db1c51ed36252ee154370548fd5f711270d03b8f9459c8cd4e4951e0f096e3fb",
       "disposition": "documentation",
       "reason": "Regenerated service table for the new SiteWise bound operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "777dff2f8aa2d76c10c6705f3828f8e688343eafe2a2916476797703481d1fc5",
+      "sha256": "945fc78cfb3d7a14a98e65595f3b75d07bb0b01742caf19b86d51d95f55ec416",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the SiteWise scope and limits.",
       "models": []
@@ -87,14 +87,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b1c4192ad004b5734a4992e6104bb1bd1887b3e7987e05eebb9d2e4daa15b78d",
+      "sha256": "f616f3e945859fa50da2ccc30b6c99b6bad656a9fe9ed113f20ecfa7c5972ac5",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SiteWiseAssets model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "a947619b50abd7c69a41e7e65bd003c1335ec90448700c392649d177f8ea0846",
+      "sha256": "c627d43e0cba68b3afcb6af535f485e9bda8c91eb72075c3458027b133a7ca86",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: creates the SiteWise association and value tables when the service is bound; nothing else changes",
       "models": [
@@ -2183,7 +2183,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "033dc312fc0ded1ea691749177bcdb09283ae84d06ee9731d05809b5c7bb642b",
+      "sha256": "6f9e171a45c1e3e45c48f1f29524abbfe8e5f81fc4b1fae154d7e0000b85e14f",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: lets SiteWise refusals carry the modeled resourceId and resourceArn members; other services are unchanged",
       "models": [
@@ -2513,7 +2513,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "124cb2c1dd89faabdd134b4b63f999507d03eec8711acc4f2a1998fbe6034f1e",
+      "sha256": "69da591f0df3c3dfb9fb6c9342491b694d19ae3bf46f072ecfa22fc8f594a1dc",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: adds the newly bound SiteWise operations to the generated selection; no other service changes",
       "models": [
@@ -4653,7 +4653,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "e0a2f5ff2d908b25bd66f28dbce1c30a7ef05f08a9688c08f448d474620cfc72",
+      "sha256": "d066c1fd6504f3c4d846c4abafdd85efc55a966f40d5c5a400f9330fdc6cecfc",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: Regenerated API reference index for the SiteWise operation count.",
       "models": [
@@ -4940,7 +4940,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "d197846ca7f8171aa8e3a48618dd0df37bf889bbd610e56ab50d324ae8ae0b97",
+      "sha256": "0e58f6fd8e19c574aa58c2b9cff70944179688ef4850ccdaced286e5d6aeae3a",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: rebuilt console bundle with the SiteWise assets panel; no other panel changes",
       "models": [
@@ -7053,21 +7053,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c9ca6b5ec70d6be022edf3f985ec47d4b6080bdac77286c0c1026b38b40766c4",
+      "sha256": "b21ae79756f5c22b6bc15c9b8327633e804df634717c6093c17c8aec766f4282",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SiteWiseAssets invariants, mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "ccb72a8998098ad1424c2f62c695101a548a56bd9cc3f270fdd44010cfe352cd",
+      "sha256": "a43d95363a048fbc6b545b543a1c9e1a887f4fcaa6a545ba0d344ea94c0daeab",
       "disposition": "formal-infrastructure",
       "reason": "Adds SiteWiseAssets to the expected registry ids.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "5c3e8d86a277ef33562d5668a75407d69b85c37a14e8434a0e64179fd55195b3",
+      "sha256": "ace31daca7254cbe9a074c5e10a5081282bfd74b6434b0bc0fd3ba43291bdf89",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: supplies SiteWise fixture timestamps inside and outside the ingestion window; other fixtures are unchanged",
       "models": [
@@ -7552,7 +7552,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "1f5dd852d4a509e28660ca2f8a8e5c0225a134651d41050975b63d2d94672177",
+      "sha256": "8c4fe5fadf1fec60ed3284ebcab4f0d63612faec4f98ba73334182aa77760cc0",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: rebuilt console bundle digests for the SiteWise panel",
       "models": [
@@ -8922,7 +8922,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "55253d37fdc92dcee25239e3001e82c00b99c2100fe17707c9e1caa2e099db94",
+      "sha256": "e58bc2f322f6ea6a8732eab4d19b93a021dbab4cda93bc60ead252bf73a26110",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: rebuilt console bundle inputs for the SiteWise panel",
       "models": [
@@ -10292,7 +10292,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "92c9e2ff96cd86fba974b8b52fa1b1c46e11a48fdab12473a9a7aa0142de833c",
+      "sha256": "5b3568f0f4eee5ef9d70f0d0b1b3481b69a2134e5eaba2f9cdd56fa9af2b5ade",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: registers the SiteWise assets panel; no other panel changes",
       "models": [

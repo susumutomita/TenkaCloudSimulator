@@ -3,26 +3,46 @@
  "steps": [
   {"op": "create_application", "args": {"name": "payroll", "engineType": "bluage", "description": "fixture application", "roleArn": "arn:aws:iam::000000000000:role/migration-fixture", "definition": {"content": "{\"template-version\":\"2.0\"}"}, "tags": {"team": "a"}}, "save": {"app": "applicationId", "arn": "applicationArn"}},
   {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"name": "payroll", "status": "Created", "engineType": "bluage", "latestVersion.applicationVersion": 1, "tags": {"team": "a"}}},
+  {"op": "get_application_version", "args": {"applicationId": "${app}", "applicationVersion": 1}, "expect": {"definitionContent": "{\"template-version\":\"2.0\"}", "name": "payroll", "status": "Available", "description": "fixture application"}},
   {"op": "list_applications", "args": {}, "expect": {"applications#count": 1, "applications[0].applicationId": "${app}"}},
   {"op": "list_applications", "args": {"environmentId": "fixture-env"}, "expect": {"applications#count": 0}},
-  {"op": "update_application", "args": {"applicationId": "${app}", "currentApplicationVersion": 1, "description": "second version", "definition": {"s3Location": "s3://fixture-bucket/definition.json"}}, "expect": {"applicationVersion": 2}},
-  {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"description": "second version", "latestVersion.applicationVersion": 2}},
+  {"op": "update_application", "args": {"applicationId": "${app}", "currentApplicationVersion": 1, "definition": {"content": "{\"template-version\":\"2.0\",\"v\":2}"}}, "expect": {"applicationVersion": 2}},
+  {"op": "update_application", "args": {"applicationId": "${app}", "currentApplicationVersion": 2, "description": "third version"}, "expect": {"applicationVersion": 3}},
+  {"op": "get_application_version", "args": {"applicationId": "${app}", "applicationVersion": 3}, "expect": {"definitionContent": "{\"template-version\":\"2.0\",\"v\":2}", "description": "third version"}},
+  {"op": "list_application_versions", "args": {"applicationId": "${app}", "maxResults": 2}, "expect": {"applicationVersions#count": 2, "applicationVersions[0].applicationVersion": 1, "nextToken": "2"}},
+  {"op": "list_application_versions", "args": {"applicationId": "${app}", "nextToken": "2"}, "expect": {"applicationVersions#count": 1, "applicationVersions[0].applicationVersion": 3}},
+  {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"description": "third version", "latestVersion.applicationVersion": 3}},
   {"op": "update_application", "args": {"applicationId": "${app}", "currentApplicationVersion": 1, "description": "stale"}, "error": "ConflictException", "status": 409},
   {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"k": "v"}}},
+  {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"AWS:k": "v"}}, "error": "ValidationException", "status": 400},
   {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
   {"op": "create_application", "args": {"name": "payroll", "engineType": "bluage", "definition": {"content": "{}"}}, "error": "ConflictException", "status": 409},
+  {"op": "create_application", "args": {"name": "from-s3", "engineType": "bluage", "definition": {"s3Location": "s3://fixture-bucket/definition.json"}}, "error": "ValidationException", "status": 400},
   {"op": "create_application", "args": {"name": "both", "engineType": "bluage", "definition": {"content": "[1]"}}, "error": "ValidationException"},
-  {"op": "get_application", "args": {"applicationId": "missing01"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "create_environment", "args": {"name": "fixture-env", "engineType": "bluage", "engineVersion": "3.5.0", "instanceType": "M2.m5.large", "subnetIds": ["subnet-0000000f"], "securityGroupIds": ["sg-0000000f"]}, "error": "ValidationException", "status": 400},
+  {"op": "create_environment", "args": {"name": "fixture-env", "engineType": "bluage", "instanceType": "M2.m5.large"}, "error": "ValidationException", "status": 400},
+  {"op": "list_environments", "args": {}, "expect": {"environments#count": 0}},
+  {"op": "create_environment", "args": {"name": "fixture-env", "engineType": "bluage", "engineVersion": "3.5.0", "instanceType": "M2.m5.large", "subnetIds": ["${m2_subnet_a}", "${m2_subnet_b}"], "securityGroupIds": ["${m2_group}"], "tags": {"team": "a"}}, "save": {"env": "environmentId"}},
+  {"op": "get_environment", "args": {"environmentId": "${env}"}, "expect": {"name": "fixture-env", "status": "Available", "vpcId": "${m2_vpc}", "engineVersion": "3.5.0", "securityGroupIds": ["${m2_group}"], "tags": {"team": "a"}}},
+  {"op": "list_environments", "args": {"engineType": "bluage"}, "expect": {"environments#count": 1, "environments[0].environmentId": "${env}"}},
+  {"op": "list_environments", "args": {"engineType": "microfocus"}, "expect": {"environments#count": 0}},
+  {"op": "get_application", "args": {"applicationId": "missing01"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_application_version", "args": {"applicationId": "${app}", "applicationVersion": 9}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}}
+  {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}},
+  {"op": "list_environments", "args": {}, "expect": {"environments#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"description": "second version", "latestVersion.applicationVersion": 2}}
+  {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"description": "third version", "latestVersion.applicationVersion": 3}},
+  {"op": "get_application_version", "args": {"applicationId": "${app}", "applicationVersion": 2}, "expect": {"definitionContent": "{\"template-version\":\"2.0\",\"v\":2}"}},
+  {"op": "get_environment", "args": {"environmentId": "${env}"}, "expect": {"status": "Available", "vpcId": "${m2_vpc}"}}
  ],
  "cleanup": [
   {"op": "delete_application", "args": {"applicationId": "${app}"}},
-  {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}}
+  {"op": "delete_environment", "args": {"environmentId": "${env}"}},
+  {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}},
+  {"op": "list_environments", "args": {}, "expect": {"environments#count": 0}}
  ]
 }

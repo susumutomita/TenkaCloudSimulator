@@ -72799,6 +72799,978 @@
       ]
     },
     {
+      "id": "WorkspacesInstancesLifecycle",
+      "model": "formal/WorkspacesInstancesLifecycle.tla",
+      "config": "formal/WorkspacesInstancesLifecycle.cfg",
+      "bounds": "One Region with three WorkSpace Instances, two volumes and two devices; the quotas of 1,000 live and 700 allocating instances stand as 2 and 1; each request has independent decisions for its own action, the dependent TagResource and a durable commit; one clock step per transition.",
+      "properties": [
+        "TypeOK",
+        "Forward",
+        "QuotaHolds",
+        "AttachedToAllocated",
+        "DeviceUnique",
+        "DeletedDetached",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks that only allowed, durable requests whose documented guard held change state (CreateWorkspaceInstance under both Region quotas and with TagResource when tagged, DeleteWorkspaceInstance only from ALLOCATING or ALLOCATED, AssociateVolume only to an ALLOCATED instance on a free device with a volume that is not associated, DisassociateVolume only of the instance's own volume, DeleteVolume only of a volume that is not associated), that the provisioning state only moves forward, and that deleting an instance disassociates its volumes. It abstracts ClientToken replay, tags, Region isolation, pagination, input validation, the 3-second clock, retention, the HTTP wire, SQLite and the console; the Go tests in internal/aws/catalog/workspaces_instances_test.go, the boto3 fixture and script and the console test exercise those. A finite model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/workspaces_instances.go",
+        "internal/aws/catalog/workspaces_instances_test.go",
+        "internal/aws/catalog/models/workspaces-instances.json",
+        "test/e2e/catalog_fixtures/workspaces-instances.json",
+        "test/e2e/workspaces_instances_workflow.py",
+        "tools/console/src/workspaces-instances.jsx",
+        "tools/console/src/workspaces-instances.mjs",
+        "tools/console/test/workspaces-instances.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "CreateWhenDenied",
+          "edits": [
+            {
+              "old": "ok == allow /\\ (~tagged \\/ tagAllow) /\\ durable /\\ st[i] = None",
+              "new": "ok == TRUE /\\ (~tagged \\/ tagAllow) /\\ durable /\\ st[i] = None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CreateDespiteTagDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ (~tagged \\/ tagAllow) /\\ durable /\\ st[i] = None",
+              "new": "ok == allow /\\ TRUE /\\ durable /\\ st[i] = None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CreateAfterFailedCommit",
+          "edits": [
+            {
+              "old": "ok == allow /\\ (~tagged \\/ tagAllow) /\\ durable /\\ st[i] = None",
+              "new": "ok == allow /\\ (~tagged \\/ tagAllow) /\\ TRUE /\\ st[i] = None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "IgnoreLiveQuota",
+          "edits": [
+            {
+              "old": "\n            /\\ Cardinality(Live) < MaxLive /\\ Cardinality(Allocating) < MaxAlloc",
+              "new": "\n            /\\ TRUE /\\ Cardinality(Allocating) < MaxAlloc",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaHolds"
+        },
+        {
+          "id": "IgnoreAllocatingQuota",
+          "edits": [
+            {
+              "old": "\n            /\\ Cardinality(Live) < MaxLive /\\ Cardinality(Allocating) < MaxAlloc",
+              "new": "\n            /\\ Cardinality(Live) < MaxLive /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaHolds"
+        },
+        {
+          "id": "DeleteDeallocated",
+          "edits": [
+            {
+              "old": "ok == allow /\\ durable /\\ st[i] \\in {\"ALLOCATING\", \"ALLOCATED\"}",
+              "new": "ok == allow /\\ durable /\\ st[i] \\in {\"ALLOCATING\", \"ALLOCATED\", \"DEALLOCATED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Forward"
+        },
+        {
+          "id": "KeepVolumesOnDelete",
+          "edits": [
+            {
+              "old": "detach == ok",
+              "new": "detach == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachedToAllocated"
+        },
+        {
+          "id": "AssociateToAllocating",
+          "edits": [
+            {
+              "old": "ok == allow /\\ durable /\\ st[i] = \"ALLOCATED\" /\\ exists[v] /\\ att[v] = None /\\ Used(i, d) = {}",
+              "new": "ok == allow /\\ durable /\\ TRUE /\\ exists[v] /\\ att[v] = None /\\ Used(i, d) = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachedToAllocated"
+        },
+        {
+          "id": "ShareDevice",
+          "edits": [
+            {
+              "old": "ok == allow /\\ durable /\\ st[i] = \"ALLOCATED\" /\\ exists[v] /\\ att[v] = None /\\ Used(i, d) = {}",
+              "new": "ok == allow /\\ durable /\\ st[i] = \"ALLOCATED\" /\\ exists[v] /\\ att[v] = None /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeviceUnique"
+        },
+        {
+          "id": "DeleteAssociatedVolume",
+          "edits": [
+            {
+              "old": "ok == allow /\\ durable /\\ exists[v] /\\ att[v] = None",
+              "new": "ok == allow /\\ durable /\\ exists[v] /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedDetached"
+        },
+        {
+          "id": "DisassociateWhenDenied",
+          "edits": [
+            {
+              "old": "ok == allow /\\ durable /\\ st[i] = \"ALLOCATED\" /\\ att[v] = i",
+              "new": "ok == TRUE /\\ durable /\\ st[i] = \"ALLOCATED\" /\\ att[v] = i",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DisassociateAnotherInstancesVolume",
+          "edits": [
+            {
+              "old": "ok == allow /\\ durable /\\ st[i] = \"ALLOCATED\" /\\ att[v] = i",
+              "new": "ok == allow /\\ durable /\\ st[i] = \"ALLOCATED\" /\\ att[v] # None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        }
+      ]
+    },
+    {
+      "id": "IVSChannelStreamKeys",
+      "model": "formal/IVSChannelStreamKeys.tla",
+      "config": "formal/IVSChannelStreamKeys.cfg",
+      "bounds": "Two channels, three stream keys, one key per channel, one recording configuration, allow and deny decisions, DeleteChannel split into authorization and commit, and the stream operations.",
+      "properties": [
+        "TypeOK",
+        "KeysBelongToChannels",
+        "OneKeyPerChannel",
+        "ReferencedRecordingExists",
+        "RefusalChangesNothing",
+        "OnlyAuthorizedKeysDeleted",
+        "NeverLive"
+      ],
+      "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/ivs_channels.go",
+        "internal/aws/catalog/ivs_channels_test.go",
+        "internal/aws/catalog/ivs_channels_faults_test.go",
+        "internal/aws/catalog/services_media2.go",
+        "internal/aws/catalog/services_media2_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/ivs.json",
+        "test/e2e/catalog_fixtures/ivs.json",
+        "test/e2e/ivs_channels.py",
+        "tools/console/src/ivs-channels.jsx",
+        "tools/console/src/ivs-channels.mjs",
+        "tools/console/test/ivs-channels.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "KeyForUnknownChannel",
+          "edits": [
+            {
+              "old": "key' = IF ok THEN [key EXCEPT ![k] = c] ELSE key\n     /\\ uses'",
+              "new": "key' = IF ok THEN [key EXCEPT ![k] = \"other\"] ELSE key\n     /\\ uses'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "KeepKeysOfDeletedChannel",
+          "edits": [
+            {
+              "old": "IF key[k] = c THEN NoChannel ELSE key[k]",
+              "new": "IF FALSE THEN NoChannel ELSE key[k]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeysBelongToChannels"
+        },
+        {
+          "id": "IgnoreKeyQuota",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Cardinality(KeysOf(c)) < MaxKeys",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneKeyPerChannel"
+        },
+        {
+          "id": "DeleteReferencedRecording",
+          "edits": [
+            {
+              "old": "ok == \\A c \\in Channels : ~uses[c]",
+              "new": "ok == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencedRecordingExists"
+        },
+        {
+          "id": "NameMissingRecording",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ (rec \\/ ~withRec)",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencedRecordingExists"
+        },
+        {
+          "id": "CreateChannelDespiteDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ (rec \\/ ~withRec)",
+              "new": "ok == TRUE /\\ (rec \\/ ~withRec)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "CreateKeyDespiteDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Cardinality(KeysOf(c)) < MaxKeys",
+              "new": "ok == TRUE /\\ Cardinality(KeysOf(c)) < MaxKeys",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalChangesNothing"
+        },
+        {
+          "id": "DeleteReplacedKey",
+          "edits": [
+            {
+              "old": "ok == KeysOf(c) \\subseteq authorized[c]",
+              "new": "ok == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyAuthorizedKeysDeleted"
+        },
+        {
+          "id": "ReportLiveStream",
+          "edits": [
+            {
+              "old": "StreamOperation == /\\ live' = FALSE",
+              "new": "StreamOperation == /\\ live' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverLive"
+        }
+      ]
+    },
+    {
+      "id": "MediaLiveSchedule",
+      "model": "formal/MediaLiveSchedule.tla",
+      "config": "formal/MediaLiveSchedule.cfg",
+      "bounds": "One input of the request Region and one of another Region with three classes, two channels with any attachment set, three schedule actions (an input switch, a follow action and a pause) with a limit of two per channel, allowed and denied requests.",
+      "properties": [
+        "TypeOK",
+        "AuthorizationGate",
+        "RefusalFrame",
+        "SingleAttachment",
+        "AttachmentsLocal",
+        "ClassPairing",
+        "FollowClosed",
+        "SwitchTargetsAttached",
+        "ScheduleWithChannel",
+        "ActionBound",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks authorization before mutation, atomic refusals, one channel per input, attachments of the request Region only, STANDARD channels with STANDARD inputs, follow chains deleted whole, input switch targets kept attached, schedules and attachments removed with their channel, the action limit and that a request never changes another Region's input. It abstracts the HTTP wire, SQLite, the action settings, tags, pagination and the console, which are exercised by the Go tests, the SDK fixture and script and the console unit test; no channel ever runs, and the model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/medialive_inputs.go",
+        "internal/aws/catalog/medialive_schedule.go",
+        "internal/aws/catalog/medialive_test.go",
+        "internal/aws/catalog/services_media2.go",
+        "internal/aws/catalog/services_media2_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/medialive.json",
+        "test/e2e/catalog_fixtures/medialive.json",
+        "test/e2e/medialive_schedule.py",
+        "tools/console/src/medialive-schedule.jsx",
+        "tools/console/src/medialive-schedule.mjs",
+        "tools/console/test/medialive-schedule.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "formal/MediaLiveSchedule.tla",
+        "formal/MediaLiveSchedule.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "Gate(allow, cond) == allow /\\ cond",
+              "new": "Gate(allow, cond) == TRUE /\\ cond",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizationGate"
+        },
+        {
+          "id": "CommitRefusedRequest",
+          "edits": [
+            {
+              "old": "/\\ IF ok THEN /\\ inp' = new.inp",
+              "new": "/\\ IF TRUE THEN /\\ inp' = new.inp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "AttachToTwoChannels",
+          "edits": [
+            {
+              "old": "\n        /\\ \\A d \\in Channels \\ {c} : i \\notin att[d]",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleAttachment"
+        },
+        {
+          "id": "AttachAcrossRegions",
+          "edits": [
+            {
+              "old": "\\A i \\in S : i \\in Home /\\ inp[i]",
+              "new": "\\A i \\in S : TRUE /\\ inp[i]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsLocal"
+        },
+        {
+          "id": "PairAnyClass",
+          "edits": [
+            {
+              "old": "(cls = \"std\" => inp[i] = \"std\")",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClassPairing"
+        },
+        {
+          "id": "DowngradeAttachedInput",
+          "edits": [
+            {
+              "old": "(cls = \"single\" => \\A c \\in Channels : ch[c] = \"std\" => i \\notin att[c])",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClassPairing"
+        },
+        {
+          "id": "DeleteFollowedAction",
+          "edits": [
+            {
+              "old": "(\"a\" \\in X => \"b\" \\notin sched[c] \\ X)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FollowClosed"
+        },
+        {
+          "id": "FollowMissingAction",
+          "edits": [
+            {
+              "old": "(x = \"b\" => \"a\" \\in sched[c])",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FollowClosed"
+        },
+        {
+          "id": "SwitchToMissingAttachment",
+          "edits": [
+            {
+              "old": "(x = \"a\" => \"i1\" \\in att[c])",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SwitchTargetsAttached"
+        },
+        {
+          "id": "DropSwitchedAttachment",
+          "edits": [
+            {
+              "old": "(\"a\" \\in sched[c] => \"i1\" \\in S)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SwitchTargetsAttached"
+        },
+        {
+          "id": "KeepScheduleOnChannelDelete",
+          "edits": [
+            {
+              "old": "!.att[c] = {}, !.sched[c] = {}]",
+              "new": "!.att[c] = {}, !.sched[c] = sched[c]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScheduleWithChannel"
+        },
+        {
+          "id": "IgnoreActionLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(sched[c]) < MaxActs)",
+              "new": "/\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActionBound"
+        },
+        {
+          "id": "DeleteForeignInput",
+          "edits": [
+            {
+              "old": "Gate(allow, i \\in Home /\\ inp[i] # \"none\" /\\ \\A c",
+              "new": "Gate(allow, TRUE /\\ inp[i] # \"none\" /\\ \\A c",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "UndocumentedChannelState",
+          "edits": [
+            {
+              "old": "[state EXCEPT !.ch[c] = \"none\", !.att[c]",
+              "new": "[state EXCEPT !.ch[c] = \"gone\", !.att[c]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "HealthImagingImports",
+      "model": "formal/HealthImagingImports.tla",
+      "config": "formal/HealthImagingImports.cfg",
+      "bounds": "One data store that is CREATING, ACTIVE or DELETED, two import jobs under two client tokens, an image set limit of one over two image set IDs with at most three versions each, imports that fail or complete by creating a primary or non-primary image set or adding a version to a primary one, metadata updates with any latestVersionId, protected attributes with and without force, reverts to any version, image set deletion and data store deletion.",
+      "properties": [
+        "TypeOK",
+        "DeletedDatastoreEmpty",
+        "ImageSetsNeedActive",
+        "ImageSetLimit",
+        "LiveHasVersions",
+        "FailedImportLeavesNothing",
+        "ResultsOnlyFromCompleted",
+        "TokenOneJob",
+        "OptimisticVersions",
+        "ProtectedNeedsForce",
+        "NonPrimaryImportedOnce",
+        "RevertCopiesTarget"
+      ],
+      "limits": "The finite model checks that imports run only on an ACTIVE data store and that a failed job leaves no image set version and no result files, that a client token names one job, the image set limit, that every version is based on the latest one (a stale latestVersionId is refused), that a protected attribute of a non-primary image set changes only with force, that later imports reach only primary image sets, that a revert copies the named version, that a deleted image set keeps no versions and that a data store is deleted only without image sets. It abstracts DICOM parsing and grouping, metadata contents, search, the S3 and IAM bridges, the token lifetime and purge, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/medicalimaging.go",
+        "internal/aws/catalog/medicalimaging_imagesets.go",
+        "internal/aws/catalog/medicalimaging_dicom.go",
+        "internal/aws/catalog/medicalimaging_dicom_test.go",
+        "internal/aws/catalog/medicalimaging_test.go",
+        "internal/aws/catalog/services_health.go",
+        "internal/aws/catalog/services_health_test.go",
+        "internal/aws/catalog/models/medical-imaging.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/medicalimaging_s3.go",
+        "internal/aws/medicalimaging_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/medical-imaging.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/healthimaging_import.py",
+        "tools/console/src/medicalimaging-imagesets.jsx",
+        "tools/console/src/medicalimaging-imagesets.mjs",
+        "tools/console/test/medicalimaging-imagesets.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/HealthImagingImports.tla",
+        "formal/HealthImagingImports.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ImportIntoCreatingDatastore",
+          "edits": [
+            {
+              "old": "  /\\ ds=\"ACTIVE\"\n  /\\ token[t]=0",
+              "new": "  /\\ ds#\"DELETED\"\n  /\\ token[t]=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImageSetsNeedActive"
+        },
+        {
+          "id": "IgnoreClientToken",
+          "edits": [
+            {
+              "old": "  /\\ token[t]=0\n",
+              "new": "  /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOneJob"
+        },
+        {
+          "id": "KeepFailedImport",
+          "edits": [
+            {
+              "old": "jobs'=[jobs EXCEPT ![j]=\"COMPLETED\"]",
+              "new": "jobs'=[jobs EXCEPT ![j]=\"FAILED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportLeavesNothing"
+        },
+        {
+          "id": "FailedJobWritesResults",
+          "edits": [
+            {
+              "old": "UNCHANGED <<live,primary,history,wrote>>",
+              "new": "wrote'=wrote \\cup {j} /\\ UNCHANGED <<live,primary,history>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultsOnlyFromCompleted"
+        },
+        {
+          "id": "ExceedImageSetLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(live) < MaxSets",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImageSetLimit"
+        },
+        {
+          "id": "AppendToNonPrimary",
+          "edits": [
+            {
+              "old": "                 /\\ primary[s]\n",
+              "new": "                 /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NonPrimaryImportedOnce"
+        },
+        {
+          "id": "AcceptStaleVersion",
+          "edits": [
+            {
+              "old": "  /\\ latest = Len(history[s])\n  /\\ (prot",
+              "new": "  /\\ latest <= Len(history[s])\n  /\\ (prot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OptimisticVersions"
+        },
+        {
+          "id": "EditProtectedWithoutForce",
+          "edits": [
+            {
+              "old": "(prot /\\ ~primary[s]) => force",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedNeedsForce"
+        },
+        {
+          "id": "RevertCopiesLatest",
+          "edits": [
+            {
+              "old": "content|->history[s][v].content",
+              "new": "content|->history[s][latest].content",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevertCopiesTarget"
+        },
+        {
+          "id": "DeleteImageSetKeepsVersions",
+          "edits": [
+            {
+              "old": "/\\ history'=[history EXCEPT ![s] = <<>>]",
+              "new": "/\\ UNCHANGED history",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveHasVersions"
+        },
+        {
+          "id": "DeleteNonEmptyDatastore",
+          "edits": [
+            {
+              "old": "  /\\ live = {}\n  /\\ ds'=\"DELETED\"",
+              "new": "  /\\ TRUE\n  /\\ ds'=\"DELETED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedDatastoreEmpty"
+        }
+      ]
+    },
+    {
+      "id": "OmicsReferenceImport",
+      "model": "formal/OmicsReferenceImport.tla",
+      "config": "formal/OmicsReferenceImport.cfg",
+      "bounds": "One Region with two reference store slots, three reference slots, two import job slots and a quota of two references per store; store create and delete, imports of every batch of one to three good or bad sources, and reference deletes, one request at a time from an empty Region.",
+      "properties": [
+        "TypeOK",
+        "StoreQuota",
+        "ReferenceQuota",
+        "ReferencesInLiveStore",
+        "BytesMatchReferences",
+        "OnlyGoodFilesStored",
+        "JobsInLiveStore",
+        "JobStatusTruth"
+      ],
+      "limits": "Finite single-request abstraction of the reference store, import and deletion rules, not Go or SQLite refinement. A source is abstracted as good or bad, so FASTA parsing, the S3 bridge, IAM roles and policies, client tokens, tags, pagination, Regions other than one, storage faults and concurrent requests are not modeled; the Go tests, the boto3 fixture and the hand-run console script provide separate implementation evidence. The quotas are scaled down (one store, two references) from the documented one store and 50 references.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/omics.json",
+        "internal/aws/catalog/omics_references.go",
+        "internal/aws/catalog/omics_references_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_health.go",
+        "internal/aws/catalog/services_health_test.go",
+        "internal/aws/omics_bridge.go",
+        "internal/aws/omics_bridge_test.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/omics.json",
+        "test/e2e/omics_references.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/omics-references.jsx",
+        "tools/console/src/omics-references.mjs",
+        "tools/console/test/omics-references.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "CreateSecondStore",
+          "edits": [
+            {
+              "old": "/\\ store[s] = \"none\" /\\ Cardinality(Live) < 1",
+              "new": "/\\ store[s] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoreQuota"
+        },
+        {
+          "id": "IgnoreReferenceQuota",
+          "edits": [
+            {
+              "old": "IF file = \"good\" /\\ Cardinality(RefsOf(s, st.ref)) < MaxRefs /\\ free # {}",
+              "new": "IF file = \"good\" /\\ free # {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferenceQuota"
+        },
+        {
+          "id": "DeleteStoreWithReferences",
+          "edits": [
+            {
+              "old": "/\\ store[s] = \"live\" /\\ RefsOf(s, ref) = {}",
+              "new": "/\\ store[s] = \"live\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencesInLiveStore"
+        },
+        {
+          "id": "ImportIntoMissingStore",
+          "edits": [
+            {
+              "old": "/\\ store[s] = \"live\" /\\ job[j] = \"none\"",
+              "new": "/\\ job[j] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencesInLiveStore"
+        },
+        {
+          "id": "DeleteReferenceKeepsBytes",
+          "edits": [
+            {
+              "old": "/\\ ref' = [ref EXCEPT ![r] = \"none\"] /\\ content' = [content EXCEPT ![r] = FALSE]",
+              "new": "/\\ ref' = [ref EXCEPT ![r] = \"none\"] /\\ content' = content",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BytesMatchReferences"
+        },
+        {
+          "id": "StoreBadFile",
+          "edits": [
+            {
+              "old": "IF file = \"good\" /\\ Cardinality",
+              "new": "IF file \\in {\"good\",\"bad\"} /\\ Cardinality",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyGoodFilesStored"
+        },
+        {
+          "id": "DeleteStoreKeepsJobs",
+          "edits": [
+            {
+              "old": "/\\ job' = [j \\in J |-> IF job[j] = s THEN \"none\" ELSE job[j]]",
+              "new": "/\\ job' = job",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsInLiveStore"
+        },
+        {
+          "id": "ReportCompletedAlways",
+          "edits": [
+            {
+              "old": "IF out.done = Len(files) THEN \"COMPLETED\"",
+              "new": "IF TRUE THEN \"COMPLETED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobStatusTruth"
+        }
+      ]
+    },
+    {
+      "id": "M2ApplicationVersions",
+      "model": "formal/M2ApplicationVersions.tla",
+      "config": "formal/M2ApplicationVersions.cfg",
+      "bounds": "Two Regions, two applications, two environments, one environment name, two definitions, at most two versions per application and a quota of one application and one environment per Region, with allow, stale-version and network-resolution decisions.",
+      "properties": [
+        "TypeOK",
+        "RegionIsolation",
+        "WithinQuota",
+        "VersionsKept",
+        "DefinitionsImmutable",
+        "UpdateStoresDefinition",
+        "UniqueEnvNames",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks two Regions, two applications, two environments, one environment name, two definitions, two versions and a per-Region quota of one: every version up to the latest keeps its definition and a deleted application keeps none, stored definitions never change, an update stores the new definition or copies the previous one, environment names are unique within the account across Regions, applications and environments stay in their Region and within the quota, and a denied request, a stale current version or an unresolved network changes nothing. It abstracts the HTTP wire, JSON validation of definitions, tags, client tokens, page tokens, the version cap of 25, maintenance windows, high availability capacity, SQLite, native EC2 and the console, which are exercised by the Go tests in internal/aws/catalog/m2_test.go and internal/aws/m2_references_test.go, the console unit test, the SDK fixture and the boto3 script. Bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/m2_versions.go",
+        "internal/aws/catalog/m2_test.go",
+        "internal/aws/catalog/services_migration.go",
+        "internal/aws/catalog/services_migration_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/m2.json",
+        "internal/aws/m2_references.go",
+        "internal/aws/m2_references_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/m2.json",
+        "test/e2e/m2_environments.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "formal/M2ApplicationVersions.tla",
+        "formal/M2ApplicationVersions.cfg",
+        "tools/console/src/m2-versions.jsx",
+        "tools/console/src/m2-versions.mjs",
+        "tools/console/test/m2-versions.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CreateAppStoresUntyped",
+          "edits": [
+            {
+              "old": "IF v = 1 THEN d ELSE None",
+              "new": "IF v = 1 THEN \"omitted\" ELSE None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateAppInEveryRegion",
+          "edits": [
+            {
+              "old": "apps' = IF ok THEN [apps EXCEPT ![r] = @ \\cup {a}] ELSE apps",
+              "new": "apps' = IF ok THEN [x \\in Regions |-> apps[x] \\cup {a}] ELSE apps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "CreateAppPastQuota",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ a \\notin LiveApps /\\ Cardinality(apps[r]) < Quota",
+              "new": "LET ok == allow /\\ a \\notin LiveApps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WithinQuota"
+        },
+        {
+          "id": "DeleteKeepsVersions",
+          "edits": [
+            {
+              "old": "defs' = IF ok THEN [defs EXCEPT ![a] = NoDefs] ELSE defs",
+              "new": "defs' = defs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionsKept"
+        },
+        {
+          "id": "UpdateRewritesFirstVersion",
+          "edits": [
+            {
+              "old": "![a][next] = IF d = Keep THEN defs[a][latest[a]] ELSE d]",
+              "new": "![a][next] = IF d = Keep THEN defs[a][latest[a]] ELSE d, ![a][1] = IF d = Keep THEN defs[a][latest[a]] ELSE d]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefinitionsImmutable"
+        },
+        {
+          "id": "KeepStoresFixedDefinition",
+          "edits": [
+            {
+              "old": "IF d = Keep THEN defs[a][latest[a]] ELSE d",
+              "new": "IF d = Keep THEN \"d1\" ELSE d",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateStoresDefinition"
+        },
+        {
+          "id": "EnvNameUniqueInRegionOnly",
+          "edits": [
+            {
+              "old": "/\\ \\A other \\in LiveEnvs : envName[other] # n",
+              "new": "/\\ \\A other \\in envs[r] : envName[other] # n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueEnvNames"
+        },
+        {
+          "id": "CreateAppIgnoresDeny",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ a \\notin LiveApps",
+              "new": "LET ok == a \\notin LiveApps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UpdateIgnoresStale",
+          "edits": [
+            {
+              "old": "LET stale == current # latest[a]",
+              "new": "LET stale == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UpdateIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ a \\in apps[r] /\\ ~stale",
+              "new": "ok == a \\in apps[r] /\\ ~stale",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "EnvIgnoresNetwork",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ net /\\ e \\notin LiveEnvs",
+              "new": "LET ok == allow /\\ e \\notin LiveEnvs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteEnvIgnoresDeny",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ e \\in envs[r]",
+              "new": "LET ok == e \\in envs[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        }
+      ]
+    },
+    {
       "id": "SiteWiseAssets",
       "model": "formal/SiteWiseAssets.tla",
       "config": "formal/SiteWiseAssets.cfg",
