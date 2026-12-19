@@ -128,6 +128,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 			RouteTableAssociationReplacement  string              `json:"routeTableAssociationReplacement"`
 			DefaultRouteLifecycle             []string            `json:"defaultRouteLifecycle"`
 			IPv4RoutesPerTable                int                 `json:"ipv4RoutesPerTable"`
+			NetworkACLAssociationProfile      string              `json:"networkAclAssociationProfile"`
 		} `json:"services"`
 	}
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &caps) != nil {
@@ -136,7 +137,8 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 	ec2, exists := caps.Services["ec2"]
 	if !exists || !ec2.Console || ec2.ReadOnly || ec2.SessionCredentials || ec2.VpcTagMutationProfile != "single-native-vpc" || ec2.SubnetTagMutationProfile != "single-native-subnet" ||
 		ec2.InternetGatewayTagMutationProfile != "single-native-internet-gateway" || ec2.RouteTableTagMutationProfile != "single-native-custom-route-table" ||
-		ec2.SecurityGroupTagMutationProfile != "single-native-security-group" {
+		ec2.SecurityGroupTagMutationProfile != "single-native-security-group" ||
+		ec2.NetworkACLAssociationProfile != "single-native-ipv4-subnet-config-only" {
 		t.Fatalf("unexpected EC2 access capabilities: %+v", ec2)
 	}
 	// The expected public subset is independent of the provider's registration.
@@ -147,7 +149,8 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 		"CreateSubnet", "DeleteSubnet", "ModifySubnetAttribute", "CreateSecurityGroup", "DeleteSecurityGroup",
 		"AuthorizeSecurityGroupIngress", "AuthorizeSecurityGroupEgress", "RevokeSecurityGroupIngress", "RevokeSecurityGroupEgress",
 		"CreateNetworkAcl", "DescribeNetworkAcls", "DeleteNetworkAcl",
-		"CreateNetworkAclEntry", "ReplaceNetworkAclEntry", "DeleteNetworkAclEntry", "CreateRouteTable", "DeleteRouteTable",
+		"CreateNetworkAclEntry", "ReplaceNetworkAclEntry", "DeleteNetworkAclEntry", "ReplaceNetworkAclAssociation",
+		"CreateRouteTable", "DeleteRouteTable",
 		"AssociateRouteTable", "DisassociateRouteTable", "ReplaceRouteTableAssociation",
 		"CreateInternetGateway", "DescribeInternetGateways", "DeleteInternetGateway", "AttachInternetGateway", "DetachInternetGateway",
 		"CreateRoute", "DeleteRoute",
@@ -157,7 +160,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 	}
 	wantSelectors := map[string][]string{
 		"DescribeSecurityGroups":   {"GroupId.N", "vpc-id"},
-		"DescribeNetworkAcls":      {"NetworkAclId.N", "vpc-id"},
+		"DescribeNetworkAcls":      {"NetworkAclId.N", "vpc-id", "association.subnet-id"},
 		"DescribeInternetGateways": {"InternetGatewayId.N", "MaxResults", "NextToken"},
 		"DescribeRouteTables":      {"RouteTableId.1", "association.subnet-id"},
 	}

@@ -33,7 +33,7 @@ BINARY=Path(os.environ.get('SIMULATOR_BINARY','dist/tenkacloud-simulator')).reso
 REPORTS=Path(os.environ.get('SIMULATOR_REPORTS','reports')).resolve()
 REPORTS.mkdir(parents=True,exist_ok=True)
 @contextlib.contextmanager
-def running(db=None,authenticated=False):
+def running(db=None,authenticated=False,secure_ssm=False):
  with tempfile.TemporaryDirectory(prefix='tcsim-runtime-') as directory:
   standalone=Path(directory)/'simulator';shutil.copyfile(BINARY,standalone);standalone.chmod(0o700)
   with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
@@ -42,6 +42,7 @@ def running(db=None,authenticated=False):
   args=[str(standalone),'--listen',f'127.0.0.1:{port}','--token-file',str(token_file)]
   if not authenticated:args+=['--unsafe-no-auth']
   if db:args+=['--state',str(db)]
+  if secure_ssm:args+=['--ssm-key-file',str(Path(directory)/'ssm.key')]
   # No runtime executables on PATH and no repository files in cwd.
   env={**os.environ,'PATH':'/nonexistent'}
   process=subprocess.Popen(args,cwd=directory,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
@@ -600,6 +601,55 @@ def handler(event,context):
    page.get_by_role('button',name='Upload',exact=True).first.click();page.get_by_label('Choose a file').set_input_files({'name':'new-region.txt','mimeType':'text/plain','buffer':b'tokyo only'});submit(page);expect(page.get_by_role('link',name='new-region.txt',exact=True)).to_be_visible()
    self.assertEqual(c.get_object(Bucket='tokyo-region-bucket',Key='new-region.txt')['Body'].read(),b'tokyo only');self.assertEqual(c.get_object(Bucket='east-region-bucket',Key='sentinel')['Body'].read(),b'east unchanged')
    with self.assertRaises(ClientError):c.get_object(Bucket='east-region-bucket',Key='new-region.txt')
+   browser.close()
+ def test_ssm_secure_string_console_edit_and_reveal(self):
+  with running(authenticated=True,secure_ssm=True) as (endpoint,token),sync_playwright() as p:
+   client=boto3.client('ssm',endpoint_url=endpoint,region_name='us-east-1',aws_access_key_id='TCSIMLOCAL',aws_secret_access_key='dummy',config=Config(retries={'max_attempts':0}))
+   client.meta.events.register('before-sign.ssm',lambda request,**kwargs:request.headers.add_header('X-Simulator-Token',token))
+   browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or shutil.which('chromium'))
+   page=browser.new_page(locale='en-US',service_workers='block')
+   page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(endpoint+'/') else route.abort())
+   name='/console/secure'
+   page.goto(endpoint+'/_simulator/console/')
+   page.get_by_label('Access token',exact=True).fill(token)
+   page.get_by_role('button',name='Open sandbox',exact=True).click()
+   def button(label):return page.get_by_role('button',name=label,exact=True)
+   open_service(page,'Systems Manager')
+   button('Create parameter').first.click()
+   page.get_by_label('Name',exact=True).fill(name)
+   button('Type String').click()
+   page.get_by_role('option',name='SecureString',exact=True).click()
+   expect(page.get_by_label('KMS key ID',exact=True)).to_have_value('alias/aws/ssm')
+   value=page.get_by_label('Value',exact=True)
+   value.fill('synthetic-first')
+   submit(page)
+   page.get_by_role('link',name=name,exact=True).click()
+   expect(value).to_have_value('******')
+   masked=client.get_parameter(Name=name)['Parameter']['Value']
+   self.assertNotEqual(masked,'synthetic-first')
+   button('Show').click()
+   expect(value).to_have_value('synthetic-first')
+   button('Hide').click()
+   expect(value).to_have_value('******')
+   button('Edit parameter').click()
+   expect(value).to_have_value('synthetic-first')
+   page.get_by_label('Description',exact=True).fill('change description only')
+   button('Save changes').click()
+   expect(value).to_have_value('******')
+   self.assertEqual(client.get_parameter(Name=name,WithDecryption=True)['Parameter']['Value'],'synthetic-first')
+   self.assertEqual(client.describe_parameters()['Parameters'][0]['Description'],'change description only')
+   button('Edit parameter').click()
+   expect(value).to_have_value('synthetic-first')
+   value.fill('synthetic-second')
+   button('Save changes').click()
+   expect(value).to_have_value('******')
+   button('Show').click()
+   expect(value).to_have_value('synthetic-second')
+   item=client.get_parameter(Name=name,WithDecryption=True)['Parameter']
+   self.assertEqual((item['Value'],item['Version']),('synthetic-second',3))
+   page.reload()
+   expect(value).to_have_value('******')
+   client.delete_parameter(Name=name)
    browser.close()
  def test_ssm_detail_history_refresh_save_and_delete(self):
   with running() as endpoint,sync_playwright() as p:

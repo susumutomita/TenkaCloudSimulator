@@ -97,41 +97,60 @@ var memoryDB = &Service{
 	Model: "memorydb", Title: "Amazon MemoryDB", IAMPrefix: "memorydb", Issues: []int{127},
 	Resources: []*Resource{
 		{Kind: "parameterGroup", Shape: "ParameterGroup", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:parametergroup/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 50, Aliases: map[string]string{"ParameterGroupName": "Name"}},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 150, TagOnCreate: "TagResource", Aliases: map[string]string{"ParameterGroupName": "Name"}},
 		{Kind: "subnetGroup", Shape: "SubnetGroup", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:subnetgroup/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 50, Aliases: map[string]string{"SubnetGroupName": "Name"}},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 150, TagOnCreate: "TagResource", Aliases: map[string]string{"SubnetGroupName": "Name"}},
 		{Kind: "user", Shape: "User", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:user/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 100, Aliases: map[string]string{"UserName": "Name"},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 100, TagOnCreate: "TagResource", Aliases: map[string]string{"UserName": "Name"},
 			Generate: map[string]any{"Status": "active", "ACLNames": []any{}}},
 	},
 	Ops: []Op{
-		{Name: "CreateParameterGroup", Kind: Create, Resource: "parameterGroup"},
+		{Name: "CreateParameterGroup", Kind: Create, Resource: "parameterGroup", Check: memDBTagRule},
 		{Name: "DescribeParameterGroups", Kind: List, Resource: "parameterGroup", Filters: map[string]string{"ParameterGroupName": "Name"}},
-		{Name: "DeleteParameterGroup", Kind: Delete, Resource: "parameterGroup", Lookup: "ParameterGroupName"},
+		{Name: "DeleteParameterGroup", Kind: Delete, Resource: "parameterGroup", Lookup: "ParameterGroupName",
+			CheckInUse: memDBGroupInUse("ParameterGroupName", "InvalidParameterGroupStateFault")},
 		{Name: "CreateSubnetGroup", Kind: Create, Resource: "subnetGroup", Check: memoryDBSubnets},
 		{Name: "DescribeSubnetGroups", Kind: List, Resource: "subnetGroup", Filters: map[string]string{"SubnetGroupName": "Name"}},
 		{Name: "UpdateSubnetGroup", Kind: Update, Resource: "subnetGroup", Lookup: "SubnetGroupName", Fields: []string{"Description", "Subnets"}, Check: memoryDBSubnets},
-		{Name: "DeleteSubnetGroup", Kind: Delete, Resource: "subnetGroup", Lookup: "SubnetGroupName"},
+		{Name: "DeleteSubnetGroup", Kind: Delete, Resource: "subnetGroup", Lookup: "SubnetGroupName",
+			CheckInUse: memDBGroupInUse("SubnetGroupName", "SubnetGroupInUseFault")},
 		{Name: "CreateUser", Kind: Create, Resource: "user", Check: memoryDBCreateUser},
-		{Name: "DescribeUsers", Kind: List, Resource: "user", Filters: map[string]string{"UserName": "Name"}},
-		{Name: "UpdateUser", Kind: Update, Resource: "user", Lookup: "UserName", Fields: []string{"AccessString", "Authentication"}, Check: memoryDBAuthentication},
-		{Name: "DeleteUser", Kind: Delete, Resource: "user", Lookup: "UserName"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "DescribeUsers", Kind: List, Resource: "user", Handle: memDBDescribeUsers, Described: true},
+		{Name: "UpdateUser", Kind: Update, Resource: "user", Lookup: "UserName", Fields: []string{"AccessString", "Authentication"}, Check: memDBUpdateUser},
+		{Name: "DeleteUser", Kind: Delete, Resource: "user", Lookup: "UserName", Handle: memDBDeleteUser, Described: true},
+		{Name: "CreateACL", Kind: Native, Action: "CreateAcl", Handle: memDBCreateACL},
+		{Name: "DescribeACLs", Kind: Native, Action: "DescribeAcls", Handle: memDBDescribeACLs},
+		{Name: "UpdateACL", Kind: Native, Action: "UpdateAcl", Handle: memDBUpdateACL},
+		{Name: "DeleteACL", Kind: Native, Action: "DeleteAcl", Handle: memDBDeleteACL},
+		{Name: "CreateCluster", Kind: Native, Handle: memDBCreateCluster},
+		{Name: "DescribeClusters", Kind: Native, Handle: memDBDescribeClusters},
+		{Name: "UpdateCluster", Kind: Native, Handle: memDBUpdateCluster},
+		{Name: "DeleteCluster", Kind: Native, Handle: memDBDeleteCluster},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: memDBBuiltinTags},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Check: memDBBuiltinTags},
+		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn", Handle: memDBListTags},
 	},
 	Bounds: []string{
-		"Parameter groups, subnet groups and IAM-authenticated users are stored configuration: no cluster, shard, node, snapshot, ACL or multi-Region cluster exists, and CreateCluster, CreateACL, CreateSnapshot and the other data-plane APIs return UnknownOperationException with HTTP 501.",
-		"Users must use iam authentication; password authentication is refused so no password is stored. The default user, default parameter groups and the open-access ACL are not pre-created, and parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) are not implemented.",
-		"Parameter group families, subnet IDs and access strings are stored without validation; subnet groups report no VPC or Availability Zone. Describe filters by name return an empty list for an unknown name instead of a not-found fault, and the Filters member is refused. TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
+		"Clusters, ACLs, users, subnet groups and parameter groups are a control-plane record only: no shard, node, endpoint, TLS certificate or Redis OSS or Valkey engine runs and no data plane (RESP listener, AUTH with IAM tokens, keys) exists, so ClusterEndpoint, Shards, EnginePatchVersion and AvailabilityMode are never reported and ShowShardDetails true, Port, SnapshotName, SnapshotArns, SnapshotWindow, a SnapshotRetentionLimit other than 0, SnsTopicArn, SnsTopicStatus, KmsKeyId, MultiRegionClusterName and FinalSnapshotName are refused with InvalidParameterValueException. Snapshots, multi-Region clusters, reserved nodes, service updates, events, engine version and node type listings, parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) and FailoverShard return UnknownOperationException with HTTP 501.",
+		"A cluster is creating for 2 seconds after CreateCluster and updating for 2 seconds after an UpdateCluster that changes it (a simulator choice), then available, evaluated against the engine clock; UpdateCluster outside available answers InvalidClusterStateFault, an UpdateCluster that changes nothing answers available and never NoOperationFault, DeleteCluster is accepted in any state and never answers InvalidClusterStateFault (both simulator choices, though the model lists those errors), removes the cluster at once and answers with its last description and status deleting. ClusterName is stored in lowercase. Names of clusters, ACLs and users are 1 to 40 letters, digits or hyphens that begin with a letter and neither contain two consecutive hyphens nor end with a hyphen. NodeType is one of the documented node types; DataTiering must be true for r6gd node types and is refused for others, and UpdateCluster cannot move a cluster between r6gd and other types. Engine is redis (EngineVersion 6.2, 7.0 or 7.1) or valkey (7.2); 7.3 is refused because it is documented for Multi-Region clusters. An omitted EngineVersion takes the getting-started default (6.2 for redis, 7.2 for valkey), an omitted Engine is inferred from EngineVersion, and with neither the simulator chooses valkey 7.2 (the API reference states no default). Upgrades go to a newer version or from redis to valkey; downgrades and valkey to redis are refused.",
+		"NumShards and NumReplicasPerShard default to 1; replicas are 0 to 5 and a cluster has at most 90 nodes (NodeQuotaForClusterExceededFault) and a Region at most 300 nodes across its clusters (NodeQuotaForCustomerExceededFault), counted in the write transaction; shard and replica changes apply immediately without resharding, and a ReplicaConfiguration or ShardConfiguration without its optional count changes nothing. TLSEnabled is assumed true when omitted (the API reference states no default); a cluster without TLS must use the open-access ACL (InvalidParameterCombinationException). NetworkType defaults to ipv4 and IpDiscovery must match it (either for dual_stack). MaintenanceWindow uses ddd:hh24:mi-ddd:hh24:mi and spans at least 60 minutes. SecurityGroupIds are stored unchecked and reported without a membership status. A named ACL must exist and be active (ACLNotFoundFault, InvalidACLStateFault), a named subnet group and parameter group must exist (SubnetGroupNotFoundFault, ParameterGroupNotFoundFault), and a parameter group of redis 6.2 or valkey 7.2 clusters must have the documented family memorydb_redis6 or memorydb_valkey7 (other versions are not checked); without ParameterGroupName or SubnetGroupName none is reported, because the default groups and the default VPC are not modeled.",
+		"The account's default user (access string on ~* &* +@all, authentication no-password) and the immutable open-access ACL that holds it are served from code in every Region and never stored: they cannot be created, modified, deleted or tagged (InvalidParameterValueException) and ListTags returns no tags for them. Other ACLs are creating for 2 seconds after CreateACL and modifying for 2 seconds after an UpdateACL that changes members, then active; UpdateACL outside active answers InvalidACLStateFault. ACLs may be empty; the default user cannot join another ACL; unknown users answer UserNotFoundFault, a repeated or existing member DuplicateUserNameFault, a user both added and removed InvalidParameterCombinationException and removing a non-member InvalidParameterValueException. DeleteACL refuses an ACL that a cluster uses (InvalidACLStateFault), removes it from its users at once and answers status deleting; DeleteUser removes the user from every ACL and answers status deleting. At most 100 ACLs exist per Region (a simulator choice; ACLQuotaExceededFault).",
+		"Users must use iam authentication; password authentication is refused so no password is stored. Users report active and no MinimumEngineVersion. Access strings and subnet IDs are stored without validation; subnet groups hold at most 20 subnets (SubnetQuotaExceededFault) and report no VPC or Availability Zone, and at most 150 subnet groups and 150 parameter groups exist per Region (the documented quotas). DeleteSubnetGroup and DeleteParameterGroup refuse a group that a cluster names (SubnetGroupInUseFault, InvalidParameterGroupStateFault). Parameter group families are stored without validation. DescribeSubnetGroups and DescribeParameterGroups return an empty list for an unknown name; DescribeClusters, DescribeACLs and DescribeUsers answer ClusterNotFoundFault, ACLNotFoundFault or UserNotFoundFault. Describe pages hold at most 100 items (the catalog's page size; the API states none) with a NextToken bound to the operation and Region, and the Filters member of DescribeUsers is refused.",
+		"IAM: CreateCluster is authorized on the ACL and on the named subnet group and parameter group, UpdateCluster on the cluster and a named ACL or parameter group, CreateACL (memorydb:CreateAcl) on each named user or on * without users, UpdateACL (memorydb:UpdateAcl) on the ACL and each named user, and the Describe operations on the named resource or a wildcard ARN of its type; a create with tags also needs memorydb:TagResource on the new resource. At most 50 tags exist per resource (TagQuotaPerResourceExceeded). Writes that store tags refuse a key with the reserved aws: prefix and, as a simulator choice, a control character in a key or a value (InvalidParameterValueException, or ValidationException for CreateSubnetGroup, which models no such exception). TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
 	},
 }
 
 // memoryDBSubnets stores the requested subnet IDs as the official Subnets list.
 func memoryDBSubnets(input map[string]any) error {
+	if err := memDBTagRule(input); err != nil {
+		return err
+	}
 	ids, ok := input["SubnetIds"].([]any)
 	if !ok {
 		return nil
+	}
+	if len(ids) > memDBMaxSubnets {
+		return Failure("SubnetQuotaExceededFault", "A subnet group holds at most 20 subnets.")
 	}
 	subnets := make([]any, 0, len(ids))
 	for _, id := range ids {
@@ -143,8 +162,14 @@ func memoryDBSubnets(input map[string]any) error {
 }
 
 func memoryDBCreateUser(input map[string]any) error {
-	if input["UserName"] == "default" {
-		return Failure("InvalidParameterValueException", "The default user is reserved and not modeled by the simulator.")
+	if input["UserName"] == memDBDefaultUser {
+		return Failure("InvalidParameterValueException", "The default user is built in and cannot be created.")
+	}
+	if name, _ := input["UserName"].(string); len(name) > memDBNameMax || !memDBName.MatchString(name) {
+		return Failure("InvalidParameterValueException", "UserName must be 1 to 40 letters, digits or hyphens, begin with a letter, and neither contain two consecutive hyphens nor end with a hyphen.")
+	}
+	if err := memDBTagRule(input); err != nil {
+		return err
 	}
 	return memoryDBAuthentication(input)
 }
@@ -256,83 +281,46 @@ var efs = &Service{
 	Model: "efs", Title: "Amazon Elastic File System", IAMPrefix: "elasticfilesystem", Issues: []int{277},
 	Resources: []*Resource{
 		{Kind: "fileSystem", Shape: "FileSystemDescription", ID: "hex:17:fs-", ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:file-system/{id}",
-			ARNMember: "FileSystemArn", IDMember: "FileSystemId", Limit: 20,
-			Generate: map[string]any{"OwnerId": "$account", "CreationTime": "$now", "LifeCycleState": "available", "NumberOfMountTargets": 0,
-				"SizeInBytes":     map[string]any{"Value": 0, "ValueInStandard": 0, "ValueInIA": 0, "ValueInArchive": 0},
-				"PerformanceMode": "generalPurpose", "ThroughputMode": "bursting", "Encrypted": false,
-				"FileSystemProtection": map[string]any{"ReplicationOverwriteProtection": "ENABLED"}}},
+			ARNMember: "FileSystemArn", IDMember: "FileSystemId", Limit: efsMaxFileSystems, TagOnCreate: "TagResource"},
+		{Kind: "accessPoint", Shape: "AccessPointDescription", ID: "hex:17:fsap-", ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:access-point/{id}",
+			ARNMember: "AccessPointArn", IDMember: "AccessPointId", Limit: efsMaxAccessPoints, TagOnCreate: "TagResource"},
 		{Kind: "accountPreferences", Shape: "ResourceIdPreference", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:account-preferences", NameMember: "ResourceIdType",
 			Generate: map[string]any{"ResourceIdType": "LONG_ID", "Resources": []any{"FILE_SYSTEM", "MOUNT_TARGET"}}},
 	},
 	Ops: []Op{
-		{Name: "CreateFileSystem", Kind: Create, Resource: "fileSystem", Check: efsFileSystem},
-		{Name: "DescribeFileSystems", Kind: List, Resource: "fileSystem", Filters: map[string]string{"FileSystemId": "FileSystemId"}, Check: efsFileSystemFilter},
-		{Name: "UpdateFileSystem", Kind: Update, Resource: "fileSystem", Lookup: "FileSystemId", Fields: []string{"ThroughputMode", "ProvisionedThroughputInMibps"}, Check: efsThroughput, Merged: efsMergedThroughput},
-		{Name: "DeleteFileSystem", Kind: Delete, Resource: "fileSystem", Lookup: "FileSystemId"},
+		{Name: "CreateFileSystem", Kind: Native, Handle: efsCreateFileSystem},
+		{Name: "DescribeFileSystems", Kind: Native, Handle: efsDescribeFileSystems},
+		{Name: "UpdateFileSystem", Kind: Native, Handle: efsUpdateFileSystem},
+		{Name: "UpdateFileSystemProtection", Kind: Native, Handle: efsUpdateFileSystemProtection},
+		{Name: "DeleteFileSystem", Kind: Native, Handle: efsDeleteFileSystem},
+		{Name: "CreateAccessPoint", Kind: Native, Handle: efsCreateAccessPoint},
+		{Name: "DescribeAccessPoints", Kind: Native, Handle: efsDescribeAccessPoints},
+		{Name: "DeleteAccessPoint", Kind: Native, Handle: efsDeleteAccessPoint},
+		{Name: "CreateMountTarget", Kind: Native, Handle: efsCreateMountTarget},
+		{Name: "DescribeMountTargets", Kind: Native, Handle: efsDescribeMountTargets},
+		{Name: "DeleteMountTarget", Kind: Native, Handle: efsDeleteMountTarget},
+		{Name: "DescribeMountTargetSecurityGroups", Kind: Native, Handle: efsDescribeMountTargetSecurityGroups},
+		{Name: "ModifyMountTargetSecurityGroups", Kind: Native, Handle: efsModifyMountTargetSecurityGroups},
 		{Name: "PutAccountPreferences", Kind: Put, Resource: "accountPreferences", Check: efsPreferences},
 		{Name: "DescribeAccountPreferences", Kind: Read, Resource: "accountPreferences"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceId", Check: efsResourceARN},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceId", Check: efsResourceARN},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceId", Check: efsResourceARN},
+		{Name: "TagResource", Kind: Native, Handle: efsTagResource},
+		{Name: "UntagResource", Kind: Native, Handle: efsUntagResource},
+		{Name: "ListTagsForResource", Kind: Native, Handle: efsListTagsForResource},
 	},
 	Bounds: []string{
-		"File systems are configuration records that are available immediately with no mount targets: no NFS endpoint, storage or data exists, SizeInBytes is always zero, and mount target, access point, replication, file system policy, lifecycle and backup policy APIs return UnknownOperationException with HTTP 501. The Backup member is refused.",
-		"CreationToken is used as the client token: repeating it with identical input returns the original file system instead of FileSystemAlreadyExists, and it is not echoed in descriptions. The Name member, which AWS derives from the Name tag, is not reported, and KMS keys are stored without contacting KMS.",
-		"DescribeFileSystems filters by FileSystemId and returns an empty list for an unknown ID; the CreationToken filter is refused. Tagging APIs require the resource ARN, and the legacy CreateTags, DeleteTags and DescribeTags APIs are not implemented. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
+		"File systems, access points and mount targets are stored locally and survive a restart; every lifecycle transition is immediate, so creating, updating and deleting states are never reported and a deleted resource is gone at once. The simulator serves no NFS endpoint: nothing listens on a mount target address, no client can mount a file system, no file data exists, SizeInBytes is always zero, and the ClientMount, ClientWrite and ClientRootAccess actions are never evaluated. Replication, file system policies, lifecycle configuration, backup policies and the deprecated CreateTags, DeleteTags and DescribeTags answer UnknownOperationException with HTTP 501.",
+		"CreateFileSystem repeated with a CreationToken already used in the Region answers FileSystemAlreadyExists (HTTP 409) with the existing FileSystemId. Backup true and a One Zone file system without Backup false are refused, because no automatic backup is taken. One Zone AvailabilityZoneName must be one of the Region's simulator zones a, b and c (UnsupportedAvailabilityZone otherwise) and AvailabilityZoneId is never reported. maxIO is refused with elastic throughput and for One Zone. KMS keys are stored without contacting KMS. Provisioned throughput is limited to 3,414 MiBps in us-east-1, us-east-2, us-west-2 and eu-west-1 and to 1,024 MiBps elsewhere (ThroughputLimitExceeded). UpdateFileSystem answers TooManyRequests (HTTP 429) when a throughput mode change or a provisioned throughput decrease follows the previous one of an update within 24 hours on the engine clock; mode changes and decreases share that one clock (a simulator choice: the General Reference lists two separate quotas and the user guide describes a third rule), and creation does not start that wait. UpdateFileSystemProtection accepts ENABLED and DISABLED and refuses REPLICATING.",
+		"DeleteFileSystem answers FileSystemInUse (HTTP 409) while the file system has mount targets or access points. A file system stored by the previous release keeps its ID, tags and settings; its CreationToken is reported only while the shared idempotency record of its creation still exists. Quotas from the Amazon EFS quotas page: 1,000 file systems per Region (FileSystemLimitExceeded), 10,000 access points per file system (AccessPointLimitExceeded), 50 tags per resource (BadRequest), 5 security groups per mount target (SecurityGroupLimitExceeded) and one mount target per Availability Zone; the 1,400 mount targets per VPC quota is not enforced.",
+		"CreateAccessPoint stores PosixUser and RootDirectory as given and creates no directory; a repeated ClientToken in the Region answers AccessPointAlreadyExists with the existing AccessPointId. DescribeAccessPoints takes AccessPointId or FileSystemId, not both, and lists every access point of the Region when given neither. Tagging operations accept the ID or the ARN of a file system or access point; an ARN of another Region or account answers FileSystemNotFound or AccessPointNotFound. Tag keys follow the official pattern, including its character class and the aws: prefix rule; UntagResource removes any stored key.",
+		"CreateMountTarget places the mount target in a subnet of the native EC2 store, in the same transaction: an unknown subnet answers SubnetNotFound and a security group that does not exist in the subnet's VPC answers SecurityGroupNotFound (both HTTP 400). SecurityGroups is required because the native EC2 store has no default security group. Only IPv4 is supported. The address is the requested one or the lowest free one of the subnet's CIDR block, skipping the five addresses AWS reserves; only addresses of other EFS mount targets count as used (IpAddressInUse, NoFreeAddressesInSubnet). No network interface is created, so NetworkInterfaceId and AvailabilityZoneId are not reported, and the native EC2 store does not see the mount target when a subnet or security group is deleted. Mount targets of a file system must share one VPC and use distinct Availability Zones (MountTargetConflict).",
+		"DescribeFileSystems answers FileSystemNotFound for an unknown FileSystemId and pages by Marker with at most 100 file systems. DescribeMountTargets takes exactly one of FileSystemId, MountTargetId and AccessPointId and pages 10 mount targets by default, up to 100 when MaxItems asks for more. DescribeAccessPoints and ListTagsForResource page 100 by default. List operations without an identifier authorize the wildcard resource; operations on a mount target authorize its file system's ARN. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
 	},
-}
-
-func efsThroughput(input map[string]any) error {
-	_, provisioned := input["ProvisionedThroughputInMibps"]
-	if mode, ok := input["ThroughputMode"]; ok && (mode == "provisioned") != provisioned {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps is required with, and only with, the provisioned throughput mode.")
-	}
-	return nil
-}
-
-// efsMergedThroughput keeps the stored throughput consistent: leaving the
-// provisioned mode drops the provisioned throughput, and the resulting file
-// system carries ProvisionedThroughputInMibps only in the provisioned mode.
-func efsMergedThroughput(document, supplied map[string]any) error {
-	if mode, ok := supplied["ThroughputMode"]; ok && mode != "provisioned" {
-		delete(document, "ProvisionedThroughputInMibps")
-	}
-	_, provisioned := document["ProvisionedThroughputInMibps"]
-	if (document["ThroughputMode"] == "provisioned") != provisioned {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps is required with, and only with, the provisioned throughput mode.")
-	}
-	return nil
-}
-
-func efsFileSystem(input map[string]any) error {
-	if _, ok := input["KmsKeyId"]; ok && input["Encrypted"] != true {
-		return Failure("BadRequest", "Encrypted must be true when KmsKeyId is specified.")
-	}
-	if _, ok := input["ProvisionedThroughputInMibps"]; ok && input["ThroughputMode"] != "provisioned" {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps requires the provisioned throughput mode.")
-	}
-	return efsThroughput(input)
-}
-
-// efsFileSystemFilter compares a FileSystemId given as an ARN by its ID.
-func efsFileSystemFilter(input map[string]any) error {
-	if id, ok := input["FileSystemId"].(string); ok {
-		input["FileSystemId"] = id[strings.LastIndex(id, "/")+1:]
-	}
-	return nil
 }
 
 func efsPreferences(input map[string]any) error {
 	if input["ResourceIdType"] != "LONG_ID" {
 		return Failure("BadRequest", "Only LONG_ID is supported: the simulator always issues long identifiers.")
-	}
-	return nil
-}
-
-func efsResourceARN(input map[string]any) error {
-	if id, _ := input["ResourceId"].(string); !strings.HasPrefix(id, "arn:") {
-		return Failure("BadRequest", "Specify the resource ARN: the simulator resolves tagged resources by ARN.")
 	}
 	return nil
 }
