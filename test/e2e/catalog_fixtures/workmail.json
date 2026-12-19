@@ -2,7 +2,7 @@
  "client": "workmail",
  "steps": [
   {"op": "create_organization", "args": {"Alias": "fixture-org", "EnableInteroperability": false}, "save": {"org": "OrganizationId"}},
-  {"op": "describe_organization", "args": {"OrganizationId": "${org}"}, "save": {"org_arn": "ARN"}, "expect": {"Alias": "fixture-org", "State": "Creating"}},
+  {"op": "describe_organization", "args": {"OrganizationId": "${org}"}, "save": {"org_arn": "ARN"}, "expect": {"Alias": "fixture-org", "State": "Active", "DefaultMailDomain": "fixture-org.awsapps.com"}},
   {"op": "list_organizations", "args": {}, "expect": {"OrganizationSummaries#count": 1}},
   {"op": "create_impersonation_role", "args": {"OrganizationId": "${org}", "Name": "audit", "Type": "READ_ONLY", "Rules": [{"ImpersonationRuleId": "all", "Effect": "ALLOW"}]}, "save": {"role": "ImpersonationRoleId"}},
   {"op": "get_impersonation_role", "args": {"OrganizationId": "${org}", "ImpersonationRoleId": "${role}"}, "expect": {"Name": "audit", "Type": "READ_ONLY"}},
@@ -20,15 +20,30 @@
   {"op": "untag_resource", "args": {"ResourceARN": "${org_arn}", "TagKeys": ["x"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${org_arn}"}, "expect": {"Tags#count": 1}},
   {"op": "put_access_control_rule", "args": {"OrganizationId": "${org}", "Name": "bad", "Effect": "ALLOW", "Description": "bad range", "IpRanges": ["192.0.2.1"]}, "error": "InvalidParameterException"},
-  {"op": "describe_organization", "args": {"OrganizationId": "m-00000000000000000000000000000000"}, "error": "OrganizationNotFoundException"}
+  {"op": "describe_organization", "args": {"OrganizationId": "m-00000000000000000000000000000000"}, "error": "OrganizationNotFoundException"},
+  {"op": "create_user", "args": {"OrganizationId": "${org}", "Name": "fixture-user", "DisplayName": "Fixture User"}, "save": {"user": "UserId"}},
+  {"op": "describe_user", "args": {"OrganizationId": "${org}", "UserId": "fixture-user"}, "expect": {"State": "DISABLED", "UserRole": "USER", "UserId": "${user}"}},
+  {"op": "register_to_work_mail", "args": {"OrganizationId": "${org}", "EntityId": "${user}", "Email": "fixture-user@example.com"}, "error": "MailDomainNotFoundException", "status": 400},
+  {"op": "register_to_work_mail", "args": {"OrganizationId": "${org}", "EntityId": "${user}", "Email": "fixture-user@fixture-org.awsapps.com"}},
+  {"op": "describe_user", "args": {"OrganizationId": "${org}", "UserId": "fixture-user@fixture-org.awsapps.com"}, "expect": {"State": "ENABLED", "Email": "fixture-user@fixture-org.awsapps.com"}},
+  {"op": "get_mailbox_details", "args": {"OrganizationId": "${org}", "UserId": "${user}"}, "expect": {"MailboxQuota": 51200, "MailboxSize": 0.0}},
+  {"op": "update_mailbox_quota", "args": {"OrganizationId": "${org}", "UserId": "${user}", "MailboxQuota": 2048}},
+  {"op": "update_user", "args": {"OrganizationId": "${org}", "UserId": "${user}", "JobTitle": "Fixture"}},
+  {"op": "list_users", "args": {"OrganizationId": "${org}", "Filters": {"State": "ENABLED"}}, "expect": {"Users#count": 1, "Users[0].Id": "${user}"}},
+  {"op": "delete_user", "args": {"OrganizationId": "${org}", "UserId": "${user}"}, "error": "EntityStateException", "status": 400}
  ],
  "isolation": [
   {"op": "list_organizations", "args": {}, "expect": {"OrganizationSummaries#count": 0}}
  ],
  "after_restart": [
-  {"op": "list_access_control_rules", "args": {"OrganizationId": "${org}"}, "expect": {"Rules#count": 1}}
+  {"op": "list_access_control_rules", "args": {"OrganizationId": "${org}"}, "expect": {"Rules#count": 1}},
+  {"op": "describe_user", "args": {"OrganizationId": "${org}", "UserId": "${user}"}, "expect": {"State": "ENABLED", "JobTitle": "Fixture"}},
+  {"op": "get_mailbox_details", "args": {"OrganizationId": "${org}", "UserId": "${user}"}, "expect": {"MailboxQuota": 2048}}
  ],
  "cleanup": [
+  {"op": "deregister_from_work_mail", "args": {"OrganizationId": "${org}", "EntityId": "${user}"}},
+  {"op": "delete_user", "args": {"OrganizationId": "${org}", "UserId": "${user}"}},
+  {"op": "list_users", "args": {"OrganizationId": "${org}"}, "expect": {"Users#count": 0}},
   {"op": "delete_access_control_rule", "args": {"OrganizationId": "${org}", "Name": "office"}},
   {"op": "delete_availability_configuration", "args": {"OrganizationId": "${org}", "DomainName": "example.com"}},
   {"op": "delete_mobile_device_access_rule", "args": {"OrganizationId": "${org}", "MobileDeviceAccessRuleId": "${mobile}"}},

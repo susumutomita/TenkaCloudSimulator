@@ -2,7 +2,7 @@
  "client": "connect",
  "steps": [
   {"op": "create_instance", "args": {"IdentityManagementType": "CONNECT_MANAGED", "InstanceAlias": "fixture-center", "InboundCallsEnabled": true, "OutboundCallsEnabled": false, "Tags": {"team": "a"}}, "save": {"instance": "Id", "instance_arn": "Arn"}},
-  {"op": "describe_instance", "args": {"InstanceId": "${instance}"}, "expect": {"Instance.InstanceAlias": "fixture-center", "Instance.InstanceStatus": "CREATION_IN_PROGRESS", "Instance.OutboundCallsEnabled": false}},
+  {"op": "describe_instance", "args": {"InstanceId": "${instance}"}, "expect": {"Instance.InstanceAlias": "fixture-center", "Instance.InstanceStatus": "ACTIVE", "Instance.OutboundCallsEnabled": false}},
   {"op": "list_instances", "args": {}, "expect": {"InstanceSummaryList#count": 1}},
   {"op": "create_hours_of_operation", "args": {"InstanceId": "${instance}", "Name": "weekdays", "TimeZone": "Asia/Tokyo", "Config": [{"Day": "MONDAY", "StartTime": {"Hours": 9, "Minutes": 0}, "EndTime": {"Hours": 17, "Minutes": 30}}]}, "save": {"hours": "HoursOfOperationId"}},
   {"op": "describe_hours_of_operation", "args": {"InstanceId": "${instance}", "HoursOfOperationId": "${hours}"}, "expect": {"HoursOfOperation.TimeZone": "Asia/Tokyo"}},
@@ -24,6 +24,22 @@
   {"op": "describe_agent_status", "args": {"InstanceId": "${instance}", "AgentStatusId": "${status}"}, "expect": {"AgentStatus.Type": "CUSTOM", "AgentStatus.DisplayOrder": 3}},
   {"op": "update_agent_status", "args": {"InstanceId": "${instance}", "AgentStatusId": "${status}", "State": "DISABLED"}},
   {"op": "list_agent_statuses", "args": {"InstanceId": "${instance}"}, "expect": {"AgentStatusSummaryList#count": 1}},
+  {"op": "create_contact_flow", "args": {"InstanceId": "${instance}", "Name": "tasks", "Type": "CONTACT_FLOW", "Content": "{\"Version\":\"2019-10-30\",\"StartAction\":\"set\",\"Actions\":[{\"Identifier\":\"set\",\"Type\":\"UpdateContactAttributes\",\"Parameters\":{\"Attributes\":{\"routed\":\"yes\"},\"TargetContact\":\"Current\"},\"Transitions\":{\"NextAction\":\"bye\"}},{\"Identifier\":\"bye\",\"Type\":\"DisconnectParticipant\",\"Transitions\":{}}]}"}, "save": {"flow": "ContactFlowId"}},
+  {"op": "describe_contact_flow", "args": {"InstanceId": "${instance}", "ContactFlowId": "${flow}"}, "expect": {"ContactFlow.Status": "PUBLISHED", "ContactFlow.State": "ACTIVE"}},
+  {"op": "update_contact_flow_name", "args": {"InstanceId": "${instance}", "ContactFlowId": "${flow}", "Name": "tasks-2"}},
+  {"op": "update_contact_flow_content", "args": {"InstanceId": "${instance}", "ContactFlowId": "${flow}", "Content": "{\"Version\":\"2019-10-30\",\"StartAction\":\"set\",\"Actions\":[{\"Identifier\":\"set\",\"Type\":\"UpdateContactAttributes\",\"Parameters\":{\"Attributes\":{\"routed\":\"yes\"},\"TargetContact\":\"Current\"},\"Transitions\":{\"NextAction\":\"bye\"}},{\"Identifier\":\"bye\",\"Type\":\"DisconnectParticipant\",\"Transitions\":{}}]}"}},
+  {"op": "list_contact_flows", "args": {"InstanceId": "${instance}", "ContactFlowTypes": ["CONTACT_FLOW"]}, "expect": {"ContactFlowSummaryList#count": 1, "ContactFlowSummaryList[0].Name": "tasks-2"}},
+  {"op": "create_contact_flow", "args": {"InstanceId": "${instance}", "Name": "broken", "Type": "CONTACT_FLOW", "Content": "{}"}, "error": "InvalidContactFlowException", "status": 400},
+  {"op": "start_task_contact", "args": {"InstanceId": "${instance}", "ContactFlowId": "${flow}", "Name": "fixture task", "Attributes": {"tier": "gold"}}, "save": {"contact": "ContactId"}},
+  {"op": "describe_contact", "args": {"InstanceId": "${instance}", "ContactId": "${contact}"}, "expect": {"Contact.Channel": "TASK", "Contact.InitiationMethod": "API", "Contact.DisconnectReason": "CONTACT_FLOW_DISCONNECT"}},
+  {"op": "get_contact_attributes", "args": {"InstanceId": "${instance}", "InitialContactId": "${contact}"}, "expect": {"Attributes": {"tier": "gold", "routed": "yes"}}},
+  {"op": "update_contact_attributes", "args": {"InstanceId": "${instance}", "InitialContactId": "${contact}", "Attributes": {"note": "done"}}},
+  {"op": "stop_contact", "args": {"InstanceId": "${instance}", "ContactId": "${contact}"}, "error": "ContactNotFoundException", "status": 410},
+  {"op": "create_contact_flow", "args": {"InstanceId": "${instance}", "Name": "queueing", "Type": "CONTACT_FLOW", "Content": "{\"Version\":\"2019-10-30\",\"StartAction\":\"q\",\"Actions\":[{\"Identifier\":\"q\",\"Type\":\"UpdateContactTargetQueue\",\"Parameters\":{\"QueueId\":\"${queue}\"},\"Transitions\":{\"NextAction\":\"t\"}},{\"Identifier\":\"t\",\"Type\":\"TransferContactToQueue\",\"Transitions\":{}}]}"}, "save": {"queue_flow": "ContactFlowId"}},
+  {"op": "start_task_contact", "args": {"InstanceId": "${instance}", "ContactFlowId": "${queue_flow}", "Name": "queued task"}, "save": {"queued": "ContactId"}},
+  {"op": "describe_contact", "args": {"InstanceId": "${instance}", "ContactId": "${queued}"}, "expect": {"Contact.QueueInfo.Id": "${queue}"}},
+  {"op": "stop_contact", "args": {"InstanceId": "${instance}", "ContactId": "${queued}"}},
+  {"op": "describe_contact", "args": {"InstanceId": "${instance}", "ContactId": "${queued}"}, "expect": {"Contact.DisconnectReason": "API"}},
   {"op": "tag_resource", "args": {"resourceArn": "${queue_arn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${queue_arn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${instance_arn}"}, "expect": {"tags": {"team": "a"}}},
@@ -34,9 +50,12 @@
   {"op": "list_instances", "args": {}, "expect": {"InstanceSummaryList#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_queue", "args": {"InstanceId": "${instance}", "QueueId": "${queue}"}, "expect": {"Queue.Name": "support-2", "Queue.Status": "DISABLED"}}
+  {"op": "describe_queue", "args": {"InstanceId": "${instance}", "QueueId": "${queue}"}, "expect": {"Queue.Name": "support-2", "Queue.Status": "DISABLED"}},
+  {"op": "get_contact_attributes", "args": {"InstanceId": "${instance}", "InitialContactId": "${contact}"}, "expect": {"Attributes": {"tier": "gold", "routed": "yes", "note": "done"}}}
  ],
  "cleanup": [
+  {"op": "delete_contact_flow", "args": {"InstanceId": "${instance}", "ContactFlowId": "${flow}"}},
+  {"op": "delete_contact_flow", "args": {"InstanceId": "${instance}", "ContactFlowId": "${queue_flow}"}},
   {"op": "delete_quick_connect", "args": {"InstanceId": "${instance}", "QuickConnectId": "${quick}"}},
   {"op": "delete_queue", "args": {"InstanceId": "${instance}", "QueueId": "${queue}"}},
   {"op": "delete_hours_of_operation", "args": {"InstanceId": "${instance}", "HoursOfOperationId": "${hours}"}},

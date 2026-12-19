@@ -360,38 +360,43 @@ var eks = &Service{
 	Model: "eks", Title: "Amazon Elastic Kubernetes Service", IAMPrefix: "eks", Issues: []int{113},
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", ID: "name", ARN: "arn:{partition}:eks:{region}:{account}:cluster/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
-			Generate: map[string]any{"createdAt": "$now", "status": "CREATING"}},
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: eksClusterQuota},
+		{Kind: "nodegroup", Shape: "Nodegroup", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
+			ARN: "arn:{partition}:eks:{region}:{account}:nodegroup/{parent}/{name}/{id}", ARNMember: "nodegroupArn", NameMember: "nodegroupName",
+			Unique: true, Limit: eksNodegroupQuota},
+		{Kind: "accessEntry", Shape: "AccessEntry", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
+			ARN: "arn:{partition}:eks:{region}:{account}:access-entry/{parent}/{id}", ARNMember: "accessEntryArn", NameMember: "principalArn",
+			Unique: true, Limit: eksAccessEntryQuota},
 	},
 	Ops: []Op{
-		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: eksCluster},
-		{Name: "DescribeCluster", Kind: Read, Resource: "cluster", Lookup: "name"},
-		{Name: "ListClusters", Kind: List, Resource: "cluster", ListValue: "name"},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "name", Set: map[string]any{"status": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "CreateCluster", Kind: Native, Handle: eksCreateCluster},
+		{Name: "DescribeCluster", Kind: Native, Handle: eksDescribeCluster},
+		{Name: "ListClusters", Kind: Native, Handle: eksListClusters},
+		{Name: "DeleteCluster", Kind: Native, Handle: eksDeleteCluster},
+		{Name: "CreateNodegroup", Kind: Native, Handle: eksCreateNodegroup},
+		{Name: "DescribeNodegroup", Kind: Native, Handle: eksDescribeNodegroup},
+		{Name: "ListNodegroups", Kind: Native, Handle: eksListNodegroups},
+		{Name: "DeleteNodegroup", Kind: Native, Handle: eksDeleteNodegroup},
+		{Name: "CreateAccessEntry", Kind: Native, Handle: eksCreateAccessEntry},
+		{Name: "DescribeAccessEntry", Kind: Native, Handle: eksDescribeAccessEntry},
+		{Name: "ListAccessEntries", Kind: Native, Handle: eksListAccessEntries},
+		{Name: "UpdateAccessEntry", Kind: Native, Handle: eksUpdateAccessEntry},
+		{Name: "DeleteAccessEntry", Kind: Native, Handle: eksDeleteAccessEntry},
+		{Name: "AssociateAccessPolicy", Kind: Native, Handle: eksAssociateAccessPolicy},
+		{Name: "DisassociateAccessPolicy", Kind: Native, Handle: eksDisassociateAccessPolicy},
+		{Name: "ListAssociatedAccessPolicies", Kind: Native, Handle: eksListAssociatedAccessPolicies},
+		{Name: "ListAccessPolicies", Kind: Native, Handle: eksListAccessPolicies},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Handle: eksTagged},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Handle: eksTagged},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: eksTagged},
 	},
 	Bounds: []string{
-		"Clusters are configuration metadata that stay CREATING: no Kubernetes control plane, endpoint, certificate, OIDC issuer or network interface is provisioned, and no Kubernetes API is served. Kubernetes versions are stored as given in major.minor form without checking the supported list.",
-		"Outposts local clusters and deletion protection are refused. Cluster updates, node groups, Fargate profiles, add-ons, access entries, pod identity associations and connected clusters return UnknownOperationException with HTTP 501; ListClusters include is refused.",
+		"Clusters, managed node groups and access entries are control-plane metadata: no Kubernetes API server, endpoint, certificate authority, OIDC issuer, platform version, network interface, EC2 instance, Auto Scaling group or add-on exists, so DescribeCluster omits endpoint, certificateAuthority, identity and platformVersion and DescribeNodegroup omits releaseVersion and resources. Subnet, security group and IAM role IDs are stored as given without resolving them in EC2 or IAM.",
+		"Creation and deletion each take five seconds on the engine clock (a simulator choice; AWS documents no duration): CREATING then ACTIVE, DELETING then gone. Status is evaluated on read; the next EKS write in the Region removes finished deletions. Clusters stored by the earlier catalog-only release keep their stored status (they were never checked by these rules) and can be described, listed, tagged and deleted.",
+		"CreateCluster requires version (AWS publishes no default) and accepts the Kubernetes versions of the Amazon EKS release calendar from their release until the end of extended support (1.32 to 1.37 as read on 2026-12-13), at least two subnets, up to five security groups and at most 40 public access CIDR blocks. It refuses log export, KMS envelope encryption, Outposts, Hybrid Nodes networks, Auto Mode, zonal shift, provisioned control plane tiers, deletion protection and, in the API modes, bootstrapClusterCreatorAdminPermissions true (the simulator does not know the caller's IAM ARN) with InvalidParameterException. DeleteCluster refuses a cluster with node groups with ResourceInUseException and deletes its access entries.",
+		"CreateNodegroup requires an ACTIVE cluster (InvalidRequestException), the cluster's version, and a complete scalingConfig (AWS publishes no defaults) with maxSize up to the 450-node quota; it refuses launch templates, remote access, release versions, node repair, CUSTOM AMIs and capacity blocks. Quotas: 100 clusters per Region, 30 node groups per cluster, 3000 access entries per cluster (ResourceLimitExceededException).",
+		"Access entries need an ACTIVE cluster in the API or API_AND_CONFIG_MAP mode (InvalidRequestException otherwise; the error is a simulator choice) and accept the types STANDARD, EC2_LINUX and EC2_WINDOWS. Access policies come from the documented list, are associated only with STANDARD entries at cluster or namespace scope, are not evaluated against any Kubernetes request, and the seven policies designated for service-linked roles are refused. Cluster updates, node group updates, Fargate profiles, add-ons, capabilities, identity provider configs, pod identity associations, insights, connected clusters and EKS Anywhere subscriptions answer UnknownOperationException with HTTP 501.",
 	},
-}
-
-var kubernetesVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
-
-// eksCluster refuses options whose effect the simulator cannot uphold.
-func eksCluster(input map[string]any) error {
-	if _, ok := input["outpostConfig"]; ok {
-		return Failure("InvalidParameterException", "Amazon EKS local clusters on AWS Outposts are not simulated.")
-	}
-	if protected, _ := input["deletionProtection"].(bool); protected {
-		return Failure("InvalidParameterException", "Deletion protection is not enforced by the simulator.")
-	}
-	if version, ok := input["version"].(string); ok && !kubernetesVersion.MatchString(version) {
-		return Failure("InvalidParameterException", "The Kubernetes version must be in major.minor form.")
-	}
-	return nil
 }
 
 var codeArtifact = &Service{

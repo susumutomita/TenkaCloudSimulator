@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "d222824163b34464371e75f476a3bdb8d822099c",
+  "base_sha": "1fe294dd9c1b9b9017251809193b9073f6f6f853",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "7ae5117031ac69e2867f2e00109853f7e647fdafbce8ba9dd43864b243f12a81",
+      "sha256": "c7f923af619ea35a7872a437b7bfca4cc74437b6fbcc5b543f6e09295f165562",
       "disposition": "formal-infrastructure",
       "reason": "#112: Appends tools/console/test/ecs-workloads.test.mjs to the existing native catalog panel test step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "a5fc8d1a78db7f7a8e16ae5091a35b47d4390258aaff5f7117b1f6b92387e14d",
+      "sha256": "9029feb9107c8d249d23e0925085e5a7da0045c1ee70420d7f915e0b53755c17",
       "disposition": "documentation",
       "reason": "#112: One line describing ECS tasks and services, their TaskFailedToStart outcome and desiredCount 0, with a link to docs/aws-ecs.md.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0cb48cbc8251045a99b8c3867d74bfd943cdac7b227fa77e1d730774368072ad",
+      "sha256": "5e77288025f4a2bf1efc9e50b6a5ca997c48a0afd3b21dad7489b6dcaafd3181",
       "disposition": "documentation",
       "reason": "#112: Regenerated service table: the ECS operation list and Bounds now name the native task and service operations and their limits.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "fa9dbfdd590fc48735eaadf6c2e5259f043e9e11a6c7fda9a29ffd6b5798f841",
+      "sha256": "3f1d1b10df2f3caeb98fdbf51edf62af5a7c887d9e7018e5703794f7e55728d6",
       "disposition": "documentation",
       "reason": "#112: One Japanese paragraph on the ECS task and service state model and its limits.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "662e181c1c935a1017bf18937da0c83a6d9d502d4e17c5015b6c513fd12f6a07",
+      "sha256": "f25b848862a7783cac8dbf3519676d24b05560ba263c1595c088ece23ec0191b",
       "disposition": "formal-infrastructure",
       "reason": "#112: Registers ECSTaskServiceLifecycle with its properties, limits, source scope and 13 mutants; no other model changes.",
       "models": []
@@ -286,7 +286,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "9218e4540de90fc9c9e8d20780e222a9545ac4cbeff61153c25be51269fcc063",
+      "sha256": "b1732acb61dfb2a253f57f5a6aa8995b1dde4b55a074abe84f17098bd0f23f11",
       "disposition": "modeled",
       "reason": "#112: ECS AccessDeniedException is HTTP 400 on the operations whose API reference lists it, 403 otherwise; the served reference follows.",
       "models": [
@@ -1427,7 +1427,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "506c4f8f1cc3d08c31a6896a3000c5fe1abb200a3982849758e17252a393593b",
+      "sha256": "c1db33068dd788e1989dcd9d03a5476b3ab0ddb085c538e56bb4241200107dd1",
       "disposition": "modeled",
       "reason": "#112: Adds ecs to the models whose served reference documents a non-403 denial (RunTask, CreateService, UpdateService answer 400).",
       "models": [
@@ -1451,7 +1451,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "c11e007866e235c2085bbfdbeb4570f0cae296466f19948a14e6f44ace126876",
+      "sha256": "0c2a51b82531f7b8c7bacbe9effbc25f03fefab140a5756a1435069c98b7ed54",
       "disposition": "modeled",
       "reason": "#112: ECS errors carry their modeled members, so ConflictException returns resourceIds.",
       "models": [
@@ -1531,7 +1531,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "0037e09c5303c558bd0d6cb17b3b7b477cbbedbd02c8c1766d81e27a8d5c212a",
+      "sha256": "69d4e3f0185574560a0dec3830d98968494b86cde1ed602dff2df8e001f362de",
       "disposition": "modeled",
       "reason": "#112: Regenerated: the bound ECS operations.",
       "models": [
@@ -2439,7 +2439,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "cea067b41beecd354fe59d4442e613018060d890ad82664494b3883dead7fe46",
+      "sha256": "83d92dcdef9f2b7d8d8d35527e52510512b9ea11d277275724cf6203c99afd4e",
       "disposition": "modeled",
       "reason": "#112: Generic tag operations treat an ECS task or service past its retention as not found.",
       "models": [
@@ -3322,7 +3322,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute.go",
-      "sha256": "3378bf10664e7057afbc8c9d89416c56526cf964ed159a79ec852a3cb47b89f5",
+      "sha256": "57708951c3809a0590cab5c23e3d6db2cae215a85ddb80e5320c32133f06279c",
       "disposition": "modeled",
       "reason": "#112: Binds the nine native ECS operations, the DescribeClusters count handler and the DeleteCluster in-use check, and rewrites the ECS Bounds.",
       "models": [
@@ -3440,7 +3440,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "ea03eae825201e407df0949ae22f42842ef09af5755f9386aff8414f3b41d3b5",
+      "sha256": "4dc8a165447daf1cbf94978ff337981475aab65aab3312be86cdf610b3339f4f",
       "disposition": "modeled",
       "reason": "#112: Regenerated API reference index for the ECS operation count.",
       "models": [
@@ -3701,7 +3701,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "5b85dbf401ddf00acb180575b28e5ea2af784d2d85a51c99c04661d37315c9e2",
+      "sha256": "3fadec2dadb192aeb827a70350ea08dae04fe1fc4f38579638de4d0a4451397b",
       "disposition": "modeled",
       "reason": "#112: Rebuilt console bundle including the ECS panel.",
       "models": [
@@ -5169,14 +5169,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "86047aa834d41de4bd49b08759fef2e29ebc7584ec6c94edf16e8765c0e2a8fd",
+      "sha256": "d1760af45b75ca478bfe4d5df548cc31172fdd2b45f7f93c27e204dbb625219c",
       "disposition": "formal-infrastructure",
       "reason": "#112: Adds the base invariants, required mutants and source scope of ECSTaskServiceLifecycle; no other gate changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "331be69855c83c3ce5a4768d65e0f9527feaa22df2d14785bfd6d9d3ec5fc849",
+      "sha256": "47f30346d080624dbc5aaeb9b192407cc4eb76a8b00940284c635eaae146fbde",
       "disposition": "formal-infrastructure",
       "reason": "#112: Adds ECSTaskServiceLifecycle to the expected registry ids.",
       "models": []
@@ -5231,7 +5231,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "1e249c9b330d2d087fe69fd6a32282791b2b1a44f1526ce1ec1ae07060c5d8a7",
+      "sha256": "c4b106eeb0d9fd6f4666aa0848fb370b04efee6b370404b1e1a6c4f86d035f68",
       "disposition": "modeled",
       "reason": "#112: Rebuilt bundle digests.",
       "models": [
@@ -5970,7 +5970,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "68225e29defb023c80a70f58b3822eb6c4f3db31cd328973db419bfd5c745fa2",
+      "sha256": "96ca65c48b18c28c76db577c52959b6c71a32b17d2fb3c84910a194d4f90700c",
       "disposition": "modeled",
       "reason": "#112: Rebuilt bundle inputs including the ECS panel sources.",
       "models": [
@@ -6709,7 +6709,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "8d2c6d8ccfbcd30f9e9160d335576b973032088620b589980933a79326ead580",
+      "sha256": "c9d3b8ea9884cf634be5df59fd327b24584fe9509a8e37d5f784978399e027f2",
       "disposition": "modeled",
       "reason": "#112: Registers the ECS tasks and services panel when the native operations are bound.",
       "models": [
