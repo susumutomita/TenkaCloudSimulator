@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "8ace5ac94eae9a57e71204497e06144a6f583793",
+  "base_sha": "4f811103ab61bf1a00e1a9e6d34ee81ea49403e1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "11e26053ba5063c93ebdd906c5b31a3323c8fd34cc626739c5c0b530fabe6526",
+      "sha256": "8e0afb00a66a8e0dbae3d268d7d7c2df43dcc53233504b346fbc6110922d0a42",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Outposts inventory panel unit test to the existing native catalog service panels step; no step is added and nothing else changes (#108).",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "199e8b289ff4107d86ffecda37091b05e812d71c7a42fc1bfeabcaa00f2ea324",
+      "sha256": "849f60de5b56e87549e745c2c049ed8df23ac9a837cb0f9af7e8bd061ad2cb7b",
       "disposition": "documentation",
       "reason": "The AWS Outposts line now names the empty asset and asset-instance inventory and the operations that stay refused (#108).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "15942c929694181d40826ab3649049569aee141e4260ac2970caedb43849f061",
+      "sha256": "213806bef7a0dc5cb0585744d0a1fff1d9bd4d9528ed50529cbbeb29715449e1",
       "disposition": "documentation",
       "reason": "Regenerated service table: the two inventory operations are bound and the Outposts Bounds changed (#108).",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9347a401eb3a0747e0435e0f9b861b44fff96d554a96cc67240b77fdca4167ed",
+      "sha256": "a72bd1b62c75165b0cba1ca40b6a87da9a61c71150fccabd77cb939c2952aeb4",
       "disposition": "documentation",
       "reason": "One Japanese sentence on the Outposts inventory reads and the refused catalog, orders and capacity tasks (#108).",
       "models": []
@@ -85,7 +85,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "a48322fee7878814033096d8b07a20eb0c732138d0f0f6878b9f96362fafd87d",
+      "sha256": "3628f7cb2181b08dc6b389c6f78a12f939ef673757b5912f1a273b81d0b9f28c",
       "disposition": "formal-infrastructure",
       "reason": "Adds the inventory properties, four mutants and the new source paths to the OutpostsSiteInventory entry; other entries are unchanged (#108).",
       "models": []
@@ -134,7 +134,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "cf8980096bba7a2587e5c4e38c7a9b1fe621b141b0386c22bcc3c4546fafa638",
+      "sha256": "79512fd81f153650a269118c6e1bab47325ca7ed1c3b1def0a6bd3936a2c0ff8",
       "disposition": "modeled",
       "reason": "Requires X-Simulator-Service with the default outposts in the Outposts reference, so an unsigned Scalar request is routed to Outposts and not to S3. (#108)",
       "models": [
@@ -345,7 +345,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "477a53d1b5094e789cac7046b9fa28d9c57d8426006e7251c2e1ff83b00af7f4",
+      "sha256": "d8874743008db19f8de74cef1143c2fe4e83a89fa69e338abf40f8a3f0a62d7e",
       "disposition": "modeled",
       "reason": "Regenerated: binds ListAssets and ListAssetInstances for outposts. (#108)",
       "models": [
@@ -1332,7 +1332,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "9e16941e89a95b05db4a37f165e06463ac3b76d1a8d66c334a7373c24134c0a9",
+      "sha256": "de993ebbba812dcb1c5c7b73b754b05500929067aee10e3a1bfcbf29ea3dd125",
       "disposition": "modeled",
       "reason": "Regenerated reference index: the Outposts entry lists the two inventory operations. (#108)",
       "models": [
@@ -1600,7 +1600,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "0e4201d344a386f9d2c5d74cd9575f9001c94c05ab9fbf913814c823917be4aa",
+      "sha256": "6547a8dd4f096f4b0434b3c95061c484a23e3e4ba5779f986c76add34d2a76b4",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Outpost inventory panel. (#108)",
       "models": [
@@ -3055,7 +3055,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "280a1b41990f009807caee38bfbef60bbf7ae2b46f42c98976281a462cc683df",
+      "sha256": "fd79e46e03d2dc01b62a042063ad720b1899d86beddd23fd556498d890560927",
       "disposition": "formal-infrastructure",
       "reason": "Adds the OutpostsSiteInventory inventory invariants, mutants and source paths to the gate sets; other models are unchanged (#108).",
       "models": []
@@ -3131,7 +3131,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "bd01ede86677cdbaa4bc2327e42d0244fb1541e99dfbac23fb6bb7066b37fc6a",
+      "sha256": "34e194dcf332c6e6c4fd691a25c3c030180d1daa859fc8a52acb323b4a1bac7d",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests for the new panel. (#108)",
       "models": [
@@ -3857,7 +3857,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "eb3ab07673ad17c17d5171f13e46866238086d5bc4ed26972b6070bec19fb08e",
+      "sha256": "b3d59e2bc2479c979472488726f70bd161428a0d5d5db27d5d84785c731230b0",
       "disposition": "modeled",
       "reason": "Rebuilt bundle inputs for the new panel. (#108)",
       "models": [
@@ -4583,7 +4583,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "a3eb6030482c3f76be250f5e731446c8f6da24855a22ed52f1cdf00383a2685f",
+      "sha256": "375dcfab44fbf83a1d0cc8003e176a2c4cc9a2521111bf23b8da38246643da0f",
       "disposition": "modeled",
       "reason": "Registers the Outpost inventory panel when both inventory operations are served. (#108)",
       "models": [
@@ -5464,7 +5464,7 @@
     },
     {
       "path": "tools/console/tests/fixtures/catalog-descriptors.json",
-      "sha256": "3bc594be1a19c9c77ea6dc1228c3994e22cb7109a2834951fb9cd5000ac38a5d",
+      "sha256": "372ef02cc1a22b9daef1fc07a2b4503a6b9bfd626da5572047e709456f2a7a2c",
       "disposition": "modeled",
       "reason": "Regenerated descriptors: the Outposts operation list includes the two inventory reads. (#108)",
       "models": [
