@@ -3073,6 +3073,9 @@ class FormalGateTests(unittest.TestCase):
             'OdbClusterLifecycle',
             'GreengrassDeployments',
             'GameLiftStreamsAssociations',
+            'MediaConnectFlows',
+            'MediaPackageOrigins',
+            'WorkspacesInstancesLifecycle',
             'IVSChannelStreamKeys',
         })
 
