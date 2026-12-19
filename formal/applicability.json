@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "ed2feb1672b70746938a4128606bc39a43d7d1b1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "69dfb11b2f732c09e854f38e7d3b84696e2028af73a83295008fef082055bddc",
+      "sha256": "b3e17e41ecbf36fdd58d90627d05364c5c429dae540b5371a546e3448b1f246b",
       "disposition": "formal-infrastructure",
       "reason": "#160: Adds the IoT Wireless console panel test to the existing native catalog panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "da9b168c29b868d45481b45ff7f80c2b32a72043863ce8710642e5c9d65e6bf1",
+      "sha256": "91501753277ecc551e252bb85cc2e30493e14e1e6b6d6c3c4524292748c4cf79",
       "disposition": "documentation",
       "reason": "#160: One line for AWS IoT Wireless provisioning and the routed test uplink.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "6c3ca2d4af5245cedb49c5739597dd55e2e2d72a28b562d486ea52328ee5b0e8",
+      "sha256": "6969ed267a6198daf538a378bb2d47806eaf12bc7c83898d090960825dbb5752",
       "disposition": "documentation",
       "reason": "#160: Regenerated service table with the new IoT Wireless operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "48bd9c5872484b4de1c81ce679f7c4b9ed4de5f1b8d2e4378caf0d583e1229e5",
+      "sha256": "c7a4d64a24f8eddecd94981c3ea2a0ddf1d58949039ae8c3613b224478f568fe",
       "disposition": "documentation",
       "reason": "#160: Design note on the IoT Wireless uplink record and what is not simulated.",
       "models": []
@@ -81,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d721d3ff7de3b4b508bbf1b6ec43121d7a93012d09992022975a1049b7f991ce",
+      "sha256": "50e50a290c9f7af264768e2b64d7a22d518b0d69736c78eeac90fa3e75dbd2ee",
       "disposition": "formal-infrastructure",
       "reason": "#160: Registers IoTWirelessUplinkRouting with its properties, limits, scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "2fc2f77b3da61f82edfe2b2ee6a9daa8bfe09cb0c791c67ffa6ab7c07a6913b6",
+      "sha256": "706fdfd1be4f034132b4c3fd29d5a9c68c8a8753bab5facb4a88dde1ba279cb2",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, CodeStarBranchNotificationDelivery, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, PCSQueueAssociations, StandaloneAccountProfile, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, MQBrokerLifecycle, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, LightsailRecords, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs, IoTWirelessUplinkRouting.",
       "models": [
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "c2b10c6543268c89ad37cca40f90084e1c4a30f2251e5765072d2d854b096e7c",
+      "sha256": "cff206df2d39b50fdeaf33284ad863b2f85b9e3417262b840d7e46ea79f5882c",
       "disposition": "modeled",
       "reason": "#160: Requires the X-Simulator-Service routing header in the served IoT Wireless reference; part of the declared scope of CatalogResourceLifecycle, Cloud9Memberships, BedrockFoundationCatalog, CloudMapHTTPRegistry, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, WellArchitectedMilestones, GlobalAcceleratorListeners, AWSLicenseManagerAssociations.",
       "models": [
@@ -1415,7 +1415,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "936ae687b89b26e1eb3acc0981654936ad933cbf17246b6c46a12615b7cce02d",
+      "sha256": "c6fb2ba243391abf783de681250e0e3445ada1d637b72dd43d98cb5b7ecb65ce",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, SESLocalDomainProof, Cloud9Memberships, BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, RePostAccessBoundary, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, AppRunnerServiceLifecycle, SageMakerStudio, ImageBuilderLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs, IoTWirelessUplinkRouting.",
       "models": [
@@ -2320,7 +2320,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "90584130d33f7e5bd59f84284d8289dad0e60e2496834bb46706be3f53825bed",
+      "sha256": "89b9909b80f2d41e1792d1586cae81981aac58cd7f665e36fca8429d76c7535d",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, IoTWirelessUplinkRouting.",
       "models": [
@@ -2360,7 +2360,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "27128512daf28a375da4afa3abc2ef3df758d3b5f4ef14d9473426e0de31b4f6",
+      "sha256": "d0f52c2c59b9b88c3f9a753de6ee7d866baa39cbbb024ca7e40b50e56a250074",
       "disposition": "modeled",
       "reason": "#160: part of the declared scope of BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, OrganizationsMembership, OrganizationsSCP, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, AppFabricResources.",
       "models": [
@@ -2628,7 +2628,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "9b0f08a480b8ed44aa6697b44ce0c63acce96204f3c9a2934dfdcfba1b5b509b",
+      "sha256": "418a0dad21c9fefddefb7403d92fae91b657b1d948698a8e9c00c63bc0df22a3",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
       "models": [
@@ -4093,14 +4093,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "93956a7f4ee46672031b0954054f64a7cb64e7d16f74e4274365dd16b3d02077",
+      "sha256": "1f5216b4caee9b08e90d3ecd3077e3ada72ee900a93682b75253052614bd6c44",
       "disposition": "formal-infrastructure",
       "reason": "#160: Requires the IoTWirelessUplinkRouting invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e6d0422bf88a0a71903b23a9ec7f092c5bfaf234073d7a829121d12567c025b5",
+      "sha256": "4bce83afc4b0490e35bf0541c3b92b6e0eea3d16b07d9bc9c971c5d86c9762fd",
       "disposition": "formal-infrastructure",
       "reason": "#160: Adds IoTWirelessUplinkRouting to the expected registry ids.",
       "models": []
@@ -4149,7 +4149,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e293e813bef72157630fbc698071ff8f42a52c320abc7ad80c6b969d0f388f05",
+      "sha256": "89b4259f827c3c64e4a292795ee72591c20d1147bf4d1a95e317e754f41e2161",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
       "models": [
@@ -4885,7 +4885,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "a23671eae7fd9dd66018544a255bd90f593233d4af62e30d1ff2dc2d94e68c89",
+      "sha256": "edd665969cb797e6979e03ac4f6ae81e1a77c93975ff2fe7dd4e9db87aded705",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
       "models": [
@@ -5621,7 +5621,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "9302af79f186ae0c3ecef27cf69d7407e941a43bb0d36e78d3547fa547965451",
+      "sha256": "d4131bdbb049693a9443a853470432ff5847cd1ac97480216c89968f5abd444c",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogConsoleEpoch, ServiceQuotaRequestConsole, CodeCommitConsoleIntent, KinesisVideoConsole, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, WellArchitectedReviewView, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, IoTWirelessUplinkRouting.",
       "models": [

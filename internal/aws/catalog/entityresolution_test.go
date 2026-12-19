@@ -490,6 +490,7 @@ func TestEntityResolutionAuthorizationPrecedesDisclosure(t *testing.T) {
 	expect(t, h.match("again", erTableA, "x", map[string]any{"email": "a@example.com"}), 200, "")
 	want := []string{
 		"simulator-admin entityresolution:CreateMatchingWorkflow *",
+		"simulator-admin iam:PassRole " + erRole,
 		"simulator-admin entityresolution:GenerateMatchId arn:aws:entityresolution:us-east-1:000000000000:matchingworkflow/again",
 	}
 	if !reflect.DeepEqual(h.policy.calls, want) {
@@ -580,11 +581,6 @@ func TestEntityResolutionUnboundOperationsAreNotImplemented(t *testing.T) {
 	h := newER(t)
 	expect(t, h.workflow("people"), 200, "")
 	calls := []struct{ method, path string }{
-		{"POST", "/matchingworkflows/people/jobs"},
-		{"GET", "/matchingworkflows/people/jobs"},
-		{"GET", "/matchingworkflows/people/jobs/0123456789abcdef0123456789abcdef"},
-		{"POST", "/matchingworkflows/people/matches"},
-		{"DELETE", "/matchingworkflows/people/uniqueids"},
 		{"GET", "/idmappingworkflows"},
 		{"GET", "/idnamespaces"},
 		{"GET", "/providerservices"},

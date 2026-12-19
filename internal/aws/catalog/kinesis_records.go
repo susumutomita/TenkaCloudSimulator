@@ -193,6 +193,9 @@ func (q *request) kinesisData() (map[string]any, error) {
 	if (isPage || isRead) && c.Stream != stream.Seq {
 		return nil, kinesisInvalid("The continuation belongs to a previous stream incarnation.")
 	}
+	if err = q.fisKinesisFault(tx, stream, now); err != nil {
+		return nil, err
+	}
 	var output map[string]any
 	switch q.op.Name {
 	case "DescribeStream", "ListShards":
