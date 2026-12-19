@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "c675d6f82d3f333952bf9500a2b565236a542f79",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "cb6fd801fcc997915a4648a951516361be371cf1d60e1584c63152c00c62f015",
+      "sha256": "ad985913bb03581aafe2ac5ffab0e607096531771e26b8f931a1cc11f458eae3",
       "disposition": "formal-infrastructure",
       "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "bc39fa3dc0db454dc888fd09b97c45c62371bca867678eba2a6ef3182f65a9c7",
+      "sha256": "0e6b681d8ec763ed04e975c16e6df470d422716f7478033f529cac5f7a89cb00",
       "disposition": "documentation",
       "reason": "#179: Documents Amazon Personalize dataset import jobs, Popularity-Count solutions and versions, campaigns and GetRecommendations, their limits and refusals, or regenerates the catalog service table from the updated Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "9afdec42d8b869e94d6735f75dddccf6a841ed738105a5f7068d653f7416c681",
+      "sha256": "c11a3ad6ed7828a5435160dcdbfa5ae573821d43c87ac50a806cf378f3a3243b",
       "disposition": "documentation",
       "reason": "#179: Documents Amazon Personalize dataset import jobs, Popularity-Count solutions and versions, campaigns and GetRecommendations, their limits and refusals, or regenerates the catalog service table from the updated Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a5fefc6a009134c13b396dfdcc3a675363ebc0b02ead784480df28d3a82c1a5c",
+      "sha256": "319f08e641a3c5579012aad6de21492f6dfd131e11fa2127e3193e76d966ca50",
       "disposition": "documentation",
       "reason": "#179: Documents Amazon Personalize dataset import jobs, Popularity-Count solutions and versions, campaigns and GetRecommendations, their limits and refusals, or regenerates the catalog service table from the updated Bounds.",
       "models": []
@@ -87,14 +87,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "3d62e941f96ce35ca83a08e14f6c0a88574c494078abe9183b84656c432a9ebe",
+      "sha256": "6d2fa63001e10e764c66949ac09ebc793b966a754dcb950e50168072024b9779",
       "disposition": "formal-infrastructure",
       "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "9ade7ffae229a351e1488e66e75afd163e231bba363fbff9a6b3c9add10f1c3a",
+      "sha256": "2ce99f9826aa77416c1b1b77424a7cd23dae84386eac4fb9bac801af9568d60d",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, CodeStarBranchNotificationDelivery, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, PCSQueueAssociations, StandaloneAccountProfile, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, MQBrokerLifecycle, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, LightsailRecords, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs also scope, unchanged in their behavior.",
       "models": [
@@ -1307,7 +1307,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "3940afdf282b211c03f1c939a4ed5fc9235ae0791a426deb183ff7c04e271cbf",
+      "sha256": "2d16dec311207b8047da6e3552244a6dff730d0515e4a6fd59ed8834bd824d0e",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, SESLocalDomainProof, Cloud9Memberships, BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, RePostAccessBoundary, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, AppRunnerServiceLifecycle, SageMakerStudio, ImageBuilderLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs also scope, unchanged in their behavior.",
       "models": [
@@ -2215,7 +2215,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "0da9baf11b1453d9dec9fc70e192d1e63819b4d7e3755842e7f5711a9105e2c7",
+      "sha256": "f64f460fbc17cc2c8c145b34f4dc06c882de27748d783853d76f6861ad40be1e",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, ECSTaskRevisionLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, PCSQueueAssociations, StandaloneAccountProfile, FirehoseS3Delivery, KinesisStreamRecords, ConductorPricingMembership, ConductorGroupBilling, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, VerifiedPermissionsDecision, ACMCertificates, ResourceExplorerSearch, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, MWAAEnvironmentRules, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, MarketplaceChangeSets, DataSyncExecutions also scope, unchanged in their behavior.",
       "models": [
@@ -3098,7 +3098,7 @@
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "75d5506c336bf932ec5c427cad1fd77ab5f69e74a0b728f21cf2e667098cc75d",
+      "sha256": "88a15fac73b7d8ebdef0338aeb50d7bf8d32064134b2ad68886b411e80621b38",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle, MigrationHubTracking, TimestreamRecordLifecycle, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, ApplicationScalingWorker, ARCSafetyRules, SavingsPlanPurchase, ManagedFlinkApplications, SimpleWorkflowExecution, DataPipelineCopyRun, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs also scope, unchanged in their behavior.",
       "models": [
@@ -3398,7 +3398,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml2.go",
-      "sha256": "ff870961df7de46959f06ac5e1543dec5f6d1f665c3dcecd55d312cc49f4bc17",
+      "sha256": "586e9e0b51696004b9f6ef25bcdfd7c3095404c9961d87cddf927cddcb7cd39a",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogResourceLifecycle also scopes, unchanged in their behavior.",
       "models": [
@@ -3441,7 +3441,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml2_test.go",
-      "sha256": "468e1171db30a6df629af5c85a681ffd5ccec41f94661b6039d1ed1879eee300",
+      "sha256": "4fe97cb510dc5aeaf3c64e3fc71234c59aff0413d656ee7aee66a9f142c41177",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts (or a shared file that model and the listed models scope).",
       "models": [
@@ -3513,7 +3513,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "82a506512315852fc646fc743489f5ff30d87ad017931d05b1f9b6b0c5206d42",
+      "sha256": "98747a5e0b044398a26a4a06c7c060b76b7da0bd25f2dbbf2020f31ec1ecc0ad",
       "disposition": "modeled",
       "reason": "#179: A shared file in the scope of BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, OrganizationsMembership, OrganizationsSCP, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, AppFabricResources; the Personalize change adds its own lines and leaves their behavior unchanged.",
       "models": [
@@ -3788,7 +3788,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "30d5402a4578b217f7289af8fe64f0a946e0b4f018afcfae53c2e38f14514506",
+      "sha256": "132929bdc91d30b021b0c1e5cd5e3dd40d875a2762401f91cca40777313cf33d",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that SQSLifecycle, ProjectAuthority, KMSProtocolAdmission, CloudWatchLogsLifecycle, SecretsVersionLifecycle, DynamoDBAdmission, IAMManagedPolicies, SakuraStartupAdmission, LandingAccessAdmission, CatalogResourceLifecycle, SNSLifecycle, SNSAdmission, S3MultipartState, ConsoleHandoff, WAFRequestEvaluation, IAMInstanceProfiles, LambdaLogTailDisclosure, SNSQueueFanout, Route53AtomicBatch, SSMDocumentState, CanonicalVMComposition, ParticipantSessionLifecycle, AppEngineTraffic, ELBTargetLifecycle, BedrockRuntimeAdmission, AutoScalingPlanTargets, EC2SecurityGroupConsoleEpoch, EC2ReadDiscovery, VpcOriginReferenceLifecycle, EC2VPCOwnership, CloudDNSConsoleScope, AzureQueueOwnerAccess, SimpleDBConsoleEpoch, RDSPrivatePostgresTopology, RDSOwnedOperatorComposition, CognitoUserPoolMetadata, SimpleDBSelectPage, EC2RouteTableConsoleEpoch, EC2NativeSubnetLifecycle, EC2NativeVPCChildren, EC2DetachedNetworkConsole, CognitoFederationNativeAdmission, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2InstanceStackConsole, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, LocalSSOSyntheticLifecycle, ScalingPlanConsole, SupportCaseLifecycle, CloudFrontLocalCache, ALBNativePlacement, ALBConsoleWorkflow, CodeStarBranchNotificationDelivery, NotificationRuleConsole, CloudWatchMetricTransaction, CloudWatchAlarmEvaluation, SESLocalDomainProof, SESLocalMailbox, CognitoPasswordFamilies, CognitoParticipantConsole, CFNWAFBinding, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, CloudControlParameterRequest, ECRTagMutabilitySetting, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, ApplicationScalingWorker, RegionalLicenseManager, RegionalLicenseView, GCPErrorReporting, DSQLClusterPeering, DlmScheduleEvaluation, ShieldProtectionGroups, EventBridgeRouting, PCSClusterLifecycle, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, GlueVisualJobRun, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
       "models": [
@@ -5246,7 +5246,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "ce1ff3b3933f6cc806fc3317c49e3420828fec8818fe4e36b4502ca668045adc",
+      "sha256": "72708f60a7db56270804eef0d6848d03d8c510a192f4559044d518b1a5f0d8d8",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
       "models": [
@@ -6714,14 +6714,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "30cf97c24abad6aec45800614d4137c6b794232e8a2e244dc0ec3774747789dc",
+      "sha256": "1229c8958b5c5563c0fb44d12c4539502ab9ee735a516680c955f6c79af08282",
       "disposition": "formal-infrastructure",
       "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "1bdc3afe04cfc50acaf7d76faf76336b0998f6aa5a068cf4f1942909a92f2fcb",
+      "sha256": "a337aa47d3420ec2010b8f8407d654c90db2f5f99aab842f12a642b7b58858f2",
       "disposition": "formal-infrastructure",
       "reason": "#179: Registers the PersonalizePopularity model, its invariants, mutants and source scope in the registry and the gate, or appends the Personalize console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
@@ -6742,7 +6742,7 @@
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "ecb387bfe96cd397e52b9e9d4d8d989d9236ae02fe35edea114047f41004f0ef",
+      "sha256": "c8b0ccb3acfe5246904816dc830301acd7ac0fbc402afd6d577f64121e180e03",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that MigrationHubTracking, OrganizationsMembership, XRayTraceStore, GlacierArchiveJobs, CodeArtifactPackages, ShieldProtectionGroups, ACMCertificates, EventBridgeRouting, SavingsPlanPurchase, ManagedBlockchainFabric, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState also scope, unchanged in their behavior.",
       "models": [
@@ -7040,7 +7040,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a8ba89a8f9ebe497ca2d9d17724a280f180954289b2cfb2594f303981f078dc8",
+      "sha256": "0fa653d68b988f0d5ca220cf759f4f1a1dec58d7b3a3827d9cf1248db6318887",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
       "models": [
@@ -7779,7 +7779,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "3127568f9487df0e453bc25417b16ee8c86690b1735a4aef0c2a3b2243271a79",
+      "sha256": "ce7edd3f248ca021d21ca859871d176308d084c9c69c2ee130ef8b610c8c516d",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
       "models": [
@@ -8518,7 +8518,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "6952c6a86ea9d974d8b98f766c86e1e699668df367400801d3ca648bb47c674f",
+      "sha256": "78db03298bf83800ca3059dda94c6fb19f89828026bd8e9cef81405dbd9a3d05",
       "disposition": "modeled",
       "reason": "#179: Part of the Amazon Personalize import, training, campaign and recommendation workflow that the PersonalizePopularity model abstracts; a shared file that CatalogConsoleEpoch, ServiceQuotaRequestConsole, CodeCommitConsoleIntent, KinesisVideoConsole, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, WellArchitectedReviewView, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions also scope, unchanged in their behavior.",
       "models": [

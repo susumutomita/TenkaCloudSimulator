@@ -9,6 +9,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
+import {CloudTrailEventHistory, CloudTrailLogging} from './cloudtrail-events.jsx';
 import {cloudTrailReadSequence, cloudTrailTrailsAvailable, cloudTrailTrailsClient} from './cloudtrail-trails.mjs';
 
 export default function CloudTrailTrails({request, capabilities, authenticationRequired, region, principal,
@@ -71,8 +72,8 @@ function TrailsPane({request, capabilities, authenticationRequired, region, prin
     <Button disabled={view.busy} onClick={refresh}>{t('Refresh trails', '証跡一覧を更新')}</Button>
   }>{title}</Header>}>
     <SpaceBetween size="l">
-      <Alert type="info">{t('Local trail settings only. Trails appear in their home Region. The simulator does not record or deliver events.',
-        'ローカルの証跡設定のみ表示します。証跡はホームリージョンにのみ表示され、イベントの記録や配信は行いません。')}</Alert>
+      <Alert type="info">{t('Trails are saved settings: no log file is delivered. The event history on the trail list records the requests this simulator executes for its catalog services, with or without a trail.',
+        '証跡は保存された設定であり、ログファイルは配信しません。証跡一覧のイベント履歴は、証跡の有無にかかわらず、シミュレーターがカタログサービス向けに実行したリクエストを記録します。')}</Alert>
       {!!view.error && <Alert type="error" header={t('Could not load trails', '証跡を取得できませんでした')}>{view.error}</Alert>}
       {view.busy && <Box role="status">{t('Loading CloudTrail settings…', 'CloudTrail の設定を読み込み中…')}</Box>}
       {!view.selected && view.rows && <Table ariaLabels={{tableLabel:title}} trackBy="arn" items={view.rows} columnDefinitions={[
@@ -90,6 +91,8 @@ function TrailsPane({request, capabilities, authenticationRequired, region, prin
           ...destination,
         ]}/>
       </Container>}
+      {settings && <CloudTrailLogging key={settings.arn} request={request} region={region} arn={settings.arn}/>}
+      {!view.selected && <CloudTrailEventHistory request={request} region={region}/>}
     </SpaceBetween>
   </ContentLayout>;
 }
