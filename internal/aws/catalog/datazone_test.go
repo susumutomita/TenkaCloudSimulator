@@ -436,7 +436,6 @@ func dzState(t *testing.T, h *harness) string {
 	return b.String()
 }
 
-
 func TestDataZoneEdgeRefusals(t *testing.T) {
 	w := newDZWorld(t)
 	h := w.h
