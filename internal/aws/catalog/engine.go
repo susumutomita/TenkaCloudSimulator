@@ -208,6 +208,7 @@ type Engine struct {
 	taData           *TrustedAdvisorData
 	taDigest         string
 	artifact         *ArtifactCatalog
+	acHook           func(stage string)  // test seam: runs between an AppConfig read and its write transaction
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -566,6 +567,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 			e.notifications = true
+		}
+		if spec.Model == "appconfig" {
+			if err := e.initAppConfig(); err != nil {
+				return nil, err
+			}
 		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
@@ -1059,6 +1065,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := readBody(w, r, op.BodyLimit)
 	if err != nil {
+		if b.spec.Model == "appconfig" && op.Name == "CreateHostedConfigurationVersion" {
+			writeAppConfigTooLarge(w, b.model, r.ContentLength)
+			return
+		}
 		e.fail(w, b, op, err)
 		return
 	}
@@ -1381,6 +1391,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		return
 	}
 	if b.spec.Model == "dsql" && writeDSQLError(w, b.model, code, status, f.message, err) {
+		return
+	}
+	var invalidConfiguration *acInvalidConfiguration
+	if b.spec.Model == "appconfig" && code == "BadRequestException" && errors.As(err, &invalidConfiguration) {
+		writeAppConfigInvalid(w, b.model, status, invalidConfiguration)
 		return
 	}
 	writeErrorFields(w, b.model, code, status, f.message, b.errorMembers(code, f))

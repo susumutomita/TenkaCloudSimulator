@@ -44,7 +44,7 @@
  {
   "model": "appconfig",
   "official": 45,
-  "operations": 23,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "AWS AppConfig"
  },

@@ -3044,6 +3044,7 @@ class FormalGateTests(unittest.TestCase):
             'LocationGeofenceEvents',
             'BraketQuantumTasks',
             'IoTJobExecutions',
+            'AppConfigDeployments',
         })
 
         for model in registry['models']:

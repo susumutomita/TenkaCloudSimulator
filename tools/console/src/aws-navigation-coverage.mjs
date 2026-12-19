@@ -195,7 +195,6 @@ export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('ecr', 'InitiateLayerUpload', 'not-selected'),
   limitation('emr', 'AddInstanceFleet', 'not-selected'),
   limitation('emr-serverless', 'StartJobRun', 'not-selected'),
-  limitation('appconfig', 'StartDeployment', 'not-selected'),
   limitation('kinesis', 'SplitShard', 'not-selected'),
   limitation('kinesis', 'MergeShards', 'not-selected'),
   limitation('amplify', 'StartJob', 'not-selected'),
