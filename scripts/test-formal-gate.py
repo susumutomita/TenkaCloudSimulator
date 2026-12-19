@@ -3038,6 +3038,7 @@ class FormalGateTests(unittest.TestCase):
             'PersonalizePopularity',
             'StorageGatewayAppliance',
             'CodeGuruProfilerAggregates',
+            'DocDBClusterLifecycle',
         })
 
         for model in registry['models']:

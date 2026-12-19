@@ -195,8 +195,14 @@ func TestRDSInstanceGroupConfigurationLeavesSharedEnginesUnchanged(t *testing.T)
 	for _, engine := range []string{"aurora-postgresql", "aurora-mysql", "docdb", "neptune"} {
 		t.Run(engine, func(t *testing.T) {
 			h := newHarness(t, rds)
-			created := h.query("CreateDBInstance", "DBInstanceIdentifier", engine, "Engine", engine, "DBInstanceClass", "db.t3.micro",
-				"DBParameterGroupName", "compatible-params", "OptionGroupName", "compatible-options")
+			var cluster []string
+			if engine == "docdb" {
+				// A DocumentDB instance belongs to a DocumentDB cluster.
+				h.query("CreateDBCluster", "DBClusterIdentifier", "docs", "Engine", "docdb").result(t, "CreateDBCluster")
+				cluster = []string{"DBClusterIdentifier", "docs"}
+			}
+			created := h.query("CreateDBInstance", append([]string{"DBInstanceIdentifier", engine, "Engine", engine, "DBInstanceClass", "db.t3.micro",
+				"DBParameterGroupName", "compatible-params", "OptionGroupName", "compatible-options"}, cluster...)...)
 			instance := created.result(t, "CreateDBInstance").get("DBInstance")
 			if nodeText(instance, "DBParameterGroups", "DBParameterGroup", "ParameterApplyStatus") != "in-sync" ||
 				nodeText(instance, "OptionGroupMemberships", "OptionGroupMembership", "Status") != "in-sync" {

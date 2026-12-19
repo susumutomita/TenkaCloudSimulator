@@ -51,6 +51,8 @@ type request struct {
 	ancestorRow *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
+	// docdbErr records a DocumentDB record whose lifecycle could not be read.
+	docdbErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -138,6 +140,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
 		return q.sarApplication()
+	}
+	if q.b.spec.Model == "rds" {
+		return q.docdbExecute()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -1266,6 +1271,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
 	}
+	if err := q.docdbCreating(tx, r); err != nil {
+		return nil, err
+	}
 	if videoTime != 0 {
 		result, err := tx.ExecContext(q.ctx, "UPDATE aws_kinesisvideo_creation_clock SET last_ms=? WHERE singleton=1 AND last_ms<?", videoTime, videoTime)
 		if err != nil {
@@ -1557,6 +1565,9 @@ func (q *request) update() (map[string]any, error) {
 			return err
 		}
 		if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+			return err
+		}
+		if err := q.docdbUpdating(tx, r); err != nil {
 			return err
 		}
 		if r.Seq == 0 {
@@ -2114,6 +2125,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
+	}
+	if q.b.spec.Model == "rds" {
+		q.docdbView(res, r, doc)
 	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)

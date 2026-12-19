@@ -40016,6 +40016,104 @@
       ],
       "format": "esm"
     },
+    "src/catalog-input.mjs": {
+      "bytes": 11782,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/catalog-query.mjs": {
+      "bytes": 6546,
+      "imports": [
+        {
+          "path": "src/catalog-input.mjs",
+          "kind": "import-statement",
+          "original": "./catalog-input.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/docdb-lifecycle.mjs": {
+      "bytes": 7125,
+      "imports": [
+        {
+          "path": "src/catalog-query.mjs",
+          "kind": "import-statement",
+          "original": "./catalog-query.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/docdb-lifecycle.jsx": {
+      "bytes": 7687,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/docdb-lifecycle.mjs",
+          "kind": "import-statement",
+          "original": "./docdb-lifecycle.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/idle-selection.mjs": {
       "bytes": 1083,
       "imports": [],
@@ -40761,22 +40859,6 @@
           "path": "src/mq-brokers.mjs",
           "kind": "import-statement",
           "original": "./mq-brokers.mjs"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/catalog-input.mjs": {
-      "bytes": 11782,
-      "imports": [],
-      "format": "esm"
-    },
-    "src/catalog-query.mjs": {
-      "bytes": 6546,
-      "imports": [
-        {
-          "path": "src/catalog-input.mjs",
-          "kind": "import-statement",
-          "original": "./catalog-input.mjs"
         }
       ],
       "format": "esm"
@@ -46549,7 +46631,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 108722,
+      "bytes": 109057,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -46755,6 +46837,16 @@
           "path": "src/emr-clusters.mjs",
           "kind": "import-statement",
           "original": "./emr-clusters.mjs"
+        },
+        {
+          "path": "src/docdb-lifecycle.jsx",
+          "kind": "import-statement",
+          "original": "./docdb-lifecycle.jsx"
+        },
+        {
+          "path": "src/docdb-lifecycle.mjs",
+          "kind": "import-statement",
+          "original": "./docdb-lifecycle.mjs"
         },
         {
           "path": "src/datapipeline.jsx",
@@ -50932,7 +51024,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62793
+          "bytesInOutput": 62794
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -52255,7 +52347,7 @@
           "bytesInOutput": 22528
         },
         "src/s3-settings.jsx": {
-          "bytesInOutput": 9069
+          "bytesInOutput": 9072
         },
         "src/s3-tags.jsx": {
           "bytesInOutput": 6166
@@ -52363,16 +52455,16 @@
           "bytesInOutput": 1001
         },
         "src/s3-bucket-location.jsx": {
-          "bytesInOutput": 1271
+          "bytesInOutput": 1272
         },
         "src/s3-bucket-location.mjs": {
           "bytesInOutput": 588
         },
         "src/s3-default-storage-class.jsx": {
-          "bytesInOutput": 4712
+          "bytesInOutput": 4713
         },
         "src/s3-default-storage-class.mjs": {
-          "bytesInOutput": 1390
+          "bytesInOutput": 1394
         },
         "src/s3-multipart.jsx": {
           "bytesInOutput": 11992
@@ -52561,7 +52653,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 71349
+          "bytesInOutput": 71496
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -52758,6 +52850,18 @@
         "src/emr-clusters.mjs": {
           "bytesInOutput": 2881
         },
+        "src/docdb-lifecycle.jsx": {
+          "bytesInOutput": 6347
+        },
+        "src/catalog-input.mjs": {
+          "bytesInOutput": 5682
+        },
+        "src/catalog-query.mjs": {
+          "bytesInOutput": 3321
+        },
+        "src/docdb-lifecycle.mjs": {
+          "bytesInOutput": 3295
+        },
         "src/datapipeline.jsx": {
           "bytesInOutput": 7500
         },
@@ -52817,12 +52921,6 @@
         },
         "src/elasticache-caches.jsx": {
           "bytesInOutput": 3922
-        },
-        "src/catalog-input.mjs": {
-          "bytesInOutput": 5682
-        },
-        "src/catalog-query.mjs": {
-          "bytesInOutput": 3321
         },
         "src/elasticache-caches.mjs": {
           "bytesInOutput": 2224
@@ -53401,7 +53499,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4440998
+      "bytes": 4450797
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
