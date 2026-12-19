@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "a4bb8dff56393c5be54306db58003a6046a9fc19",
+  "base_sha": "945a60e49cb898c563151732ae25284b177cb121",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "1ad35048a3f8d46c76f80e9c6f0833eb6c1069b749c5d6ff7804c8e6cc302976",
+      "sha256": "63c49570d144dd6ddf721f3de4130ccd913ef4a5afc7723d6831e7523ddfcef2",
       "disposition": "formal-infrastructure",
       "reason": "#235: Appends tools/console/test/mgn.test.mjs to the existing native catalog panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "97f10369906c77c1d5d02177fb01fb115615d55e5b9c35bfc1b16e03933100bb",
+      "sha256": "2e1256e09720eaed758e8f31159450eb8f689d9b61f884526712aa22552f5315",
       "disposition": "documentation",
       "reason": "#235: One README line for AWS Transform MGN inventory imports and source servers with their limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a20f5a3a8cf4078a1c8b6125c71bf420741330cb39f9e2db541b963cf7dac506",
+      "sha256": "557000eae1dd9927ebda36d23af30c465bb4f0ad74f01386116d9d71fd67377c",
       "disposition": "documentation",
       "reason": "#235: Regenerated catalog service table with the new MGN operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "aad8c33444e25fdbf0f7967929e16911846a5b8d08ea93806b64d6ca8649c3a0",
+      "sha256": "a27b8b58b00a99f04a4d9c98c9b3c9d89af6b4a5636c5af7a5866cc34d8719ef",
       "disposition": "documentation",
       "reason": "#235: One Japanese design paragraph on the MGN import scope and limits.",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "76bbd910eb2e79cc130a77987571c7eceeee29092d141aab771c3ea9477813e8",
+      "sha256": "ef2fb36c00837f0bd2b1d6f869dab02dd3de338181d7fc6f5260a394e285cfa6",
       "disposition": "formal-infrastructure",
       "reason": "#235: Registers MGNInventory with its properties, limits, source scope and mutants; no other model changes.",
       "models": []
@@ -388,7 +388,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "e856e734669a25090d674437ec0b7059cab1477c51a9eb76baea1d6c6558d391",
+      "sha256": "96bb2cf425afdf375257eab6a9ced04bc80e3b79a5e95b6b1263d73d88e8e15d",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
@@ -2437,7 +2437,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "22175dafbfd69bfa89bfebdbb6197c6a6432e013c3138cd8fbeddc1784cb2e80",
+      "sha256": "61487447d8f1a1228fe89983d10c7e40b58776a84bd843510860b07f0668cea5",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [
@@ -2718,7 +2718,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a510c7d0cbb3537b23472d907a8dc6cbf54d1b08c958f77791402c34af735820",
+      "sha256": "bbbde2b6bf74c04381ebc764625957287e3755ba2fb1148084903bfd67519e05",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [
@@ -4237,14 +4237,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "83fee3e6fd5260e039912edc8d4eaf4da1dcff3b79873dc4d9cc75eccc818ce2",
+      "sha256": "0e1ce3d43db9a10f26b2b2c10861b3128bc457871c35bcecc323ca763d5c52ed",
       "disposition": "formal-infrastructure",
       "reason": "#235: Appends the MGNInventory base invariants, required mutants and source scope; no other model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "5e49671f799993e5d262fe36ad8030b46711709b5c67e93708d808c109ea604d",
+      "sha256": "b2299d8c12f7dc06efcfb89e321817f842e6368a450947b6d0e4997b6e008bec",
       "disposition": "formal-infrastructure",
       "reason": "#235: Adds MGNInventory to the expected registry ids.",
       "models": []
@@ -4295,7 +4295,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d5de8e1d3037769b8e94a72effa4dbbf60d3388ce883b58db96e8294955a13db",
+      "sha256": "101fbc8ad284f579b635ec500d8234ce6cde71c554891209daf4899ced5fe961",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [
@@ -5085,7 +5085,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "9b61c4a086114a507e0210f4000b7e89c9763ce038595a18741f74eec7c652d1",
+      "sha256": "ac68071b33da1771ac4e9302015b69963985111f4b95dcc015361e73382ee87a",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [
@@ -5875,7 +5875,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "e620f397ff5dab5abe02e302cb3b10920160ca26c56dcf60bd3334c3b37d2cfe",
+      "sha256": "2e1d81e2f87def4eb52f289bc2f7568b0e200ad116b52035ab6bf0ef05d9b743",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [

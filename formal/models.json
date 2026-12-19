@@ -70739,6 +70739,182 @@
       ]
     },
     {
+      "id": "NetworkFirewallFirewalls",
+      "model": "formal/NetworkFirewallFirewalls.tla",
+      "config": "formal/NetworkFirewallFirewalls.cfg",
+      "bounds": "Two firewalls, two firewall policies and a quota of one firewall in one Region, a peer Region, five firewall request kinds, three decisions on the firewall ARN and on the policy ARN, a matching or stale UpdateToken, a target ARN of this or the peer Region, and policy reads.",
+      "properties": [
+        "TypeOK",
+        "PolicyIntegrity",
+        "QuotaBound",
+        "FailedRequestFrame",
+        "DeleteProtection",
+        "PolicyChangeProtection",
+        "SubnetChangeProtection",
+        "CreateDefaultsProtected",
+        "AssociationCount",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that a live firewall always uses an existing policy, the per-Region firewall quota, that a denied, stale, foreign-Region or guarded request changes nothing, the three protection flags and their TRUE defaults, the read-time association count and peer Region isolation. It abstracts the HTTP wire, SQLite, tags, descriptions, subnet identifiers and the console, which are exercised by the Go tests and the boto3 script. It models no packet path, since the simulator inspects no traffic, and is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/network_firewall.go",
+        "internal/aws/catalog/network_firewall_test.go",
+        "internal/aws/catalog/services_engine2.go",
+        "internal/aws/catalog/services_engine2_test.go",
+        "internal/aws/catalog/models/network-firewall.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/network-firewall.json",
+        "test/e2e/network_firewall_firewalls.py",
+        "formal/NetworkFirewallFirewalls.tla",
+        "formal/NetworkFirewallFirewalls.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "TypeOKOutOfRange",
+          "edits": [
+            {
+              "old": "shown' = Cardinality(Uses(p))",
+              "new": "shown' = Cardinality(Uses(p)) + 3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "DeleteUsedPolicy",
+          "edits": [
+            {
+              "old": "LET ok == Uses(p) = {} IN",
+              "new": "LET ok == TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyIntegrity"
+        },
+        {
+          "id": "CreateWithoutPolicy",
+          "edits": [
+            {
+              "old": "~exists /\\ p \\in policies /\\ Cardinality(Live) < Quota",
+              "new": "~exists /\\ TRUE /\\ Cardinality(Live) < Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyIntegrity"
+        },
+        {
+          "id": "IgnoreQuota",
+          "edits": [
+            {
+              "old": "~exists /\\ p \\in policies /\\ Cardinality(Live) < Quota",
+              "new": "~exists /\\ p \\in policies",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaBound"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "ok == local /\\ authorized /\\ tokenOk /\\ guard",
+              "new": "ok == local /\\ TRUE /\\ tokenOk /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRequestFrame"
+        },
+        {
+          "id": "IgnoreStaleToken",
+          "edits": [
+            {
+              "old": "ok == local /\\ authorized /\\ tokenOk /\\ guard",
+              "new": "ok == local /\\ authorized /\\ TRUE /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRequestFrame"
+        },
+        {
+          "id": "ResolveForeignArn",
+          "edits": [
+            {
+              "old": "ok == local /\\ authorized /\\ tokenOk /\\ guard",
+              "new": "ok == TRUE /\\ authorized /\\ tokenOk /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRequestFrame"
+        },
+        {
+          "id": "ForeignArnReachesPeer",
+          "edits": [
+            {
+              "old": "~local /\\ FALSE",
+              "new": "~local /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "DeleteProtectedFirewall",
+          "edits": [
+            {
+              "old": "k = \"delete\" -> exists /\\ ~cur.del",
+              "new": "k = \"delete\" -> exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteProtection"
+        },
+        {
+          "id": "ChangeProtectedPolicy",
+          "edits": [
+            {
+              "old": "exists /\\ ~cur.pol /\\ p \\in policies",
+              "new": "exists /\\ p \\in policies",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyChangeProtection"
+        },
+        {
+          "id": "ChangeProtectedSubnets",
+          "edits": [
+            {
+              "old": "k = \"subnets\" -> exists /\\ ~cur.sub",
+              "new": "k = \"subnets\" -> exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SubnetChangeProtection"
+        },
+        {
+          "id": "CreateUnprotected",
+          "edits": [
+            {
+              "old": "[live |-> TRUE, policy |-> p, del |-> TRUE",
+              "new": "[live |-> TRUE, policy |-> p, del |-> FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateDefaultsProtected"
+        },
+        {
+          "id": "StoredAssociationCount",
+          "edits": [
+            {
+              "old": "shown' = Cardinality(Uses(p))",
+              "new": "shown' = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssociationCount"
+        }
+      ]
+    },
+    {
       "id": "MGNInventory",
       "model": "formal/MGNInventory.tla",
       "config": "formal/MGNInventory.cfg",
