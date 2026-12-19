@@ -76,6 +76,8 @@ type Config struct {
 	// GameLiftStreamsContent finds a GameLift Streams application's
 	// executable in the local S3 store inside the create transaction.
 	GameLiftStreamsContent GameLiftStreamsContent
+	// MedicalImagingS3 is the trusted local S3 and IAM bridge for HealthImaging import jobs.
+	MedicalImagingS3 *MedicalImagingObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -770,8 +772,18 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == miModel {
+			if _, err := db.Exec(miSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == evsModel {
 			if _, err := db.Exec(evsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == wsiModel {
+			if _, err := db.Exec(wsiSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -872,6 +884,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["rds"] || seen["rds-data"] {
 		if _, err := db.Exec(auroraSQLSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["medialive"] {
+		if _, err := db.Exec(medialiveScheduleSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1387,6 +1404,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
+			if b.spec.Model == miModel && !miRegions[region] {
+				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
+			}
 			return region, nil
 		}
 	}
@@ -1395,7 +1415,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == "medialive" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == "pinpoint") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // denial is the code and status an identity policy refusal of op is answered
@@ -1500,6 +1520,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
 		code, status = "InternalErrorException", http.StatusInternalServerError
+	}
+	// The MediaPackage API references answer a resource quota with HTTP 429:
+	// "Your account has exceeded the quota allotted for the resource".
+	if (b.spec.Model == mpModel || b.spec.Model == mpVODModel) && f.kind == "limit" && f.code == "" {
+		f.code = "TooManyRequestsException"
 	}
 	if official := b.model.Operations[name]; f.code != "" && official != nil {
 		for _, name := range official.Errors {
@@ -1648,6 +1673,10 @@ func (b *binding) status(code, kind string) int {
 	// internal failure answers the internal family.
 	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
 		return http.StatusBadRequest
+	}
+	// The WorkSpaces Instances API reference gives each exception its status.
+	if status, ok := wsiStatus[code]; ok && b.spec.Model == wsiModel {
+		return status
 	}
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest

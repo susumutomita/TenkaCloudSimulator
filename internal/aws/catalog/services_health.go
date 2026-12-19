@@ -17,28 +17,48 @@ import (
 // Keyspaces and Amazon Managed Grafana. Nothing that imports, exports,
 // queries, runs or stores data is bound.
 
-// healthImaging serves HealthImaging data stores as configuration records.
+// healthImaging serves HealthImaging data stores, DICOM import jobs and the
+// image sets they create (medicalimaging*.go).
 var healthImaging = &Service{
 	Model: "medical-imaging", Title: "AWS HealthImaging", IAMPrefix: "medical-imaging", Issues: []int{171},
 	Resources: []*Resource{
 		{Kind: "datastore", Shape: "DatastoreProperties", Summary: "DatastoreSummary", ID: "alnum:32",
 			ARN:       "arn:{partition}:medical-imaging:{region}:{account}:datastore/{id}",
-			ARNMember: "datastoreArn", IDMember: "datastoreId", NameMember: "datastoreName", Limit: 10,
+			ARNMember: "datastoreArn", IDMember: "datastoreId", NameMember: "datastoreName", Limit: 100, TagOnCreate: "TagResource", IdentityOnly: true,
 			Generate: map[string]any{"datastoreName": "$name", "datastoreStatus": "CREATING", "createdAt": "$now", "updatedAt": "$now"}},
+		// Image sets are written by import jobs and updates only; the row
+		// carries the current version and the search keys, so tags work on
+		// image set ARNs.
+		{Kind: "imageSet", Shape: "GetImageSetResponse", ID: "alnum:32", Parent: "datastore", ParentMember: "datastoreId",
+			ARN:       "arn:{partition}:medical-imaging:{region}:{account}:datastore/{parent}/imageset/{id}",
+			ARNMember: "imageSetArn", IDMember: "imageSetId", Limit: miMaxImageSets},
 	},
 	Ops: []Op{
-		{Name: "CreateDatastore", Kind: Create, Resource: "datastore"},
+		{Name: "CreateDatastore", Kind: Create, Resource: "datastore", Check: miCheckTags,
+			// The service authorization reference lists no resource type for CreateDatastore.
+			AuthorizeResource: func(*request, string) string { return "*" }},
 		{Name: "GetDatastore", Kind: Read, Resource: "datastore", Lookup: "datastoreId"},
-		{Name: "ListDatastores", Kind: List, Resource: "datastore", Filters: map[string]string{"datastoreStatus": "datastoreStatus"}},
+		{Name: "ListDatastores", Kind: List, Resource: "datastore", Filters: map[string]string{"datastoreStatus": "datastoreStatus"}, ListRequiresWildcard: true},
 		{Name: "DeleteDatastore", Kind: Delete, Resource: "datastore", Lookup: "datastoreId", Set: map[string]any{"datastoreStatus": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "StartDICOMImportJob", Kind: Native, Handle: miStart, Check: miCheckStart},
+		{Name: "GetDICOMImportJob", Kind: Native, Handle: miGetJob},
+		{Name: "ListDICOMImportJobs", Kind: Native, Handle: miListJobs},
+		{Name: "SearchImageSets", Kind: Native, Handle: miSearch, Check: miCheckSearch},
+		{Name: "GetImageSet", Kind: Native, Handle: miGetImageSet},
+		{Name: "GetImageSetMetadata", Kind: Native, Handle: miGetMetadata},
+		{Name: "ListImageSetVersions", Kind: Native, Handle: miListVersions},
+		{Name: "UpdateImageSetMetadata", Kind: Native, Handle: miUpdate, Check: miCheckUpdate},
+		{Name: "DeleteImageSet", Kind: Native, Handle: miDeleteImageSet},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: miCheckTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Data stores are stored configuration records that stay CREATING: no DICOM storage, image set, endpoint or data-plane service exists, and StartDICOMImportJob, GetDICOMImportJob, ListDICOMImportJobs, SearchImageSets, GetImageSet, GetImageSetMetadata, GetImageFrame, ListImageSetVersions, UpdateImageSetMetadata, CopyImageSet and DeleteImageSet return UnknownOperationException with HTTP 501.",
-		"kmsKeyArn and lambdaAuthorizerArn are stored without contacting KMS or Lambda, and the authorizer is never invoked; when kmsKeyArn is omitted no AWS owned key is reported. losslessStorageFormat is stored without being applied. A data store name defaults to its identifier when omitted, names need not be unique, and DeleteDatastore returns the identifier with status DELETING and removes the record.",
-		"Tags apply to data store ARNs (arn:aws:medical-imaging:region:account:datastore/id); image set ARNs are not stored, so tagging one fails with ResourceNotFoundException. Resource counts per Region (10 data stores) and the 50 tags per resource are local limits, and ListDatastores accepts a datastoreStatus filter on the stored status.",
+		"Data stores: CreateDatastore answers CREATING and the status reads ACTIVE one second later on the engine clock (a simulator choice; rows stored by earlier versions as CREATING read ACTIVE the same way); ListDatastores filters on the evaluated status. At most 100 data stores per Region, the default quota of the endpoints and quotas page. kmsKeyArn, lambdaAuthorizerArn and losslessStorageFormat are stored without contacting KMS or Lambda: no pixel data is stored and the DICOMweb operations that would call the authorizer are not in the pinned model. A data store name defaults to its identifier. DeleteDatastore answers ConflictException while image sets remain, then returns DELETING and removes the record. CreateDatastore is authorized on \"*\" and, with tags, also medical-imaging:TagResource on the new data store, as the service authorization reference lists.",
+		"StartDICOMImportJob is authorized on the data store and then iam:PassRole on dataAccessRoleArn, records clientToken for 24 hours (a retry answers the first job, other parameters ConflictException) and needs an ACTIVE data store. The job runs inside the request: the role must be a local role that trusts medical-imaging.amazonaws.com, both buckets must be local buckets of the data store's Region, and the role's identity policy must allow s3:ListBucket on the input bucket, s3:GetObject on each object and s3:PutObject on each result file; otherwise the job is FAILED with a message and nothing is written. inputOwnerAccountId other than the simulator account is refused. The answer is SUBMITTED; GetDICOMImportJob and ListDICOMImportJobs report COMPLETED or FAILED with endedAt equal to submittedAt. A job reads at most 200 objects (a simulator choice; more fails the job) and writes job-output-manifest.json, SUCCESS/success.ndjson and FAILURE/failure.ndjson under <outputS3Uri>/<datastoreId>-DicomImport-<jobId>/; no WARNING file is written.",
+		"Each object must be a DICOM P10 file whose data set is implicit or explicit VR little endian (the encapsulated transfer syntaxes of the supported list are read up to the pixel data); deflated and big-endian data sets, text that is not UTF-8, control characters and values over the documented element length limits fail the file. Only these elements are kept: PatientName, PatientID, PatientBirthDate, PatientSex; StudyInstanceUID, StudyDate, StudyTime, StudyID, AccessionNumber, StudyDescription, ReferringPhysicianName; SeriesInstanceUID, SeriesNumber, Modality, SeriesDescription, BodyPartExamined; SOPClassUID, SOPInstanceUID, InstanceNumber and the image pixel description. Pixel data is never read or stored, so metadata has no ImageFrames or StoredTransferSyntaxUID and GetImageFrame and CopyImageSet return UnknownOperationException with HTTP 501.",
+		"Instances of one study and series that agree on their kept patient, study and series elements share an image set; it joins the series' primary image set as a new version when they agree, becomes a non-primary image set when they conflict, and is a new primary image set otherwise. A data store holds at most 1000 image sets (a simulator choice; more answers ServiceQuotaExceededException). Image set operations are authorized on the data store and then on the image set ARN. GetImageSetMetadata returns the gzip-compressed JSON of a version. UpdateImageSetMetadata takes the current latestVersionId (otherwise ConflictException), applies updatableAttributes and removableAttributes to Patient, Study, existing Series and Instances (string, number or null values; sequences are refused), refuses StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID and StudyID changes except with force on a non-primary image set, removes an instance only with force, or reverts to an earlier version, and stores the result as a new version at once; the answer reports LOCKED and UPDATING and later reads ACTIVE and UPDATED. includeStudyImageSets is not in the pinned model. DeleteImageSet removes the image set and its versions at once and answers LOCKED and DELETING. lastAccessedAt and storageTier are not reported.",
+		"SearchImageSets filters with EQUAL on DICOMPatientId, DICOMAccessionNumber, DICOMStudyId, DICOMStudyInstanceUID, DICOMSeriesInstanceUID, createdAt, updatedAt, DICOMStudyDateAndTime and isPrimary, and BETWEEN on createdAt, updatedAt and DICOMStudyDateAndTime; it sorts by updatedAt descending unless sort says otherwise. Page tokens are bound to the request. Tags apply to data stores and image sets. The service answers in us-east-1, us-west-2 and eu-west-1 of the simulator's Regions (the endpoints page also lists ap-southeast-2 and eu-west-2); ap-northeast-1 is refused. Tag keys follow the model pattern (?!aws:)[a-zA-Z+-=._:/]+, which the simulator checks itself. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official runtime- host prefix cannot address the loopback endpoint.",
 	},
 }
 

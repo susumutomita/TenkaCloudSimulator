@@ -151,6 +151,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == "medialive" {
+		if err := q.mediaLivePassRole(); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err
@@ -1229,6 +1234,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(r.Document, "Authorization.SecretsRoleArn")); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1593,6 +1603,11 @@ func (q *request) update() (map[string]any, error) {
 	}
 	if r.Service == "grafana" {
 		if err := q.grafanaPassRole(q.input["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(q.input, "Authorization.SecretsRoleArn")); err != nil {
 			return nil, err
 		}
 	}
@@ -2076,8 +2091,14 @@ func (q *request) list() (map[string]any, error) {
 			continue
 		}
 		keep := true
+		document := r.Document
+		if r.Service == miModel && r.Kind == "datastore" {
+			// The data store status is evaluated on the engine clock.
+			document = ibClone(r.Document)
+			miDatastoreStatus(document, q.now())
+		}
 		for member, stored := range q.op.Filters {
-			if want, ok := q.input[member]; ok && fmt.Sprint(r.Document[stored]) != fmt.Sprint(want) {
+			if want, ok := q.input[member]; ok && fmt.Sprint(document[stored]) != fmt.Sprint(want) {
 				keep = false
 			}
 		}
@@ -2224,6 +2245,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "rds" {
 		q.auroraView(res, r, doc)
+	}
+	if q.b.spec.Model == miModel && res.Kind == "datastore" {
+		miDatastoreStatus(doc, q.now())
 	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
