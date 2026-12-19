@@ -10,17 +10,35 @@
   {"op": "batch_get_report_groups", "args": {"reportGroupArns": ["${reports}"]}, "expect": {"reportGroups[0].name": "fixture-reports"}},
   {"op": "list_report_groups", "args": {}, "expect": {"reportGroups": ["${reports}"]}},
   {"op": "update_report_group", "args": {"arn": "${reports}", "exportConfig": {"exportConfigType": "S3", "s3Destination": {"bucket": "fixture-bucket", "packaging": "NONE"}}}, "expect": {"reportGroup.exportConfig.exportConfigType": "S3"}},
-  {"op": "start_build", "args": {"projectName": "fixture-build"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_build", "args": {"projectName": "fixture-build"}, "error": "InvalidInputException", "status": 400},
+  {"op": "create_project", "args": {"name": "fixture-run", "source": {"type": "NO_SOURCE", "buildspec": "version: 0.2\nphases:\n  install:\n    commands:\n      - \"true\"\n  build:\n    commands:\n      - sleep 600\n"}, "artifacts": {"type": "NO_ARTIFACTS"}, "environment": {"type": "LINUX_CONTAINER", "image": "aws/codebuild/standard:7.0", "computeType": "BUILD_GENERAL1_SMALL"}, "serviceRole": "arn:aws:iam::000000000000:role/fixture-codebuild", "logsConfig": {"cloudWatchLogs": {"status": "DISABLED"}}, "concurrentBuildLimit": 1}, "expect": {"project.concurrentBuildLimit": 1}},
+  {"op": "start_build", "args": {"projectName": "fixture-run", "buildspecOverride": "version: 0.2\nphases:\n  build:\n    commands:\n      - echo hello\n"}, "error": "InvalidInputException", "status": 400},
+  {"op": "start_build", "args": {"projectName": "fixture-run", "idempotencyToken": "fixture-token"}, "save": {"build": "build.id", "buildArn": "build.arn"}, "expect": {"build.buildStatus": "IN_PROGRESS", "build.buildNumber": 1, "build.currentPhase": "BUILD", "build.buildComplete": false, "build.phases[1].phaseType": "INSTALL", "build.phases[1].phaseStatus": "SUCCEEDED", "build.source.type": "NO_SOURCE"}},
+  {"op": "start_build", "args": {"projectName": "fixture-run", "idempotencyToken": "fixture-token"}, "expect": {"build.id": "${build}"}},
+  {"op": "start_build", "args": {"projectName": "fixture-run"}, "error": "AccountLimitExceededException", "status": 400},
+  {"op": "batch_get_builds", "args": {"ids": ["${build}", "fixture-run:00000000-0000-4000-8000-000000000000"]}, "expect": {"builds#count": 1, "builds[0].arn": "${buildArn}", "builds[0].buildStatus": "IN_PROGRESS", "buildsNotFound": ["fixture-run:00000000-0000-4000-8000-000000000000"]}},
+  {"op": "list_builds", "args": {}, "expect": {"ids": ["${build}"]}},
+  {"op": "list_builds_for_project", "args": {"projectName": "fixture-run", "sortOrder": "ASCENDING"}, "expect": {"ids": ["${build}"]}},
+  {"op": "list_builds_for_project", "args": {"projectName": "missing"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "batch_delete_builds", "args": {"ids": ["${build}"]}, "expect": {"buildsNotDeleted#count": 1, "buildsNotDeleted[0].id": "${buildArn}", "buildsNotDeleted[0].statusCode": "BUILD_IN_PROGRESS"}},
+  {"op": "stop_build", "args": {"id": "${build}"}, "expect": {"build.buildStatus": "STOPPED", "build.buildComplete": true, "build.currentPhase": "COMPLETED"}},
+  {"op": "stop_build", "args": {"id": "fixture-run:00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "retry_build", "args": {"id": "${build}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "update_project", "args": {"name": "missing", "description": "x"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
-  {"op": "list_projects", "args": {}, "expect": {"projects#count": 0}}
+  {"op": "list_projects", "args": {}, "expect": {"projects#count": 0}},
+  {"op": "list_builds", "args": {}, "expect": {"ids#count": 0}}
  ],
  "after_restart": [
+  {"op": "batch_get_builds", "args": {"ids": ["${build}"]}, "expect": {"builds[0].buildStatus": "STOPPED", "builds[0].buildNumber": 1, "builds[0].phases[3].phaseType": "BUILD", "builds[0].phases[3].phaseStatus": "STOPPED"}},
   {"op": "batch_get_projects", "args": {"names": ["fixture-build"]}, "expect": {"projects[0].description": "updated"}}
  ],
  "cleanup": [
   {"op": "delete_project", "args": {"name": "fixture-build"}},
+  {"op": "delete_project", "args": {"name": "fixture-run"}},
+  {"op": "batch_delete_builds", "args": {"ids": ["${build}"]}, "expect": {"buildsDeleted": ["${buildArn}"]}},
+  {"op": "list_builds", "args": {}, "expect": {"ids#count": 0}},
   {"op": "delete_report_group", "args": {"arn": "${reports}", "deleteReports": true}},
   {"op": "list_projects", "args": {}, "expect": {"projects#count": 0}},
   {"op": "list_report_groups", "args": {}, "expect": {"reportGroups#count": 0}}

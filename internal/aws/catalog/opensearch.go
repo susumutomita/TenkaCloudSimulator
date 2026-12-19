@@ -479,7 +479,7 @@ func openSearchDomains(q *request) (map[string]any, error) {
 	}
 	status, _ := out["DomainStatus"].(map[string]any)
 	name, _ := status["DomainName"].(string)
-	base, ok := openSearchListener(q.ctx)
+	base, ok := openSearchListener(q.ctx, q.tls)
 	if !ok {
 		return out, nil
 	}
@@ -498,9 +498,9 @@ func openSearchDomains(q *request) (map[string]any, error) {
 }
 
 // openSearchListener is the address of the accepted numeric loopback socket.
-// The client Host header never selects it.
-func openSearchListener(ctx context.Context) (string, bool) {
-	base, err := cloudSearchEndpoint(ctx)
+// The client Host header never selects it; the accepted connection sets the scheme.
+func openSearchListener(ctx context.Context, secure bool) (string, bool) {
+	base, err := cloudSearchEndpoint(ctx, secure)
 	return base, err == nil
 }
 

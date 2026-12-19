@@ -70,8 +70,11 @@ func TestSecurityServicesKeepBoundedStateSemantics(t *testing.T) {
 		}
 	}
 
-	expect(t, h.rest("detective", "POST", "/graph", map[string]any{}), 200, "")
-	expect(t, h.rest("detective", "POST", "/graph", map[string]any{}), 402, "ServiceQuotaExceededException")
+	graph := h.rest("detective", "POST", "/graph", map[string]any{})
+	expect(t, graph, 200, "")
+	if again := h.rest("detective", "POST", "/graph", map[string]any{}); again.status != 200 || again.body["GraphArn"] != graph.body["GraphArn"] {
+		t.Fatalf("a repeated CreateGraph must return the existing graph: %s", again.raw)
+	}
 
 	store := h.json1("verifiedpermissions", "CreatePolicyStore", map[string]any{"validationSettings": map[string]any{"mode": "OFF"}, "deletionProtection": "DISABLED"})
 	expect(t, store, 200, "")

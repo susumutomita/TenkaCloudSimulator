@@ -90,11 +90,42 @@
    "args": {
     "name": "external",
     "principals": [
-     "111111111111"
+     "arn:aws:organizations::000000000000:organization/o-abcdefghij"
     ]
    },
    "error": "InvalidParameterException",
    "status": 400
+  },
+  {
+   "op": "create_resource_share",
+   "args": {
+    "name": "lifecycle",
+    "principals": [
+     "111111111111"
+    ],
+    "clientToken": "fixture-create"
+   },
+   "save": {
+    "lifecycle": "resourceShare.resourceShareArn"
+   },
+   "expect": {
+    "resourceShare.status": "ACTIVE",
+    "clientToken": "fixture-create"
+   }
+  },
+  {
+   "op": "associate_resource_share",
+   "args": {
+    "resourceShareArn": "${lifecycle}",
+    "principals": [
+     "000000000000"
+    ]
+   },
+   "expect": {
+    "resourceShareAssociations#count": 1,
+    "resourceShareAssociations[0].status": "ASSOCIATED",
+    "resourceShareAssociations[0].associatedEntity": "000000000000"
+   }
   },
   {
    "op": "associate_resource_share",
@@ -103,6 +134,134 @@
     "principals": [
      "111111111111"
     ]
+   },
+   "error": "InvalidParameterException",
+   "status": 400
+  },
+  {
+   "op": "get_resource_share_associations",
+   "args": {
+    "associationType": "PRINCIPAL",
+    "resourceShareArns": [
+     "${lifecycle}"
+    ]
+   },
+   "expect": {
+    "resourceShareAssociations#count": 2
+   }
+  },
+  {
+   "op": "list_principals",
+   "args": {
+    "resourceOwner": "SELF",
+    "resourceShareArns": [
+     "${lifecycle}"
+    ]
+   },
+   "expect": {
+    "principals#count": 2
+   }
+  },
+  {
+   "op": "get_resource_share_invitations",
+   "args": {},
+   "save": {
+    "invitation": "resourceShareInvitations[0].resourceShareInvitationArn"
+   },
+   "expect": {
+    "resourceShareInvitations#count": 1,
+    "resourceShareInvitations[0].status": "PENDING",
+    "resourceShareInvitations[0].receiverAccountId": "000000000000"
+   }
+  },
+  {
+   "op": "accept_resource_share_invitation",
+   "args": {
+    "resourceShareInvitationArn": "${invitation}"
+   },
+   "expect": {
+    "resourceShareInvitation.status": "ACCEPTED"
+   }
+  },
+  {
+   "op": "reject_resource_share_invitation",
+   "args": {
+    "resourceShareInvitationArn": "${invitation}"
+   },
+   "error": "ResourceShareInvitationAlreadyAcceptedException",
+   "status": 400
+  },
+  {
+   "op": "disassociate_resource_share",
+   "args": {
+    "resourceShareArn": "${lifecycle}",
+    "principals": [
+     "111111111111"
+    ]
+   },
+   "expect": {
+    "resourceShareAssociations[0].status": "DISASSOCIATED"
+   }
+  },
+  {
+   "op": "get_resource_share_associations",
+   "args": {
+    "associationType": "PRINCIPAL",
+    "resourceShareArns": [
+     "${lifecycle}"
+    ]
+   },
+   "expect": {
+    "resourceShareAssociations#count": 1
+   }
+  },
+  {
+   "op": "create_resource_share",
+   "args": {
+    "name": "declined",
+    "principals": [
+     "000000000000"
+    ]
+   },
+   "save": {
+    "declined": "resourceShare.resourceShareArn"
+   }
+  },
+  {
+   "op": "get_resource_share_invitations",
+   "args": {
+    "resourceShareArns": [
+     "${declined}"
+    ]
+   },
+   "save": {
+    "declinedInvitation": "resourceShareInvitations[0].resourceShareInvitationArn"
+   },
+   "expect": {
+    "resourceShareInvitations[0].status": "PENDING"
+   }
+  },
+  {
+   "op": "reject_resource_share_invitation",
+   "args": {
+    "resourceShareInvitationArn": "${declinedInvitation}"
+   },
+   "expect": {
+    "resourceShareInvitation.status": "REJECTED"
+   }
+  },
+  {
+   "op": "accept_resource_share_invitation",
+   "args": {
+    "resourceShareInvitationArn": "${declinedInvitation}"
+   },
+   "error": "ResourceShareInvitationAlreadyRejectedException",
+   "status": 400
+  },
+  {
+   "op": "list_resources",
+   "args": {
+    "resourceOwner": "SELF"
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -139,6 +298,17 @@
    "expect": {
     "resourceShares[0].name": "fixture-share-2"
    }
+  },
+  {
+   "op": "get_resource_share_invitations",
+   "args": {
+    "resourceShareArns": [
+     "${lifecycle}"
+    ]
+   },
+   "expect": {
+    "resourceShareInvitations[0].status": "ACCEPTED"
+   }
   }
  ],
  "cleanup": [
@@ -146,6 +316,24 @@
    "op": "delete_resource_share",
    "args": {
     "resourceShareArn": "${share}"
+   },
+   "expect": {
+    "returnValue": true
+   }
+  },
+  {
+   "op": "delete_resource_share",
+   "args": {
+    "resourceShareArn": "${declined}"
+   },
+   "expect": {
+    "returnValue": true
+   }
+  },
+  {
+   "op": "delete_resource_share",
+   "args": {
+    "resourceShareArn": "${lifecycle}"
    },
    "expect": {
     "returnValue": true

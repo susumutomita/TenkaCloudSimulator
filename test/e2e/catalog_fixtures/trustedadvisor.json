@@ -1,0 +1,33 @@
+{
+ "client": "trustedadvisor",
+ "steps": [
+  {"op": "list_checks", "args": {}, "expect": {"checkSummaries#count": 1, "checkSummaries[0].id": "fixture-check", "checkSummaries[0].arn": "arn:aws:trustedadvisor:::check/fixture-check"}},
+  {"op": "list_checks", "args": {"language": "ja"}, "error": "ValidationException", "status": 400},
+  {"op": "list_recommendations", "args": {"maxResults": 1}, "expect": {"recommendationSummaries#count": 1, "recommendationSummaries[0].id": "fixture-standard", "recommendationSummaries[0].status": "error"}},
+  {"op": "list_recommendations", "args": {"type": "priority"}, "expect": {"recommendationSummaries#count": 1, "recommendationSummaries[0].lifecycleStage": "pending_response"}},
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard"}, "expect": {"recommendation.resourcesAggregates.errorCount": 1, "recommendation.checkArn": "arn:aws:trustedadvisor:::check/fixture-check"}},
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/none"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard", "regionCode": "us-west-2"}, "expect": {"recommendationResourceSummaries#count": 1, "recommendationResourceSummaries[0].id": "warn-1", "recommendationResourceSummaries[0].exclusionStatus": "included"}},
+  {"op": "batch_update_recommendation_resource_exclusion", "args": {"recommendationResourceExclusions": [{"arn": "arn:aws:trustedadvisor::000000000000:recommendation-resource/fixture-standard/err-1", "isExcluded": true}, {"arn": "arn:aws:trustedadvisor::000000000000:recommendation-resource/fixture-standard/none", "isExcluded": true}]}, "expect": {"batchUpdateRecommendationResourceExclusionErrors#count": 1, "batchUpdateRecommendationResourceExclusionErrors[0].errorCode": "404"}},
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard"}, "expect": {"recommendation.status": "warning", "recommendation.resourcesAggregates.errorCount": 0}},
+  {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard", "lifecycleStage": "in_progress"}, "error": "ValidationException", "status": 400},
+  {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "in_progress"}},
+  {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "in_progress"}, "error": "ConflictException", "status": 409},
+  {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "dismissed", "updateReasonCode": "low_priority", "updateReason": "Synthetic fixture reason"}},
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority"}, "expect": {"recommendation.lifecycleStage": "dismissed", "recommendation.updateReasonCode": "low_priority"}}
+ ],
+ "isolation": [
+  {"op": "list_checks", "args": {}, "expect": {"checkSummaries#count": 0}},
+  {"op": "list_recommendations", "args": {}, "expect": {"recommendationSummaries#count": 0}},
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority"}, "expect": {"recommendation.lifecycleStage": "dismissed", "recommendation.updateReason": "Synthetic fixture reason"}},
+  {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard", "exclusionStatus": "excluded"}, "expect": {"recommendationResourceSummaries#count": 1, "recommendationResourceSummaries[0].id": "err-1"}}
+ ],
+ "cleanup": [
+  {"op": "batch_update_recommendation_resource_exclusion", "args": {"recommendationResourceExclusions": [{"arn": "arn:aws:trustedadvisor::000000000000:recommendation-resource/fixture-standard/err-1", "isExcluded": false}]}, "expect": {"batchUpdateRecommendationResourceExclusionErrors#count": 0}},
+  {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "in_progress", "updateReason": "Synthetic fixture reopen"}},
+  {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard", "exclusionStatus": "excluded"}, "expect": {"recommendationResourceSummaries#count": 0}}
+ ]
+}

@@ -105,6 +105,8 @@ func glueRunHarnessOn(t *testing.T, db *sql.DB) *glueRunHarness {
 
 const glueCSV = "id,name,qty,note\n1,apple,3,\"red, sweet\"\n2,pear,2147483647,green\n3,fig,,\n"
 
+// glueVisualJob links its nodes as AWS does: Inputs holds the upstream node's
+// key in CodeGenConfigurationNodes (the node ID), which differs from its Name.
 func glueVisualJob(role string) map[string]any {
 	return map[string]any{"Name": "visual", "JobMode": "VISUAL", "Role": role,
 		"Command":     map[string]any{"Name": "glueetl", "ScriptLocation": "s3://assets/scripts/visual.py"},
@@ -112,13 +114,13 @@ func glueVisualJob(role string) map[string]any {
 		"CodeGenConfigurationNodes": map[string]any{
 			"node-1": map[string]any{"S3CsvSource": map[string]any{"Name": "Source", "Paths": []any{"s3://in/fruit.csv"},
 				"QuoteChar": "quote", "Separator": "comma", "WithHeader": true}},
-			"node-2": map[string]any{"ApplyMapping": map[string]any{"Name": "Map", "Inputs": []any{"Source"}, "Mapping": []any{
+			"node-2": map[string]any{"ApplyMapping": map[string]any{"Name": "Map", "Inputs": []any{"node-1"}, "Mapping": []any{
 				map[string]any{"FromPath": []any{"id"}, "FromType": "int", "ToKey": "fruit_id", "ToType": "long"},
 				map[string]any{"FromPath": []any{"name"}, "FromType": "string", "ToKey": "label", "ToType": "string"},
 				map[string]any{"FromPath": []any{"qty"}, "FromType": "int", "ToKey": "quantity", "ToType": "string"},
 				map[string]any{"FromPath": []any{"note"}, "FromType": "string", "Dropped": true},
 			}}},
-			"node-3": map[string]any{"S3DirectTarget": map[string]any{"Name": "Target", "Inputs": []any{"Map"}, "Path": "s3://out/fruit", "Format": "csv"}},
+			"node-3": map[string]any{"S3DirectTarget": map[string]any{"Name": "Target", "Inputs": []any{"node-2"}, "Path": "s3://out/fruit", "Format": "csv"}},
 		}}
 }
 

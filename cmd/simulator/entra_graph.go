@@ -1,0 +1,127 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entragraph"
+)
+
+func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) > 0 && args[0] == "register-application" {
+		return runEntraGraphRegister(ctx, args[1:], output)
+	}
+	if len(args) == 1 && args[0] == "--help" {
+		_, err := fmt.Fprintln(output, "entra-graph serve --directory NEW_PRIVATE_PATH\nentra-graph register-application --directory PATH --display-name NAME --permission Application.Read.All --output NEW_FILE")
+		return err
+	}
+	flags := flag.NewFlagSet("entra-graph serve", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	dir := flags.String("directory", "", "new private directory")
+	if len(args) == 0 || args[0] != "serve" || flags.Parse(args[1:]) != nil || flags.NArg() != 0 || !filepath.IsAbs(*dir) || filepath.Clean(*dir) != *dir {
+		return errors.New("use entra-graph --help for the disposable directory options")
+	}
+	return serveEntraGraph(ctx, *dir, output)
+}
+
+// The optional directory has a separate trust root and operator from every
+// other listener. No app, password or app permission is created on startup.
+func serveEntraGraph(ctx context.Context, dir string, output io.Writer) (result error) {
+	parent := filepath.Dir(dir)
+	owner, err := graphRegisterDirectory(parent)
+	if err != nil {
+		return errors.New("expected a private directory parent")
+	}
+	defer owner.Close()
+	name := filepath.Base(dir)
+	if err := owner.Mkdir(name, 0700); err != nil {
+		return errors.New("a new directory is required")
+	}
+	root, err := owner.OpenRoot(name)
+	if err != nil {
+		return err
+	}
+	info, err := root.Stat(".")
+	if err != nil || info.Mode().Perm()&0077 != 0 {
+		root.Close()
+		return errors.New("invalid private workspace")
+	}
+	var files []string
+	defer func() {
+		for _, f := range files {
+			if err := root.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+				result = errors.Join(result, err)
+			}
+		}
+		result = errors.Join(result, root.Close())
+		current, err := owner.Lstat(name)
+		if err != nil || !os.SameFile(info, current) {
+			result = errors.Join(result, errors.New("directory path changed"))
+			return
+		}
+		result = errors.Join(result, owner.Remove(name))
+	}()
+	const lifetime = 8 * time.Hour
+	ca, _, certs, err := localSSOTLSFor(1, time.Now(), lifetime)
+	if err != nil {
+		return err
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	addr := l.Addr().String()
+	d, admin := entragraph.New()
+	for _, entry := range []struct{ file, value string }{
+		{"ca.pem", string(ca)}, {"tenant-id", d.TenantID + "\n"}, {"graph-id", d.GraphID + "\n"},
+		{"admin-token", admin + "\n"}, {"endpoint", "https://" + addr + "\n"},
+	} {
+		if err := localSAMLSetupWrite(root, entry.file, []byte(entry.value)); err != nil {
+			return errors.New("cannot write private directory settings")
+		}
+		files = append(files, entry.file)
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != addr || r.TLS == nil || !strings.HasPrefix(r.RemoteAddr, "127.0.0.1:") || r.URL.IsAbs() {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		for k := range r.Header {
+			if k == "Forwarded" || k == "Cookie" || k == "Origin" || k == "Proxy-Authorization" || strings.HasPrefix(k, "X-Forwarded-") {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+		}
+		d.ServeHTTP(w, r)
+	})
+	server := &http.Server{Handler: handler, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	ctx, cancel := context.WithTimeout(ctx, lifetime)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- server.Serve(tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: certs}))
+	}()
+	fmt.Fprintf(output, "Local directory https://%s\n", addr)
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		err := server.Close()
+		if cause := <-done; !errors.Is(cause, http.ErrServerClosed) {
+			return errors.Join(err, cause)
+		}
+		return err
+	}
+}

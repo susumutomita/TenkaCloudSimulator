@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {find, loadPanel, text} from './panel-harness.mjs';
 import {batches, collectPages, definitionText, errorText, fieldValue, operationRequest, parseBody, parseDefinition, pipelineRows, runRows, stateType, validationLines} from '../src/datapipeline.mjs';
 
 test('an empty or 204 body parses to an empty object', () => {
@@ -86,4 +87,72 @@ test('a failed run shows the errorMessage of its own attempt only', () => {
   assert.equal(rows[0].error, 'The input object does not exist.');
   assert.equal(rows[1].error, '');
   assert.equal(runRows(instances)[0].error, '');
+});
+
+// The pipelines a Data Pipeline service lists, answering GetPipelineDefinition
+// only when the test releases it, and recording every operation sent.
+function pipelineService(definitions) {
+  const sent = [], held = new Map();
+  const answer = body => ({ok: true, status: 200, text: async () => JSON.stringify(body)});
+  const request = async (path, options) => {
+    assert.equal(path, '/');
+    const operation = options.headers['X-Amz-Target'].replace(/^DataPipeline\./, ''), input = JSON.parse(options.body);
+    sent.push({operation, input});
+    switch (operation) {
+    case 'ListPipelines': return answer({pipelineIdList: Object.keys(definitions).map(id => ({id, name: id})), hasMoreResults: false});
+    case 'DescribePipelines': return answer({pipelineDescriptionList: input.pipelineIds.map(id => ({pipelineId: id, name: id, fields: [{key: '@pipelineState', stringValue: 'PENDING'}]}))});
+    case 'GetPipelineDefinition':
+      await new Promise(release => held.set(input.pipelineId, release));
+      return answer({pipelineObjects: definitions[input.pipelineId]});
+    case 'QueryObjects': return answer({ids: [], hasMoreResults: false});
+    case 'PutPipelineDefinition': return answer({errored: false});
+    default: return assert.fail('unexpected ' + operation);
+    }
+  };
+  return {request, sent, held, sentOf: operation => sent.filter(s => s.operation === operation).map(s => s.input)};
+}
+
+test('the Data Pipeline panel keeps its selection while a detail load runs, so no definition is shown or saved under another pipeline', async () => {
+  const definitions = {'df-A': [{id: 'Default', name: 'A', fields: []}], 'df-B': [{id: 'Default', name: 'B', fields: []}]};
+  const service = pipelineService(definitions);
+  const panel = (await loadPanel('src/datapipeline.jsx'))({region: 'us-east-1', request: service.request, onPending: () => {}});
+  panel.render();
+  await panel.settle();
+  let tree = panel.render();
+  const table = () => find(tree, 'table')[0];
+  const editor = () => find(tree, 'textarea')[0];
+  const choose = items => {table().props.onSelectionChange({detail: {selectedItems: items}}); tree = panel.render();};
+  const release = async id => {service.held.get(id)(); service.held.delete(id); await panel.settle(); tree = panel.render();};
+  const [a, b] = table().props.items;
+  assert.deepEqual([a.id, b.id], ['df-A', 'df-B']);
+  assert.equal(table().props.isItemDisabled(b), false);
+  choose([a]);
+  assert.deepEqual(table().props.selectedItems, [a]);
+  assert.equal(editor().props.value, '');
+  // While A's definition loads the rows are disabled, and a click on B that
+  // reaches the table anyway neither moves the selection nor starts a load.
+  assert.equal(table().props.isItemDisabled(b), true);
+  choose([b]);
+  assert.deepEqual(table().props.selectedItems, [a]);
+  assert.deepEqual([...service.held.keys()], ['df-A']);
+  await release('df-A');
+  assert.deepEqual(table().props.selectedItems, [a]);
+  assert.equal(editor().props.value, definitionText(definitions['df-A']));
+  assert.equal(table().props.isItemDisabled(b), false);
+  // Once the load has ended the selection moves and B gets its own definition.
+  choose([b]);
+  assert.deepEqual(table().props.selectedItems, [b]);
+  assert.equal(editor().props.value, '');
+  await release('df-B');
+  assert.equal(editor().props.value, definitionText(definitions['df-B']));
+  find(tree, 'button').find(button => text(button) === 'Save definition').props.onClick();
+  await panel.settle();
+  await release('df-B');
+  assert.deepEqual(service.sentOf('PutPipelineDefinition'), [{pipelineId: 'df-B', pipelineObjects: definitions['df-B']}]);
+  assert.deepEqual(service.sentOf('GetPipelineDefinition').map(input => input.pipelineId), ['df-A', 'df-B', 'df-B']);
+  // Clearing the selection removes the editor and loads nothing.
+  choose([]);
+  assert.deepEqual(table().props.selectedItems, []);
+  assert.equal(find(tree, 'textarea').length, 0);
+  assert.equal(service.held.size, 0);
 });

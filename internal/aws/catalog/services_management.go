@@ -1,11 +1,9 @@
 package catalog
 
 import (
-	"encoding/json"
 	"net"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 // Reviewed bounded specifications for management and governance services.
@@ -116,11 +114,18 @@ var cloudTrail = &Service{
 			Fields: []string{"S3BucketName", "S3KeyPrefix", "SnsTopicName", "IncludeGlobalServiceEvents", "IsMultiRegionTrail", "EnableLogFileValidation",
 				"CloudWatchLogsLogGroupArn", "CloudWatchLogsRoleArn", "KmsKeyId", "IsOrganizationTrail"}},
 		{Name: "DeleteTrail", Kind: Delete, Resource: "trail", Lookup: "Name"},
+		{Name: "StartLogging", Kind: Native, Handle: cloudTrailLogging},
+		{Name: "StopLogging", Kind: Native, Handle: cloudTrailLogging},
+		{Name: "GetTrailStatus", Kind: Native, Handle: cloudTrailStatus},
+		{Name: "LookupEvents", Kind: Native, Handle: cloudTrailLookupEvents, Check: cloudTrailLookupCheck},
 	},
 	Bounds: []string{
-		"Trails are stored configuration: logging never starts, no event is recorded or delivered to Amazon S3, Amazon SNS or CloudWatch Logs, and the named bucket, topic, log group, role and KMS key are not checked.",
-		"Trails are kept in their home Region only: multi-Region trails create no shadow trails (so includeShadowTrails has no effect) and ListTrails lists the requested Region; organization trails are refused because the simulator account is not in an organization.",
-		"DescribeTrails returns every trail of the Region and refuses trailNameList; StartLogging, event selectors, insights, CloudTrail Lake, channels, dashboards and LookupEvents return UnknownOperationException with HTTP 501.",
+		"Trails are stored configuration: no log file, digest or notification is delivered to Amazon S3, Amazon SNS or CloudWatch Logs, and the named bucket, topic, log group, role and KMS key are not checked. StartLogging and StopLogging store the logging state and its time, and GetTrailStatus returns only IsLogging, StartLoggingTime and StopLoggingTime; a trail created through the API is not logging until StartLogging, and the event history does not depend on any trail.",
+		"Event history: while AWS CloudTrail is served, every request the catalog engine executes for one of its services is stored as one management event before its response is sent, whether it succeeded or was refused with a 4xx error (errorCode is the code returned; errorMessage is the message returned when the engine's common error writer produced the response, and is absent for the service-specific error envelopes). Not recorded: requests to simulator services outside the catalog engine (for example Amazon S3, IAM, AWS KMS, Amazon SQS and AWS Lambda), requests refused before an operation is resolved and decoded (unknown or unimplemented operations, a wrong Region or credential scope, an unreadable body), responses with a 5xx status, requests whose handler panics, and requests to the Kinesis Video Streams media and CloudSearch domain endpoints. An event that cannot be stored is dropped without changing the response of the operation. Storing an event adds one SQLite write to every executed catalog request, whatever the size of the history.",
+		"An event record has eventVersion 1.11, eventType AwsApiCall, eventCategory Management, eventTime in whole seconds of the engine clock, awsRegion (us-east-1 for services the simulator serves as global), sourceIPAddress, userAgent, eventID, requestID and recipientAccountId. requestParameters and responseElements are always null and Resources is always empty: request and response bodies are never copied into the event history. The one exception is errorMessage, which is the error message that was returned and can repeat a value of the refused request, such as a resource name. userIdentity has type Unknown with the local identity name as principalId and userName, and the access key ID of a signed request. eventSource is the endpoint prefix of the service model followed by .amazonaws.com, and readOnly is derived from the operation kind or the verb its name starts with; AWS uses another event source for some services, logs some global services in a Region other than us-east-1, logs some operations only as data events or not at all, and assigns readOnly per operation; none of that was checked per service.",
+		"LookupEvents returns the events of the requested Region from the 90 days before the engine clock, newest first, 50 per page by default and at most 50, with a NextToken bound to the Region and every lookup parameter (InvalidNextTokenException otherwise). It accepts one lookup attribute (EventId, EventName, EventSource, ReadOnly, Username or AccessKeyId, matched exactly) and refuses ResourceType, ResourceName, a second attribute and a value longer than the documented weighted 2000 characters with InvalidLookupAttributesException, and a StartTime after EndTime with InvalidTimeRangeException. EventCategory insight returns no events because no trail can enable Insights. A MaxResults outside 1 to 50 returns InvalidMaxResultsException, an EventCategory other than insight InvalidEventCategoryException, and an unknown attribute key or an empty or over-long value InvalidLookupAttributesException. The first event a process stores in a Region, and every 256th event after it, removes that Region's events older than 90 days and all but its newest 10,000 events (a simulator bound), so up to 10,255 events can be stored between prunings, also across restarts; the documented rate limit of two lookups per second is not enforced.",
+		"Trails are kept in their home Region only: multi-Region trails create no shadow trails (so includeShadowTrails has no effect) and ListTrails lists the requested Region; organization trails are refused because the simulator account is not in an organization. StartLogging, StopLogging and GetTrailStatus take a trail name or a trail ARN of the requested Region and answer TrailNotFoundException for any other trail.",
+		"DescribeTrails returns every trail of the Region and refuses trailNameList; event selectors, insights, CloudTrail Lake, channels, dashboards, resource policies and every other operation not listed here return UnknownOperationException with HTTP 501.",
 		"Tags supplied at creation are stored, but AddTags, RemoveTags and ListTags are not implemented.",
 	},
 }
@@ -227,11 +232,11 @@ var managedPrometheus = &Service{
 	Model: "amp", Title: "Amazon Managed Service for Prometheus", IAMPrefix: "aps", Issues: []int{202},
 	Resources: []*Resource{
 		{Kind: "workspace", Shape: "WorkspaceDescription", Summary: "WorkspaceSummary", ID: "hex:32:ws-",
-			ARN: "arn:{partition}:aps:{region}:{account}:workspace/{id}", ARNMember: "arn", IDMember: "workspaceId", Limit: 25, Cascade: true,
+			ARN: "arn:{partition}:aps:{region}:{account}:workspace/{id}", ARNMember: "arn", IDMember: "workspaceId", Limit: 25, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": map[string]any{"statusCode": "ACTIVE"}, "createdAt": "$now"}},
 		{Kind: "ruleGroupsNamespace", Shape: "RuleGroupsNamespaceDescription", Summary: "RuleGroupsNamespaceSummary", Parent: "workspace", ParentMember: "workspaceId", ID: "name",
 			ARN:       "arn:{partition}:aps:{region}:{account}:rulegroupsnamespace/{parent}/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 50,
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": map[string]any{"statusCode": "ACTIVE"}, "createdAt": "$now", "modifiedAt": "$now"}},
 	},
 	Ops: []Op{
@@ -245,38 +250,24 @@ var managedPrometheus = &Service{
 		{Name: "ListRuleGroupsNamespaces", Kind: List, Resource: "ruleGroupsNamespace", Parent: "workspaceId"},
 		{Name: "PutRuleGroupsNamespace", Kind: Update, Resource: "ruleGroupsNamespace", Parent: "workspaceId", Lookup: "name",
 			Fields: []string{"data"}, Touch: []string{"modifiedAt"}, Accept: []string{"clientToken"}, Check: prometheusRules},
+		{Name: "CreateAlertManagerDefinition", Kind: Native, Check: ampAlertManagerData, Handle: ampAlertManager},
+		{Name: "DescribeAlertManagerDefinition", Kind: Native, Handle: ampAlertManager},
+		{Name: "PutAlertManagerDefinition", Kind: Native, Check: ampAlertManagerData, Handle: ampAlertManager},
+		{Name: "DeleteAlertManagerDefinition", Kind: Native, Handle: ampAlertManager},
 		{Name: "DeleteRuleGroupsNamespace", Kind: Delete, Resource: "ruleGroupsNamespace", Parent: "workspaceId", Lookup: "name", Accept: []string{"clientToken"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Workspaces and rule groups namespaces are ACTIVE metadata without a prometheusEndpoint: no remote write, ingestion, PromQL query, recording or alerting rule evaluation is performed, and kmsKeyArn is stored without encryption or key checks.",
-		"Rules files are stored as supplied after a check for a top-level groups key; deleting a workspace deletes its rule groups namespaces. Aliases are stored exactly as supplied, and the alias and name prefix filters of the list operations are refused.",
-		"Alert manager definitions, scrapers, anomaly detectors, logging, resource policies and workspace configuration return UnknownOperationException with HTTP 501.",
+		"Workspaces, rule groups namespaces and alert manager definitions are ACTIVE as soon as they are written and carry no prometheusEndpoint; kmsKeyArn is stored without encryption or key checks. CreateWorkspace and CreateRuleGroupsNamespace with tags also need aps:TagResource. Aliases are stored exactly as supplied, and the alias and name prefix filters of the list operations are refused.",
+		"A rules file is one UTF-8 YAML document in the Prometheus rules format: groups with unique names, an optional interval of at least 30s (default 1m), and rules with exactly one of record or alert, an expr, and for, labels and annotations on alerting rules. Unknown keys, limit, query_offset, group labels, keep_firing_for and templates ({{) in labels or annotations are refused with ValidationException, because the evaluator would ignore them; expressions are stored unchecked. The documented 1,000,000-byte file quota is never reached: request bodies are limited to 256 KiB and the catalog keeps a namespace in its 64 KiB stored description (ServiceQuotaExceededException). The 2,000 rules per workspace quota is not enforced. Deleting a workspace deletes its rule groups namespaces, alert manager definition, series and samples.",
+		"An alert manager definition is one YAML document with an alertmanager_config string and optional template_files; the configuration needs a root route naming a defined receiver, receivers with unique names and only sns_configs, which is the only receiver the service supports, at most 100 templates, 100 inhibition rules and 100 routing tree nodes (documented quotas), and refuses unknown top-level keys; the other Alertmanager quotas are not enforced. CreateAlertManagerDefinition answers ConflictException when a definition exists, unless the clientToken and data equal the stored ones; Put, Describe and Delete answer ResourceNotFoundException when there is none; Delete answers 202 with an empty body. The 256 KiB request body bound is below the documented 1,000,000-byte file quota. No notification is ever sent, templates are not rendered and SNS topics are not checked.",
+		"The workspace data plane is served at the official paths with SigV4 service aps, authorized as aps:RemoteWrite, aps:QueryMetrics, aps:ListRules and aps:ListAlerts on the workspace ARN before the workspace is read. POST /workspaces/{id}/api/v1/remote_write takes a snappy-compressed remote write 1.0 WriteRequest of at most 1 MiB (8 MiB decoded) with float samples only; metadata, exemplars and native histograms are refused. Every series needs a metric name and valid, non-empty, non-repeated labels, at most 150 labels and 7,168 label bytes; samples older than one hour, more than 10 minutes ahead of the clock (the Cortex create grace period; unverified for this service), older than the series' newest sample by more than the 60-second out-of-order window, or repeating a stored timestamp with another value are refused. A refused request stores nothing. A team holds at most 10,000 series, 250,000 samples and 4 MiB of series labels across all workspaces and Regions (simulator limits; HTTP 429), and samples older than the 150-day default retention are skipped on read and deleted on the next write. Foreign credentials answer 403; a session token or an unsupported Region answers 400, as on the control plane.",
+		"GET or POST /workspaces/{id}/api/v1/query evaluates one instant query at time (default the engine clock) with a 5-minute lookback and no other parameters. The PromQL subset is number literals, instant vector selectors with =, !=, =~ and !~, sum, min, max, avg and count with by or without, unary minus, and + - * / and comparisons (with optional bool) where one side is a scalar; functions, range vectors, offset and @, set operators, vector matching, other aggregations, ^ and % are refused with HTTP 400 bad_data. query_range, series, labels, label values, metadata and the Alertmanager API answer HTTP 501.",
+		"GET /workspaces/{id}/api/v1/rules and /api/v1/alerts take no parameters and evaluate alerting rules on read: each group is replayed at multiples of its interval from the first one after the namespace was last written up to the engine clock, at most 1,440 evaluations back, so activeAt is never earlier than that window. A series that stays in the result for the rule's for duration is firing, otherwise pending; resolved alerts are not listed and nothing is sent to an alert manager. Recording rules are listed with health unknown and are not evaluated; rules outside the PromQL subset report health err; a stored namespace that no longer parses is skipped with a warning.",
+		"Logging, query logging, scrapers, anomaly detectors, resource policies and workspace configuration return UnknownOperationException with HTTP 501.",
 	},
-}
-
-// prometheusRules requires a rules file with the top-level groups key that
-// every Prometheus rules file has, as YAML or as JSON.
-func prometheusRules(input map[string]any) error {
-	data, ok := input["data"].([]byte)
-	if !ok {
-		return nil
-	}
-	text := string(data)
-	var object map[string]json.RawMessage
-	if utf8.ValidString(text) {
-		if json.Unmarshal(data, &object) == nil && object["groups"] != nil {
-			return nil
-		}
-		for _, line := range strings.Split(text, "\n") {
-			if strings.HasPrefix(line, "groups:") {
-				return nil
-			}
-		}
-	}
-	return Failure("ValidationException", "The rules file must be a UTF-8 YAML document with a top-level groups list.")
 }
 
 var resourceGroups = &Service{
@@ -334,17 +325,55 @@ var serviceCatalog = &Service{
 			Generate: map[string]any{"CreatedTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreatePortfolio", Kind: Create, Resource: "portfolio", Accept: []string{"AcceptLanguage"}, Check: englishOnly},
+		{Name: "CreatePortfolio", Kind: Create, Resource: "portfolio", Accept: []string{"AcceptLanguage"}, Check: scPortfolioInput},
 		{Name: "DescribePortfolio", Kind: Read, Resource: "portfolio", Lookup: "Id", Accept: []string{"AcceptLanguage"}, Check: englishOnly},
 		{Name: "ListPortfolios", Kind: List, Resource: "portfolio", Accept: []string{"AcceptLanguage"}, Check: englishOnly},
-		{Name: "UpdatePortfolio", Kind: Update, Resource: "portfolio", Lookup: "Id", Accept: []string{"AcceptLanguage"}, Check: englishOnly,
+		{Name: "UpdatePortfolio", Kind: Update, Resource: "portfolio", Lookup: "Id", Accept: []string{"AcceptLanguage"}, Check: scPortfolioInput,
 			Fields: []string{"DisplayName", "Description", "ProviderName"}},
-		{Name: "DeletePortfolio", Kind: Delete, Resource: "portfolio", Lookup: "Id", Accept: []string{"AcceptLanguage"}, Check: englishOnly},
+		{Name: "DeletePortfolio", Kind: Native, Handle: scHandle},
+		{Name: "CreateProduct", Kind: Native, Handle: scHandle},
+		{Name: "DescribeProductAsAdmin", Kind: Native, Handle: scHandle},
+		{Name: "DescribeProduct", Kind: Native, Handle: scHandle},
+		{Name: "UpdateProduct", Kind: Native, Handle: scHandle},
+		{Name: "DeleteProduct", Kind: Native, Handle: scHandle},
+		{Name: "SearchProductsAsAdmin", Kind: Native, Handle: scHandle},
+		{Name: "CreateProvisioningArtifact", Kind: Native, Handle: scHandle},
+		{Name: "DescribeProvisioningArtifact", Kind: Native, Handle: scHandle},
+		{Name: "ListProvisioningArtifacts", Kind: Native, Handle: scHandle},
+		{Name: "UpdateProvisioningArtifact", Kind: Native, Handle: scHandle},
+		{Name: "DeleteProvisioningArtifact", Kind: Native, Handle: scHandle},
+		{Name: "AssociatePrincipalWithPortfolio", Kind: Native, Handle: scHandle},
+		{Name: "DisassociatePrincipalFromPortfolio", Kind: Native, Handle: scHandle},
+		{Name: "ListPrincipalsForPortfolio", Kind: Native, Handle: scHandle},
+		{Name: "AssociateProductWithPortfolio", Kind: Native, Handle: scHandle},
+		{Name: "DisassociateProductFromPortfolio", Kind: Native, Handle: scHandle},
+		{Name: "ListPortfoliosForProduct", Kind: Native, Handle: scHandle},
+		{Name: "ListLaunchPaths", Kind: Native, Handle: scHandle},
+		{Name: "ProvisionProduct", Kind: Native, Handle: scHandle},
+		{Name: "DescribeProvisionedProduct", Kind: Native, Handle: scHandle},
+		{Name: "ScanProvisionedProducts", Kind: Native, Handle: scHandle},
+		{Name: "TerminateProvisionedProduct", Kind: Native, Handle: scHandle},
+		{Name: "DescribeRecord", Kind: Native, Handle: scHandle},
 	},
 	Bounds: []string{
-		"Portfolios are stored metadata: products, provisioning artifacts, launches, provisioned products, constraints, principal and product associations, sharing, TagOptions and budgets are not implemented and return UnknownOperationException with HTTP 501.",
-		"Tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags, and AcceptLanguage is accepted only as en.",
+		"Portfolios, products (ProductType CLOUD_FORMATION_TEMPLATE only), provisioning artifacts (versions, Type CLOUD_FORMATION_TEMPLATE), principal and product associations, launch paths, provisioned products and their records are native. Constraints, portfolio sharing and organizations access, TagOptions, budgets, service actions, provisioned product plans, UpdateProvisionedProduct, UpdateProvisionedProductProperties, ImportAsProvisionedProduct, GetProvisionedProductOutputs, ListRecordHistory, SearchProducts, SearchProvisionedProducts, DescribeProvisioningParameters, CopyProduct, ListPortfolioAccess and the engine workflow callbacks answer UnknownOperationException with HTTP 501.",
+		"A version's template comes only from Info LoadTemplateFromURL naming an https Amazon S3 URL (virtual-hosted or path-style; a Region in the host must be the request's Region) of an existing object of at most 51,200 bytes (simulator limit) in a local bucket of the same Region. The template is read and copied when the version is created and validated by the local CloudFormation engine unless DisableTemplateValidation is true; later changes to the object do not change the version. ImportFromPhysicalId, GitHub and other URLs, SourceConnection, MARKETPLACE, TERRAFORM and EXTERNAL types are refused with InvalidParametersException. No s3:GetObject is checked for the template read, as the service authorization reference lists no dependent action for these operations.",
+		"ProvisionProduct creates a stack named SC-<account>-<provisioned product ID> (simulator naming) in the local CloudFormation engine with the caller's own identity policy, as for an end user without a launch constraint: cloudformation:CreateStack on the stack and every resource permission the stack needs, and DeleteStack plus resource permissions on termination. Templates declaring AWS::EC2::Instance are refused when the version is created (InvalidParametersException) and, for a version stored with DisableTemplateValidation, at provisioning, because a local instance completes after the request. The request is synchronous: the answer carries the finished record (SUCCEEDED, or FAILED with the engine's error code and message, the provisioned product then ERROR). A provisioned product left UNDER_CHANGE by a stopped process is reported as ERROR on read and can be terminated; TerminateProvisionedProduct deletes the stack (by ID, or by the reserved name if the creation never recorded one), RetainPhysicalResources keeps it and IgnoreErrors removes the provisioned product even when the deletion fails. Records have no outputs: RecordOutputs is empty and stack outputs are not disclosed.",
+		"Launch access: a portfolio grants a simulator identity when it holds PrincipalType IAM arn:aws:iam::<account>:user/<name> or role/<name>, or an IAM_PATTERN arn:aws:iam:::user/... or role/... whose resource part matches the documented wildcards: * matches any run of characters and ? matches zero or one character; every other character, brackets included, matches itself. Group ARNs are accepted and grant nobody, because simulator identities have no group membership. The simulator administrator is not an IAM principal and reaches every product through every portfolio. DescribeProduct, ListLaunchPaths and ProvisionProduct answer ResourceNotFoundException without a launch path; PathId or PathName is required when there are several. Inactive or DEPRECATED versions cannot be launched and inactive ones are hidden from DescribeProduct.",
+		"IAM actions follow the service authorization reference: servicecatalog:<Operation> on the product ARN (arn:aws:catalog:<region>:<account>:product/<id>) for product and version operations, ListLaunchPaths, ListPortfoliosForProduct, DescribeProduct and ProvisionProduct; on the portfolio ARN for DeletePortfolio and the principal operations; on * for the product association operations, SearchProductsAsAdmin, DescribeProvisionedProduct, ScanProvisionedProducts, DescribeRecord and TerminateProvisionedProduct. A product named by a Name that does not exist is authorized against product/*. A denial answers AccessDeniedException with HTTP 403; the API reference documents every modeled Service Catalog error as HTTP 400, and the status of the unmodeled AccessDeniedException is not verified.",
+		"Quotas from the AWS Service Catalog endpoints and quotas page: 100 portfolios, 350 products and 100 versions per product per Region, 150 products and 100 principals per portfolio, 10 IAM_PATTERN principals per portfolio, 20 tags per product and 50 per provisioned product; exceeding one answers LimitExceededException where the operation models it. Simulator limits: 100 live provisioned products per Region (a further ProvisionProduct answers InvalidParametersException) and 1,000 records per Region: when the bound is reached, the oldest records that no live provisioned product names as its last, last provisioning or last successful record are removed, including earlier failed attempts on a live product, so records never block a request. Provisioned product names are unique in the account across Regions (DuplicateResourceException).",
+		"Paged operations take PageSize up to 20 (100 for ListPortfoliosForProduct), default 20 (simulator choice), and return a NextPageToken bound to the operation, Region and scope; a foreign token answers InvalidParametersException. ListProvisioningArtifacts returns every version. SearchProductsAsAdmin refuses Filters, SortBy and SortOrder and lists in creation order. ScanProvisionedProducts takes AccessLevelFilter Key User (default, the caller's own) or Account with Value self; Role is refused. DescribeProvisionedProduct and TerminateProvisionedProduct act on any provisioned product of the account, whoever provisioned it: a caller allowed servicecatalog:TerminateProvisionedProduct can drive another user's product to ERROR or, with RetainPhysicalResources, remove it. TerminateProvisionedProduct models only ResourceNotFoundException, so its refusals (both or neither identifier, a running request, no local CloudFormation engine) answer ValidationException, the engine default. DescribeRecord refuses a PageToken with ValidationException, the engine's default, because the operation models only ResourceNotFoundException.",
+		"CreateProduct and CreateProvisioningArtifact replay the result for a repeated IdempotencyToken with the same input while the product (and version) exists and refuse a different input with InvalidParametersException; ProvisionProduct does the same for ProvisionToken while the provisioned product exists. DeletePortfolio refuses a portfolio with associated products or principals, DeleteProduct a product associated with a portfolio (ResourceInUseException), and DeleteProvisioningArtifact the last version (InvalidParametersException). Several products or versions with one name make a name lookup fail with InvalidParametersException. Control characters other than tab, line feed and carriage return are refused in portfolio display names, provider names and descriptions and in product and version names, owners, descriptions and support members. Portfolio tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags. AcceptLanguage is accepted only as en.",
 	},
+}
+
+// scPortfolioInput applies englishOnly and refuses control characters in the
+// text a portfolio stores, as for products.
+func scPortfolioInput(input map[string]any) error {
+	if err := englishOnly(input); err != nil {
+		return err
+	}
+	return scPlainText(input, "DisplayName", "ProviderName", "Description")
 }
 
 // englishOnly accepts AcceptLanguage only for English, the language of every

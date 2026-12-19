@@ -1,0 +1,3077 @@
+{
+ "components": {
+  "schemas": {
+   "AmiProductEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AmiProductFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "EntityId": {
+      "$ref": "#/components/schemas/AmiProductEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/AmiProductLastModifiedDateFilter"
+     },
+     "ProductTitle": {
+      "$ref": "#/components/schemas/AmiProductTitleFilter"
+     },
+     "Visibility": {
+      "$ref": "#/components/schemas/AmiProductVisibilityFilter"
+     }
+    },
+    "type": "object"
+   },
+   "AmiProductLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/AmiProductLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "AmiProductLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AmiProductSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "EntityId",
+       "LastModifiedDate",
+       "ProductTitle",
+       "Visibility"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AmiProductSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ProductTitle": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Visibility": {
+      "enum": [
+       "Limited",
+       "Public",
+       "Restricted",
+       "Draft"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AmiProductTitleFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AmiProductVisibilityFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Limited",
+        "Public",
+        "Restricted",
+        "Draft"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "BatchDescribeErrorDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "maxLength": 72,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Change": {
+    "additionalProperties": false,
+    "properties": {
+     "ChangeName": {
+      "maxLength": 72,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ChangeType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Details": {
+      "maxLength": 16384,
+      "minLength": 2,
+      "type": "string"
+     },
+     "DetailsDocument": {
+      "$ref": "#/components/schemas/JsonDocumentType"
+     },
+     "Entity": {
+      "$ref": "#/components/schemas/Entity"
+     },
+     "EntityTags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ChangeType",
+     "Entity"
+    ],
+    "type": "object"
+   },
+   "ChangeSetSummaryListItem": {
+    "additionalProperties": false,
+    "properties": {
+     "ChangeSetArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ChangeSetId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ChangeSetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EndTime": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "EntityIdList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "FailureCode": {
+      "enum": [
+       "CLIENT_ERROR",
+       "SERVER_FAULT"
+      ],
+      "type": "string"
+     },
+     "StartTime": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PREPARING",
+       "APPLYING",
+       "SUCCEEDED",
+       "CANCELLED",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChangeSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ChangeName": {
+      "maxLength": 72,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ChangeType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Details": {
+      "maxLength": 16384,
+      "minLength": 2,
+      "type": "string"
+     },
+     "DetailsDocument": {
+      "$ref": "#/components/schemas/JsonDocumentType"
+     },
+     "Entity": {
+      "$ref": "#/components/schemas/Entity"
+     },
+     "ErrorDetailList": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "EntityId": {
+      "$ref": "#/components/schemas/ContainerProductEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/ContainerProductLastModifiedDateFilter"
+     },
+     "ProductTitle": {
+      "$ref": "#/components/schemas/ContainerProductTitleFilter"
+     },
+     "Visibility": {
+      "$ref": "#/components/schemas/ContainerProductVisibilityFilter"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/ContainerProductLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "EntityId",
+       "LastModifiedDate",
+       "ProductTitle",
+       "Visibility",
+       "CompatibleAWSServices"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ProductTitle": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Visibility": {
+      "enum": [
+       "Limited",
+       "Public",
+       "Restricted",
+       "Draft"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductTitleFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerProductVisibilityFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Limited",
+        "Public",
+        "Restricted",
+        "Draft"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "EntityId": {
+      "$ref": "#/components/schemas/DataProductEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/DataProductLastModifiedDateFilter"
+     },
+     "ProductTitle": {
+      "$ref": "#/components/schemas/DataProductTitleFilter"
+     },
+     "Visibility": {
+      "$ref": "#/components/schemas/DataProductVisibilityFilter"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/DataProductLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "EntityId",
+       "ProductTitle",
+       "Visibility",
+       "LastModifiedDate"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ProductTitle": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Visibility": {
+      "enum": [
+       "Limited",
+       "Public",
+       "Restricted",
+       "Unavailable",
+       "Draft"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductTitleFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductVisibilityFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Limited",
+        "Public",
+        "Restricted",
+        "Unavailable",
+        "Draft"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Entity": {
+    "additionalProperties": false,
+    "properties": {
+     "Identifier": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "EntityDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "DetailsDocument": {
+      "$ref": "#/components/schemas/JsonDocumentType"
+     },
+     "EntityArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EntityIdentifier": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EntityType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastModifiedDate": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EntityRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Catalog": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EntityId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Catalog",
+     "EntityId"
+    ],
+    "type": "object"
+   },
+   "EntitySummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AmiProductSummary": {
+      "$ref": "#/components/schemas/AmiProductSummary"
+     },
+     "ContainerProductSummary": {
+      "$ref": "#/components/schemas/ContainerProductSummary"
+     },
+     "DataProductSummary": {
+      "$ref": "#/components/schemas/DataProductSummary"
+     },
+     "EntityArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EntityId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EntityType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastModifiedDate": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "MachineLearningProductSummary": {
+      "$ref": "#/components/schemas/MachineLearningProductSummary"
+     },
+     "Name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OfferSetSummary": {
+      "$ref": "#/components/schemas/OfferSetSummary"
+     },
+     "OfferSummary": {
+      "$ref": "#/components/schemas/OfferSummary"
+     },
+     "ResaleAuthorizationSummary": {
+      "$ref": "#/components/schemas/ResaleAuthorizationSummary"
+     },
+     "SaaSProductSummary": {
+      "$ref": "#/components/schemas/SaaSProductSummary"
+     },
+     "Visibility": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EntityTypeFilters": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "AmiProductFilters": {
+      "$ref": "#/components/schemas/AmiProductFilters"
+     },
+     "ContainerProductFilters": {
+      "$ref": "#/components/schemas/ContainerProductFilters"
+     },
+     "DataProductFilters": {
+      "$ref": "#/components/schemas/DataProductFilters"
+     },
+     "MachineLearningProductFilters": {
+      "$ref": "#/components/schemas/MachineLearningProductFilters"
+     },
+     "OfferFilters": {
+      "$ref": "#/components/schemas/OfferFilters"
+     },
+     "OfferSetFilters": {
+      "$ref": "#/components/schemas/OfferSetFilters"
+     },
+     "ResaleAuthorizationFilters": {
+      "$ref": "#/components/schemas/ResaleAuthorizationFilters"
+     },
+     "SaaSProductFilters": {
+      "$ref": "#/components/schemas/SaaSProductFilters"
+     }
+    },
+    "type": "object"
+   },
+   "EntityTypeSort": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "AmiProductSort": {
+      "$ref": "#/components/schemas/AmiProductSort"
+     },
+     "ContainerProductSort": {
+      "$ref": "#/components/schemas/ContainerProductSort"
+     },
+     "DataProductSort": {
+      "$ref": "#/components/schemas/DataProductSort"
+     },
+     "MachineLearningProductSort": {
+      "$ref": "#/components/schemas/MachineLearningProductSort"
+     },
+     "OfferSetSort": {
+      "$ref": "#/components/schemas/OfferSetSort"
+     },
+     "OfferSort": {
+      "$ref": "#/components/schemas/OfferSort"
+     },
+     "ResaleAuthorizationSort": {
+      "$ref": "#/components/schemas/ResaleAuthorizationSort"
+     },
+     "SaaSProductSort": {
+      "$ref": "#/components/schemas/SaaSProductSort"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "maxLength": 72,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Filter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "JsonDocumentType": {
+    "description": "Arbitrary JSON document"
+   },
+   "MachineLearningProductEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "MachineLearningProductFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "EntityId": {
+      "$ref": "#/components/schemas/MachineLearningProductEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/MachineLearningProductLastModifiedDateFilter"
+     },
+     "ProductTitle": {
+      "$ref": "#/components/schemas/MachineLearningProductTitleFilter"
+     },
+     "Visibility": {
+      "$ref": "#/components/schemas/MachineLearningProductVisibilityFilter"
+     }
+    },
+    "type": "object"
+   },
+   "MachineLearningProductLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/MachineLearningProductLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "MachineLearningProductLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MachineLearningProductSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "EntityId",
+       "LastModifiedDate",
+       "ProductTitle",
+       "Visibility"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MachineLearningProductSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ProductTitle": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Visibility": {
+      "enum": [
+       "Limited",
+       "Public",
+       "Restricted",
+       "Draft"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MachineLearningProductTitleFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MachineLearningProductVisibilityFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Limited",
+        "Public",
+        "Restricted",
+        "Draft"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferAvailabilityEndDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/OfferAvailabilityEndDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "OfferAvailabilityEndDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferBuyerAccountsFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityEndDate": {
+      "$ref": "#/components/schemas/OfferAvailabilityEndDateFilter"
+     },
+     "BuyerAccounts": {
+      "$ref": "#/components/schemas/OfferBuyerAccountsFilter"
+     },
+     "EntityId": {
+      "$ref": "#/components/schemas/OfferEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/OfferLastModifiedDateFilter"
+     },
+     "Name": {
+      "$ref": "#/components/schemas/OfferNameFilter"
+     },
+     "OfferSetId": {
+      "$ref": "#/components/schemas/OfferSetIdFilter"
+     },
+     "ProductId": {
+      "$ref": "#/components/schemas/OfferProductIdFilter"
+     },
+     "ReleaseDate": {
+      "$ref": "#/components/schemas/OfferReleaseDateFilter"
+     },
+     "ResaleAuthorizationId": {
+      "$ref": "#/components/schemas/OfferResaleAuthorizationIdFilter"
+     },
+     "State": {
+      "$ref": "#/components/schemas/OfferStateFilter"
+     },
+     "Targeting": {
+      "$ref": "#/components/schemas/OfferTargetingFilter"
+     }
+    },
+    "type": "object"
+   },
+   "OfferLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/OfferLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "OfferLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferNameFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferProductIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferReleaseDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/OfferReleaseDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "OfferReleaseDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferResaleAuthorizationIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetAssociatedOfferIdsFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociatedOfferIds": {
+      "$ref": "#/components/schemas/OfferSetAssociatedOfferIdsFilter"
+     },
+     "EntityId": {
+      "$ref": "#/components/schemas/OfferSetEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/OfferSetLastModifiedDateFilter"
+     },
+     "Name": {
+      "$ref": "#/components/schemas/OfferSetNameFilter"
+     },
+     "ReleaseDate": {
+      "$ref": "#/components/schemas/OfferSetReleaseDateFilter"
+     },
+     "SolutionId": {
+      "$ref": "#/components/schemas/OfferSetSolutionIdFilter"
+     },
+     "State": {
+      "$ref": "#/components/schemas/OfferSetStateFilter"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 50,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/OfferSetLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetNameFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 150,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetReleaseDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/OfferSetReleaseDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetReleaseDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetSolutionIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 50,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "Name",
+       "State",
+       "ReleaseDate",
+       "SolutionId",
+       "EntityId",
+       "LastModifiedDate"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetStateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Draft",
+        "Released"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSetSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociatedOfferIds": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ReleaseDate": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "SolutionId": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "Draft",
+       "Released"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "EntityId",
+       "Name",
+       "ProductId",
+       "ResaleAuthorizationId",
+       "ReleaseDate",
+       "AvailabilityEndDate",
+       "BuyerAccounts",
+       "State",
+       "Targeting",
+       "LastModifiedDate",
+       "OfferSetId"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OfferStateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Draft",
+        "Released"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityEndDate": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BuyerAccounts": {
+      "items": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      },
+      "maxItems": 26,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OfferSetId": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ReleaseDate": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "ResaleAuthorizationId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "Draft",
+       "Released"
+      ],
+      "type": "string"
+     },
+     "Targeting": {
+      "items": {
+       "enum": [
+        "BuyerAccounts",
+        "ParticipatingPrograms",
+        "CountryCodes",
+        "None"
+       ],
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "OfferTargetingFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "BuyerAccounts",
+        "ParticipatingPrograms",
+        "CountryCodes",
+        "None"
+       ],
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationAvailabilityEndDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/ResaleAuthorizationAvailabilityEndDateFilterDateRange"
+     },
+     "ValueList": {
+      "items": {
+       "maxLength": 20,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationAvailabilityEndDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationCreatedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/ResaleAuthorizationCreatedDateFilterDateRange"
+     },
+     "ValueList": {
+      "items": {
+       "maxLength": 20,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationCreatedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityEndDate": {
+      "$ref": "#/components/schemas/ResaleAuthorizationAvailabilityEndDateFilter"
+     },
+     "CreatedDate": {
+      "$ref": "#/components/schemas/ResaleAuthorizationCreatedDateFilter"
+     },
+     "EntityId": {
+      "$ref": "#/components/schemas/ResaleAuthorizationEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/ResaleAuthorizationLastModifiedDateFilter"
+     },
+     "ManufacturerAccountId": {
+      "$ref": "#/components/schemas/ResaleAuthorizationManufacturerAccountIdFilter"
+     },
+     "ManufacturerLegalName": {
+      "$ref": "#/components/schemas/ResaleAuthorizationManufacturerLegalNameFilter"
+     },
+     "Name": {
+      "$ref": "#/components/schemas/ResaleAuthorizationNameFilter"
+     },
+     "OfferExtendedStatus": {
+      "$ref": "#/components/schemas/ResaleAuthorizationOfferExtendedStatusFilter"
+     },
+     "ProductId": {
+      "$ref": "#/components/schemas/ResaleAuthorizationProductIdFilter"
+     },
+     "ProductName": {
+      "$ref": "#/components/schemas/ResaleAuthorizationProductNameFilter"
+     },
+     "ResellerAccountID": {
+      "$ref": "#/components/schemas/ResaleAuthorizationResellerAccountIDFilter"
+     },
+     "ResellerLegalName": {
+      "$ref": "#/components/schemas/ResaleAuthorizationResellerLegalNameFilter"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/ResaleAuthorizationStatusFilter"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/ResaleAuthorizationLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationManufacturerAccountIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationManufacturerLegalNameFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationNameFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationOfferExtendedStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationProductIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationProductNameFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationResellerAccountIDFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationResellerLegalNameFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "EntityId",
+       "Name",
+       "ProductId",
+       "ProductName",
+       "ManufacturerAccountId",
+       "ManufacturerLegalName",
+       "ResellerAccountID",
+       "ResellerLegalName",
+       "Status",
+       "OfferExtendedStatus",
+       "CreatedDate",
+       "AvailabilityEndDate",
+       "LastModifiedDate"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Draft",
+        "Active",
+        "Restricted"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResaleAuthorizationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityEndDate": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "CreatedDate": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "ManufacturerAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ManufacturerLegalName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OfferExtendedStatus": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResellerAccountID": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ResellerLegalName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "Draft",
+       "Active",
+       "Restricted"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductEntityIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "EntityId": {
+      "$ref": "#/components/schemas/SaaSProductEntityIdFilter"
+     },
+     "LastModifiedDate": {
+      "$ref": "#/components/schemas/SaaSProductLastModifiedDateFilter"
+     },
+     "ProductTitle": {
+      "$ref": "#/components/schemas/SaaSProductTitleFilter"
+     },
+     "Visibility": {
+      "$ref": "#/components/schemas/SaaSProductVisibilityFilter"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductLastModifiedDateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "DateRange": {
+      "$ref": "#/components/schemas/SaaSProductLastModifiedDateFilterDateRange"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductLastModifiedDateFilterDateRange": {
+    "additionalProperties": false,
+    "properties": {
+     "AfterValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "BeforeValue": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductSort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "enum": [
+       "EntityId",
+       "ProductTitle",
+       "Visibility",
+       "LastModifiedDate",
+       "DeliveryOptionTypes"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ProductTitle": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Visibility": {
+      "enum": [
+       "Limited",
+       "Public",
+       "Restricted",
+       "Draft"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductTitleFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WildCardValue": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SaaSProductVisibilityFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueList": {
+      "items": {
+       "enum": [
+        "Limited",
+        "Public",
+        "Restricted",
+        "Draft"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Sort": {
+    "additionalProperties": false,
+    "properties": {
+     "SortBy": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key",
+     "Value"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Marketplace Catalog Service API (2018-09-17). Every other official operation returns HTTP 501 UnknownOperationException. Only the AWSMarketplace catalog in us-east-1 is served, the one Region of the Catalog API endpoint; requests signed for any other Region answer ValidationException (the simulator's choice: AWS has no endpoint there). Only SaaSProduct@1.0 entities exist: StartChangeSet accepts the CreateProduct and UpdateInformation change types, and ListEntities accepts the SaaSProduct entity type with SELF ownership. Every other entity type, change type, ownership type, Intent VALIDATE (documented only for single-AMI versions) and cross-change references answer ValidationException before anything is stored. Agreements, entitlements, offers, pricing dimensions, delivery options, ReleaseProduct and UpdateVisibility are not simulated: a product never leaves the Draft visibility, so nothing can be purchased. A change set stays PREPARING for 10 seconds (the simulator's choice; AWS documents minutes to days) and can be cancelled only in that window. It is settled against the engine clock by the next Catalog request, with EndTime equal to its due time: all of its changes are applied atomically (SUCCEEDED), or none is (FAILED with FailureCode CLIENT_ERROR and per-change ErrorDetailList). APPLYING is never observed. While a change set is PREPARING its entities are locked and another change set naming one of them answers ResourceInUseException. Change sets are deleted 90 days after their end time (the quotas page; the model's ListChangeSets and CancelChangeSet text says 60 days); entities are never deleted (documented). CreateProduct accepts only ProductTitle (at most 72 characters, not empty and not starting with whitespace) and creates a Draft SaaS product with a new prod- identifier, a product code and revision 1. UpdateInformation accepts ProductTitle, ShortDescription, LongDescription, Sku (or null), LogoUrl, VideoUrls (one URL), Highlights, AdditionalResources, SupportDescription, Categories, SearchKeywords, and AssociatedProducts or PromotionalMedia only as null; TrustCenter and promotional media are refused because no media is copied and the SaaSProduct entity shape has no trust center. Lengths, list sizes, control characters, the published shape patterns (text that is empty or starts with whitespace, the LogoUrl and AdditionalResources Url patterns) and the API reference's VideoUrls pattern are checked synchronously. The documented asynchronous checks run at settlement: MISSING_DATA for an empty document, and INVALID_INPUT for each missing ProductTitle, ShortDescription, LongDescription, LogoUrl, SupportDescription, highlight, search keyword or category and for search keywords over 250 combined characters. Category names are not checked against the AWS Marketplace category list and no content, trademark or media screening is done. An identifier with @revision must name the latest revision or the request answers ValidationException naming it; each successful change set adds one revision. DescribeEntity, BatchDescribeEntities and ListEntities return the stored SaaSProductEntityDetail: Description (with Visibility Draft), PromotionalResources (LogoUrl, Videos and AdditionalResources holding only the supplied URL and text), SupportInformation, and empty Dimensions and Versions. ListEntities supports the EntityId filter, the SaaSProductFilters (EntityId, ProductTitle values or substring, Visibility, LastModifiedDate range with inclusive bounds) and sorting by LastModifiedDate (default), EntityId, ProductTitle or Visibility; sorting by DeliveryOptionTypes is refused. ListChangeSets supports the ChangeSetName, Status, EntityId and Before/After Start/End time filters and sorting by StartTime (the simulator's default) or EndTime. Default page sizes are 20 (documented); tokens are bound to the operation and request, unsigned and do not expire. BatchDescribeEntities reports a missing, foreign-catalog or denied entity in Errors with the codes ResourceNotFoundException, ValidationException or AccessDeniedException (the simulator's choice of codes). Each operation is authorized as aws-marketplace:\u003cOperation\u003e (BatchDescribeEntities as DescribeEntity on each entity) before anything is read: entity operations on arn:aws:aws-marketplace:us-east-1:ACCOUNT:AWSMarketplace/SaaSProduct/ID, change set operations on .../AWSMarketplace/ChangeSet/ID, ListEntities as ListEntities on * and DescribeEntity on .../AWSMarketplace/SaaSProduct/* (the simulator's choice of resource), and ListChangeSets on *. StartChangeSet checks StartChangeSet on each target entity (the new entity's ARN for CreateProduct), DescribeEntity on each existing target, TagResource on the entity or change set when EntityTags or ChangeSetTags are sent, DescribeChangeSet on the new change set, and DescribeAgreement and GetAgreementTerms on *, all listed for the operation by the authorization reference; iam:PassRole and dataexchange:PublishDataSet are not checked because no accepted change type passes a role or names a data set. IAM condition keys (catalog:ChangeType, aws-marketplace:Intent and tag keys) are not evaluated. Resource policies (Put/Get/DeleteResourcePolicy) return UnknownOperationException with HTTP 501. Limits: 250 open change sets per account (the documented quota, ServiceQuotaExceededException), 1-20 changes per change set (the model), and the simulator's bounds of 1000 SaaS products and 10000 retained change sets per account (ServiceQuotaExceededException) and 50 tags per resource (ValidationException). A ClientRequestToken reused with the same request returns the original change set while it is retained; reused with a different request it answers ValidationException.",
+  "title": "AWS Marketplace Catalog Service (simulator catalog)",
+  "version": "2018-09-17"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/BatchDescribeEntities": {
+   "post": {
+    "operationId": "marketplace-catalogBatchDescribeEntities",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "EntityRequestList": {
+          "items": {
+           "$ref": "#/components/schemas/EntityRequest"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "EntityRequestList"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "EntityDetails": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/EntityDetail"
+           },
+           "type": "object"
+          },
+          "Errors": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/BatchDescribeErrorDetail"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchDescribeEntities",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/CancelChangeSet": {
+   "patch": {
+    "operationId": "marketplace-catalogCancelChangeSet",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "catalog",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "changeSetId",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ChangeSetArn": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ChangeSetId": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CancelChangeSet",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/DescribeChangeSet": {
+   "get": {
+    "operationId": "marketplace-catalogDescribeChangeSet",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "catalog",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "changeSetId",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ChangeSet": {
+           "items": {
+            "$ref": "#/components/schemas/ChangeSummary"
+           },
+           "type": "array"
+          },
+          "ChangeSetArn": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ChangeSetId": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ChangeSetName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "EndTime": {
+           "maxLength": 20,
+           "minLength": 20,
+           "type": "string"
+          },
+          "FailureCode": {
+           "enum": [
+            "CLIENT_ERROR",
+            "SERVER_FAULT"
+           ],
+           "type": "string"
+          },
+          "FailureDescription": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Intent": {
+           "enum": [
+            "VALIDATE",
+            "APPLY"
+           ],
+           "type": "string"
+          },
+          "StartTime": {
+           "maxLength": 20,
+           "minLength": 20,
+           "type": "string"
+          },
+          "Status": {
+           "enum": [
+            "PREPARING",
+            "APPLYING",
+            "SUCCEEDED",
+            "CANCELLED",
+            "FAILED"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeChangeSet",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/DescribeEntity": {
+   "get": {
+    "operationId": "marketplace-catalogDescribeEntity",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "catalog",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "entityId",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Details": {
+           "maxLength": 16384,
+           "minLength": 2,
+           "type": "string"
+          },
+          "DetailsDocument": {
+           "$ref": "#/components/schemas/JsonDocumentType"
+          },
+          "EntityArn": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "EntityIdentifier": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "EntityType": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "LastModifiedDate": {
+           "maxLength": 20,
+           "minLength": 20,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeEntity",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/ListChangeSets": {
+   "post": {
+    "operationId": "marketplace-catalogListChangeSets",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Catalog": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "FilterList": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+         },
+         "MaxResults": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Sort": {
+          "$ref": "#/components/schemas/Sort"
+         }
+        },
+        "required": [
+         "Catalog"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ChangeSetSummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/ChangeSetSummaryListItem"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListChangeSets",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/ListEntities": {
+   "post": {
+    "operationId": "marketplace-catalogListEntities",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Catalog": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "EntityType": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+         },
+         "EntityTypeFilters": {
+          "$ref": "#/components/schemas/EntityTypeFilters"
+         },
+         "EntityTypeSort": {
+          "$ref": "#/components/schemas/EntityTypeSort"
+         },
+         "FilterList": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+         },
+         "MaxResults": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "OwnershipType": {
+          "enum": [
+           "SELF",
+           "SHARED"
+          ],
+          "type": "string"
+         },
+         "Sort": {
+          "$ref": "#/components/schemas/Sort"
+         }
+        },
+        "required": [
+         "Catalog",
+         "EntityType"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "EntitySummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/EntitySummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListEntities",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/ListTagsForResource": {
+   "post": {
+    "operationId": "marketplace-catalogListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ResourceArn": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ResourceArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ResourceArn": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Tags": {
+           "items": {
+            "$ref": "#/components/schemas/Tag"
+           },
+           "maxItems": 200,
+           "minItems": 1,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/StartChangeSet": {
+   "post": {
+    "operationId": "marketplace-catalogStartChangeSet",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Catalog": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ChangeSet": {
+          "items": {
+           "$ref": "#/components/schemas/Change"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+         },
+         "ChangeSetName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ChangeSetTags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+         },
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Intent": {
+          "enum": [
+           "VALIDATE",
+           "APPLY"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "Catalog",
+         "ChangeSet"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ChangeSetArn": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "ChangeSetId": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartChangeSet",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/TagResource": {
+   "post": {
+    "operationId": "marketplace-catalogTagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ResourceArn": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "ResourceArn",
+         "Tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  },
+  "/UntagResource": {
+   "post": {
+    "operationId": "marketplace-catalogUntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "aws-marketplace"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ResourceArn": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+         },
+         "TagKeys": {
+          "items": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "ResourceArn",
+         "TagKeys"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "AWS Marketplace Catalog Service"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Marketplace Catalog Service API (2018-09-17). Every other official operation returns HTTP 501 UnknownOperationException. Only the AWSMarketplace catalog in us-east-1 is served, the one Region of the Catalog API endpoint; requests signed for any other Region answer ValidationException (the simulator's choice: AWS has no endpoint there). Only SaaSProduct@1.0 entities exist: StartChangeSet accepts the CreateProduct and UpdateInformation change types, and ListEntities accepts the SaaSProduct entity type with SELF ownership. Every other entity type, change type, ownership type, Intent VALIDATE (documented only for single-AMI versions) and cross-change references answer ValidationException before anything is stored. Agreements, entitlements, offers, pricing dimensions, delivery options, ReleaseProduct and UpdateVisibility are not simulated: a product never leaves the Draft visibility, so nothing can be purchased. A change set stays PREPARING for 10 seconds (the simulator's choice; AWS documents minutes to days) and can be cancelled only in that window. It is settled against the engine clock by the next Catalog request, with EndTime equal to its due time: all of its changes are applied atomically (SUCCEEDED), or none is (FAILED with FailureCode CLIENT_ERROR and per-change ErrorDetailList). APPLYING is never observed. While a change set is PREPARING its entities are locked and another change set naming one of them answers ResourceInUseException. Change sets are deleted 90 days after their end time (the quotas page; the model's ListChangeSets and CancelChangeSet text says 60 days); entities are never deleted (documented). CreateProduct accepts only ProductTitle (at most 72 characters, not empty and not starting with whitespace) and creates a Draft SaaS product with a new prod- identifier, a product code and revision 1. UpdateInformation accepts ProductTitle, ShortDescription, LongDescription, Sku (or null), LogoUrl, VideoUrls (one URL), Highlights, AdditionalResources, SupportDescription, Categories, SearchKeywords, and AssociatedProducts or PromotionalMedia only as null; TrustCenter and promotional media are refused because no media is copied and the SaaSProduct entity shape has no trust center. Lengths, list sizes, control characters, the published shape patterns (text that is empty or starts with whitespace, the LogoUrl and AdditionalResources Url patterns) and the API reference's VideoUrls pattern are checked synchronously. The documented asynchronous checks run at settlement: MISSING_DATA for an empty document, and INVALID_INPUT for each missing ProductTitle, ShortDescription, LongDescription, LogoUrl, SupportDescription, highlight, search keyword or category and for search keywords over 250 combined characters. Category names are not checked against the AWS Marketplace category list and no content, trademark or media screening is done. An identifier with @revision must name the latest revision or the request answers ValidationException naming it; each successful change set adds one revision. DescribeEntity, BatchDescribeEntities and ListEntities return the stored SaaSProductEntityDetail: Description (with Visibility Draft), PromotionalResources (LogoUrl, Videos and AdditionalResources holding only the supplied URL and text), SupportInformation, and empty Dimensions and Versions. ListEntities supports the EntityId filter, the SaaSProductFilters (EntityId, ProductTitle values or substring, Visibility, LastModifiedDate range with inclusive bounds) and sorting by LastModifiedDate (default), EntityId, ProductTitle or Visibility; sorting by DeliveryOptionTypes is refused. ListChangeSets supports the ChangeSetName, Status, EntityId and Before/After Start/End time filters and sorting by StartTime (the simulator's default) or EndTime. Default page sizes are 20 (documented); tokens are bound to the operation and request, unsigned and do not expire. BatchDescribeEntities reports a missing, foreign-catalog or denied entity in Errors with the codes ResourceNotFoundException, ValidationException or AccessDeniedException (the simulator's choice of codes). Each operation is authorized as aws-marketplace:\u003cOperation\u003e (BatchDescribeEntities as DescribeEntity on each entity) before anything is read: entity operations on arn:aws:aws-marketplace:us-east-1:ACCOUNT:AWSMarketplace/SaaSProduct/ID, change set operations on .../AWSMarketplace/ChangeSet/ID, ListEntities as ListEntities on * and DescribeEntity on .../AWSMarketplace/SaaSProduct/* (the simulator's choice of resource), and ListChangeSets on *. StartChangeSet checks StartChangeSet on each target entity (the new entity's ARN for CreateProduct), DescribeEntity on each existing target, TagResource on the entity or change set when EntityTags or ChangeSetTags are sent, DescribeChangeSet on the new change set, and DescribeAgreement and GetAgreementTerms on *, all listed for the operation by the authorization reference; iam:PassRole and dataexchange:PublishDataSet are not checked because no accepted change type passes a role or names a data set. IAM condition keys (catalog:ChangeType, aws-marketplace:Intent and tag keys) are not evaluated. Resource policies (Put/Get/DeleteResourcePolicy) return UnknownOperationException with HTTP 501. Limits: 250 open change sets per account (the documented quota, ServiceQuotaExceededException), 1-20 changes per change set (the model), and the simulator's bounds of 1000 SaaS products and 10000 retained change sets per account (ServiceQuotaExceededException) and 50 tags per resource (ValidationException). A ClientRequestToken reused with the same request returns the original change set while it is retained; reused with a different request it answers ValidationException.",
+   "name": "AWS Marketplace Catalog Service"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/marketplace-catalog/2018-09-17/service-2.json",
+  "sha256": "6d976316b862796f720b575dfb4fefe579728787741ea98ca991201ffb159adb",
+  "license": "Apache-2.0"
+ }
+}

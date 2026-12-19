@@ -13,6 +13,9 @@ import (
 // ProviderConfig preserves the existing cloud storage configuration and enables
 // Sakura IaaS metadata only with an explicit nonnil, fully specified scope.
 type ProviderConfig struct {
+	SSMKey               []byte
+	BuildWorker          *aws.BuildWorker
+	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
@@ -20,6 +23,21 @@ type ProviderConfig struct {
 
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
+	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
+	Artifact *catalog.ArtifactCatalog
+	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.
+	DevOpsGuru *catalog.DevOpsGuruInsights
+
+	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
+	LaunchWizard *catalog.LaunchWizardCatalog
+	// ControlCatalog is the validated operator-supplied synthetic Control Catalog file; nil means none.
+	ControlCatalog *catalog.ControlCatalog
+	// HealthEvents is the validated operator-supplied synthetic AWS Health events file; nil means none.
+	HealthEvents *catalog.HealthEventsCatalog
+	// TrustedAdvisor is the validated operator-supplied synthetic data file; nil means none.
+	TrustedAdvisor *catalog.TrustedAdvisorData
+	// ComputeOptimizer is the validated operator-supplied synthetic recommendations file; nil means none.
+	ComputeOptimizer *catalog.ComputeOptimizerFixture
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

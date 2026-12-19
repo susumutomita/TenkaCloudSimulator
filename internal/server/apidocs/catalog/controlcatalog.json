@@ -1,0 +1,414 @@
+{
+ "components": {
+  "schemas": {
+   "ControlFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Implementations": {
+      "$ref": "#/components/schemas/ImplementationFilter"
+     }
+    },
+    "type": "object"
+   },
+   "ControlParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name"
+    ],
+    "type": "object"
+   },
+   "ControlSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Aliases": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Arn": {
+      "maxLength": 2048,
+      "minLength": 34,
+      "type": "string"
+     },
+     "Behavior": {
+      "enum": [
+       "PREVENTIVE",
+       "PROACTIVE",
+       "DETECTIVE"
+      ],
+      "type": "string"
+     },
+     "CreateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "type": "string"
+     },
+     "GovernedResources": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Implementation": {
+      "$ref": "#/components/schemas/ImplementationSummary"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Severity": {
+      "enum": [
+       "LOW",
+       "MEDIUM",
+       "HIGH",
+       "CRITICAL"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Arn",
+     "Name",
+     "Description"
+    ],
+    "type": "object"
+   },
+   "ImplementationDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "Identifier": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "ImplementationFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Identifiers": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Types": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 7,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ImplementationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Identifier": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "RegionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "DeployableRegions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Scope": {
+      "enum": [
+       "GLOBAL",
+       "REGIONAL"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Scope"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Control Catalog API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. AWS Control Catalog lists controls that AWS owns and no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --controlcatalog-controls-file, and every control in it is operator-supplied synthetic data, not an AWS control definition. The file holds {\"controls\": [...]} whose elements have the official GetControl output shape; it is validated whole at start-up against the pinned model (required members, enums, patterns, unknown members) and the documented rules (the global ARN form arn:aws:controlcatalog:::control/\u003cid\u003e, unique ARNs, DeployableRegions present for a REGIONAL control and absent for a GLOBAL one, unique parameter names). A bad file stops the start. Local limits: 1 MiB, 500 controls. Without the file ListControls returns an empty list and GetControl answers ResourceNotFoundException. GetControl and ListControls are served in every Region from the same file. GetControl accepts the Control Catalog ARN form; the Control Tower form arn:aws:controltower:\u003cregion\u003e::control/\u003cid\u003e answers ValidationException because the simulator holds no mapping between the two forms. ListControls filters by Implementations.Types and Implementations.Identifiers (both must match when both are given), lists controls ordered by ARN, uses 20 as the default page size (the simulator's choice; maxResults is 1 to 100) and binds a page token to the operation, Region and filter. IAM follows the service authorization reference operation list: GetControl checks controlcatalog:GetControl on the control ARN and controltower:DescribeGuardrail on *, ListControls checks controlcatalog:ListControls and controltower:ListGuardrails on *. ListCommonControls, ListControlMappings, ListDomains and ListObjectives are not served (HTTP 501): their common controls, domains, objectives and framework mappings are AWS-owned data the operator file does not define.",
+  "title": "AWS Control Catalog (simulator catalog)",
+  "version": "2018-05-10"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/get-control": {
+   "post": {
+    "operationId": "controlcatalogGetControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controlcatalog"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ControlArn": {
+          "maxLength": 2048,
+          "minLength": 34,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ControlArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Aliases": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "Arn": {
+           "maxLength": 2048,
+           "minLength": 34,
+           "type": "string"
+          },
+          "Behavior": {
+           "enum": [
+            "PREVENTIVE",
+            "PROACTIVE",
+            "DETECTIVE"
+           ],
+           "type": "string"
+          },
+          "CreateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "Description": {
+           "type": "string"
+          },
+          "GovernedResources": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "Implementation": {
+           "$ref": "#/components/schemas/ImplementationDetails"
+          },
+          "Name": {
+           "type": "string"
+          },
+          "Parameters": {
+           "items": {
+            "$ref": "#/components/schemas/ControlParameter"
+           },
+           "type": "array"
+          },
+          "RegionConfiguration": {
+           "$ref": "#/components/schemas/RegionConfiguration"
+          },
+          "Severity": {
+           "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "CRITICAL"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetControl",
+    "tags": [
+     "AWS Control Catalog"
+    ]
+   }
+  },
+  "/list-controls": {
+   "post": {
+    "operationId": "controlcatalogListControls",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controlcatalog"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 1024,
+       "minLength": 0,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Filter": {
+          "$ref": "#/components/schemas/ControlFilter"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Controls": {
+           "items": {
+            "$ref": "#/components/schemas/ControlSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 1024,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListControls",
+    "tags": [
+     "AWS Control Catalog"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Control Catalog API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. AWS Control Catalog lists controls that AWS owns and no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --controlcatalog-controls-file, and every control in it is operator-supplied synthetic data, not an AWS control definition. The file holds {\"controls\": [...]} whose elements have the official GetControl output shape; it is validated whole at start-up against the pinned model (required members, enums, patterns, unknown members) and the documented rules (the global ARN form arn:aws:controlcatalog:::control/\u003cid\u003e, unique ARNs, DeployableRegions present for a REGIONAL control and absent for a GLOBAL one, unique parameter names). A bad file stops the start. Local limits: 1 MiB, 500 controls. Without the file ListControls returns an empty list and GetControl answers ResourceNotFoundException. GetControl and ListControls are served in every Region from the same file. GetControl accepts the Control Catalog ARN form; the Control Tower form arn:aws:controltower:\u003cregion\u003e::control/\u003cid\u003e answers ValidationException because the simulator holds no mapping between the two forms. ListControls filters by Implementations.Types and Implementations.Identifiers (both must match when both are given), lists controls ordered by ARN, uses 20 as the default page size (the simulator's choice; maxResults is 1 to 100) and binds a page token to the operation, Region and filter. IAM follows the service authorization reference operation list: GetControl checks controlcatalog:GetControl on the control ARN and controltower:DescribeGuardrail on *, ListControls checks controlcatalog:ListControls and controltower:ListGuardrails on *. ListCommonControls, ListControlMappings, ListDomains and ListObjectives are not served (HTTP 501): their common controls, domains, objectives and framework mappings are AWS-owned data the operator file does not define.",
+   "name": "AWS Control Catalog"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/controlcatalog/2018-05-10/service-2.json",
+  "sha256": "072d196483317410478785c1362597695fb49f64e59985802d9782b4b504aec2",
+  "license": "Apache-2.0"
+ }
+}

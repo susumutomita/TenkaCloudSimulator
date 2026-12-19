@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
+import {selectWhenIdle} from './idle-selection.mjs';
 import {brokerRows, canChange, errorText, parseBody, pendingSummary, stateType} from './mq-brokers.mjs';
 
 export default function MQBrokers({region, request, onPending}) {
@@ -49,10 +50,9 @@ export default function MQBrokers({region, request, onPending}) {
   });
   useEffect(() => {refresh();}, [region]);
   const broker = chosen[0];
-  const select = items => {
-    setChosen(items); setDetail(null);
-    if (items[0]) run(async signal => setDetail(await call('/v1/brokers/' + encodeURIComponent(items[0].id), 'GET', signal)));
-  };
+  const select = items => selectWhenIdle(active, items,
+    next => {setChosen(next); setDetail(null);},
+    item => run(async signal => setDetail(await call('/v1/brokers/' + encodeURIComponent(item.id), 'GET', signal))));
   const change = (suffix, method, done) => run(async signal => {
     await call('/v1/brokers/' + encodeURIComponent(broker.id) + suffix, method, signal);
     setFeedback({type: 'success', message: done});
@@ -65,7 +65,7 @@ export default function MQBrokers({region, request, onPending}) {
     <SpaceBetween size="m">
       <Box>{t('The simulator stores broker configuration and lifecycle only. It serves no broker endpoint or message transport.',
         'シミュレーターが保持するのはブローカーの設定とライフサイクルのみです。ブローカーのエンドポイントやメッセージ転送は提供しません。')}</Box>
-      <Table items={rows} trackBy="id" selectionType="single" selectedItems={chosen} onSelectionChange={e => select(e.detail.selectedItems)}
+      <Table items={rows} trackBy="id" selectionType="single" selectedItems={chosen} onSelectionChange={e => select(e.detail.selectedItems)} isItemDisabled={() => busy}
         loading={busy && rows.length === 0} loadingText={t('Loading brokers', 'ブローカーを読み込み中')}
         empty={<Box textAlign="center">{t('No brokers in this Region', 'このリージョンにブローカーはありません')}</Box>}
         columnDefinitions={[
