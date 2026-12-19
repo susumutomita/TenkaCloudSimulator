@@ -173,7 +173,7 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == "ivs" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == iwModel || b.spec.Model == "outposts" || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == mtModel || b.spec.Model == "dataexchange" || b.spec.Model == mgnModel {
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == "medialive" || b.spec.Model == "ivs" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == iwModel || b.spec.Model == "outposts" || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == mtModel || b.spec.Model == "dataexchange" || b.spec.Model == mgnModel {
 			// Unsigned requests need the signing service on these shared REST paths;
 			// MGN shares its POST /<Operation> paths with Elastic Disaster Recovery.
 			routeHeader["required"] = true
@@ -210,6 +210,9 @@ func (b *binding) openAPI() map[string]any {
 						}
 					}
 				}
+			}
+			if b.spec.Model == "medialive" {
+				mediaLiveResponses(op.Name, operation["responses"].(map[string]any))
 			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)

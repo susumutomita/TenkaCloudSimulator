@@ -73093,6 +73093,203 @@
           "expect_invariant": "NeverLive"
         }
       ]
+    },
+    {
+      "id": "MediaLiveSchedule",
+      "model": "formal/MediaLiveSchedule.tla",
+      "config": "formal/MediaLiveSchedule.cfg",
+      "bounds": "One input of the request Region and one of another Region with three classes, two channels with any attachment set, three schedule actions (an input switch, a follow action and a pause) with a limit of two per channel, allowed and denied requests.",
+      "properties": [
+        "TypeOK",
+        "AuthorizationGate",
+        "RefusalFrame",
+        "SingleAttachment",
+        "AttachmentsLocal",
+        "ClassPairing",
+        "FollowClosed",
+        "SwitchTargetsAttached",
+        "ScheduleWithChannel",
+        "ActionBound",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks authorization before mutation, atomic refusals, one channel per input, attachments of the request Region only, STANDARD channels with STANDARD inputs, follow chains deleted whole, input switch targets kept attached, schedules and attachments removed with their channel, the action limit and that a request never changes another Region's input. It abstracts the HTTP wire, SQLite, the action settings, tags, pagination and the console, which are exercised by the Go tests, the SDK fixture and script and the console unit test; no channel ever runs, and the model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/medialive_inputs.go",
+        "internal/aws/catalog/medialive_schedule.go",
+        "internal/aws/catalog/medialive_test.go",
+        "internal/aws/catalog/services_media2.go",
+        "internal/aws/catalog/services_media2_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/medialive.json",
+        "test/e2e/catalog_fixtures/medialive.json",
+        "test/e2e/medialive_schedule.py",
+        "tools/console/src/medialive-schedule.jsx",
+        "tools/console/src/medialive-schedule.mjs",
+        "tools/console/test/medialive-schedule.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "formal/MediaLiveSchedule.tla",
+        "formal/MediaLiveSchedule.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "Gate(allow, cond) == allow /\\ cond",
+              "new": "Gate(allow, cond) == TRUE /\\ cond",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizationGate"
+        },
+        {
+          "id": "CommitRefusedRequest",
+          "edits": [
+            {
+              "old": "/\\ IF ok THEN /\\ inp' = new.inp",
+              "new": "/\\ IF TRUE THEN /\\ inp' = new.inp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "AttachToTwoChannels",
+          "edits": [
+            {
+              "old": "\n        /\\ \\A d \\in Channels \\ {c} : i \\notin att[d]",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleAttachment"
+        },
+        {
+          "id": "AttachAcrossRegions",
+          "edits": [
+            {
+              "old": "\\A i \\in S : i \\in Home /\\ inp[i]",
+              "new": "\\A i \\in S : TRUE /\\ inp[i]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentsLocal"
+        },
+        {
+          "id": "PairAnyClass",
+          "edits": [
+            {
+              "old": "(cls = \"std\" => inp[i] = \"std\")",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClassPairing"
+        },
+        {
+          "id": "DowngradeAttachedInput",
+          "edits": [
+            {
+              "old": "(cls = \"single\" => \\A c \\in Channels : ch[c] = \"std\" => i \\notin att[c])",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClassPairing"
+        },
+        {
+          "id": "DeleteFollowedAction",
+          "edits": [
+            {
+              "old": "(\"a\" \\in X => \"b\" \\notin sched[c] \\ X)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FollowClosed"
+        },
+        {
+          "id": "FollowMissingAction",
+          "edits": [
+            {
+              "old": "(x = \"b\" => \"a\" \\in sched[c])",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FollowClosed"
+        },
+        {
+          "id": "SwitchToMissingAttachment",
+          "edits": [
+            {
+              "old": "(x = \"a\" => \"i1\" \\in att[c])",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SwitchTargetsAttached"
+        },
+        {
+          "id": "DropSwitchedAttachment",
+          "edits": [
+            {
+              "old": "(\"a\" \\in sched[c] => \"i1\" \\in S)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SwitchTargetsAttached"
+        },
+        {
+          "id": "KeepScheduleOnChannelDelete",
+          "edits": [
+            {
+              "old": "!.att[c] = {}, !.sched[c] = {}]",
+              "new": "!.att[c] = {}, !.sched[c] = sched[c]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScheduleWithChannel"
+        },
+        {
+          "id": "IgnoreActionLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(sched[c]) < MaxActs)",
+              "new": "/\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActionBound"
+        },
+        {
+          "id": "DeleteForeignInput",
+          "edits": [
+            {
+              "old": "Gate(allow, i \\in Home /\\ inp[i] # \"none\" /\\ \\A c",
+              "new": "Gate(allow, TRUE /\\ inp[i] # \"none\" /\\ \\A c",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "UndocumentedChannelState",
+          "edits": [
+            {
+              "old": "[state EXCEPT !.ch[c] = \"none\", !.att[c]",
+              "new": "[state EXCEPT !.ch[c] = \"gone\", !.att[c]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

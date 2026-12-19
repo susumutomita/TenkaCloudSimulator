@@ -14732,3 +14732,58 @@ REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+
+# AWS Elemental MediaLive pull inputs, channel input attachments and schedules.
+BASE_MODELS.add('MediaLiveSchedule')
+BASE_INVARIANTS['MediaLiveSchedule'] = {
+    'TypeOK',
+    'AuthorizationGate',
+    'RefusalFrame',
+    'SingleAttachment',
+    'AttachmentsLocal',
+    'ClassPairing',
+    'FollowClosed',
+    'SwitchTargetsAttached',
+    'ScheduleWithChannel',
+    'ActionBound',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['MediaLiveSchedule'] = {
+    'IgnoreDenial',
+    'CommitRefusedRequest',
+    'AttachToTwoChannels',
+    'AttachAcrossRegions',
+    'PairAnyClass',
+    'DowngradeAttachedInput',
+    'DeleteFollowedAction',
+    'FollowMissingAction',
+    'SwitchToMissingAttachment',
+    'DropSwitchedAttachment',
+    'KeepScheduleOnChannelDelete',
+    'IgnoreActionLimit',
+    'DeleteForeignInput',
+    'UndocumentedChannelState',
+}
+REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
+    'internal/aws/catalog/medialive_inputs.go',
+    'internal/aws/catalog/medialive_schedule.go',
+    'internal/aws/catalog/medialive_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/medialive.json',
+    'test/e2e/catalog_fixtures/medialive.json',
+    'test/e2e/medialive_schedule.py',
+    'tools/console/src/medialive-schedule.jsx',
+    'tools/console/src/medialive-schedule.mjs',
+    'tools/console/test/medialive-schedule.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'formal/MediaLiveSchedule.tla',
+    'formal/MediaLiveSchedule.cfg',
+}

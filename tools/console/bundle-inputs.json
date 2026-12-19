@@ -46368,6 +46368,72 @@
       ],
       "format": "esm"
     },
+    "src/medialive-schedule.mjs": {
+      "bytes": 8003,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/medialive-schedule.jsx": {
+      "bytes": 6533,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/medialive-schedule.mjs",
+          "kind": "import-statement",
+          "original": "./medialive-schedule.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/evs-environments.mjs": {
       "bytes": 6005,
       "imports": [],
@@ -49553,7 +49619,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 121571,
+      "bytes": 121790,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -50344,6 +50410,16 @@
           "path": "src/aurora.mjs",
           "kind": "import-statement",
           "original": "./aurora.mjs"
+        },
+        {
+          "path": "src/medialive-schedule.jsx",
+          "kind": "import-statement",
+          "original": "./medialive-schedule.jsx"
+        },
+        {
+          "path": "src/medialive-schedule.mjs",
+          "kind": "import-statement",
+          "original": "./medialive-schedule.mjs"
         },
         {
           "path": "src/comprehendmedical-jobs.mjs",
@@ -55313,10 +55389,10 @@
           "bytesInOutput": 8489
         },
         "src/ec2-vpc-dns-settings.jsx": {
-          "bytesInOutput": 9370
+          "bytesInOutput": 9372
         },
         "src/ec2-vpc-dns-attributes.mjs": {
-          "bytesInOutput": 4166
+          "bytesInOutput": 4174
         },
         "src/ec2-vpc-resource-map.jsx": {
           "bytesInOutput": 8281
@@ -55895,7 +55971,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 78181
+          "bytesInOutput": 78251
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -56611,6 +56687,12 @@
         "src/aurora.mjs": {
           "bytesInOutput": 5481
         },
+        "src/medialive-schedule.jsx": {
+          "bytesInOutput": 5333
+        },
+        "src/medialive-schedule.mjs": {
+          "bytesInOutput": 4535
+        },
         "src/evs-environments.jsx": {
           "bytesInOutput": 4176
         },
@@ -56981,7 +57063,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4874352
+      "bytes": 4884300
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

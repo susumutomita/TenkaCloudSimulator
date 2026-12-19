@@ -49,7 +49,7 @@ func TestMedia2CheckHooksApplyDocumentedRules(t *testing.T) {
 		{"network", mediaLiveNetwork, map[string]any{"IpPools": []any{map[string]any{"Cidr": "10.0.0.0/24"}}, "Routes": []any{map[string]any{"Cidr": "10.1.0.0/24"}}}, ""},
 		{"network pool", mediaLiveNetwork, map[string]any{"IpPools": []any{map[string]any{"Cidr": "x"}}}, "BadRequestException"},
 		{"network route", mediaLiveNetwork, map[string]any{"Routes": []any{map[string]any{"Cidr": "x"}}}, "BadRequestException"},
-		{"channel inputs", mediaLiveChannel, map[string]any{"InputAttachments": []any{}}, "BadRequestException"},
+		{"channel inputs are checked against stored inputs", mediaLiveChannel, map[string]any{"InputAttachments": []any{}}, ""},
 		{"channel vpc", mediaLiveChannel, map[string]any{"Vpc": map[string]any{}}, "BadRequestException"},
 		{"channel cluster", mediaLiveChannel, map[string]any{"AnywhereSettings": map[string]any{}}, "BadRequestException"},
 		{"channel reserved", mediaLiveChannel, map[string]any{"Reserved": "x"}, "BadRequestException"},
@@ -227,7 +227,8 @@ func TestMediaLiveRecordsKeepOfficialShapes(t *testing.T) {
 	if member(t, changed.body, "channel")["logLevel"] != "ERROR" {
 		t.Fatalf("changed %v", changed.body)
 	}
-	expect(t, h.rest("medialive", "PUT", "/prod/channels/"+channelID, map[string]any{"inputAttachments": []any{}}), 400, "BadRequestException")
+	// Input attachments must name an existing input (see medialive_test.go).
+	expect(t, h.rest("medialive", "PUT", "/prod/channels/"+channelID, map[string]any{"inputAttachments": []any{map[string]any{"inputId": "missing"}}}), 422, "UnprocessableEntityException")
 	expect(t, h.rest("medialive", "POST", "/prod/channels", map[string]any{"name": "keyed", "destinations": []any{map[string]any{"id": "d", "settings": []any{map[string]any{"streamName": "k"}}}}}), 400, "BadRequestException")
 	expect(t, h.rest("medialive", "GET", "/prod/channels/"+channelID, nil), 200, "")
 	if items := h.rest("medialive", "GET", "/prod/channels", nil).body["channels"].([]any); len(items) != 1 {
@@ -251,7 +252,8 @@ func TestMediaLiveRecordsKeepOfficialShapes(t *testing.T) {
 		expect(t, h.rest("medialive", "GET", path, nil), 404, "NotFoundException")
 	}
 	expect(t, h.rest("medialive", "POST", "/prod/channels/"+channelID+"/start", nil), 501, "UnknownOperationException")
-	expect(t, h.rest("medialive", "POST", "/prod/inputs", map[string]any{"name": "i"}), 501, "UnknownOperationException")
+	expect(t, h.rest("medialive", "POST", "/prod/inputs", map[string]any{"name": "i"}), 400, "BadRequestException")
+	expect(t, h.rest("medialive", "POST", "/prod/multiplexes", map[string]any{"name": "m"}), 501, "UnknownOperationException")
 }
 
 func TestIVSRecordsKeepOfficialShapes(t *testing.T) {
