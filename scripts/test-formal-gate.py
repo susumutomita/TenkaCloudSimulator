@@ -3080,6 +3080,7 @@ class FormalGateTests(unittest.TestCase):
             'MediaLiveSchedule',
             'HealthImagingImports',
             'OmicsReferenceImport',
+            'M2ApplicationVersions',
         })
 
         for model in registry['models']:

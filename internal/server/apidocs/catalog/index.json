@@ -849,7 +849,7 @@
  {
   "model": "m2",
   "official": 37,
-  "operations": 8,
+  "operations": 14,
   "protocol": "rest-json",
   "title": "AWS Mainframe Modernization"
  },

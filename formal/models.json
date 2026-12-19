@@ -73592,6 +73592,183 @@
           "expect_invariant": "JobStatusTruth"
         }
       ]
+    },
+    {
+      "id": "M2ApplicationVersions",
+      "model": "formal/M2ApplicationVersions.tla",
+      "config": "formal/M2ApplicationVersions.cfg",
+      "bounds": "Two Regions, two applications, two environments, one environment name, two definitions, at most two versions per application and a quota of one application and one environment per Region, with allow, stale-version and network-resolution decisions.",
+      "properties": [
+        "TypeOK",
+        "RegionIsolation",
+        "WithinQuota",
+        "VersionsKept",
+        "DefinitionsImmutable",
+        "UpdateStoresDefinition",
+        "UniqueEnvNames",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks two Regions, two applications, two environments, one environment name, two definitions, two versions and a per-Region quota of one: every version up to the latest keeps its definition and a deleted application keeps none, stored definitions never change, an update stores the new definition or copies the previous one, environment names are unique within the account across Regions, applications and environments stay in their Region and within the quota, and a denied request, a stale current version or an unresolved network changes nothing. It abstracts the HTTP wire, JSON validation of definitions, tags, client tokens, page tokens, the version cap of 25, maintenance windows, high availability capacity, SQLite, native EC2 and the console, which are exercised by the Go tests in internal/aws/catalog/m2_test.go and internal/aws/m2_references_test.go, the console unit test, the SDK fixture and the boto3 script. Bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/m2_versions.go",
+        "internal/aws/catalog/m2_test.go",
+        "internal/aws/catalog/services_migration.go",
+        "internal/aws/catalog/services_migration_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/m2.json",
+        "internal/aws/m2_references.go",
+        "internal/aws/m2_references_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/m2.json",
+        "test/e2e/m2_environments.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "formal/M2ApplicationVersions.tla",
+        "formal/M2ApplicationVersions.cfg",
+        "tools/console/src/m2-versions.jsx",
+        "tools/console/src/m2-versions.mjs",
+        "tools/console/test/m2-versions.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CreateAppStoresUntyped",
+          "edits": [
+            {
+              "old": "IF v = 1 THEN d ELSE None",
+              "new": "IF v = 1 THEN \"omitted\" ELSE None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateAppInEveryRegion",
+          "edits": [
+            {
+              "old": "apps' = IF ok THEN [apps EXCEPT ![r] = @ \\cup {a}] ELSE apps",
+              "new": "apps' = IF ok THEN [x \\in Regions |-> apps[x] \\cup {a}] ELSE apps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "CreateAppPastQuota",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ a \\notin LiveApps /\\ Cardinality(apps[r]) < Quota",
+              "new": "LET ok == allow /\\ a \\notin LiveApps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WithinQuota"
+        },
+        {
+          "id": "DeleteKeepsVersions",
+          "edits": [
+            {
+              "old": "defs' = IF ok THEN [defs EXCEPT ![a] = NoDefs] ELSE defs",
+              "new": "defs' = defs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionsKept"
+        },
+        {
+          "id": "UpdateRewritesFirstVersion",
+          "edits": [
+            {
+              "old": "![a][next] = IF d = Keep THEN defs[a][latest[a]] ELSE d]",
+              "new": "![a][next] = IF d = Keep THEN defs[a][latest[a]] ELSE d, ![a][1] = IF d = Keep THEN defs[a][latest[a]] ELSE d]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefinitionsImmutable"
+        },
+        {
+          "id": "KeepStoresFixedDefinition",
+          "edits": [
+            {
+              "old": "IF d = Keep THEN defs[a][latest[a]] ELSE d",
+              "new": "IF d = Keep THEN \"d1\" ELSE d",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateStoresDefinition"
+        },
+        {
+          "id": "EnvNameUniqueInRegionOnly",
+          "edits": [
+            {
+              "old": "/\\ \\A other \\in LiveEnvs : envName[other] # n",
+              "new": "/\\ \\A other \\in envs[r] : envName[other] # n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueEnvNames"
+        },
+        {
+          "id": "CreateAppIgnoresDeny",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ a \\notin LiveApps",
+              "new": "LET ok == a \\notin LiveApps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UpdateIgnoresStale",
+          "edits": [
+            {
+              "old": "LET stale == current # latest[a]",
+              "new": "LET stale == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UpdateIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ a \\in apps[r] /\\ ~stale",
+              "new": "ok == a \\in apps[r] /\\ ~stale",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "EnvIgnoresNetwork",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ net /\\ e \\notin LiveEnvs",
+              "new": "LET ok == allow /\\ e \\notin LiveEnvs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteEnvIgnoresDeny",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ e \\in envs[r]",
+              "new": "LET ok == e \\in envs[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        }
+      ]
     }
   ]
 }

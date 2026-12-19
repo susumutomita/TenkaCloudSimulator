@@ -149,6 +149,10 @@ type Config struct {
 	// ValidatePCS checks the subnets, security groups and instance profile of a
 	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
 	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
+	// M2Network resolves the subnets and security groups of an AWS Mainframe
+	// Modernization runtime environment in the native EC2 store, inside the
+	// creating transaction, and returns their VPC.
+	M2Network func(ctx context.Context, tx *sql.Tx, region string, subnets, groups []string) (string, error)
 	// DataPipelineRole resolves a local native IAM role that trusts
 	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
 	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
@@ -587,6 +591,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == ggModel {
 			if err := e.initGreengrass(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "m2" {
+			if _, err := db.Exec(m2Schema); err != nil {
 				return nil, err
 			}
 		}
