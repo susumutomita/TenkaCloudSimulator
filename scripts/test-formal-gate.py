@@ -3048,6 +3048,14 @@ class FormalGateTests(unittest.TestCase):
             'ForecastDatasetImports',
             'TwinMakerEntityGraph',
             'PushLocalSink',
+            'ConnectTaskContacts',
+            'KendraIndexDocuments',
+            'LexDialogLifecycle',
+            'IoTWirelessUplinkRouting',
+            'DeviceFarmDevicePools',
+            'A2IHumanLoops',
+            'RedshiftDataStatements',
+            'EKSClusterLifecycle',
             'SiteWiseAssets',
         })
 

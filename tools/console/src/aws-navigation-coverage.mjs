@@ -57,7 +57,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
-  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters')),
+  // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
+  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements')),
   // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
   product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
@@ -67,6 +68,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
   product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
   product('comprehend-medical', 'Amazon Comprehend Medical', 'machine-learning', model('comprehendmedical', 'ListEntitiesDetectionV2Jobs', 'catalog-panel')),
+  product('lex', 'Amazon Lex', 'machine-learning', model('lexv2-models', 'ListBots'), model('lexv2-runtime', 'RecognizeText', 'catalog-panel')),
+  product('augmented-ai', 'Amazon Augmented AI', 'machine-learning', model('sagemaker-a2i-runtime', 'ListHumanLoops', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),

@@ -171,6 +171,9 @@ type Config struct {
 	// BraketResult writes one Amazon Braket quantum task result file into the
 	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
 	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
+	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
+	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
+	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -202,6 +205,7 @@ type Engine struct {
 	waPageKey        [32]byte
 	bkPageKey        [32]byte
 	smPageKey        [32]byte
+	rsdPageKey       [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	lwCatalog        *LaunchWizardCatalog
@@ -289,6 +293,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == iwModel {
+			if _, err := db.Exec(iwSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
@@ -353,6 +362,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "polly" {
 			if err := initPolly(db, cfg.Now()); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "lexv2-models" || spec.Model == "lexv2-runtime" {
+			if _, err := db.Exec(lexSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -524,6 +538,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == rsdModel {
+			if err := e.initRedshiftData(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -661,6 +680,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "connect" {
+			if _, err := db.Exec(connectContactSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -726,6 +750,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "kendra" {
+			if _, err := db.Exec(kendraSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -768,6 +797,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["dms"] {
 		if _, err := db.Exec(dmsSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen[a2iModel] {
+		if _, err := db.Exec(a2iSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["eks"] {
+		if _, err := db.Exec(eksSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1277,6 +1316,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == mpcModel && region != mpcRegion {
 				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
 			}
+			if b.spec.Model == dfModel && region != dfRegion {
+				return "", dfRegionError(region)
+			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
@@ -1566,7 +1608,7 @@ func accessDeniedIsBadRequest(model string) bool {
 	switch model {
 	// The IAM Identity Center API reference documents AccessDeniedException
 	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, fraudService, "keyspaces", fwModel, ssoModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, "kendra", fraudService, "keyspaces", fwModel, ssoModel:
 		return true
 	}
 	return false

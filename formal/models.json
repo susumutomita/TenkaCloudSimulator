@@ -68479,6 +68479,1197 @@
       ]
     },
     {
+      "id": "ConnectTaskContacts",
+      "model": "formal/ConnectTaskContacts.tla",
+      "config": "formal/ConnectTaskContacts.cfg",
+      "bounds": "One instance, three task contacts, one queue with capacity 1, a task duration of 2 and a clock horizon of 4; publish with valid or invalid content, start with independent flow and contact authorization and either attribute branch, stop with or without authorization, and clock ticks.",
+      "properties": [
+        "TypeOK",
+        "ValidContentOnly",
+        "PublishedFlowOnly",
+        "QueueCapacity",
+        "FailedWriteFrame",
+        "StopOnlyActive",
+        "FlowEndsAtStart"
+      ],
+      "limits": "The finite model checks that only validated content is published, that tasks start only on a published flow after both authorization checks, that the queue capacity bounds active queued tasks, that a denied request changes nothing, that expiry is evaluated against the clock on read and that StopContact ends only an active task. It abstracts the Flow language parser, contact attributes, the active task and stored contact quotas, retention, client tokens, Regions, the HTTP wire, SQLite and the console, which the Go tests in internal/aws/catalog/connect_contacts_test.go and the console unit test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/connect_contacts.go",
+        "internal/aws/catalog/connect_flows.go",
+        "internal/aws/catalog/connect_contacts_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/connect.json",
+        "test/e2e/catalog_fixtures/connect.json",
+        "test/e2e/connect_tasks.py",
+        "tools/console/src/connect-tasks.jsx",
+        "tools/console/src/connect-tasks.mjs",
+        "tools/console/test/connect-tasks.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "StartOnSavedFlow",
+          "edits": [
+            {
+              "old": "ok == flowAllowed /\\ contactAllowed /\\ published",
+              "new": "ok == flowAllowed /\\ contactAllowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedFlowOnly"
+        },
+        {
+          "id": "IgnoreFlowDeny",
+          "edits": [
+            {
+              "old": "ok == flowAllowed /\\ contactAllowed /\\ published",
+              "new": "ok == TRUE /\\ contactAllowed /\\ published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "IgnoreContactDeny",
+          "edits": [
+            {
+              "old": "ok == flowAllowed /\\ contactAllowed /\\ published",
+              "new": "ok == flowAllowed /\\ TRUE /\\ published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "QueuePastCapacity",
+          "edits": [
+            {
+              "old": "IF gold /\\ room",
+              "new": "IF gold /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueCapacity"
+        },
+        {
+          "id": "StopIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == permit /\\ Effective(c) = \"queued\"",
+              "new": "ok == TRUE /\\ Effective(c) = \"queued\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "StopExpiredTask",
+          "edits": [
+            {
+              "old": "ok == permit /\\ Effective(c) = \"queued\"",
+              "new": "ok == permit /\\ status[c] = \"queued\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopOnlyActive"
+        },
+        {
+          "id": "ExpireLate",
+          "edits": [
+            {
+              "old": "now >= started[c] + Duration",
+              "new": "now > started[c] + Duration",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopOnlyActive"
+        },
+        {
+          "id": "StopRecordsFlowReason",
+          "edits": [
+            {
+              "old": "reason' = [reason EXCEPT ![c] = \"api\"]",
+              "new": "reason' = [reason EXCEPT ![c] = \"flow\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FlowEndsAtStart"
+        },
+        {
+          "id": "PublishInvalidContent",
+          "edits": [
+            {
+              "old": "published' = (published \\/ valid)",
+              "new": "published' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ValidContentOnly"
+        }
+      ]
+    },
+    {
+      "id": "KendraIndexDocuments",
+      "model": "formal/KendraIndexDocuments.tla",
+      "config": "formal/KendraIndexDocuments.cfg",
+      "bounds": "Two indexes (this index and any other index, Region or team), two document IDs, two words, a quota of one document per index, authorized or denied and valid or invalid batches, document deletion, index deletion and queries.",
+      "properties": [
+        "TypeOK",
+        "QuotaBound",
+        "RefusedFrame",
+        "NoOrphanDocuments",
+        "IndexIsolation",
+        "QueryAnswersStored"
+      ],
+      "limits": "The finite model checks that a document batch is stored only when authorized, valid, for an existing index and within the per-index quota, that a refused request changes nothing and discloses nothing, that deleting an index removes its documents, that a write touches no other index and that a query answers exactly the stored documents of its index that contain the word. It abstracts text to a single word per document, BM25 ranking, excerpts, passages, paging, the 10-document batch, replacement byte counts, the HTTP wire, SQLite and the console, which the native Go tests, the boto3 fixture and the console helper test exercise; it does not prove that the implementation refines it.",
+      "source_scope": [
+        "internal/aws/catalog/kendra_documents.go",
+        "internal/aws/catalog/kendra_search.go",
+        "internal/aws/catalog/kendra_test.go",
+        "internal/aws/catalog/kendra_boundaries_test.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/kendra.json",
+        "test/e2e/catalog_fixtures/kendra.json",
+        "test/e2e/kendra_documents.py",
+        "formal/KendraIndexDocuments.tla",
+        "formal/KendraIndexDocuments.cfg",
+        "internal/aws/catalog/kendra_faults_test.go",
+        "internal/aws/catalog/openapi_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "PutWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF TRUE /\\ valid /\\ exists[i] /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutInvalidBatch",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF allowed /\\ TRUE /\\ exists[i] /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutIntoMissingIndex",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF allowed /\\ valid /\\ TRUE /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanDocuments"
+        },
+        {
+          "id": "IgnoreQuota",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF allowed /\\ valid /\\ exists[i] /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaBound"
+        },
+        {
+          "id": "DeleteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ exists[i] THEN [stored EXCEPT ![i][d] = None]",
+              "new": "IF exists[i] THEN [stored EXCEPT ![i][d] = None]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DropIndexKeepsDocuments",
+          "edits": [
+            {
+              "old": "/\\ stored' = IF allowed THEN [stored EXCEPT ![i] = Empty] ELSE stored",
+              "new": "/\\ stored' = stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanDocuments"
+        },
+        {
+          "id": "DeleteFromEveryIndex",
+          "edits": [
+            {
+              "old": "THEN [stored EXCEPT ![i][d] = None] ELSE stored",
+              "new": "THEN [j \\in Indexes |-> [stored[j] EXCEPT ![d] = None]] ELSE stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexIsolation"
+        },
+        {
+          "id": "QueryWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ exists[i] THEN {d \\in Docs : stored[i][d] = w}",
+              "new": "IF exists[i] THEN {d \\in Docs : stored[i][d] = w}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "QueryOtherIndex",
+          "edits": [
+            {
+              "old": "THEN {d \\in Docs : stored[i][d] = w}",
+              "new": "THEN {d \\in Docs : \\E j \\in Indexes : stored[j][d] = w}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueryAnswersStored"
+        },
+        {
+          "id": "QueryMissesDocuments",
+          "edits": [
+            {
+              "old": "THEN {d \\in Docs : stored[i][d] = w}",
+              "new": "THEN {d \\in {\"d1\"} : stored[i][d] = w}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueryAnswersStored"
+        }
+      ]
+    },
+    {
+      "id": "LexDialogLifecycle",
+      "model": "formal/LexDialogLifecycle.tla",
+      "config": "formal/LexDialogLifecycle.cfg",
+      "bounds": "One locale build that succeeds or fails, at most two versions, one alias, one session with two required slots in priority order, MaxRetries 1, a session TTL of 2 and a transition of 1 time unit, a clock from 0 to 4, and an allow or deny on every attempt.",
+      "properties": [
+        "TypeOK",
+        "DeniedFrame",
+        "AliasTarget",
+        "NeverFulfilled",
+        "ElicitNext",
+        "CloseComplete",
+        "RetryBound",
+        "GuardedChange"
+      ],
+      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (a version copies only a finished successful build, no build starts while one is running, the runtime needs an alias with a version, an expired session cannot be deleted), that an alias never names a missing version and its version cannot be deleted under it, and the dialog rules: the elicited slot is the next required slot without a value, an intent closes only with every required slot, a prompt is repeated at most MaxRetries times before the fallback intent, and no intent is ever reported Fulfilled. It abstracts utterance matching, slot types, values, messages, locales, quotas, IAM resources, the REST wire, SQLite and the console; the Go tests in internal/aws/catalog/lex_test.go, the boto3 fixtures and the console test exercise those. A finite model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/lex_models.go",
+        "internal/aws/catalog/lex_runtime.go",
+        "internal/aws/catalog/lex_test.go",
+        "internal/aws/catalog/models/lexv2-models.json",
+        "internal/aws/catalog/models/lexv2-runtime.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/lexv2-models.json",
+        "test/e2e/catalog_fixtures/lexv2-runtime.json",
+        "test/e2e/lex_conversation.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/lex-conversation.jsx",
+        "tools/console/src/lex-conversation.mjs",
+        "tools/console/test/lex-conversation.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "ClockEscapesBound",
+          "edits": [
+            {
+              "old": "now < MaxTime /\\ now' = now + 1",
+              "new": "now <= MaxTime /\\ now' = now + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "LET ok == ~denied /\\ admit IN",
+              "new": "LET ok == admit IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "AliasToMissingVersion",
+          "edits": [
+            {
+              "old": "Attempt(\"alias\", v <= versions,",
+              "new": "Attempt(\"alias\", TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AliasTarget"
+        },
+        {
+          "id": "DeleteVersionInUse",
+          "edits": [
+            {
+              "old": "Attempt(\"deleteVersion\", versions > 0 /\\ alias # versions,",
+              "new": "Attempt(\"deleteVersion\", versions > 0,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AliasTarget"
+        },
+        {
+          "id": "ReportFulfilled",
+          "edits": [
+            {
+              "old": "!.attempts = 0, !.state = \"ReadyForFulfillment\"]\n  ELSE [s EXCEPT !.action = \"ElicitSlot\"",
+              "new": "!.attempts = 0, !.state = \"Fulfilled\"]\n  ELSE [s EXCEPT !.action = \"ElicitSlot\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverFulfilled"
+        },
+        {
+          "id": "ElicitOutOfOrder",
+          "edits": [
+            {
+              "old": "LET k == IF \"s1\" \\notin s.filled THEN \"s1\" ELSE IF \"s2\" \\notin s.filled THEN \"s2\" ELSE \"none\" IN",
+              "new": "LET k == IF \"s2\" \\notin s.filled THEN \"s2\" ELSE IF \"s1\" \\notin s.filled THEN \"s1\" ELSE \"none\" IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ElicitNext"
+        },
+        {
+          "id": "CloseEarly",
+          "edits": [
+            {
+              "old": "  IF k = \"none\" THEN [s EXCEPT !.action = \"Close\"",
+              "new": "  IF k = \"none\" \\/ k = \"s2\" THEN [s EXCEPT !.action = \"Close\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CloseComplete"
+        },
+        {
+          "id": "NoFallbackAfterRetries",
+          "edits": [
+            {
+              "old": "ELSE IF s.attempts >= MaxRetries THEN FallbackSession(s)",
+              "new": "ELSE IF FALSE THEN FallbackSession(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetryBound"
+        },
+        {
+          "id": "VersionFromUnbuiltLocale",
+          "edits": [
+            {
+              "old": "Attempt(\"version\", \"Built\" = BuildStatus /\\ versions < 2,",
+              "new": "Attempt(\"version\", BuildStatus # \"Building\" /\\ versions < 2,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "BuildWhileBuilding",
+          "edits": [
+            {
+              "old": "Attempt(\"build\", BuildStatus # \"Building\",",
+              "new": "Attempt(\"build\", TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "RecognizeWithoutAlias",
+          "edits": [
+            {
+              "old": "Attempt(\"recognize\", alias # 0,",
+              "new": "Attempt(\"recognize\", TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "DeleteExpiredSession",
+          "edits": [
+            {
+              "old": "Attempt(\"deleteSession\", Live,",
+              "new": "Attempt(\"deleteSession\", session.live,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        }
+      ]
+    },
+    {
+      "id": "IoTWirelessUplinkRouting",
+      "model": "formal/IoTWirelessUplinkRouting.tla",
+      "config": "formal/IoTWirelessUplinkRouting.cfg",
+      "bounds": "One Region with two LoRaWAN devices and two destinations, a peer Region uplink, three IAM decisions per request (allow, explicit deny, implicit deny), a validity outcome, device create, update, test and delete, destination create and delete.",
+      "properties": [
+        "TypeOK",
+        "LiveReferences",
+        "UplinkOwnedByDevice",
+        "RoutedToBinding",
+        "RefusalFrame",
+        "AuthorizedChange",
+        "PeerIsolation"
+      ],
+      "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists.",
+      "source_scope": [
+        "internal/aws/catalog/iotwireless.go",
+        "internal/aws/catalog/iotwireless_test.go",
+        "internal/aws/catalog/models/iotwireless.json",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/iotwireless.json",
+        "test/e2e/iotwireless_uplink.py",
+        "tools/console/src/iotwireless-devices.jsx",
+        "tools/console/src/iotwireless-devices.mjs",
+        "tools/console/test/iotwireless-devices.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteDestinationInUse",
+          "edits": [
+            {
+              "old": "t \\in dests /\\ \\A d \\in live : binding[d] # t,",
+              "new": "t \\in dests /\\ TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveReferences"
+        },
+        {
+          "id": "CreateWithMissingDestination",
+          "edits": [
+            {
+              "old": "d \\notin live /\\ t \\in dests,",
+              "new": "d \\notin live /\\ TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveReferences"
+        },
+        {
+          "id": "KeepUplinkOfDeletedDevice",
+          "edits": [
+            {
+              "old": "/\\ uplink' = [uplink EXCEPT ![d] = None] /\\ UNCHANGED dests",
+              "new": "/\\ UNCHANGED <<uplink, dests>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UplinkOwnedByDevice"
+        },
+        {
+          "id": "RouteToAnotherDestination",
+          "edits": [
+            {
+              "old": "uplink' = [uplink EXCEPT ![d] = binding[d]]",
+              "new": "uplink' = [uplink EXCEPT ![d] = CHOOSE t \\in Dests : TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoutedToBinding"
+        },
+        {
+          "id": "ApplyRefusedRequest",
+          "edits": [
+            {
+              "old": "/\\ IF decision = \"allow\" /\\ valid THEN change",
+              "new": "/\\ IF valid THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "/\\ ok' = (decision = \"allow\" /\\ valid)\n  /\\ IF decision = \"allow\" /\\ valid THEN change",
+              "new": "/\\ ok' = (decision # \"deny\" /\\ valid)\n  /\\ IF decision # \"deny\" /\\ valid THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "WriteAcrossRegions",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<peerUplink, peerTested>>",
+              "new": "/\\ peerUplink' = None /\\ UNCHANGED peerTested",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolation"
+        }
+      ]
+    },
+    {
+      "id": "DeviceFarmDevicePools",
+      "model": "formal/DeviceFarmDevicePools.tla",
+      "config": "formal/DeviceFarmDevicePools.cfg",
+      "bounds": "Two projects, three device pools, a limit of two pools per project, requests signed for us-west-2 or another Region, allowed or denied, and updates that name maxDevices, clearMaxDevices, both or neither.",
+      "properties": [
+        "TypeOK",
+        "PoolsHaveLiveProject",
+        "PoolLimit",
+        "DeniedChangesNothing",
+        "OtherRegionChangesNothing",
+        "BothMaxMembersChangeNothing",
+        "RemovedPoolHasNoCap"
+      ],
+      "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/devicefarm_pool.go",
+        "internal/aws/catalog/devicefarm_pool_test.go",
+        "internal/aws/catalog/models/devicefarm.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/services_network_test.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/devicefarm.json",
+        "test/e2e/devicefarm_pools.py",
+        "test/e2e/aws_catalog.py"
+      ],
+      "mutants": [
+        {
+          "id": "KeepPoolsOfDeletedProject",
+          "edits": [
+            {
+              "old": "o2 == IF ok THEN [d \\in Pools |-> IF owner[d] = p THEN None ELSE owner[d]] ELSE owner",
+              "new": "o2 == owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PoolsHaveLiveProject"
+        },
+        {
+          "id": "CreatePoolWithoutLiveProject",
+          "edits": [
+            {
+              "old": "/\\ p \\in live /\\ Cardinality(PoolsOf(p)) < Limit",
+              "new": "/\\ TRUE /\\ Cardinality(PoolsOf(p)) < Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PoolsHaveLiveProject"
+        },
+        {
+          "id": "SkipPoolLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(PoolsOf(p)) < Limit",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PoolLimit"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "Admit(west, allowed) == west /\\ allowed",
+              "new": "Admit(west, allowed) == west /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "IgnoreOtherRegion",
+          "edits": [
+            {
+              "old": "Admit(west, allowed) == west /\\ allowed",
+              "new": "Admit(west, allowed) == TRUE /\\ allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OtherRegionChangesNothing"
+        },
+        {
+          "id": "AcceptBothMaxMembers",
+          "edits": [
+            {
+              "old": "owner[d] # None /\\ ~both",
+              "new": "owner[d] # None /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BothMaxMembersChangeNothing"
+        },
+        {
+          "id": "KeepCapOfDeletedPool",
+          "edits": [
+            {
+              "old": "c2 == IF ok THEN [capped EXCEPT ![d] = FALSE] ELSE capped",
+              "new": "c2 == capped",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemovedPoolHasNoCap"
+        }
+      ]
+    },
+    {
+      "id": "A2IHumanLoops",
+      "model": "formal/A2IHumanLoops.tla",
+      "config": "formal/A2IHumanLoops.cfg",
+      "bounds": "Two human loop names in one Region, each started at most twice, a second Region holding one fixed in-progress loop that is only read, two inputs, one custom-task flow definition that the team can delete, an in-flight quota of one, a task count of two with one or two answers, and independent decisions on each call and on the output bridge.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "AuthorizedChange",
+        "IdempotentStart",
+        "StartNeedsFlow",
+        "CompletedHasOutput",
+        "OutputOnlyWhenCompleted",
+        "CompleteFromInProgress",
+        "DeleteNotInProgress",
+        "StopOnlyInProgress",
+        "QuotaRespected",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that refused, conflicting and over-quota starts and refused completions change neither loops nor outputs, that a replayed start changes nothing, that a loop is stored only after authorization and with its flow present, that output exists exactly for completed loops and is written only from InProgress with the task count of answers and the bridge's acceptance, the stop and delete status rules, the per-flow quota and Region-scoped reads. It abstracts the REST wire, SQLite, the S3 key layout, pagination, time filters, data attributes, the SageMaker task UI and flow resources, the IAM policy evaluation inside the bridge and the console, which the Go tests, the catalog fixture and the SDK script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/a2i_human_loops.go",
+        "internal/aws/catalog/a2i_human_loops_test.go",
+        "internal/aws/catalog/models/sagemaker-a2i-runtime.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/a2i_output.go",
+        "internal/aws/a2i_output_test.go",
+        "internal/server/a2i_completion.go",
+        "internal/server/a2i_completion_test.go",
+        "test/e2e/catalog_fixtures/sagemaker-a2i-runtime.json",
+        "test/e2e/a2i_human_loops.py",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/server/server.go",
+        "tools/console/src/a2i-human-loops.jsx",
+        "tools/console/src/a2i-human-loops.mjs",
+        "tools/console/test/a2i-human-loops.test.mjs",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "StoreUnknownStatus",
+          "edits": [
+            {
+              "old": "[status |-> \"InProgress\", input |-> i, id |-> gen'[<<r, n>>]]",
+              "new": "[status |-> \"Pending\", input |-> i, id |-> gen'[<<r, n>>]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "StoreRefusedStart",
+          "edits": [
+            {
+              "old": "IF ~allow THEN /\\ UNCHANGED <<loops, gen>> /\\ Frame(\"refused\", allow)",
+              "new": "IF ~allow THEN /\\ loops' = [loops EXCEPT ![<<r, n>>] = [status |-> \"InProgress\", input |-> i, id |-> 1]] /\\ UNCHANGED gen /\\ Frame(\"refused\", allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SkipStartAuthorization",
+          "edits": [
+            {
+              "old": "IF ~allow THEN /\\ UNCHANGED <<loops, gen>> /\\ Frame(\"refused\", allow)",
+              "new": "IF FALSE THEN /\\ UNCHANGED <<loops, gen>> /\\ Frame(\"refused\", allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "RestartOnReplay",
+          "edits": [
+            {
+              "old": "THEN /\\ UNCHANGED <<loops, gen>> /\\ Frame(\"replay\", allow)",
+              "new": "THEN /\\ loops' = [loops EXCEPT ![<<r, n>>].input = IF i = \"i1\" THEN \"i2\" ELSE \"i1\"] /\\ UNCHANGED gen /\\ Frame(\"replay\", allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdempotentStart"
+        },
+        {
+          "id": "SkipFlowCheck",
+          "edits": [
+            {
+              "old": "ELSE IF ~flows[r] THEN /\\ UNCHANGED <<loops, gen>> /\\ Frame(\"noflow\", allow)",
+              "new": "ELSE IF FALSE THEN /\\ UNCHANGED <<loops, gen>> /\\ Frame(\"noflow\", allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StartNeedsFlow"
+        },
+        {
+          "id": "CompleteWithoutOutput",
+          "edits": [
+            {
+              "old": "THEN /\\ outputs' = outputs \\cup {<<r, n, Loop(r, n).id>>}",
+              "new": "THEN /\\ outputs' = outputs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompletedHasOutput"
+        },
+        {
+          "id": "ReuseGenerationOnRestart",
+          "edits": [
+            {
+              "old": "/\\ gen' = [gen EXCEPT ![<<r, n>>] = @ + 1]",
+              "new": "/\\ gen' = [gen EXCEPT ![<<r, n>>] = IF @ = 0 THEN 1 ELSE @]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyWhenCompleted"
+        },
+        {
+          "id": "CompleteAnyState",
+          "edits": [
+            {
+              "old": "IF Exists(r, n) /\\ Loop(r, n).status = \"InProgress\" /\\ flows[r]",
+              "new": "IF Exists(r, n) /\\ flows[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteFromInProgress"
+        },
+        {
+          "id": "IgnoreTaskCount",
+          "edits": [
+            {
+              "old": "/\\ flows[r] /\\ k = TaskCount /\\ bridge",
+              "new": "/\\ flows[r] /\\ bridge",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteFromInProgress"
+        },
+        {
+          "id": "DeleteInProgress",
+          "edits": [
+            {
+              "old": "ELSE IF Loop(r, n).status = \"InProgress\" THEN /\\ UNCHANGED loops /\\ Frame(\"deleteRefused\", allow)",
+              "new": "ELSE IF FALSE THEN /\\ UNCHANGED loops /\\ Frame(\"deleteRefused\", allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteNotInProgress"
+        },
+        {
+          "id": "StopCompleted",
+          "edits": [
+            {
+              "old": "ELSE IF Loop(r, n).status = \"Completed\" THEN /\\ UNCHANGED loops /\\ Frame(\"stopRefused\", allow)",
+              "new": "ELSE IF FALSE THEN /\\ UNCHANGED loops /\\ Frame(\"stopRefused\", allow)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyWhenCompleted"
+        },
+        {
+          "id": "RestopStopped",
+          "edits": [
+            {
+              "old": "ELSE IF Loop(r, n).status = \"Stopped\" THEN",
+              "new": "ELSE IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopOnlyInProgress"
+        },
+        {
+          "id": "SkipQuota",
+          "edits": [
+            {
+              "old": "ELSE IF InFlight(r) >= Quota THEN",
+              "new": "ELSE IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaRespected"
+        },
+        {
+          "id": "DescribeAcrossRegions",
+          "edits": [
+            {
+              "old": "/\\ shown' = IF allow /\\ Exists(r, n) THEN r ELSE \"none\"",
+              "new": "/\\ shown' = IF allow /\\ \\E rr \\in Regions : Exists(rr, n) THEN CHOOSE rr \\in Regions : Exists(rr, n) ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
+      "id": "RedshiftDataStatements",
+      "model": "formal/RedshiftDataStatements.tla",
+      "config": "formal/RedshiftDataStatements.cfg",
+      "bounds": "One cluster in one of two Regions that can be deleted, provisioning after one step, a client-token lifetime of one step and a retention of two steps on a four-value clock, at most two statements run by one owner, two callers reading by Id in both Regions, independent authorization, SQL support and database-match outcomes, two literal values and two client-token choices.",
+      "properties": [
+        "TypeOK",
+        "AvailableOnly",
+        "AuthorizedOnly",
+        "SupportedOnly",
+        "RefusedFrame",
+        "ResultFaithful",
+        "OwnerScopedRead",
+        "TokenOnce"
+      ],
+      "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/redshift-data.json",
+        "internal/aws/catalog/redshift_data.go",
+        "internal/aws/catalog/redshift_data_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_data2.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/redshift-data.json",
+        "test/e2e/catalog_fixtures/redshift.json",
+        "test/e2e/redshift_data_statements.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/redshift-data.jsx",
+        "tools/console/src/redshift-data.mjs",
+        "tools/console/test/redshift-data.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "RunOnUnavailableCluster",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\ available",
+              "new": "ok == allow /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableOnly"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\ available",
+              "new": "ok == TRUE /\\ valid /\\ available",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOnly"
+        },
+        {
+          "id": "StoreUnsupportedSQL",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\ available",
+              "new": "ok == allow /\\ TRUE /\\ available",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SupportedOnly"
+        },
+        {
+          "id": "RefusalDropsStatements",
+          "edits": [
+            {
+              "old": "THEN /\\ lastOp' = Op(\"refused\") /\\ UNCHANGED <<stmts, nextId>>",
+              "new": "THEN /\\ lastOp' = Op(\"refused\") /\\ stmts' = {} /\\ UNCHANGED nextId",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CancelAborts",
+          "edits": [
+            {
+              "old": "/\\ stmts' = stmts",
+              "new": "/\\ stmts' = {[s EXCEPT !.status = \"ABORTED\"] : s \\in stmts}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ConstantResult",
+          "edits": [
+            {
+              "old": "result |-> IF dbOk THEN v ELSE 0]",
+              "new": "result |-> IF dbOk THEN 1 ELSE 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultFaithful"
+        },
+        {
+          "id": "FinishOnUnknownDatabase",
+          "edits": [
+            {
+              "old": "status |-> IF dbOk THEN \"FINISHED\" ELSE \"FAILED\"",
+              "new": "status |-> \"FINISHED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultFaithful"
+        },
+        {
+          "id": "ReadOtherCallersStatement",
+          "edits": [
+            {
+              "old": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ Live(s)",
+              "new": "s.id = id /\\ TRUE /\\ s.region = g /\\ Live(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerScopedRead"
+        },
+        {
+          "id": "ReadAcrossRegions",
+          "edits": [
+            {
+              "old": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ Live(s)",
+              "new": "s.id = id /\\ s.owner = o /\\ TRUE /\\ Live(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerScopedRead"
+        },
+        {
+          "id": "ReadExpiredStatement",
+          "edits": [
+            {
+              "old": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ Live(s)",
+              "new": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerScopedRead"
+        },
+        {
+          "id": "ReplayRunsAgain",
+          "edits": [
+            {
+              "old": "ELSE IF Replayed(o, g, tok)",
+              "new": "ELSE IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        }
+      ]
+    },
+    {
+      "id": "EKSClusterLifecycle",
+      "model": "formal/EKSClusterLifecycle.tla",
+      "config": "formal/EKSClusterLifecycle.cfg",
+      "bounds": "Two Regions, one cluster name, one node group and one access entry with one policy association per Region, two authentication modes, three authorization decisions per request, and clock ticks that finish creation and deletion.",
+      "properties": [
+        "TypeOK",
+        "NodegroupNeedsActiveCluster",
+        "EntriesNeedAPIModeCluster",
+        "NoOrphanAssociation",
+        "AuthorizedWrites",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise.",
+      "source_scope": [
+        "internal/aws/catalog/eks.go",
+        "internal/aws/catalog/eks_cluster.go",
+        "internal/aws/catalog/eks_nodegroup.go",
+        "internal/aws/catalog/eks_access.go",
+        "internal/aws/catalog/eks_test.go",
+        "internal/aws/catalog/eks_nodegroup_test.go",
+        "internal/aws/catalog/eks_access_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/services_compute_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/models/eks.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/eks.json",
+        "test/e2e/eks_lifecycle.py",
+        "tools/console/src/eks-clusters.jsx",
+        "tools/console/src/eks-clusters.mjs",
+        "tools/console/test/eks-clusters.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/EKSClusterLifecycle.tla",
+        "formal/EKSClusterLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "SkipCreateClusterAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"none\"",
+              "new": "IF cluster[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "SkipCreateNodegroupAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "new": "IF cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "SkipCreateAccessEntryAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ mode[r]",
+              "new": "IF cluster[r] = \"ACTIVE\" /\\ mode[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "NodegroupOnCreatingCluster",
+          "edits": [
+            {
+              "old": "d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "new": "d = \"allow\" /\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"} /\\ ng[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodegroupNeedsActiveCluster"
+        },
+        {
+          "id": "DeleteClusterWithNodegroups",
+          "edits": [
+            {
+              "old": "/\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"} /\\ ng[r] = \"none\"",
+              "new": "/\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodegroupNeedsActiveCluster"
+        },
+        {
+          "id": "AccessEntryInConfigMapMode",
+          "edits": [
+            {
+              "old": "/\\ mode[r] = \"API\" /\\ ~entry[r]",
+              "new": "/\\ ~entry[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntriesNeedAPIModeCluster"
+        },
+        {
+          "id": "KeepAccessEntriesOfDeletedCluster",
+          "edits": [
+            {
+              "old": "/\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ assoc' = [assoc EXCEPT ![r] = FALSE]\n       /\\ UNCHANGED <<mode, ng>>",
+              "new": "/\\ UNCHANGED <<mode, ng, entry, assoc>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntriesNeedAPIModeCluster"
+        },
+        {
+          "id": "KeepAssociationsOfDeletedEntry",
+          "edits": [
+            {
+              "old": "THEN /\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ assoc' = [assoc EXCEPT ![r] = FALSE]\n       /\\ UNCHANGED <<cluster, mode, ng>>",
+              "new": "THEN /\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ UNCHANGED <<assoc, cluster, mode, ng>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "AssociateWithoutEntry",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ entry[r]\n  THEN /\\ assoc'",
+              "new": "IF d = \"allow\"\n  THEN /\\ assoc'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "CreateClusterInEveryRegion",
+          "edits": [
+            {
+              "old": "cluster' = [cluster EXCEPT ![r] = \"CREATING\"]",
+              "new": "cluster' = [x \\in Regions |-> IF cluster[x] = \"none\" THEN \"CREATING\" ELSE cluster[x]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
       "id": "SiteWiseAssets",
       "model": "formal/SiteWiseAssets.tla",
       "config": "formal/SiteWiseAssets.cfg",
