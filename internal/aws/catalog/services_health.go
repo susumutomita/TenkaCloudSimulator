@@ -17,28 +17,48 @@ import (
 // Keyspaces and Amazon Managed Grafana. Nothing that imports, exports,
 // queries, runs or stores data is bound.
 
-// healthImaging serves HealthImaging data stores as configuration records.
+// healthImaging serves HealthImaging data stores, DICOM import jobs and the
+// image sets they create (medicalimaging*.go).
 var healthImaging = &Service{
 	Model: "medical-imaging", Title: "AWS HealthImaging", IAMPrefix: "medical-imaging", Issues: []int{171},
 	Resources: []*Resource{
 		{Kind: "datastore", Shape: "DatastoreProperties", Summary: "DatastoreSummary", ID: "alnum:32",
 			ARN:       "arn:{partition}:medical-imaging:{region}:{account}:datastore/{id}",
-			ARNMember: "datastoreArn", IDMember: "datastoreId", NameMember: "datastoreName", Limit: 10,
+			ARNMember: "datastoreArn", IDMember: "datastoreId", NameMember: "datastoreName", Limit: 100, TagOnCreate: "TagResource", IdentityOnly: true,
 			Generate: map[string]any{"datastoreName": "$name", "datastoreStatus": "CREATING", "createdAt": "$now", "updatedAt": "$now"}},
+		// Image sets are written by import jobs and updates only; the row
+		// carries the current version and the search keys, so tags work on
+		// image set ARNs.
+		{Kind: "imageSet", Shape: "GetImageSetResponse", ID: "alnum:32", Parent: "datastore", ParentMember: "datastoreId",
+			ARN:       "arn:{partition}:medical-imaging:{region}:{account}:datastore/{parent}/imageset/{id}",
+			ARNMember: "imageSetArn", IDMember: "imageSetId", Limit: miMaxImageSets},
 	},
 	Ops: []Op{
-		{Name: "CreateDatastore", Kind: Create, Resource: "datastore"},
+		{Name: "CreateDatastore", Kind: Create, Resource: "datastore", Check: miCheckTags,
+			// The service authorization reference lists no resource type for CreateDatastore.
+			AuthorizeResource: func(*request, string) string { return "*" }},
 		{Name: "GetDatastore", Kind: Read, Resource: "datastore", Lookup: "datastoreId"},
-		{Name: "ListDatastores", Kind: List, Resource: "datastore", Filters: map[string]string{"datastoreStatus": "datastoreStatus"}},
+		{Name: "ListDatastores", Kind: List, Resource: "datastore", Filters: map[string]string{"datastoreStatus": "datastoreStatus"}, ListRequiresWildcard: true},
 		{Name: "DeleteDatastore", Kind: Delete, Resource: "datastore", Lookup: "datastoreId", Set: map[string]any{"datastoreStatus": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "StartDICOMImportJob", Kind: Native, Handle: miStart, Check: miCheckStart},
+		{Name: "GetDICOMImportJob", Kind: Native, Handle: miGetJob},
+		{Name: "ListDICOMImportJobs", Kind: Native, Handle: miListJobs},
+		{Name: "SearchImageSets", Kind: Native, Handle: miSearch, Check: miCheckSearch},
+		{Name: "GetImageSet", Kind: Native, Handle: miGetImageSet},
+		{Name: "GetImageSetMetadata", Kind: Native, Handle: miGetMetadata},
+		{Name: "ListImageSetVersions", Kind: Native, Handle: miListVersions},
+		{Name: "UpdateImageSetMetadata", Kind: Native, Handle: miUpdate, Check: miCheckUpdate},
+		{Name: "DeleteImageSet", Kind: Native, Handle: miDeleteImageSet},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: miCheckTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Data stores are stored configuration records that stay CREATING: no DICOM storage, image set, endpoint or data-plane service exists, and StartDICOMImportJob, GetDICOMImportJob, ListDICOMImportJobs, SearchImageSets, GetImageSet, GetImageSetMetadata, GetImageFrame, ListImageSetVersions, UpdateImageSetMetadata, CopyImageSet and DeleteImageSet return UnknownOperationException with HTTP 501.",
-		"kmsKeyArn and lambdaAuthorizerArn are stored without contacting KMS or Lambda, and the authorizer is never invoked; when kmsKeyArn is omitted no AWS owned key is reported. losslessStorageFormat is stored without being applied. A data store name defaults to its identifier when omitted, names need not be unique, and DeleteDatastore returns the identifier with status DELETING and removes the record.",
-		"Tags apply to data store ARNs (arn:aws:medical-imaging:region:account:datastore/id); image set ARNs are not stored, so tagging one fails with ResourceNotFoundException. Resource counts per Region (10 data stores) and the 50 tags per resource are local limits, and ListDatastores accepts a datastoreStatus filter on the stored status.",
+		"Data stores: CreateDatastore answers CREATING and the status reads ACTIVE one second later on the engine clock (a simulator choice; rows stored by earlier versions as CREATING read ACTIVE the same way); ListDatastores filters on the evaluated status. At most 100 data stores per Region, the default quota of the endpoints and quotas page. kmsKeyArn, lambdaAuthorizerArn and losslessStorageFormat are stored without contacting KMS or Lambda: no pixel data is stored and the DICOMweb operations that would call the authorizer are not in the pinned model. A data store name defaults to its identifier. DeleteDatastore answers ConflictException while image sets remain, then returns DELETING and removes the record. CreateDatastore is authorized on \"*\" and, with tags, also medical-imaging:TagResource on the new data store, as the service authorization reference lists.",
+		"StartDICOMImportJob is authorized on the data store and then iam:PassRole on dataAccessRoleArn, records clientToken for 24 hours (a retry answers the first job, other parameters ConflictException) and needs an ACTIVE data store. The job runs inside the request: the role must be a local role that trusts medical-imaging.amazonaws.com, both buckets must be local buckets of the data store's Region, and the role's identity policy must allow s3:ListBucket on the input bucket, s3:GetObject on each object and s3:PutObject on each result file; otherwise the job is FAILED with a message and nothing is written. inputOwnerAccountId other than the simulator account is refused. The answer is SUBMITTED; GetDICOMImportJob and ListDICOMImportJobs report COMPLETED or FAILED with endedAt equal to submittedAt. A job reads at most 200 objects (a simulator choice; more fails the job) and writes job-output-manifest.json, SUCCESS/success.ndjson and FAILURE/failure.ndjson under <outputS3Uri>/<datastoreId>-DicomImport-<jobId>/; no WARNING file is written.",
+		"Each object must be a DICOM P10 file whose data set is implicit or explicit VR little endian (the encapsulated transfer syntaxes of the supported list are read up to the pixel data); deflated and big-endian data sets, text that is not UTF-8, control characters and values over the documented element length limits fail the file. Only these elements are kept: PatientName, PatientID, PatientBirthDate, PatientSex; StudyInstanceUID, StudyDate, StudyTime, StudyID, AccessionNumber, StudyDescription, ReferringPhysicianName; SeriesInstanceUID, SeriesNumber, Modality, SeriesDescription, BodyPartExamined; SOPClassUID, SOPInstanceUID, InstanceNumber and the image pixel description. Pixel data is never read or stored, so metadata has no ImageFrames or StoredTransferSyntaxUID and GetImageFrame and CopyImageSet return UnknownOperationException with HTTP 501.",
+		"Instances of one study and series that agree on their kept patient, study and series elements share an image set; it joins the series' primary image set as a new version when they agree, becomes a non-primary image set when they conflict, and is a new primary image set otherwise. A data store holds at most 1000 image sets (a simulator choice; more answers ServiceQuotaExceededException). Image set operations are authorized on the data store and then on the image set ARN. GetImageSetMetadata returns the gzip-compressed JSON of a version. UpdateImageSetMetadata takes the current latestVersionId (otherwise ConflictException), applies updatableAttributes and removableAttributes to Patient, Study, existing Series and Instances (string, number or null values; sequences are refused), refuses StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID and StudyID changes except with force on a non-primary image set, removes an instance only with force, or reverts to an earlier version, and stores the result as a new version at once; the answer reports LOCKED and UPDATING and later reads ACTIVE and UPDATED. includeStudyImageSets is not in the pinned model. DeleteImageSet removes the image set and its versions at once and answers LOCKED and DELETING. lastAccessedAt and storageTier are not reported.",
+		"SearchImageSets filters with EQUAL on DICOMPatientId, DICOMAccessionNumber, DICOMStudyId, DICOMStudyInstanceUID, DICOMSeriesInstanceUID, createdAt, updatedAt, DICOMStudyDateAndTime and isPrimary, and BETWEEN on createdAt, updatedAt and DICOMStudyDateAndTime; it sorts by updatedAt descending unless sort says otherwise. Page tokens are bound to the request. Tags apply to data stores and image sets. The service answers in us-east-1, us-west-2 and eu-west-1 of the simulator's Regions (the endpoints page also lists ap-southeast-2 and eu-west-2); ap-northeast-1 is refused. Tag keys follow the model pattern (?!aws:)[a-zA-Z+-=._:/]+, which the simulator checks itself. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official runtime- host prefix cannot address the loopback endpoint.",
 	},
 }
 
@@ -154,15 +174,15 @@ func healthLakeList(input map[string]any) error {
 var omics = &Service{
 	Model: "omics", Title: "AWS HealthOmics", IAMPrefix: "omics", Issues: []int{173},
 	Resources: []*Resource{
-		{Kind: "runGroup", Shape: "GetRunGroupResponse", Summary: "RunGroupListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25,
+		{Kind: "runGroup", Shape: "GetRunGroupResponse", Summary: "RunGroupListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:runGroup/{id}", ARNMember: "arn", Generate: map[string]any{"creationTime": "$now"}},
-		{Kind: "runCache", Shape: "GetRunCacheResponse", Summary: "RunCacheListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25,
+		{Kind: "runCache", Shape: "GetRunCacheResponse", Summary: "RunCacheListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:runCache/{id}", ARNMember: "arn", Aliases: map[string]string{"cacheS3Location": "cacheS3Uri"},
 			Generate: map[string]any{"status": "ACTIVE", "cacheBehavior": "CACHE_ON_FAILURE", "creationTime": "$now"}},
-		{Kind: "sequenceStore", Shape: "GetSequenceStoreResponse", Summary: "SequenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: 15,
+		{Kind: "sequenceStore", Shape: "GetSequenceStoreResponse", Summary: "SequenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: omicsSequenceStores, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:sequenceStore/{id}", ARNMember: "arn",
 			Generate: map[string]any{"status": "CREATING", "eTagAlgorithmFamily": "MD5up", "creationTime": "$now", "updateTime": "$now"}},
-		{Kind: "referenceStore", Shape: "GetReferenceStoreResponse", Summary: "ReferenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: 5,
+		{Kind: "referenceStore", Shape: "GetReferenceStoreResponse", Summary: "ReferenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: omicsReferenceStores, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:referenceStore/{id}", ARNMember: "arn", Generate: map[string]any{"creationTime": "$now"}},
 	},
 	Ops: []Op{
@@ -186,16 +206,24 @@ var omics = &Service{
 		{Name: "CreateReferenceStore", Kind: Create, Resource: "referenceStore", Accept: []string{"clientToken"}, Check: omicsIdentity("CreateReferenceStore", "")},
 		{Name: "GetReferenceStore", Kind: Read, Resource: "referenceStore", Lookup: "id"},
 		{Name: "ListReferenceStores", Kind: List, Resource: "referenceStore", Check: omicsStoreFilter(false), Filters: map[string]string{"name": "name"}},
-		{Name: "DeleteReferenceStore", Kind: Delete, Resource: "referenceStore", Lookup: "id"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "DeleteReferenceStore", Kind: Native, Handle: omicsDeleteStore},
+		{Name: "StartReferenceImportJob", Kind: Native, Handle: omicsStartImport},
+		{Name: "GetReferenceImportJob", Kind: Native, Handle: omicsGetImportJob},
+		{Name: "ListReferenceImportJobs", Kind: Native, Handle: omicsListImportJobs},
+		{Name: "GetReferenceMetadata", Kind: Native, Handle: omicsGetReferenceMetadata},
+		{Name: "GetReference", Kind: Native, Handle: omicsGetReference},
+		{Name: "ListReferences", Kind: Native, Handle: omicsListReferences},
+		{Name: "DeleteReference", Kind: Native, Handle: omicsDeleteReference},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: omicsTagCheck},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: omicsTagCheck},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: omicsTagCheck},
 	},
 	Bounds: []string{
-		"Run groups, run caches, sequence stores and reference stores are stored configuration records: no workflow runs, no run task, cache entry, read set, reference genome or S3 access point exists, nothing is imported, exported, activated or uploaded, and every other official operation returns UnknownOperationException with HTTP 501. A sequence store stays CREATING and holds no sequence data; run caches are ACTIVE records whose S3 location is stored without being read or written.",
-		"Workflows and workflow versions are not implemented: their definitions are ZIP archives or repository references whose content the official output only returns as presigned URLs, which the simulator does not hold. Annotation stores, variant stores and their versions are not implemented: a store needs a reference genome that only an import job can create. Shares, S3 access policies, multipart read set uploads and every start, cancel and job operation are not implemented either.",
-		"Identifiers are numeric as the official patterns require (10 digits). When the request carries its idempotency token (requestId, clientToken) the identifier is derived from the token and operation, so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. Resource counts per Region (25 run groups, 25 run caches, 15 sequence stores, 5 reference stores) are local limits.",
-		"s3AccessConfig of a sequence store is refused because it would create an S3 access point. sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted, as documented) are stored without contacting KMS or S3, and S3 locations (cacheS3Location, fallbackLocation) must be s3://bucket with an optional prefix, which the official pattern states but RE2 cannot enforce. ListSequenceStores filters by name and status and ListReferenceStores by name, with the created and updated time bounds refused. Deleting a store or a run group deletes the record without a read set, reference or run check because none can exist.",
+		"Reference genomes are imported for real from the simulator's own S3 store: StartReferenceImportJob reads each source file with the import role, which must be a local IAM role of this account that trusts omics.amazonaws.com and whose policies allow s3:GetObject on the object in a bucket of the request's Region. Each plain FASTA file (an extension the user guide lists, LF line endings, unique sequence names, sequence letters only, equal line lengths within a sequence, at most 8 MiB and 10,000 sequences: simulator bounds) becomes an ACTIVE reference with the MD5 of the file and a computed FASTA index (.fai); compressed (bgzip or gzip) files and files that fail these checks fail their source with a status message. The job finishes inside the request that starts it, so Start already answers COMPLETED, COMPLETED_WITH_FAILURES or FAILED and SUBMITTED, IN_PROGRESS and CANCELLING are never observed.",
+		"GetReference returns the stored bytes of the SOURCE file or the computed INDEX file in parts of 104,857,600 bytes (the part size the user guide shows), so every file has one part; a part number beyond the file or an unsatisfiable range (a-b, a- or -n, the forms the model's Range pattern admits) answers RangeNotSatisfiableException. GetReferenceMetadata, ListReferences (filters name and md5), GetReferenceImportJob and ListReferenceImportJobs (filter status) read the stored records; the createdAfter and createdBefore filters are refused. DeleteReference removes the reference and its bytes, and DeleteReferenceStore is refused with ConflictException while the store holds references, as the user guide states; deleting a store also deletes its import job records.",
+		"StartReferenceImportJob checks omics:StartReferenceImportJob on the reference store, iam:PassRole on the role and, when a source carries tags, omics:TagResource on the reference store, the dependent actions the service authorization reference lists; the tagged create operations of run groups, run caches and stores check omics:TagResource as well. Its clientToken returns the same job for the same request for 24 hours and is refused with ValidationException when reused with other parameters. Documented quotas are enforced per Region: one reference store (the user guide), 20 sequence stores and 50 references per reference store (Service quotas and endpoints for AWS HealthOmics); a full store refuses a new job with ServiceQuotaExceededException and a job that would pass the quota fails its remaining sources. Stores created by an earlier release beyond these quotas stay readable and deletable.",
+		"Run groups, run caches and sequence stores are stored configuration records: no workflow runs, no run task or cache entry exists, and a sequence store stays CREATING and holds no read sets. Workflows and runs are not implemented because they need a WDL, Nextflow or CWL engine; read sets, their import, export, activation and multipart upload, sequence store S3 access, shares and S3 access policies are not implemented either. Variant stores and annotation stores have not been open to new customers since November 7, 2025 (Document history for the HealthOmics User Guide), so they are not offered. Every operation that is not bound returns UnknownOperationException with HTTP 501.",
+		"Identifiers are numeric as the official patterns require (10 digits). Run group, run cache and sequence store creates derive the identifier from their idempotency token (requestId, clientToken), so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. s3AccessConfig of a sequence store is refused because it would create an S3 access point; sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted) are stored without contacting KMS or S3, and S3 locations must be s3://bucket with an optional prefix. ListSequenceStores filters by name and status and ListReferenceStores by name, with the time bounds refused. Tags can't contain control characters, and import jobs, which have no ARN in AWS, are not tagging targets. ListReferences and ListReferenceImportJobs return at most 100 items per page by default, a simulator choice within the model's 1 to 100. The sources read and every simulator decision are listed in docs/aws-omics.md.",
 	},
 }
 

@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"bytes"
-	"encoding/json"
 	"slices"
 )
 
@@ -11,70 +10,49 @@ import (
 // mainframe workload runs, no migration tool reports, no file moves, no
 // source server replicates and no recovery instance launches.
 
-// mainframeModernization serves AWS Mainframe Modernization applications as
-// stored records. No runtime environment, deployment or batch job exists.
+// mainframeModernization serves AWS Mainframe Modernization applications
+// with their stored versions, and runtime environments whose networking is
+// checked in the native EC2 store. No runtime engine exists, so nothing is
+// deployed, started or run.
 var mainframeModernization = &Service{
 	Model: "m2", Title: "AWS Mainframe Modernization", IAMPrefix: "m2", Issues: []int{231},
 	Resources: []*Resource{
 		{Kind: "application", Shape: "GetApplicationResponse", Summary: "ApplicationSummary", ID: "alnum:10",
 			ARN:       "arn:{partition}:m2:{region}:{account}:app/{id}",
-			ARNMember: "applicationArn", NameMember: "name", IDMember: "applicationId", Unique: true, Limit: 50,
+			ARNMember: "applicationArn", NameMember: "name", IDMember: "applicationId", Unique: true, Limit: 20, TagOnCreate: "TagResource",
 			Generate: map[string]any{"creationTime": "$now", "status": "Created", "applicationVersion": 1, "versionStatus": "Available",
 				"latestVersion": map[string]any{"applicationVersion": 1, "creationTime": "$now", "status": "Available"}}},
+		{Kind: "environment", Shape: "GetEnvironmentResponse", Summary: "EnvironmentSummary", ID: "alnum:10",
+			ARN:       "arn:{partition}:m2:{region}:{account}:env/{id}",
+			ARNMember: "environmentArn", NameMember: "name", IDMember: "environmentId", Unique: true, Limit: 20, TagOnCreate: "TagResource",
+			Generate: map[string]any{"creationTime": "$now", "status": "Available"}},
 	},
 	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application", Accept: []string{"definition"}, Check: m2Definition},
+		{Name: "CreateApplication", Kind: Create, Resource: "application", Accept: []string{"definition"}, Check: m2CreateApplication, AuthorizeResource: m2Wildcard},
 		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}},
-		{Name: "ListApplications", Kind: List, Resource: "application", Filters: map[string]string{"environmentId": "environmentId"}},
+		{Name: "ListApplications", Kind: List, Resource: "application", Filters: map[string]string{"environmentId": "environmentId"}, ListRequiresWildcard: true},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}, Fields: []string{"description"},
-			Accept: []string{"currentApplicationVersion", "definition"}, Touch: []string{"updateTime"}, Check: m2Definition, Merged: m2NewVersion},
+			Accept: []string{"currentApplicationVersion", "definition"}, Touch: []string{"updateTime"}, Check: m2UpdateApplication, Merged: m2NewVersion},
 		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "ListApplicationVersions", Kind: Native, Handle: m2ListApplicationVersions},
+		{Name: "GetApplicationVersion", Kind: Native, Handle: m2GetApplicationVersion},
+		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: m2CreateEnvironment, AuthorizeResource: m2Wildcard},
+		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "environmentId", Match: []string{"environmentId"}},
+		{Name: "ListEnvironments", Kind: List, Resource: "environment", Filters: map[string]string{"engineType": "engineType"}, ListRequiresWildcard: true},
+		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "environmentId", Match: []string{"environmentId"}},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: m2TagResource},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Applications are stored records: no runtime environment, deployment, listener, load balancer, batch job, data set, log group or BluInsights session exists, so every application stays Created with no environment, no deployed version and no endpoint. Environments, deployments, StartApplication, StopApplication, StartBatchJob, data set import and export, application versions, GetSignedBluinsightsUrl and every other official operation return UnknownOperationException with HTTP 501.",
-		"The application definition is validated and then discarded because GetApplicationVersion is not implemented: exactly one of content (a JSON object) or s3Location must be given, the S3 object is never read, and definitionContent is never returned. UpdateApplication creates the next version number and reports it as latestVersion, but only that number, its creation time and the status Available are stored.",
-		"UpdateApplication refuses a currentApplicationVersion other than the latest version with ConflictException (the simulator's reading of the documented current version of the application to update). ListApplications supports the environmentId filter, which never matches because no application has an environment; the names filter is refused instead of being ignored. The applicationId is a 10 character simulator identifier. Names must be unique within the Region as a local limit, and at most 50 applications exist per Region. DeleteApplication does not model ResourceNotFoundException, so deleting a missing application fails with ValidationException.",
+		"No runtime engine exists: nothing is deployed, started, stopped or run, and no instance, load balancer, listener, log group, data set or batch job exists. CreateDeployment, GetDeployment, ListDeployments, DeleteApplicationFromEnvironment, StartApplication, StopApplication, StartBatchJob, the batch job, data set and restart point operations, UpdateEnvironment, ListEngineVersions, GetSignedBluinsightsUrl and every other official operation return UnknownOperationException with HTTP 501. Applications therefore stay Created with no environment, deployed version or endpoint, ListApplications with environmentId never matches, and deleting an environment is never blocked by a deployed application.",
+		"Applications and environments are limited by the documented quotas of 20 per Region (Max Applications Per AWS Account and Max Environments Per AWS Account, AWS Mainframe Modernization endpoints and quotas) and answer ServiceQuotaExceededException with HTTP 402. Application names are unique within the Region and environment names within the account, as the model documents for environments. The applicationId and environmentId are 10 character simulator identifiers. The names filter of ListApplications and ListEnvironments is refused with ValidationException instead of being ignored.",
+		"The application definition must be inline content holding exactly one JSON object; s3Location is refused with ValidationException because the simulator does not read Amazon S3. CreateApplication stores version 1 and every UpdateApplication stores the next version, keeping its definition content and the application description; a request without a definition copies the previous version's content. ListApplicationVersions and GetApplicationVersion return stored versions with status Available and definitionContent. An application keeps at most 25 versions, a simulator limit refused with ValidationException. UpdateApplication refuses a currentApplicationVersion other than the latest version with ConflictException.",
+		"Applications stored by the earlier catalog release keep loading: their versions were stored without definitions, so GetApplicationVersion answers ResourceNotFoundException for them, ListApplicationVersions does not list them, and UpdateApplication needs a definition until a version with content exists.",
+		"CreateApplication checks m2:CreateApplication on *, iam:PassRole on roleArn and m2:TagResource on the new application when tags are given; kmsKeyId is refused. CreateEnvironment checks m2:CreateEnvironment on * and m2:TagResource when tags are given. Tag keys starting with aws: in any letter case are refused on create and TagResource.",
+		"CreateEnvironment requires engineVersion (the simulator has no engine version catalog), subnetIds and securityGroupIds (it does not choose a default VPC). Every subnet and security group must exist in the native EC2 store of the Region and lie in one VPC, which is reported as vpcId; Availability Zones, IPv6 addressing for networkType dual, instance types and engine versions are not checked against AWS. kmsKeyId and storageConfigurations are refused. preferredMaintenanceWindow must have the format ddd:hh24:mi-ddd:hh24:mi and be shorter than 24 hours; when it is omitted none is assigned. highAvailabilityConfig desiredCapacity is between 1 and 100 and above the documented quota of 12 instances per high availability environment answers ServiceQuotaExceededException. An environment is Available as soon as it is created and is deleted at once; actualCapacity, loadBalancerArn and pendingMaintenance are never reported.",
+		"DeleteApplication and DeleteEnvironment do not model ResourceNotFoundException, so deleting a missing application or environment fails with ValidationException. A CreateEnvironment client token is remembered for one hour, as its documentation states, and a CreateApplication client token for 24 hours.",
 	},
-}
-
-// m2Definition applies the documented application definition union: inline
-// JSON content or an S3 location, never both, and content must be a JSON
-// object.
-func m2Definition(input map[string]any) error {
-	definition, ok := input["definition"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	content, hasContent := definition["content"].(string)
-	location, hasLocation := definition["s3Location"].(string)
-	if hasContent == hasLocation || hasLocation && location == "" {
-		return invalid("A definition holds exactly one of content or s3Location.")
-	}
-	if hasContent {
-		var object map[string]any
-		if err := json.NewDecoder(bytes.NewReader([]byte(content))).Decode(&object); err != nil || object == nil {
-			return invalid("The definition content must be a JSON object.")
-		}
-	}
-	return nil
-}
-
-// m2NewVersion rotates the application version on every update and refuses a
-// stale currentApplicationVersion.
-func m2NewVersion(document, supplied map[string]any) error {
-	current, _ := Number(supplied["currentApplicationVersion"])
-	latest, _ := Number(document["applicationVersion"])
-	if current != latest {
-		return Failure("ConflictException", "The current application version is not the latest version of the application.")
-	}
-	next := int64(latest) + 1
-	document["applicationVersion"] = next
-	document["latestVersion"] = map[string]any{"applicationVersion": next, "creationTime": document["updateTime"], "status": "Available"}
-	delete(document, "updateTime")
-	return nil
 }
 
 // migrationHub serves progress update streams and the migration tasks

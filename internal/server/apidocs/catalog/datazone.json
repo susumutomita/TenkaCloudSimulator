@@ -1,6 +1,471 @@
 {
  "components": {
   "schemas": {
+   "AcceptedAssetScope": {
+    "additionalProperties": false,
+    "properties": {
+     "assetId": {
+      "type": "string"
+     },
+     "filterIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "assetId",
+     "filterIds"
+    ],
+    "type": "object"
+   },
+   "AggregationListItem": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "displayValue": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute"
+    ],
+    "type": "object"
+   },
+   "AggregationOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "displayValue": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/AggregationOutputItem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AggregationOutputItem": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "displayValue": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssetInDataProductListingItem": {
+    "additionalProperties": false,
+    "properties": {
+     "entityId": {
+      "type": "string"
+     },
+     "entityRevision": {
+      "type": "string"
+     },
+     "entityType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssetListing": {
+    "additionalProperties": false,
+    "properties": {
+     "assetId": {
+      "type": "string"
+     },
+     "assetRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "assetType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "forms": {
+      "type": "string"
+     },
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "governedGlossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     },
+     "latestTimeSeriesDataPointForms": {
+      "items": {
+       "$ref": "#/components/schemas/TimeSeriesDataPointSummaryFormOutput"
+      },
+      "type": "array"
+     },
+     "owningProjectId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssetListingDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "listingId": {
+      "type": "string"
+     },
+     "listingStatus": {
+      "enum": [
+       "CREATING",
+       "ACTIVE",
+       "INACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "listingId",
+     "listingStatus"
+    ],
+    "type": "object"
+   },
+   "AssetListingItem": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalAttributes": {
+      "$ref": "#/components/schemas/AssetListingItemAdditionalAttributes"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "entityId": {
+      "type": "string"
+     },
+     "entityRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "entityType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "governedGlossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     },
+     "listingCreatedBy": {
+      "type": "string"
+     },
+     "listingId": {
+      "type": "string"
+     },
+     "listingRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "listingUpdatedBy": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "owningProjectId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssetListingItemAdditionalAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "forms": {
+      "type": "string"
+     },
+     "latestTimeSeriesDataPointForms": {
+      "items": {
+       "$ref": "#/components/schemas/TimeSeriesDataPointSummaryFormOutput"
+      },
+      "type": "array"
+     },
+     "matchRationale": {
+      "items": {
+       "$ref": "#/components/schemas/MatchRationaleItem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AssetPermission": {
+    "additionalProperties": false,
+    "properties": {
+     "assetId": {
+      "type": "string"
+     },
+     "permissions": {
+      "$ref": "#/components/schemas/Permissions"
+     }
+    },
+    "required": [
+     "assetId",
+     "permissions"
+    ],
+    "type": "object"
+   },
+   "AssetRevision": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "domainId": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "revision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssetScope": {
+    "additionalProperties": false,
+    "properties": {
+     "assetId": {
+      "type": "string"
+     },
+     "errorMessage": {
+      "type": "string"
+     },
+     "filterIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "status": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "assetId",
+     "filterIds",
+     "status"
+    ],
+    "type": "object"
+   },
+   "BusinessNameGenerationConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductListing": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "dataProductId": {
+      "type": "string"
+     },
+     "dataProductRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "forms": {
+      "type": "string"
+     },
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ListingSummary"
+      },
+      "type": "array"
+     },
+     "owningProjectId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductListingItem": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalAttributes": {
+      "$ref": "#/components/schemas/DataProductListingItemAdditionalAttributes"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "entityId": {
+      "type": "string"
+     },
+     "entityRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ListingSummaryItem"
+      },
+      "type": "array"
+     },
+     "listingCreatedBy": {
+      "type": "string"
+     },
+     "listingId": {
+      "type": "string"
+     },
+     "listingRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "listingUpdatedBy": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "owningProjectId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DataProductListingItemAdditionalAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "forms": {
+      "type": "string"
+     },
+     "matchRationale": {
+      "items": {
+       "$ref": "#/components/schemas/MatchRationaleItem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DetailedGlossaryTerm": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "shortDescription": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DomainSummary": {
     "additionalProperties": false,
     "properties": {
@@ -159,6 +624,299 @@
     ],
     "type": "object"
    },
+   "Filter": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute",
+     "value"
+    ],
+    "type": "object"
+   },
+   "FilterClause": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "and": {
+      "items": {
+       "$ref": "#/components/schemas/FilterClause"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "filter": {
+      "$ref": "#/components/schemas/Filter"
+     },
+     "or": {
+      "items": {
+       "$ref": "#/components/schemas/FilterClause"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "FormEntryInput": {
+    "additionalProperties": false,
+    "properties": {
+     "required": {
+      "type": "boolean"
+     },
+     "typeIdentifier": {
+      "maxLength": 385,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "typeIdentifier",
+     "typeRevision"
+    ],
+    "type": "object"
+   },
+   "FormEntryOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "required": {
+      "type": "boolean"
+     },
+     "typeName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "typeName",
+     "typeRevision"
+    ],
+    "type": "object"
+   },
+   "FormInput": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "maxLength": 300000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "formName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeIdentifier": {
+      "maxLength": 385,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "formName"
+    ],
+    "type": "object"
+   },
+   "FormOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "type": "string"
+     },
+     "formName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "formName"
+    ],
+    "type": "object"
+   },
+   "IamUserProfileDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "principalId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListingItem": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "assetListing": {
+      "$ref": "#/components/schemas/AssetListing"
+     },
+     "dataProductListing": {
+      "$ref": "#/components/schemas/DataProductListing"
+     }
+    },
+    "type": "object"
+   },
+   "ListingSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "listingId": {
+      "type": "string"
+     },
+     "listingRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListingSummaryItem": {
+    "additionalProperties": false,
+    "properties": {
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "listingId": {
+      "type": "string"
+     },
+     "listingRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MatchOffset": {
+    "additionalProperties": false,
+    "properties": {
+     "endOffset": {
+      "type": "integer"
+     },
+     "startOffset": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "MatchRationaleItem": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "textMatches": {
+      "items": {
+       "$ref": "#/components/schemas/TextMatchItem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "MetadataFormSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "formName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "typeName",
+     "typeRevision"
+    ],
+    "type": "object"
+   },
+   "Permissions": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "s3": {
+      "items": {
+       "enum": [
+        "READ",
+        "WRITE"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PredictionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "businessNameGeneration": {
+      "$ref": "#/components/schemas/BusinessNameGenerationConfiguration"
+     }
+    },
+    "type": "object"
+   },
    "ProjectDeletionError": {
     "additionalProperties": false,
     "properties": {
@@ -266,6 +1024,55 @@
     ],
     "type": "object"
    },
+   "SearchInItem": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute"
+    ],
+    "type": "object"
+   },
+   "SearchResultItem": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "assetListing": {
+      "$ref": "#/components/schemas/AssetListingItem"
+     },
+     "dataProductListing": {
+      "$ref": "#/components/schemas/DataProductListingItem"
+     }
+    },
+    "type": "object"
+   },
+   "SearchSort": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "order": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute"
+    ],
+    "type": "object"
+   },
    "SingleSignOn": {
     "additionalProperties": false,
     "properties": {
@@ -288,11 +1095,487 @@
      }
     },
     "type": "object"
+   },
+   "SsoUserProfileDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "firstName": {
+      "type": "string"
+     },
+     "lastName": {
+      "type": "string"
+     },
+     "username": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedAssetListing": {
+    "additionalProperties": false,
+    "properties": {
+     "assetScope": {
+      "$ref": "#/components/schemas/AssetScope"
+     },
+     "entityId": {
+      "type": "string"
+     },
+     "entityRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "entityType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "forms": {
+      "type": "string"
+     },
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "permissions": {
+      "$ref": "#/components/schemas/Permissions"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedGroupInput": {
+    "additionalProperties": false,
+    "properties": {
+     "identifier": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedListing": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "item": {
+      "$ref": "#/components/schemas/SubscribedListingItem"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ownerProjectId": {
+      "type": "string"
+     },
+     "ownerProjectName": {
+      "type": "string"
+     },
+     "revision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "description",
+     "id",
+     "item",
+     "name",
+     "ownerProjectId"
+    ],
+    "type": "object"
+   },
+   "SubscribedListingInput": {
+    "additionalProperties": false,
+    "properties": {
+     "identifier": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "identifier"
+    ],
+    "type": "object"
+   },
+   "SubscribedListingItem": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "assetListing": {
+      "$ref": "#/components/schemas/SubscribedAssetListing"
+     },
+     "productListing": {
+      "$ref": "#/components/schemas/SubscribedProductListing"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedPrincipal": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "group": {
+      "$ref": "#/components/schemas/SubscribedGroup"
+     },
+     "project": {
+      "$ref": "#/components/schemas/SubscribedProject"
+     },
+     "user": {
+      "$ref": "#/components/schemas/SubscribedUser"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedPrincipalInput": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "group": {
+      "$ref": "#/components/schemas/SubscribedGroupInput"
+     },
+     "project": {
+      "$ref": "#/components/schemas/SubscribedProjectInput"
+     },
+     "user": {
+      "$ref": "#/components/schemas/SubscribedUserInput"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedProductListing": {
+    "additionalProperties": false,
+    "properties": {
+     "assetListings": {
+      "items": {
+       "$ref": "#/components/schemas/AssetInDataProductListingItem"
+      },
+      "type": "array"
+     },
+     "description": {
+      "type": "string"
+     },
+     "entityId": {
+      "type": "string"
+     },
+     "entityRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "glossaryTerms": {
+      "items": {
+       "$ref": "#/components/schemas/DetailedGlossaryTerm"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedProject": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedProjectInput": {
+    "additionalProperties": false,
+    "properties": {
+     "identifier": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedUser": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "$ref": "#/components/schemas/UserProfileDetails"
+     },
+     "id": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscribedUserInput": {
+    "additionalProperties": false,
+    "properties": {
+     "identifier": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SubscriptionRequestSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "decisionComment": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "domainId": {
+      "type": "string"
+     },
+     "existingSubscriptionId": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "metadataFormsSummary": {
+      "items": {
+       "$ref": "#/components/schemas/MetadataFormSummary"
+      },
+      "type": "array"
+     },
+     "requestReason": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "reviewerId": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "PENDING",
+       "ACCEPTED",
+       "REJECTED"
+      ],
+      "type": "string"
+     },
+     "subscribedListings": {
+      "items": {
+       "$ref": "#/components/schemas/SubscribedListing"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "subscribedPrincipals": {
+      "items": {
+       "$ref": "#/components/schemas/SubscribedPrincipal"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "updatedBy": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "createdAt",
+     "createdBy",
+     "domainId",
+     "id",
+     "requestReason",
+     "status",
+     "subscribedListings",
+     "subscribedPrincipals",
+     "updatedAt"
+    ],
+    "type": "object"
+   },
+   "SubscriptionSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "domainId": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "retainPermissions": {
+      "type": "boolean"
+     },
+     "status": {
+      "enum": [
+       "APPROVED",
+       "REVOKED",
+       "CANCELLED"
+      ],
+      "type": "string"
+     },
+     "subscribedListing": {
+      "$ref": "#/components/schemas/SubscribedListing"
+     },
+     "subscribedPrincipal": {
+      "$ref": "#/components/schemas/SubscribedPrincipal"
+     },
+     "subscriptionRequestId": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "updatedBy": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "createdAt",
+     "createdBy",
+     "domainId",
+     "id",
+     "status",
+     "subscribedListing",
+     "subscribedPrincipal",
+     "updatedAt"
+    ],
+    "type": "object"
+   },
+   "TextMatchItem": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "matchOffsets": {
+      "items": {
+       "$ref": "#/components/schemas/MatchOffset"
+      },
+      "type": "array"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TimeSeriesDataPointSummaryFormOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "contentSummary": {
+      "maxLength": 20000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "formName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "timestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "typeIdentifier": {
+      "maxLength": 385,
+      "minLength": 1,
+      "type": "string"
+     },
+     "typeRevision": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "formName",
+     "timestamp",
+     "typeIdentifier"
+    ],
+    "type": "object"
+   },
+   "UserProfileDetails": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "iam": {
+      "$ref": "#/components/schemas/IamUserProfileDetails"
+     },
+     "sso": {
+      "$ref": "#/components/schemas/SsoUserProfileDetails"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon DataZone API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Domains and projects are stored records: no data portal, catalog, environment, data source, asset, subscription, connection or run exists, no portalUrl or rootDomainUnitId is returned, and every other official operation returns UnknownOperationException with HTTP 501. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once. Business glossaries and glossary terms are not implemented: a glossary names its owning project and a term its glossary, and the stored model cannot check either reference or keep it from dangling when the project is deleted. Domain units, project profiles, form types, asset types and environments are not implemented either. Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect, and a project is deleted whether or not skipDeletionCheck is sent. Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, createdBy is always simulator, and the project ARN used for authorization (domain/\u003cdomain id\u003e/project/\u003cproject id\u003e) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN.",
+  "description": "Bounded simulator subset of the official Amazon DataZone API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Domains, projects, custom asset types, assets with their revisions, asset listings, subscription requests and subscriptions are stored records. Implemented besides the domain, project and tag operations are CreateAssetType, GetAssetType, DeleteAssetType, CreateAsset, CreateAssetRevision, GetAsset, ListAssetRevisions, DeleteAsset, CreateListingChangeSet, GetListing, SearchListings, CreateSubscriptionRequest, GetSubscriptionRequestDetails, ListSubscriptionRequests, AcceptSubscriptionRequest, RejectSubscriptionRequest, DeleteSubscriptionRequest, ListSubscriptions, GetSubscription and RevokeSubscription. Every other official operation returns UnknownOperationException with HTTP 501, including form types, glossaries, data sources, environments, data products, subscription grants and targets, CancelSubscription and UpdateSubscriptionRequest. No data portal, data source, environment or connection exists, no portalUrl or rootDomainUnitId is returned, and an approved subscription grants nothing: no S3, Lake Formation, Redshift, Glue or IAM permission is created or changed. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once. A project has one member, its owner: the principal that called CreateProject, which createdBy reports. A project stored by the previous release says createdBy simulator and is owned by the team administrator, not by any participant. IAM comes first: each of the twenty operations above asks for datazone:\u003coperation\u003e on * (the service authorization reference lists no resource type and no dependent action for them) before the domain is read, so a denied caller learns nothing. Membership then decides: asset types, assets, revisions, publishing, accepting, rejecting and revoking belong to the owner of the owning (publishing) project; CreateSubscriptionRequest and DeleteSubscriptionRequest to the owner of the subscribing project; GetSubscriptionRequestDetails and GetSubscription to either; SearchListings and GetListing to the owner of any project of the domain. Anyone else gets AccessDeniedException (HTTP 403) once the record was found, so a caller IAM allows can tell an existing record (403) from a missing one (404). ListSubscriptionRequests and ListSubscriptions return only records of the caller's projects. Project members, roles, users, groups, IAM Identity Center and authorization policies are not implemented. Asset types take an empty formsInput (anything else is ValidationException), have names of letters, digits and underscores so that the name is a valid typeIdentifier, have revision 1 and are unique within the domain, as the API reference requires (ConflictException); AWS lists AssetCommonDetailsForm in formsOutput, the simulator returns an empty formsOutput. Managed types (amazon.datazone.*), form types, metadata forms, glossary terms, externalIdentifier and predictionConfiguration are refused with ValidationException, and an asset uses a type of its own project. CreateAssetRevision adds the next revision with the given name and description (an omitted description is empty, not copied), GetAsset reads the latest or a given revision and ListAssetRevisions lists revisions in ascending order. An asset type that an asset uses cannot be deleted (ConflictException). A project that owns asset types or assets, or is a party to a subscription request, cannot be deleted: DeleteProject declares no ConflictException and answers ValidationException, whether or not skipDeletionCheck is sent. CreateListingChangeSet publishes or unpublishes an asset (entityType ASSET; DATA_PRODUCT is refused) and completes inside the call, so a listing is ACTIVE or INACTIVE and never CREATING. An asset has one listing ID; publishing another asset revision, or publishing after an unpublish, adds a listing revision, and publishing the listed revision again changes nothing. entityRevision is refused on UNPUBLISH, unpublishing an asset that was never published is ResourceNotFoundException and unpublishing an inactive listing ConflictException. A listing name is at most 64 characters (ListingName in the model), so publishing an asset revision with a longer name is ValidationException. A new asset revision changes neither the listing nor the requests made for it until it is published. SearchListings returns the ACTIVE listings of the domain in publish order, matching searchText case-insensitively as a substring of the listed name or description, with no semantic search, ranking or quoting rules; filters, aggregations, searchIn, sort and additionalAttributes are refused with ValidationException, and totalMatchCount counts every match. GetListing reads the current or a given listing revision, ACTIVE or INACTIVE. CreateSubscriptionRequest takes one listing and one project; users, groups, assetScopes, assetPermissions and metadataForms are refused with ValidationException. The listing must be ACTIVE (ConflictException otherwise), the subscribing project must differ from the publishing project (ValidationException), and a project holds at most one pending request and one approved subscription per listing (ConflictException). A requester who owns both projects is approved at once, as the user guide describes for a member of both projects: the request is ACCEPTED and an APPROVED subscription is stored in the same transaction. Otherwise the request stays PENDING until the publishing project accepts or rejects it, once; accepting refuses (ConflictException) when the listing was unpublished or published again since the request, and assetScopes and assetPermissions are refused. Accepting stores one APPROVED subscription with its own ID. DeleteSubscriptionRequest removes a PENDING or REJECTED request of the caller's subscribing project and refuses an ACCEPTED one (ConflictException). RevokeSubscription moves an APPROVED subscription to REVOKED, refuses retainPermissions true because nothing was granted, and a revoked subscription is never approved again; CANCELLED never occurs because CancelSubscription is not implemented. ListSubscriptionRequests lists PENDING and ListSubscriptions APPROVED records unless status is given (both documented defaults), filtered by owningProjectId (the subscribing project), approverProjectId (the publishing project), subscribedListingId and subscriptionRequestIdentifier, ordered by sortBy (CREATED_AT unless given) and sortOrder (ASCENDING unless given; both defaults are the simulator's choice) with ties in creation order; owningUserId and owningGroupId are refused. DeleteAsset refuses (ConflictException) while the listing of the asset has an approved subscription or a pending request, because the user guide requires revoking subscriptions first; it then removes the asset, its revisions, its listing and the finished requests and subscriptions of that listing in one transaction. clientToken is honoured on CreateAsset, CreateAssetRevision, CreateListingChangeSet and CreateSubscriptionRequest per caller and domain for 24 hours (the simulator's choice): the same input returns the recorded result, and other input or a record deleted since is ConflictException. Simulator limits: 64 asset types and 256 assets per domain (ServiceQuotaExceededException; the documented quotas are 1,000 and 1,000,000), 32 revisions per asset (ConflictException, because CreateAssetRevision declares no quota error), 32 revisions per listing and 512 subscription requests of any status per domain (ServiceQuotaExceededException). A page holds up to maxResults (1 to 50, 50 when omitted, the simulator's choice); a nextToken is bound to the operation, Region, caller, domain and filters, and a sorted list continues at an offset, so records that change between pages can move. Times come from the engine clock in milliseconds and nothing runs in the background. Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect. Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, and the project ARN used for authorization of the project operations (domain/\u003cdomain id\u003e/project/\u003cproject id\u003e) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN. The domain and project operations keep the authorization of the previous release: IAM only, without a membership check, so any caller IAM allows can rename or delete a project another principal owns once it holds no DataZone records.",
   "title": "Amazon DataZone (simulator catalog)",
   "version": "2018-05-10"
  },
@@ -304,10 +1587,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -367,10 +1652,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -427,10 +1714,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -502,10 +1791,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -590,10 +1881,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -743,16 +2036,1506 @@
     ]
    }
   },
+  "/v2/domains/{domainIdentifier}/asset-types": {
+   "post": {
+    "operationId": "datazoneCreateAssetType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "formsInput": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/FormEntryInput"
+          },
+          "maxProperties": 10,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "owningProjectIdentifier": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "formsInput",
+         "name",
+         "owningProjectIdentifier"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "formsOutput": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/FormEntryOutput"
+           },
+           "maxProperties": 10,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "name": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "originDomainId": {
+           "type": "string"
+          },
+          "originProjectId": {
+           "type": "string"
+          },
+          "owningProjectId": {
+           "type": "string"
+          },
+          "revision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAssetType",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/asset-types/{identifier}": {
+   "delete": {
+    "operationId": "datazoneDeleteAssetType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 513,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAssetType",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   },
+   "get": {
+    "operationId": "datazoneGetAssetType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "maxLength": 513,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "revision",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "formsOutput": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/FormEntryOutput"
+           },
+           "maxProperties": 10,
+           "minProperties": 0,
+           "type": "object"
+          },
+          "name": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "originDomainId": {
+           "type": "string"
+          },
+          "originProjectId": {
+           "type": "string"
+          },
+          "owningProjectId": {
+           "type": "string"
+          },
+          "revision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAssetType",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/assets": {
+   "post": {
+    "operationId": "datazoneCreateAsset",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "externalIdentifier": {
+          "maxLength": 600,
+          "minLength": 1,
+          "type": "string"
+         },
+         "formsInput": {
+          "items": {
+           "$ref": "#/components/schemas/FormInput"
+          },
+          "maxItems": 10,
+          "minItems": 0,
+          "type": "array"
+         },
+         "glossaryTerms": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+         },
+         "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "owningProjectIdentifier": {
+          "type": "string"
+         },
+         "predictionConfiguration": {
+          "$ref": "#/components/schemas/PredictionConfiguration"
+         },
+         "typeIdentifier": {
+          "maxLength": 513,
+          "minLength": 1,
+          "type": "string"
+         },
+         "typeRevision": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "owningProjectIdentifier",
+         "typeIdentifier"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "externalIdentifier": {
+           "maxLength": 600,
+           "minLength": 1,
+           "type": "string"
+          },
+          "firstRevisionCreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "firstRevisionCreatedBy": {
+           "type": "string"
+          },
+          "formsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "glossaryTerms": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "minItems": 1,
+           "type": "array"
+          },
+          "governedGlossaryTerms": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "minItems": 0,
+           "type": "array"
+          },
+          "id": {
+           "type": "string"
+          },
+          "latestTimeSeriesDataPointFormsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/TimeSeriesDataPointSummaryFormOutput"
+           },
+           "type": "array"
+          },
+          "listing": {
+           "$ref": "#/components/schemas/AssetListingDetails"
+          },
+          "name": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "owningProjectId": {
+           "type": "string"
+          },
+          "predictionConfiguration": {
+           "$ref": "#/components/schemas/PredictionConfiguration"
+          },
+          "readOnlyFormsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "revision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "typeIdentifier": {
+           "maxLength": 513,
+           "minLength": 1,
+           "type": "string"
+          },
+          "typeRevision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAsset",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/assets/{identifier}": {
+   "delete": {
+    "operationId": "datazoneDeleteAsset",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAsset",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   },
+   "get": {
+    "operationId": "datazoneGetAsset",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "revision",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "externalIdentifier": {
+           "maxLength": 600,
+           "minLength": 1,
+           "type": "string"
+          },
+          "firstRevisionCreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "firstRevisionCreatedBy": {
+           "type": "string"
+          },
+          "formsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "glossaryTerms": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "minItems": 1,
+           "type": "array"
+          },
+          "governedGlossaryTerms": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "minItems": 0,
+           "type": "array"
+          },
+          "id": {
+           "type": "string"
+          },
+          "latestTimeSeriesDataPointFormsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/TimeSeriesDataPointSummaryFormOutput"
+           },
+           "type": "array"
+          },
+          "listing": {
+           "$ref": "#/components/schemas/AssetListingDetails"
+          },
+          "name": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "owningProjectId": {
+           "type": "string"
+          },
+          "readOnlyFormsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "revision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "typeIdentifier": {
+           "maxLength": 513,
+           "minLength": 1,
+           "type": "string"
+          },
+          "typeRevision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAsset",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/assets/{identifier}/revisions": {
+   "get": {
+    "operationId": "datazoneListAssetRevisions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 8192,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/AssetRevision"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 8192,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAssetRevisions",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   },
+   "post": {
+    "operationId": "datazoneCreateAssetRevision",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "formsInput": {
+          "items": {
+           "$ref": "#/components/schemas/FormInput"
+          },
+          "maxItems": 10,
+          "minItems": 0,
+          "type": "array"
+         },
+         "glossaryTerms": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+         },
+         "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "predictionConfiguration": {
+          "$ref": "#/components/schemas/PredictionConfiguration"
+         },
+         "typeRevision": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "externalIdentifier": {
+           "maxLength": 600,
+           "minLength": 1,
+           "type": "string"
+          },
+          "firstRevisionCreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "firstRevisionCreatedBy": {
+           "type": "string"
+          },
+          "formsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "glossaryTerms": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "minItems": 1,
+           "type": "array"
+          },
+          "governedGlossaryTerms": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "minItems": 0,
+           "type": "array"
+          },
+          "id": {
+           "type": "string"
+          },
+          "latestTimeSeriesDataPointFormsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/TimeSeriesDataPointSummaryFormOutput"
+           },
+           "type": "array"
+          },
+          "listing": {
+           "$ref": "#/components/schemas/AssetListingDetails"
+          },
+          "name": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "owningProjectId": {
+           "type": "string"
+          },
+          "predictionConfiguration": {
+           "$ref": "#/components/schemas/PredictionConfiguration"
+          },
+          "readOnlyFormsOutput": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "revision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "typeIdentifier": {
+           "maxLength": 513,
+           "minLength": 1,
+           "type": "string"
+          },
+          "typeRevision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAssetRevision",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/listings/change-set": {
+   "post": {
+    "operationId": "datazoneCreateListingChangeSet",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "enum": [
+           "PUBLISH",
+           "UNPUBLISH"
+          ],
+          "type": "string"
+         },
+         "clientToken": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "entityIdentifier": {
+          "type": "string"
+         },
+         "entityRevision": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "entityType": {
+          "enum": [
+           "ASSET",
+           "DATA_PRODUCT"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "action",
+         "entityIdentifier",
+         "entityType"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "listingId": {
+           "type": "string"
+          },
+          "listingRevision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "ACTIVE",
+            "INACTIVE"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateListingChangeSet",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/listings/search": {
+   "post": {
+    "operationId": "datazoneSearchListings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "additionalAttributes": {
+          "items": {
+           "enum": [
+            "FORMS",
+            "TIME_SERIES_DATA_POINT_FORMS",
+            "TEXT_MATCH_RATIONALE"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "aggregations": {
+          "items": {
+           "$ref": "#/components/schemas/AggregationListItem"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "filters": {
+          "$ref": "#/components/schemas/FilterClause"
+         },
+         "maxResults": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 8192,
+          "minLength": 1,
+          "type": "string"
+         },
+         "searchIn": {
+          "items": {
+           "$ref": "#/components/schemas/SearchInItem"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "searchText": {
+          "maxLength": 512,
+          "minLength": 0,
+          "type": "string"
+         },
+         "sort": {
+          "$ref": "#/components/schemas/SearchSort"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "aggregates": {
+           "items": {
+            "$ref": "#/components/schemas/AggregationOutput"
+           },
+           "type": "array"
+          },
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/SearchResultItem"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 8192,
+           "minLength": 1,
+           "type": "string"
+          },
+          "totalMatchCount": {
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "SearchListings",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/listings/{identifier}": {
+   "get": {
+    "operationId": "datazoneGetListing",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "listingRevision",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "item": {
+           "$ref": "#/components/schemas/ListingItem"
+          },
+          "listingRevision": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "name": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATING",
+            "ACTIVE",
+            "INACTIVE"
+           ],
+           "type": "string"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetListing",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
   "/v2/domains/{domainIdentifier}/projects": {
    "get": {
     "operationId": "datazoneListProjects",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -853,10 +3636,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -1046,10 +3831,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -1112,10 +3899,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -1255,10 +4044,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -1450,16 +4241,1256 @@
     ]
    }
   },
+  "/v2/domains/{domainIdentifier}/subscription-requests": {
+   "get": {
+    "operationId": "datazoneListSubscriptionRequests",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "approverProjectId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 8192,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owningGroupId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owningProjectId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owningUserId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sortBy",
+      "schema": {
+       "enum": [
+        "CREATED_AT",
+        "UPDATED_AT"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sortOrder",
+      "schema": {
+       "enum": [
+        "ASCENDING",
+        "DESCENDING"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "PENDING",
+        "ACCEPTED",
+        "REJECTED"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "subscribedListingId",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/SubscriptionRequestSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 8192,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSubscriptionRequests",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   },
+   "post": {
+    "operationId": "datazoneCreateSubscriptionRequest",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "assetPermissions": {
+          "items": {
+           "$ref": "#/components/schemas/AssetPermission"
+          },
+          "type": "array"
+         },
+         "assetScopes": {
+          "items": {
+           "$ref": "#/components/schemas/AcceptedAssetScope"
+          },
+          "type": "array"
+         },
+         "clientToken": {
+          "type": "string"
+         },
+         "metadataForms": {
+          "items": {
+           "$ref": "#/components/schemas/FormInput"
+          },
+          "type": "array"
+         },
+         "requestReason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+         },
+         "subscribedListings": {
+          "items": {
+           "$ref": "#/components/schemas/SubscribedListingInput"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "type": "array"
+         },
+         "subscribedPrincipals": {
+          "items": {
+           "$ref": "#/components/schemas/SubscribedPrincipalInput"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "requestReason",
+         "subscribedListings",
+         "subscribedPrincipals"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "decisionComment": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "existingSubscriptionId": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "metadataForms": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "type": "array"
+          },
+          "requestReason": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "reviewerId": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "PENDING",
+            "ACCEPTED",
+            "REJECTED"
+           ],
+           "type": "string"
+          },
+          "subscribedListings": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedListing"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "subscribedPrincipals": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedPrincipal"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSubscriptionRequest",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/subscription-requests/{identifier}": {
+   "delete": {
+    "operationId": "datazoneDeleteSubscriptionRequest",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSubscriptionRequest",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   },
+   "get": {
+    "operationId": "datazoneGetSubscriptionRequestDetails",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "decisionComment": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "existingSubscriptionId": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "metadataForms": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "type": "array"
+          },
+          "requestReason": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "reviewerId": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "PENDING",
+            "ACCEPTED",
+            "REJECTED"
+           ],
+           "type": "string"
+          },
+          "subscribedListings": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedListing"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "subscribedPrincipals": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedPrincipal"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSubscriptionRequestDetails",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/subscription-requests/{identifier}/accept": {
+   "put": {
+    "operationId": "datazoneAcceptSubscriptionRequest",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "assetPermissions": {
+          "items": {
+           "$ref": "#/components/schemas/AssetPermission"
+          },
+          "type": "array"
+         },
+         "assetScopes": {
+          "items": {
+           "$ref": "#/components/schemas/AcceptedAssetScope"
+          },
+          "type": "array"
+         },
+         "decisionComment": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "decisionComment": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "existingSubscriptionId": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "metadataForms": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "type": "array"
+          },
+          "requestReason": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "reviewerId": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "PENDING",
+            "ACCEPTED",
+            "REJECTED"
+           ],
+           "type": "string"
+          },
+          "subscribedListings": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedListing"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "subscribedPrincipals": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedPrincipal"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AcceptSubscriptionRequest",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/subscription-requests/{identifier}/reject": {
+   "put": {
+    "operationId": "datazoneRejectSubscriptionRequest",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "decisionComment": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "decisionComment": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "existingSubscriptionId": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "metadataForms": {
+           "items": {
+            "$ref": "#/components/schemas/FormOutput"
+           },
+           "type": "array"
+          },
+          "requestReason": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "reviewerId": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "PENDING",
+            "ACCEPTED",
+            "REJECTED"
+           ],
+           "type": "string"
+          },
+          "subscribedListings": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedListing"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "subscribedPrincipals": {
+           "items": {
+            "$ref": "#/components/schemas/SubscribedPrincipal"
+           },
+           "maxItems": 1,
+           "minItems": 1,
+           "type": "array"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RejectSubscriptionRequest",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/subscriptions": {
+   "get": {
+    "operationId": "datazoneListSubscriptions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "approverProjectId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 8192,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owningGroupId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owningProjectId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owningUserId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sortBy",
+      "schema": {
+       "enum": [
+        "CREATED_AT",
+        "UPDATED_AT"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sortOrder",
+      "schema": {
+       "enum": [
+        "ASCENDING",
+        "DESCENDING"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "APPROVED",
+        "REVOKED",
+        "CANCELLED"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "subscribedListingId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "subscriptionRequestIdentifier",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/SubscriptionSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 8192,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSubscriptions",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/subscriptions/{identifier}": {
+   "get": {
+    "operationId": "datazoneGetSubscription",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "retainPermissions": {
+           "type": "boolean"
+          },
+          "status": {
+           "enum": [
+            "APPROVED",
+            "REVOKED",
+            "CANCELLED"
+           ],
+           "type": "string"
+          },
+          "subscribedListing": {
+           "$ref": "#/components/schemas/SubscribedListing"
+          },
+          "subscribedPrincipal": {
+           "$ref": "#/components/schemas/SubscribedPrincipal"
+          },
+          "subscriptionRequestId": {
+           "type": "string"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSubscription",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
+  "/v2/domains/{domainIdentifier}/subscriptions/{identifier}/revoke": {
+   "put": {
+    "operationId": "datazoneRevokeSubscription",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "datazone",
+       "enum": [
+        "datazone"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "domainIdentifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "retainPermissions": {
+          "type": "boolean"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "domainId": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "retainPermissions": {
+           "type": "boolean"
+          },
+          "status": {
+           "enum": [
+            "APPROVED",
+            "REVOKED",
+            "CANCELLED"
+           ],
+           "type": "string"
+          },
+          "subscribedListing": {
+           "$ref": "#/components/schemas/SubscribedListing"
+          },
+          "subscribedPrincipal": {
+           "$ref": "#/components/schemas/SubscribedPrincipal"
+          },
+          "subscriptionRequestId": {
+           "type": "string"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RevokeSubscription",
+    "tags": [
+     "Amazon DataZone"
+    ]
+   }
+  },
   "/v2/domains/{identifier}": {
    "delete": {
     "operationId": "datazoneDeleteDomain",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -1533,10 +5564,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -1659,10 +5692,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "datazone",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "datazone",
        "enum": [
         "datazone"
        ],
@@ -1779,7 +5814,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon DataZone API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Domains and projects are stored records: no data portal, catalog, environment, data source, asset, subscription, connection or run exists, no portalUrl or rootDomainUnitId is returned, and every other official operation returns UnknownOperationException with HTTP 501. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once. Business glossaries and glossary terms are not implemented: a glossary names its owning project and a term its glossary, and the stored model cannot check either reference or keep it from dangling when the project is deleted. Domain units, project profiles, form types, asset types and environments are not implemented either. Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect, and a project is deleted whether or not skipDeletionCheck is sent. Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, createdBy is always simulator, and the project ARN used for authorization (domain/\u003cdomain id\u003e/project/\u003cproject id\u003e) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN.",
+   "description": "Bounded simulator subset of the official Amazon DataZone API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Domains, projects, custom asset types, assets with their revisions, asset listings, subscription requests and subscriptions are stored records. Implemented besides the domain, project and tag operations are CreateAssetType, GetAssetType, DeleteAssetType, CreateAsset, CreateAssetRevision, GetAsset, ListAssetRevisions, DeleteAsset, CreateListingChangeSet, GetListing, SearchListings, CreateSubscriptionRequest, GetSubscriptionRequestDetails, ListSubscriptionRequests, AcceptSubscriptionRequest, RejectSubscriptionRequest, DeleteSubscriptionRequest, ListSubscriptions, GetSubscription and RevokeSubscription. Every other official operation returns UnknownOperationException with HTTP 501, including form types, glossaries, data sources, environments, data products, subscription grants and targets, CancelSubscription and UpdateSubscriptionRequest. No data portal, data source, environment or connection exists, no portalUrl or rootDomainUnitId is returned, and an approved subscription grants nothing: no S3, Lake Formation, Redshift, Glue or IAM permission is created or changed. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once. A project has one member, its owner: the principal that called CreateProject, which createdBy reports. A project stored by the previous release says createdBy simulator and is owned by the team administrator, not by any participant. IAM comes first: each of the twenty operations above asks for datazone:\u003coperation\u003e on * (the service authorization reference lists no resource type and no dependent action for them) before the domain is read, so a denied caller learns nothing. Membership then decides: asset types, assets, revisions, publishing, accepting, rejecting and revoking belong to the owner of the owning (publishing) project; CreateSubscriptionRequest and DeleteSubscriptionRequest to the owner of the subscribing project; GetSubscriptionRequestDetails and GetSubscription to either; SearchListings and GetListing to the owner of any project of the domain. Anyone else gets AccessDeniedException (HTTP 403) once the record was found, so a caller IAM allows can tell an existing record (403) from a missing one (404). ListSubscriptionRequests and ListSubscriptions return only records of the caller's projects. Project members, roles, users, groups, IAM Identity Center and authorization policies are not implemented. Asset types take an empty formsInput (anything else is ValidationException), have names of letters, digits and underscores so that the name is a valid typeIdentifier, have revision 1 and are unique within the domain, as the API reference requires (ConflictException); AWS lists AssetCommonDetailsForm in formsOutput, the simulator returns an empty formsOutput. Managed types (amazon.datazone.*), form types, metadata forms, glossary terms, externalIdentifier and predictionConfiguration are refused with ValidationException, and an asset uses a type of its own project. CreateAssetRevision adds the next revision with the given name and description (an omitted description is empty, not copied), GetAsset reads the latest or a given revision and ListAssetRevisions lists revisions in ascending order. An asset type that an asset uses cannot be deleted (ConflictException). A project that owns asset types or assets, or is a party to a subscription request, cannot be deleted: DeleteProject declares no ConflictException and answers ValidationException, whether or not skipDeletionCheck is sent. CreateListingChangeSet publishes or unpublishes an asset (entityType ASSET; DATA_PRODUCT is refused) and completes inside the call, so a listing is ACTIVE or INACTIVE and never CREATING. An asset has one listing ID; publishing another asset revision, or publishing after an unpublish, adds a listing revision, and publishing the listed revision again changes nothing. entityRevision is refused on UNPUBLISH, unpublishing an asset that was never published is ResourceNotFoundException and unpublishing an inactive listing ConflictException. A listing name is at most 64 characters (ListingName in the model), so publishing an asset revision with a longer name is ValidationException. A new asset revision changes neither the listing nor the requests made for it until it is published. SearchListings returns the ACTIVE listings of the domain in publish order, matching searchText case-insensitively as a substring of the listed name or description, with no semantic search, ranking or quoting rules; filters, aggregations, searchIn, sort and additionalAttributes are refused with ValidationException, and totalMatchCount counts every match. GetListing reads the current or a given listing revision, ACTIVE or INACTIVE. CreateSubscriptionRequest takes one listing and one project; users, groups, assetScopes, assetPermissions and metadataForms are refused with ValidationException. The listing must be ACTIVE (ConflictException otherwise), the subscribing project must differ from the publishing project (ValidationException), and a project holds at most one pending request and one approved subscription per listing (ConflictException). A requester who owns both projects is approved at once, as the user guide describes for a member of both projects: the request is ACCEPTED and an APPROVED subscription is stored in the same transaction. Otherwise the request stays PENDING until the publishing project accepts or rejects it, once; accepting refuses (ConflictException) when the listing was unpublished or published again since the request, and assetScopes and assetPermissions are refused. Accepting stores one APPROVED subscription with its own ID. DeleteSubscriptionRequest removes a PENDING or REJECTED request of the caller's subscribing project and refuses an ACCEPTED one (ConflictException). RevokeSubscription moves an APPROVED subscription to REVOKED, refuses retainPermissions true because nothing was granted, and a revoked subscription is never approved again; CANCELLED never occurs because CancelSubscription is not implemented. ListSubscriptionRequests lists PENDING and ListSubscriptions APPROVED records unless status is given (both documented defaults), filtered by owningProjectId (the subscribing project), approverProjectId (the publishing project), subscribedListingId and subscriptionRequestIdentifier, ordered by sortBy (CREATED_AT unless given) and sortOrder (ASCENDING unless given; both defaults are the simulator's choice) with ties in creation order; owningUserId and owningGroupId are refused. DeleteAsset refuses (ConflictException) while the listing of the asset has an approved subscription or a pending request, because the user guide requires revoking subscriptions first; it then removes the asset, its revisions, its listing and the finished requests and subscriptions of that listing in one transaction. clientToken is honoured on CreateAsset, CreateAssetRevision, CreateListingChangeSet and CreateSubscriptionRequest per caller and domain for 24 hours (the simulator's choice): the same input returns the recorded result, and other input or a record deleted since is ConflictException. Simulator limits: 64 asset types and 256 assets per domain (ServiceQuotaExceededException; the documented quotas are 1,000 and 1,000,000), 32 revisions per asset (ConflictException, because CreateAssetRevision declares no quota error), 32 revisions per listing and 512 subscription requests of any status per domain (ServiceQuotaExceededException). A page holds up to maxResults (1 to 50, 50 when omitted, the simulator's choice); a nextToken is bound to the operation, Region, caller, domain and filters, and a sorted list continues at an offset, so records that change between pages can move. Times come from the engine clock in milliseconds and nothing runs in the background. Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect. Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, and the project ARN used for authorization of the project operations (domain/\u003cdomain id\u003e/project/\u003cproject id\u003e) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN. The domain and project operations keep the authorization of the previous release: IAM only, without a membership check, so any caller IAM allows can rename or delete a project another principal owns once it holds no DataZone records.",
    "name": "Amazon DataZone"
   }
  ],

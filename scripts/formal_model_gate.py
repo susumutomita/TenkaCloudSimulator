@@ -11227,6 +11227,43 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'test/e2e/grafana_workspace.py',
 }
 
+# Amazon Bedrock AgentCore Runtime: versions, DEFAULT and pinned endpoints, workload identity and refused requests.
+BASE_MODELS.add('AgentCoreRuntimeLifecycle')
+BASE_INVARIANTS['AgentCoreRuntimeLifecycle'] = {
+    'TypeOK',
+    'DefaultFollowsLatest',
+    'EndpointsOnStoredVersions',
+    'IdentityWithRuntime',
+    'NoOrphans',
+    'VersionQuota',
+    'RefusedFrame',
+    'LiveIsSettledTarget',
+}
+REQUIRED_MUTANTS['AgentCoreRuntimeLifecycle'] = {
+    'UpdateKeepsDefault',
+    'PinUnstoredVersion',
+    'DeleteKeepsIdentity',
+    'DeleteKeepsVersions',
+    'IgnoreVersionQuota',
+    'ChangeWithoutAuthorization',
+    'SettleWithoutServingTarget',
+}
+REQUIRED_SOURCE_SCOPES['AgentCoreRuntimeLifecycle'] = {
+    'internal/aws/catalog/agentcore_runtime.go',
+    'internal/aws/catalog/agentcore_tags.go',
+    'internal/aws/catalog/agentcore_test.go',
+    'internal/aws/catalog/agentcore_boundaries_test.go',
+    'internal/aws/catalog/agentcore_lifecycle_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/bedrock-agentcore-control.json',
+    'test/e2e/catalog_fixtures/bedrock-agentcore-control.json',
+    'test/e2e/agentcore_runtimes.py',
+    'formal/AgentCoreRuntimeLifecycle.tla',
+    'formal/AgentCoreRuntimeLifecycle.cfg',
+}
+
 BASE_MODELS.add('MacieClassificationJob')
 BASE_INVARIANTS['MacieClassificationJob'] = {
     'TypeOK',
@@ -14688,6 +14725,403 @@ REQUIRED_SOURCE_SCOPES['WorkspacesInstancesLifecycle'] = {
     'tools/console/src/workspaces-instances.jsx',
     'tools/console/src/workspaces-instances.mjs',
     'tools/console/test/workspaces-instances.test.mjs',
+}
+
+
+# IVS channels and stream keys: one key per channel, reference guard, refusal frame, authorized key deletion, never live.
+BASE_MODELS.add('IVSChannelStreamKeys')
+BASE_INVARIANTS['IVSChannelStreamKeys'] = {
+    'TypeOK',
+    'KeysBelongToChannels',
+    'OneKeyPerChannel',
+    'ReferencedRecordingExists',
+    'RefusalChangesNothing',
+    'OnlyAuthorizedKeysDeleted',
+    'NeverLive',
+}
+REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
+    'KeyForUnknownChannel',
+    'KeepKeysOfDeletedChannel',
+    'IgnoreKeyQuota',
+    'DeleteReferencedRecording',
+    'NameMissingRecording',
+    'CreateChannelDespiteDeny',
+    'CreateKeyDespiteDeny',
+    'DeleteReplacedKey',
+    'ReportLiveStream',
+}
+REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
+    'internal/aws/catalog/ivs_channels.go',
+    'internal/aws/catalog/ivs_channels_test.go',
+    'internal/aws/catalog/ivs_channels_faults_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ivs.json',
+    'test/e2e/catalog_fixtures/ivs.json',
+    'test/e2e/ivs_channels.py',
+    'tools/console/src/ivs-channels.jsx',
+    'tools/console/src/ivs-channels.mjs',
+    'tools/console/test/ivs-channels.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+
+# AWS Elemental MediaLive pull inputs, channel input attachments and schedules.
+BASE_MODELS.add('MediaLiveSchedule')
+BASE_INVARIANTS['MediaLiveSchedule'] = {
+    'TypeOK',
+    'AuthorizationGate',
+    'RefusalFrame',
+    'SingleAttachment',
+    'AttachmentsLocal',
+    'ClassPairing',
+    'FollowClosed',
+    'SwitchTargetsAttached',
+    'ScheduleWithChannel',
+    'ActionBound',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['MediaLiveSchedule'] = {
+    'IgnoreDenial',
+    'CommitRefusedRequest',
+    'AttachToTwoChannels',
+    'AttachAcrossRegions',
+    'PairAnyClass',
+    'DowngradeAttachedInput',
+    'DeleteFollowedAction',
+    'FollowMissingAction',
+    'SwitchToMissingAttachment',
+    'DropSwitchedAttachment',
+    'KeepScheduleOnChannelDelete',
+    'IgnoreActionLimit',
+    'DeleteForeignInput',
+    'UndocumentedChannelState',
+}
+REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
+    'internal/aws/catalog/medialive_inputs.go',
+    'internal/aws/catalog/medialive_schedule.go',
+    'internal/aws/catalog/medialive_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/medialive.json',
+    'test/e2e/catalog_fixtures/medialive.json',
+    'test/e2e/medialive_schedule.py',
+    'tools/console/src/medialive-schedule.jsx',
+    'tools/console/src/medialive-schedule.mjs',
+    'tools/console/test/medialive-schedule.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'formal/MediaLiveSchedule.tla',
+    'formal/MediaLiveSchedule.cfg',
+}
+BASE_MODELS.add('HealthImagingImports')
+BASE_INVARIANTS['HealthImagingImports'] = {
+    'TypeOK',
+    'DeletedDatastoreEmpty',
+    'ImageSetsNeedActive',
+    'ImageSetLimit',
+    'LiveHasVersions',
+    'FailedImportLeavesNothing',
+    'ResultsOnlyFromCompleted',
+    'TokenOneJob',
+    'OptimisticVersions',
+    'ProtectedNeedsForce',
+    'NonPrimaryImportedOnce',
+    'RevertCopiesTarget',
+}
+REQUIRED_MUTANTS['HealthImagingImports'] = {
+    'ImportIntoCreatingDatastore',
+    'IgnoreClientToken',
+    'KeepFailedImport',
+    'FailedJobWritesResults',
+    'ExceedImageSetLimit',
+    'AppendToNonPrimary',
+    'AcceptStaleVersion',
+    'EditProtectedWithoutForce',
+    'RevertCopiesLatest',
+    'DeleteImageSetKeepsVersions',
+    'DeleteNonEmptyDatastore',
+}
+REQUIRED_SOURCE_SCOPES['HealthImagingImports'] = {
+    'internal/aws/catalog/medicalimaging.go',
+    'internal/aws/catalog/medicalimaging_imagesets.go',
+    'internal/aws/catalog/medicalimaging_dicom.go',
+    'internal/aws/catalog/medicalimaging_dicom_test.go',
+    'internal/aws/catalog/medicalimaging_test.go',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/catalog/models/medical-imaging.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/medicalimaging_s3.go',
+    'internal/aws/medicalimaging_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/medical-imaging.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/healthimaging_import.py',
+    'tools/console/src/medicalimaging-imagesets.jsx',
+    'tools/console/src/medicalimaging-imagesets.mjs',
+    'tools/console/test/medicalimaging-imagesets.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/HealthImagingImports.tla',
+    'formal/HealthImagingImports.cfg',
+}
+
+
+# HealthOmics reference imports: stores, import jobs, references, quotas and deletion.
+BASE_MODELS.add('OmicsReferenceImport')
+BASE_INVARIANTS['OmicsReferenceImport'] = {
+    'TypeOK',
+    'StoreQuota',
+    'ReferenceQuota',
+    'ReferencesInLiveStore',
+    'BytesMatchReferences',
+    'OnlyGoodFilesStored',
+    'JobsInLiveStore',
+    'JobStatusTruth',
+}
+REQUIRED_MUTANTS['OmicsReferenceImport'] = {
+    'CreateSecondStore',
+    'IgnoreReferenceQuota',
+    'DeleteStoreWithReferences',
+    'ImportIntoMissingStore',
+    'DeleteReferenceKeepsBytes',
+    'StoreBadFile',
+    'DeleteStoreKeepsJobs',
+    'ReportCompletedAlways',
+}
+REQUIRED_SOURCE_SCOPES['OmicsReferenceImport'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/omics.json',
+    'internal/aws/catalog/omics_references.go',
+    'internal/aws/catalog/omics_references_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/omics_bridge.go',
+    'internal/aws/omics_bridge_test.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/omics.json',
+    'test/e2e/omics_references.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/omics-references.jsx',
+    'tools/console/src/omics-references.mjs',
+    'tools/console/test/omics-references.test.mjs',
+}
+
+BASE_MODELS.add('M2ApplicationVersions')
+BASE_INVARIANTS['M2ApplicationVersions'] = {
+    'TypeOK',
+    'RegionIsolation',
+    'WithinQuota',
+    'VersionsKept',
+    'DefinitionsImmutable',
+    'UpdateStoresDefinition',
+    'UniqueEnvNames',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['M2ApplicationVersions'] = {
+    'CreateAppStoresUntyped',
+    'CreateAppInEveryRegion',
+    'CreateAppPastQuota',
+    'DeleteKeepsVersions',
+    'UpdateRewritesFirstVersion',
+    'KeepStoresFixedDefinition',
+    'EnvNameUniqueInRegionOnly',
+    'CreateAppIgnoresDeny',
+    'UpdateIgnoresStale',
+    'UpdateIgnoresDeny',
+    'EnvIgnoresNetwork',
+    'DeleteEnvIgnoresDeny',
+}
+REQUIRED_SOURCE_SCOPES['M2ApplicationVersions'] = {
+    'internal/aws/catalog/m2_versions.go',
+    'internal/aws/catalog/m2_test.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/m2.json',
+    'internal/aws/m2_references.go',
+    'internal/aws/m2_references_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/m2.json',
+    'test/e2e/m2_environments.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'formal/M2ApplicationVersions.tla',
+    'formal/M2ApplicationVersions.cfg',
+    'tools/console/src/m2-versions.jsx',
+    'tools/console/src/m2-versions.mjs',
+    'tools/console/test/m2-versions.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+# AWS IoT SiteWise asset models, assets, associations and ingestion: deletion guards, hierarchy, timestamp window, ACTIVE rules, atomic refusal and Region isolation.
+BASE_MODELS.add('SiteWiseAssets')
+BASE_INVARIANTS['SiteWiseAssets'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'AssetModelExists',
+    'HierarchyChildExists',
+    'AssociationValid',
+    'Acyclic',
+    'ValuesOfLiveAssets',
+    'TimestampWindow',
+    'ActiveOnly',
+    'RegionFrame',
+}
+REQUIRED_MUTANTS['SiteWiseAssets'] = {
+    'CorruptAssetModel',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'DeleteModelWithAssets',
+    'DeleteReferencedModel',
+    'CreateModelWithoutChild',
+    'AssociateWrongModel',
+    'DeleteLinkedAsset',
+    'AllowCycle',
+    'KeepValuesOfDeletedAsset',
+    'IgnoreTimestampWindow',
+    'CreateFromCreatingModel',
+    'IngestIntoCreatingAsset',
+    'CreateModelInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['SiteWiseAssets'] = {
+    'formal/SiteWiseAssets.cfg',
+    'formal/SiteWiseAssets.tla',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/iotsitewise.json',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/sitewise.go',
+    'internal/aws/catalog/sitewise_faults_test.go',
+    'internal/aws/catalog/sitewise_test.go',
+    'internal/aws/catalog/sitewise_values.go',
+    'internal/aws/catalog/store.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/iotsitewise.json',
+    'test/e2e/iot_sitewise_workflow.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/sitewise-assets.jsx',
+    'tools/console/src/sitewise-assets.mjs',
+    'tools/console/test/sitewise-assets.test.mjs',
+}
+
+BASE_MODELS.add('DataZoneSubscriptions')
+BASE_INVARIANTS['DataZoneSubscriptions'] = {
+    'TypeOK',
+    'AcceptedHasSubscription',
+    'DecidedByPublisher',
+    'RevokedByPublisher',
+    'FreshAcceptance',
+    'NoSelfSubscription',
+    'RequesterOwnsSubscriber',
+    'OnePendingPerProject',
+    'OneApprovedPerProject',
+    'RevokeBeforeDelete',
+    'NoOrphans',
+    'AuthorizedChange',
+}
+REQUIRED_MUTANTS['DataZoneSubscriptions'] = {
+    'AcceptByAnyMember',
+    'RejectByAnyMember',
+    'AcceptStaleListing',
+    'AcceptWithoutSubscription',
+    'AllowSelfSubscription',
+    'RequestForForeignProject',
+    'DuplicatePendingRequest',
+    'RequestBesideApproved',
+    'AutoApproveAnyRequester',
+    'WithdrawAccepted',
+    'RevokeByAnyMember',
+    'DeleteWithLiveSubscription',
+    'DeleteKeepsRequests',
+    'IgnoreDecision',
+}
+REQUIRED_SOURCE_SCOPES['DataZoneSubscriptions'] = {
+    'internal/aws/catalog/openapi.go',
+    'test/e2e/aws_catalog_fixtures.py',
+    'formal/DataZoneSubscriptions.cfg',
+    'formal/DataZoneSubscriptions.tla',
+    'internal/aws/catalog/datazone.go',
+    'internal/aws/catalog/datazone_asset.go',
+    'internal/aws/catalog/datazone_listing.go',
+    'internal/aws/catalog/datazone_rules_test.go',
+    'internal/aws/catalog/datazone_subscription.go',
+    'internal/aws/catalog/datazone_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/datazone.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/datazone.json',
+    'test/e2e/datazone_subscriptions.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/datazone-catalog.jsx',
+    'tools/console/src/datazone-catalog.mjs',
+    'tools/console/test/datazone-catalog.test.mjs',
+}
+
+BASE_MODELS.add('ChatbotNotificationSink')
+BASE_INVARIANTS['ChatbotNotificationSink'] = {
+    'TypeOK',
+    'DeliveredHasMessage',
+    'ExactFanout',
+    'NoFailedRecord',
+    'OnlyLiveConfigs',
+}
+REQUIRED_MUTANTS['ChatbotNotificationSink'] = {
+    'FanoutIgnoresTopic',
+    'DeliveryWithoutMessage',
+    'FailedPublishStoresMessage',
+    'KeepDeliveriesOnDelete',
+}
+REQUIRED_SOURCE_SCOPES['ChatbotNotificationSink'] = {
+    'internal/aws/catalog/chatbot_sink.go',
+    'internal/aws/catalog/chatbot_sink_test.go',
+    'internal/aws/sns_store.go',
+    'internal/aws/sns_chatbot_test.go',
+    'internal/server/chatbot_sink.go',
+    'internal/server/chatbot_sink_test.go',
+    'formal/ChatbotNotificationSink.tla',
+    'formal/ChatbotNotificationSink.cfg',
+    'test/e2e/chatbot_sink.py',
 }
 
 
