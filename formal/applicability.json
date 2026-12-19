@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "c675d6f82d3f333952bf9500a2b565236a542f79",
+  "base_sha": "274a437114de73fb4debb392e27a7370270be591",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "83bc1d0944a969da892b5faed0227aaebcdf98abd0f0f578e0a524903139ac99",
+      "sha256": "fd0360ca16006e939ef657287f465d3c82b78bd1899e5423ad921e13854587a9",
       "disposition": "formal-infrastructure",
       "reason": "Appends the OpenSearch console helper and panel test to the existing native catalog service panels step; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "6f1f884d18a68cf4d70a3a114050d4b465c1a055ea3c714add49e4c71adf6c83",
+      "sha256": "26902e8515bffbf7810d8339bbc7fb4eec5d863ecce7165b0437e45c37a73f49",
       "disposition": "documentation",
       "reason": "One line describing the OpenSearch Service indexes and document endpoint.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "430d3b2c2759f8b4cbeb16fa5f2bec02434dc319b0e5b46c1650f89a73f713aa",
+      "sha256": "f7252963488eea23e1aba69dadb0cde0ba1a35760ea2d313cc0bd52e5cb5cbe1",
       "disposition": "documentation",
       "reason": "Regenerated service table: OpenSearch Service now binds 8 operations and states its new bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "95d431bbf401e11629fff51984413708d683244811fe7aa3aa0b8520110c8f05",
+      "sha256": "86aebc0d7e58179b458f8dff42d433b57260f2090f88fbdc1e8e6e549f94733e",
       "disposition": "documentation",
       "reason": "One paragraph on the OpenSearch Service index and document store.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c500ed992dbf541ae6d1427b00919090b9af46a503428f6afac27a4903d83e5a",
+      "sha256": "99c64709f3040eb77d635eda5c1d486c47bbce33e66de4339eb6591ef2c377e9",
       "disposition": "formal-infrastructure",
       "reason": "Registers the OpenSearchDocumentStore model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "82e733d26bc391a9f65610c9878a5f12b8675c90ddcf5764d54ab802474ef0b5",
+      "sha256": "389a234104270df2a93020391bddd1a231b10e26b9d1f87142008a3d4dfe4c73",
       "disposition": "modeled",
       "reason": "Creates the OpenSearch tables when the service is bound, resumes the reclamation of removed indexes left by a stopped process, and routes requests under /_opensearch/ signed for es to the domain endpoint; nothing else changes.",
       "models": [
@@ -1052,7 +1052,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "ef170180d6528663bcf9e9aa1a3aa020d258a91dd7ade276065ed84aea9436fd",
+      "sha256": "231d77dfc247cbcad0258a2bc3fbd5d8cdaa1816a5a34aaf20bffea725942c57",
       "disposition": "modeled",
       "reason": "Adds the four OpenSearch index operations to the reviewed selection; no other service changes.",
       "models": [
@@ -1823,7 +1823,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "285dbe9dd5fbbda8ad141ae523d9d987df1d775450b21d4230ea16290012d8e2",
+      "sha256": "aa857146053b6e66cee65d1aca14cbf67f35207bb060750ec8da62aa297f669e",
       "disposition": "modeled",
       "reason": "Regenerated API reference index: OpenSearch Service operation count and bounds.",
       "models": [
@@ -2075,7 +2075,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "88b21dd5e1d93aa706adfb6076cd5e243afa3ffb5b0339ba544bfc0020e03b26",
+      "sha256": "346936ae8aba83bcdf3a23f379063326fa50dd553e71d1bda42471fa2dd96983",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle containing the OpenSearch panel.",
       "models": [
@@ -3300,14 +3300,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "442746e2ab5d2bd610854b4871ae452ec69b75e609a9c1a7eb8aecde90530f78",
+      "sha256": "7ba7cb473504e491987c820beaad488c916f94feb79521f5bb7e5df2bc4d905e",
       "disposition": "formal-infrastructure",
       "reason": "Registers the OpenSearchDocumentStore base invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e868cd3a5c81e87868f9c861f1a36bae16dd235dc74e0732b3c25dbe854e6fc3",
+      "sha256": "1a4bb208d12750cfbef280dd31773be088f457a7db79ff7c6fdb7229a1444828",
       "disposition": "formal-infrastructure",
       "reason": "Adds OpenSearchDocumentStore to the expected set of registry ids.",
       "models": []
@@ -3358,7 +3358,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "82cf1ecc7056f080097c675a84ff951c4bbc68dd558d6b317f85b86092cd8dd1",
+      "sha256": "ee83e52b4661f52b002f2329d835e7ab5321b06bda1dc32436521c1d38ffbb3f",
       "disposition": "modeled",
       "reason": "Digests of the rebuilt console bundle.",
       "models": [
@@ -3902,7 +3902,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ca925e9e840a08c3d25a817551c9c64e5cc5bf348568997fd9cc92ffd1c6ec9d",
+      "sha256": "aae5fd7385953c00681c20fe4a17665c6202166303b969e02b573572789d9aa9",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt console bundle, now including the OpenSearch panel sources.",
       "models": [
@@ -4446,7 +4446,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "836a2d0d56e5f7950f65cc9a524e48f3186f175bc6b7995e9ab45a455c183058",
+      "sha256": "229f52e72f613a04b9b9d16bcf0478c4a39ec41ed97dd02880cfab9995ece522",
       "disposition": "modeled",
       "reason": "Registers the OpenSearch panel for the opensearch model; nothing else changes.",
       "models": [

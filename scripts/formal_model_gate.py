@@ -10048,6 +10048,56 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/test/datapipeline.test.mjs',
 }
 
+
+# AWS Config: recording passes, REQUIRED_TAGS evaluation, refusals and the history bound.
+BASE_MODELS.add('ConfigRecording')
+BASE_INVARIANTS['ConfigRecording'] = {
+    'TypeOK',
+    'StoppedRecorderWritesNothing',
+    'RefusedRequestChangesNothing',
+    'PassRecordsCurrentState',
+    'EvaluationFollowsRecordedState',
+    'HistoryIsOrdered',
+    'HistoryIsBounded',
+}
+REQUIRED_MUTANTS['ConfigRecording'] = {
+    'RecordWhileStopped',
+    'IgnoreDeny',
+    'CommitAfterStorageFailure',
+    'IgnoreTagChange',
+    'TreatReplacementAsSameResource',
+    'MissDeletion',
+    'EvaluateUnrecordedState',
+    'KeepResultOfDeletedRule',
+    'KeepResultOfDeletedResource',
+    'RecordUpdateAfterDeletion',
+    'NoHistoryBound',
+    'EvictCurrentItem',
+}
+REQUIRED_SOURCE_SCOPES['ConfigRecording'] = {
+    'internal/aws/catalog/config_recorder.go',
+    'internal/aws/catalog/config_recording.go',
+    'internal/aws/catalog/config_rules.go',
+    'internal/aws/catalog/config_recorder_test.go',
+    'internal/aws/catalog/config_rules_test.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/aws/catalog/services_management_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/config.json',
+    'test/e2e/catalog_fixtures/config.json',
+    'test/e2e/config_recording.py',
+    'tools/console/src/config-recording.jsx',
+    'tools/console/src/config-recording.mjs',
+    'tools/console/test/config-recording.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/ConfigRecording.tla',
+    'formal/ConfigRecording.cfg',
+}
+
 BASE_MODELS.add('ResourceShareInvitations')
 BASE_INVARIANTS['ResourceShareInvitations'] = {
     'TypeOK',
@@ -12425,6 +12475,267 @@ REQUIRED_SOURCE_SCOPES['IdentityCenterAssignments'] = {
     'test/e2e/identitycenter_assignments.py',
     'formal/IdentityCenterAssignments.tla',
     'formal/IdentityCenterAssignments.cfg',
+}
+
+BASE_MODELS.add('ResourceExplorerNativeInventory')
+BASE_INVARIANTS['ResourceExplorerNativeInventory'] = {
+    'TypeOK',
+    'Stored',
+    'RegionIsolation',
+    'NoRepeat',
+    'NoGap',
+}
+REQUIRED_MUTANTS['ResourceExplorerNativeInventory'] = {
+    'SkipNativeStores',
+    'NativeIgnoresRegion',
+    'NativeTokenLosesPosition',
+    'InventNativeResource',
+}
+REQUIRED_SOURCE_SCOPES['ResourceExplorerNativeInventory'] = {
+    'internal/aws/resource_explorer_inventory.go',
+    'internal/aws/resource_explorer_inventory_test.go',
+    'internal/aws/catalog/resource_explorer.go',
+    'internal/aws/catalog/resource_explorer_native_test.go',
+    'internal/server/resource_explorer_inventory_test.go',
+    'formal/ResourceExplorerNativeInventory.tla',
+    'formal/ResourceExplorerNativeInventory.cfg',
+    'test/e2e/resource_explorer_teams.py',
+}
+
+BASE_MODELS.add('ManagedBlockchainProposals')
+BASE_INVARIANTS['ManagedBlockchainProposals'] = {
+    'TypeOK',
+    'MemberLimit',
+    'NetworkHasMember',
+    'NoOrphans',
+    'VotersAreSnapshot',
+    'DecisionFollowsPolicy',
+    'InvitationNeedsApproval',
+    'FailedWriteFrame',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ManagedBlockchainProposals'] = {
+    'IgnoreMemberLimit',
+    'CommitDeniedVote',
+    'LateMemberVotes',
+    'ApproveOnTie',
+    'SkipRejection',
+    'InviteWithoutApproval',
+    'RemoveLastMember',
+    'DeleteLastMemberKeepsNetwork',
+    'DeleteLastMemberKeepsProposal',
+    'CommitDeniedMember',
+    'CommitDeniedProposal',
+    'RejectIgnoresDenial',
+    'VoteTouchesPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ManagedBlockchainProposals'] = {
+    'internal/aws/catalog/managedblockchain.go',
+    'internal/aws/catalog/managedblockchain_node.go',
+    'internal/aws/catalog/managedblockchain_proposal.go',
+    'internal/aws/catalog/managedblockchain_test.go',
+    'internal/aws/catalog/managedblockchain_proposal_test.go',
+    'internal/aws/catalog/models/managedblockchain.json',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/managedblockchain.json',
+    'test/e2e/managedblockchain_fabric.py',
+    'test/e2e/managedblockchain_teams.py',
+    'test/e2e/managedblockchain_browser.cjs',
+    'tools/console/src/managedblockchain-fabric.jsx',
+    'tools/console/src/managedblockchain-fabric.mjs',
+    'tools/console/src/managedblockchain-invitations.jsx',
+    'tools/console/test/managedblockchain-fabric.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('FISExperimentFault')
+BASE_INVARIANTS['FISExperimentFault'] = {
+    'TypeOK',
+    'FaultOnlyWhileRunning',
+    'RunningInjects',
+    'ActiveQuota',
+    'RefusedFrame',
+    'DataPlaneMatches',
+}
+REQUIRED_MUTANTS['FISExperimentFault'] = {
+    'UnboundedClock',
+    'KeepFaultAfterStop',
+    'InjectDuringPreview',
+    'InjectForUnresolvedTarget',
+    'StartWithoutFaultWindow',
+    'SkipActiveQuota',
+    'StartWhenDenied',
+    'StopWhenDenied',
+    'ThrottleRecreatedStream',
+    'ThrottlePastTheEnd',
+}
+REQUIRED_SOURCE_SCOPES['FISExperimentFault'] = {
+    'internal/aws/catalog/fis_experiments.go',
+    'internal/aws/catalog/fis_experiments_test.go',
+    'internal/aws/catalog/kinesis_records.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/fis.json',
+    'test/e2e/catalog_fixtures/fis.json',
+    'test/e2e/fis_experiment.py',
+    'formal/FISExperimentFault.tla',
+    'formal/FISExperimentFault.cfg',
+}
+
+# Amazon Comprehend document classifiers and classification jobs: authorization, PassRole, model storage, Region and output.
+BASE_MODELS.add('ComprehendClassification')
+BASE_INVARIANTS['ComprehendClassification'] = {
+    'TypeOK',
+    'TrainedHasModel',
+    'CreateNeedsPassRole',
+    'InUseChangesNothing',
+    'DeniedStartFrame',
+    'RefusedStartFrame',
+    'CompletedWritesOneObject',
+    'FailedJobWritesNothing',
+    'JobsUseTrainedOwnRegion',
+    'JobCap',
+    'JobsAuthorized',
+}
+REQUIRED_MUTANTS['ComprehendClassification'] = {
+    'CreateWithoutPassRole',
+    'ReadTrainingDataBeforeAuthorization',
+    'RetrainOnNameInUse',
+    'StoreModelForFailedTraining',
+    'KeepModelOnDelete',
+    'LookupBeforeAuthorization',
+    'UseAnotherRegionClassifier',
+    'RunUntrainedClassifier',
+    'IgnoreJobCap',
+    'ReadInputOfRefusedJob',
+    'WriteOutputOnFailure',
+    'SkipOutputOnSuccess',
+    'StartWithoutPermission',
+}
+REQUIRED_SOURCE_SCOPES['ComprehendClassification'] = {
+    'internal/aws/catalog/comprehend_classifier.go',
+    'internal/aws/catalog/comprehend_jobs.go',
+    'internal/aws/catalog/comprehend_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/comprehend.json',
+    'internal/aws/comprehend_s3.go',
+    'internal/aws/comprehend_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/comprehend.json',
+    'test/e2e/comprehend_classification.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/comprehend-classification.jsx',
+    'tools/console/src/comprehend-classification.mjs',
+    'tools/console/test/comprehend-classification.test.mjs',
+    'formal/ComprehendClassification.tla',
+    'formal/ComprehendClassification.cfg',
+}
+
+# Amazon Security Lake data lakes, log sources and subscribers.
+BASE_MODELS.add('SecurityLakeSubscribers')
+BASE_INVARIANTS['SecurityLakeSubscribers'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'SourceNeedsLake',
+    'SubscriberNeedsLake',
+    'SubscriberSourcesEnabled',
+    'SourceQuota',
+    'RegionIsolation',
+    'DeleteLakeKeepsSettings',
+}
+REQUIRED_MUTANTS['SecurityLakeSubscribers'] = {
+    'IgnoreDenyOnCreateSubscriber',
+    'CommitInvalidSubscriber',
+    'CommitAfterStorageFailure',
+    'EnableWithoutLake',
+    'CreateSubscriberWithoutLake',
+    'CreateSubscriberWithUnknownSource',
+    'UpdateSubscriberWithUnknownSource',
+    'ExceedSubscriberSourceQuota',
+    'UpdateAcrossRegions',
+    'DeleteAcrossRegions',
+    'CascadeLakeDelete',
+}
+REQUIRED_SOURCE_SCOPES['SecurityLakeSubscribers'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/securitylake.json',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/securitylake.go',
+    'internal/aws/catalog/securitylake_lake.go',
+    'internal/aws/catalog/securitylake_sources.go',
+    'internal/aws/catalog/securitylake_subscribers.go',
+    'internal/aws/catalog/securitylake_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_security2.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/securitylake.json',
+    'test/e2e/securitylake_workflow.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/security-lake.jsx',
+    'tools/console/src/security-lake.mjs',
+    'tools/console/test/security-lake.test.mjs',
+}
+
+BASE_MODELS.add('DMSFullLoadCheckpoint')
+BASE_INVARIANTS['DMSFullLoadCheckpoint'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'DeniedNeverRuns',
+    'StartOnce',
+    'FirstRunStarts',
+    'ErrorKeepsTarget',
+    'CompletedHoldsSource',
+    'ResumeSkipsCompleted',
+    'FullRunTriesAll',
+    'StatusMatchesCheckpoint',
+}
+REQUIRED_MUTANTS['DMSFullLoadCheckpoint'] = {
+    'MarkTablesOnRefusal',
+    'IgnoreIAMDecision',
+    'RepeatStartReplication',
+    'WriteErroredTable',
+    'CompleteWithoutWriting',
+    'ResumeReloadsCompleted',
+    'ReloadSkipsCompleted',
+    'FailWhenAnyTableErrors',
+    'ResumeOnFirstRun',
+}
+REQUIRED_SOURCE_SCOPES['DMSFullLoadCheckpoint'] = {
+    'internal/aws/catalog/dms_endpoints.go',
+    'internal/aws/catalog/dms_lifecycle_test.go',
+    'internal/aws/catalog/dms_migrate.go',
+    'internal/aws/catalog/dms_replication.go',
+    'internal/aws/catalog/dms_replication_test.go',
+    'internal/aws/catalog/dms_tasks.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/dms.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/dms_bridge.go',
+    'internal/aws/dms_bridge_test.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/dms.json',
+    'test/e2e/dms_full_load.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/dms-replication.jsx',
+    'tools/console/src/dms-replication.mjs',
+    'tools/console/test/dms-replication.test.mjs',
 }
 BASE_MODELS.add('OpenSearchDocumentStore')
 BASE_INVARIANTS['OpenSearchDocumentStore'] = {
