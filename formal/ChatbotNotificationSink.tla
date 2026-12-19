@@ -5,6 +5,8 @@ EXTENDS Naturals, FiniteSets
 \* same step, one delivery for every configuration that names the topic at
 \* that instant. Deleting a configuration removes its deliveries. Nothing is
 \* posted to a chat client, so no action has an external effect to model.
+\* published is the history of recorded publications; a delivery keeps its
+\* own copy of the message, so deleting a topic is not modeled.
 Configs == {"c1","c2"}
 Topics == {"t1","t2"}
 Messages == {"m1","m2","m3"}
@@ -42,7 +44,7 @@ Next == \/ \E c \in Configs, ts \in SUBSET Topics : Create(c, ts) \/ Update(c, t
 
 TypeOK == /\ live \subseteq Configs /\ published \subseteq Messages \X Topics
           /\ deliveries \subseteq Configs \X Messages
-\* Every delivery has its published message: a delivery never exists alone.
+\* Every delivery comes from a recorded publication.
 DeliveredHasMessage == \A d \in deliveries : \E p \in published : p[1] = d[2]
 \* A recorded publication reaches exactly the configurations naming its topic.
 ExactFanout == last.ok /\ last.msg # "none" =>

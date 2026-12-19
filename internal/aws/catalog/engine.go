@@ -435,6 +435,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "chatbot" {
+			if err := chatbotSinkMigrate(db); err != nil {
+				return nil, err
+			}
 			if _, err := db.Exec(chatbotSinkSchema); err != nil {
 				return nil, err
 			}

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "ddc087f441f297f143a99fe88162f9914cfd3109",
+  "base_sha": "bd6ccc610ff6ab33ba663d0b69e5cb43e252dc6a",
   "changes": [
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "58e9e6122d395e9caa22e18d09dfa8dbcfd863e135680a3cba483e8d9ec082bb",
+      "sha256": "25e5dea2dedb6a413c854a64ac87bb23084ef9381cf25e5e61ca8570e80deac0",
       "disposition": "documentation",
       "reason": "#76: Regenerated service table with the updated Quick Sight bounds.",
       "models": []
@@ -18,7 +18,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "922363d8f1e59c420341be6018b1cc12e6378b205015f3522506ecc09f234a4c",
+      "sha256": "0adf31b8374b65905315bd07d17541fe82c326cdd1507d6a6bcbdab1c0fed800",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds internal/aws/catalog/openapi.go to the source_scope of QuickSightSharing; no property, limit or mutant changes.",
       "models": []

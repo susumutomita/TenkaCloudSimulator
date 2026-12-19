@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -171,9 +173,17 @@ func TestChatbotDeliverRefusesDamagedState(t *testing.T) {
 	if err := chatbotDeliver(t, h, topic, "m1"); err != nil {
 		t.Fatal(err)
 	}
+	// Deleting the topic deletes its SNS messages; the delivery keeps its copy.
 	inject(t, h.db, `DELETE FROM aws_sns_messages`)
-	if _, _, err := h.engine.ChatbotSinkList(context.Background(), "one"); err == nil || !strings.Contains(err.Error(), "lost its SNS message") {
-		t.Fatalf("orphan delivery: %v", err)
+	if list, _, err := h.engine.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 1 || list[0].Message != "body m1" || list[0].TopicARN != topic || list[0].Published != 1.5 {
+		t.Fatalf("a delivery depends on the SNS message row: %v %v", list, err)
+	}
+	// More kept rows than the bound is damaged state, reported instead of cut.
+	for i := range chatbotSinkKeep {
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_chatbot_deliveries(config_arn,message_id,topic_arn,subject,message,published) VALUES('arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/one','x%d','t','','m',1)`, i))
+	}
+	if _, _, err := h.engine.ChatbotSinkList(context.Background(), "one"); err == nil || !strings.Contains(err.Error(), "bound") {
+		t.Fatalf("over-bound deliveries: %v", err)
 	}
 	inject(t, h.db, `UPDATE aws_catalog_resources SET document='not json' WHERE service='chatbot'`)
 	if err := chatbotDeliver(t, h, topic, "m2"); err == nil {
@@ -225,6 +235,7 @@ func TestChatbotSinkStorageFailures(t *testing.T) {
 	}
 	deliver := func(t *testing.T, db *sql.DB) func(context.Context) error {
 		prepare(t, db)
+		inject(t, db, `INSERT INTO aws_sns_messages VALUES('m1','arn:aws:sns:us-east-1:000000000000:a','body m1','',2.5)`)
 		return func(ctx context.Context) error {
 			tx, err := db.BeginTx(ctx, nil)
 			if err != nil {
@@ -233,6 +244,10 @@ func TestChatbotSinkStorageFailures(t *testing.T) {
 			defer tx.Rollback()
 			if err := ChatbotDeliver(ctx, tx, "arn:aws:sns:us-east-1:000000000000:a", "m1"); err != nil {
 				return err
+			}
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_chatbot_deliveries WHERE message_id='m1'`).Scan(&n); err != nil || n != 1 {
+				return fmt.Errorf("delivery not recorded: %d %v", n, err)
 			}
 			return tx.Commit()
 		}
@@ -246,4 +261,149 @@ func TestChatbotSinkStorageFailures(t *testing.T) {
 	}
 	t.Run("deliver", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, deliver) })
 	t.Run("list", func(t *testing.T) { sweepFaultsMode(t, faultReported, list) })
+}
+
+// A configuration keeps its newest chatbotSinkKeep deliveries and says that
+// older ones were discarded; a publication whose copies would exceed the byte
+// bound fails without recording anything.
+func TestChatbotSinkKeepsTheNewestDeliveriesWithinItsBounds(t *testing.T) {
+	h := opsHarness(t)
+	chatbotSinkTables(t, h)
+	topic := "arn:aws:sns:us-east-1:000000000000:a"
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{topic}, false)), 201, "")
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("two", []any{topic}, false)), 201, "")
+	for i := range chatbotSinkKeep {
+		if err := chatbotDeliver(t, h, topic, fmt.Sprintf("m%03d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, dropped, err := h.engine.ChatbotSinkList(context.Background(), "one")
+	if err != nil || len(list) != chatbotSinkKeep || dropped {
+		t.Fatalf("at the bound: %d %v %v", len(list), dropped, err)
+	}
+	for i := range 3 {
+		if err := chatbotDeliver(t, h, topic, fmt.Sprintf("n%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"one", "two"} {
+		list, dropped, err = h.engine.ChatbotSinkList(context.Background(), name)
+		if err != nil || len(list) != chatbotSinkKeep || !dropped || list[0].MessageID != "n2" || list[chatbotSinkKeep-1].MessageID != "m003" {
+			t.Fatalf("%s past the bound: %d %v %v", name, len(list), dropped, err)
+		}
+	}
+	var dropCount int
+	if err := h.db.QueryRow(`SELECT dropped FROM aws_chatbot_sink_state WHERE config_arn LIKE '%/one'`).Scan(&dropCount); err != nil || dropCount != 3 {
+		t.Fatalf("dropped %d %v", dropCount, err)
+	}
+	// Deleting the configuration clears its state; a new one starts clean.
+	expect(t, h.rest("chatbot", "POST", "/delete-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": "arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/one"}), 204, "")
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{topic}, false)), 201, "")
+	if list, dropped, err := h.engine.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 0 || dropped {
+		t.Fatalf("recreated: %v %v %v", list, dropped, err)
+	}
+
+	saved := chatbotSinkBytes
+	t.Cleanup(func() { chatbotSinkBytes = saved })
+	var before int
+	if err := h.db.QueryRow(`SELECT count(*) FROM aws_chatbot_deliveries`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	chatbotSinkBytes = int64(before) * int64(len("body m000")) // already at the limit
+	if err := chatbotDeliver(t, h, topic, "big"); !errors.Is(err, ErrChatbotSinkFull) {
+		t.Fatalf("over the byte bound: %v", err)
+	}
+	var after int
+	if err := h.db.QueryRow(`SELECT count(*) FROM aws_chatbot_deliveries`).Scan(&after); err != nil || after != before {
+		t.Fatalf("a refused publication changed the deliveries: %d -> %d %v", before, after, err)
+	}
+}
+
+// chatbotSinkSchemaV1 is the sink schema exactly as the first release
+// (e5c18bd) created it.
+const chatbotSinkSchemaV1 = `CREATE TABLE IF NOT EXISTS aws_chatbot_deliveries(
+ seq INTEGER PRIMARY KEY AUTOINCREMENT,
+ config_arn TEXT NOT NULL,
+ message_id TEXT NOT NULL,
+ UNIQUE(config_arn, message_id));
+CREATE TRIGGER IF NOT EXISTS aws_chatbot_deliveries_cleanup AFTER DELETE ON aws_catalog_resources
+ WHEN OLD.service='chatbot' AND OLD.kind='chimeWebhookConfiguration'
+ BEGIN DELETE FROM aws_chatbot_deliveries WHERE config_arn=OLD.arn; END`
+
+// Deliveries written by the first release, which only referenced the SNS
+// message, are upgraded at start-up: a delivery whose message exists is
+// copied with it, one whose message was deleted with its topic is counted as
+// discarded, and a second start changes nothing.
+func TestChatbotSinkUpgradesFirstReleaseDeliveries(t *testing.T) {
+	h := opsHarness(t)
+	chatbotSinkTables(t, h)
+	topic := "arn:aws:sns:us-east-1:000000000000:a"
+	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{topic}, false)), 201, "")
+	one := "arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/one"
+	inject(t, h.db, `DROP TRIGGER aws_chatbot_deliveries_cleanup`, `DROP TABLE aws_chatbot_deliveries`, `DROP TABLE aws_chatbot_sink_state`, chatbotSinkSchemaV1,
+		`INSERT INTO aws_sns_messages VALUES('kept','`+topic+`','still here','Subj',7.25)`,
+		`INSERT INTO aws_chatbot_deliveries(config_arn, message_id) VALUES('`+one+`','gone'),('`+one+`','kept')`)
+	restart := func() *Engine {
+		cfg := h.engine.cfg
+		cfg.ResourceExplorerInventory = nil
+		e, err := New(h.db, cfg, []*Service{chatbot})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	e := restart()
+	list, dropped, err := e.ChatbotSinkList(context.Background(), "one")
+	if err != nil || len(list) != 1 || !dropped || list[0].MessageID != "kept" || list[0].Message != "still here" || list[0].Subject != "Subj" || list[0].TopicARN != topic || list[0].Published != 7.25 || list[0].Sequence != 2 {
+		t.Fatalf("upgraded: %+v %v %v", list, dropped, err)
+	}
+	// New deliveries continue after the upgraded ones; the cleanup trigger is back.
+	if err := chatbotDeliver(t, &harness{t: t, db: h.db, engine: e}, topic, "after"); err != nil {
+		t.Fatal(err)
+	}
+	e = restart()
+	if list, _, err := e.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 2 || list[0].MessageID != "after" || list[0].Sequence <= 2 {
+		t.Fatalf("after a second start: %+v %v", list, err)
+	}
+	h.engine = e
+	expect(t, h.rest("chatbot", "POST", "/delete-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": one}), 204, "")
+	var left int
+	if err := h.db.QueryRow(`SELECT (SELECT count(*) FROM aws_chatbot_deliveries)+(SELECT count(*) FROM aws_chatbot_sink_state)`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("cleanup after the upgrade left %d rows: %v", left, err)
+	}
+	// A first-release database without the SNS store counts every delivery as discarded.
+	bare := opsHarness(t)
+	expect(t, bare.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{topic}, false)), 201, "")
+	inject(t, bare.db, `DROP TRIGGER aws_chatbot_deliveries_cleanup`, `DROP TABLE aws_chatbot_deliveries`, `DROP TABLE aws_chatbot_sink_state`, chatbotSinkSchemaV1,
+		`INSERT INTO aws_chatbot_deliveries(config_arn, message_id) VALUES('`+one+`','m')`)
+	cfg := bare.engine.cfg
+	e, err = New(bare.db, cfg, []*Service{chatbot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, dropped, err := e.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 0 || !dropped {
+		t.Fatalf("without SNS messages: %v %v %v", list, dropped, err)
+	}
+}
+
+// A storage failure during the upgrade leaves the first-release tables as
+// they were, and the next start upgrades them.
+func TestChatbotSinkUpgradeStorageFailures(t *testing.T) {
+	setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
+		cfg := Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+			Authorize: func(context.Context, string, string, string) (string, error) { return "allowed", nil }}
+		e, err := New(db, cfg, []*Service{chatbot})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := &harness{t: t, db: db, engine: e, policy: &policy{deny: map[string]bool{}}}
+		chatbotSinkTables(t, h)
+		expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{"arn:aws:sns:us-east-1:000000000000:a"}, false)), 201, "")
+		inject(t, db, `DROP TRIGGER aws_chatbot_deliveries_cleanup`, `DROP TABLE aws_chatbot_deliveries`, `DROP TABLE aws_chatbot_sink_state`, chatbotSinkSchemaV1,
+			`INSERT INTO aws_sns_messages VALUES('kept','arn:aws:sns:us-east-1:000000000000:a','m','',1)`,
+			`INSERT INTO aws_chatbot_deliveries(config_arn, message_id) VALUES('arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/one','gone'),('arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/one','kept')`)
+		return func(context.Context) error { return chatbotSinkMigrate(db) }
+	}
+	t.Run("atomic", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
+	t.Run("recover", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
 }
