@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "e0fd12ec2db6f2809f3be69305e35f756d269992",
+  "base_sha": "a77755e7d4c2e5340bebf74073c4baf74ee9e2c1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "232f9fa0cda90a20a03e899ecfd3bc5ed68b7a6e6d8e0f870e63b1f7a9a54d14",
+      "sha256": "4f53f78d1317402bb82a42dcb60d75c53849476471612a5d32cd21739346ed0c",
       "disposition": "formal-infrastructure",
       "reason": "Adds tools/console/test/gameliftstreams-groups.test.mjs to the existing \"Check native catalog service panels\" command line; no other change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "5e6d3a3d5f2ee49aced0f86df65b92387083500e278be4fdc944aaabb059cb55",
+      "sha256": "3b016e7ba002cacc58815b8fda80608f059257ab3fc155e719fd36eaa7e92c6e",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon GameLift Streams operations and limits page (#152).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "30fdbe505bfee43e38399ccd6d2f0449d3bf59cf8569a96dff311e2d497815a1",
+      "sha256": "725c0dc02b2157d1a4738ef8686fd625cb8473c9f3755f83757c002671d33e6d",
       "disposition": "documentation",
       "reason": "Regenerated service table row for the GameLift Streams operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5451899b4539143e463b3927f0a29f07c4a2d3cbbf92c1370929d369393c2381",
+      "sha256": "912cd0e9bcfe110d03804a52362ddc739a66c14192888a252a6ce800c6b35612",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the GameLift Streams control plane and media boundary.",
       "models": []
@@ -89,14 +89,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e5fa2a605a0168d632f6f49ee6527ac64f4a7e213d27a4dbd51742f3bcbb0849",
+      "sha256": "d2a0016bb9f49e63a5c7fb5954c0d4242f039c4d6daa0662b2973f3ed5fd0590",
       "disposition": "formal-infrastructure",
       "reason": "Registers GameLiftStreamsAssociations with its bounds, properties, limits, source scope and fourteen mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "4e4c9db50d154ba8d0c11aab3645e233b4de510de81899d34af4cc84b584dc99",
+      "sha256": "4b6a0d7c85da8ef049b763a6a9e81746a2e0a8059779d0eeba2301034c55d216",
       "disposition": "modeled",
       "reason": "Adds the GameLiftStreamsContent bridge field; no other change.",
       "models": [
@@ -1399,7 +1399,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "42516882ed8c188a0200bfcb08586813ef79951c3351a364808758ac411e59b6",
+      "sha256": "8bc315bbccf264f83d9ae831331816eb56ce91328794bfc793347fc522429331",
       "disposition": "modeled",
       "reason": "Regenerated operation selection adding the nine stream group operations.",
       "models": [
@@ -2431,7 +2431,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "f8ffd01798285ca9220eb4e874c2ff8a884edc0ebb0385e5dc64d93d47142feb",
+      "sha256": "12efa69ded016178724ac73921b00174cb0be944bfff9c5b6c532c7a0432b826",
       "disposition": "modeled",
       "reason": "Calls the GameLift Streams content check inside the generic create transaction; no other change.",
       "models": [
@@ -3357,7 +3357,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "7b6b21d327a722231e2c84ce237ec55b8e4d6cd2105e2e26c91e13eedbbddac4",
+      "sha256": "0a23bd9206626dc691f52f0362e017d5bfa383ab3532b10a5e2fff1e0bfa2890",
       "disposition": "modeled",
       "reason": "Moves the GameLift Streams specification to gameliftstreams.go; no other change.",
       "models": [
@@ -3483,7 +3483,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "c69efb553bc25f7d864f943114ee872e27aa2e7e8b5f7d667bec7c7ec4fd6210",
+      "sha256": "6e9dc6cedae5433c5a6d3d207326db92464001378cadbb034f74fc93ee50d635",
       "disposition": "modeled",
       "reason": "Regenerated API reference index digest.",
       "models": [
@@ -3757,7 +3757,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "7bbda21c5453359e87d6e3f8af62e590e477a1f4bf505db6b36efdafb1ff300e",
+      "sha256": "cd684dd08ea3d030691e907f4d342eb1ef7f2986836c48383ad09e33e8c478fe",
       "disposition": "modeled",
       "reason": "Wires the GameLiftStreamsContent bridge; no other change.",
       "models": [
@@ -5256,7 +5256,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "9eef7110d1cb85b0713b1d3bf5e716c21b3e6310d735dcd5af3f5fb52b9c7050",
+      "sha256": "1b47c43447a7a5ba251deb448ac7598558f7a6c3083170e976ee29d59e91ae47",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the GameLift Streams panel.",
       "models": [
@@ -6792,14 +6792,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "79583867988e67dd6d71dd730cc1c1479641ffe13ded910216759ff5a8f05c82",
+      "sha256": "1766f6806c503f31db74e9ab9ffd3c31f31e93e3b3ec47a0550887ce51d16b44",
       "disposition": "formal-infrastructure",
       "reason": "Requires the GameLiftStreamsAssociations invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "1fab684b7cc46ca8c425edf0e18a57117c453f0fb3baa88af6e999dab0634fa1",
+      "sha256": "1ab4cd21d23ea61152432f247b390547cf98f98523234e1820ac51a4df0c5087",
       "disposition": "formal-infrastructure",
       "reason": "Names GameLiftStreamsAssociations in the reviewed model inventory.",
       "models": []
@@ -6856,7 +6856,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d628e463ed969114c11e22b8ffd5da8f8b3824711d456bbdf319637ed4d6bc58",
+      "sha256": "a8e0dbc0c92e43c0057039dca01751ff9153e4b2f56d12c4ba21f5c1919742fb",
       "disposition": "modeled",
       "reason": "Regenerated bundle digests.",
       "models": [
@@ -7663,7 +7663,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "4c82aba226b1e4e18506080560cb690bdd3c988b332d7142f08c4acb119e0f33",
+      "sha256": "fa7ecb232ec04c67fd28ef65303cdd467d502092e6918cb5f4e59963022c6baf",
       "disposition": "modeled",
       "reason": "Regenerated bundle inputs.",
       "models": [
@@ -8470,7 +8470,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "b3cd8cf88085fae6644c0b0edd4befdbb22bf8ce797b5340fef97828423375ba",
+      "sha256": "d63cbc37cb2f2ec0210c62e1406bc764bdc16781ed2a7c752dfb4ef7f7e6a5ad",
       "disposition": "modeled",
       "reason": "Mounts the GameLift Streams panel when its operations are bound; no other change.",
       "models": [

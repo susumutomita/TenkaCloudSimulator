@@ -44,7 +44,7 @@
  {
   "model": "appconfig",
   "official": 45,
-  "operations": 23,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "AWS AppConfig"
  },
@@ -86,7 +86,7 @@
  {
   "model": "appstream",
   "official": 88,
-  "operations": 14,
+  "operations": 31,
   "protocol": "json",
   "title": "Amazon WorkSpaces Applications"
  },
@@ -177,7 +177,7 @@
  {
   "model": "braket",
   "official": 17,
-  "operations": 7,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Braket"
  },
@@ -226,7 +226,7 @@
  {
   "model": "cleanrooms",
   "official": 87,
-  "operations": 13,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS Clean Rooms"
  },
@@ -310,7 +310,7 @@
  {
   "model": "codeguruprofiler",
   "official": 23,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon CodeGuru Profiler"
  },
@@ -352,7 +352,7 @@
  {
   "model": "connect",
   "official": 341,
-  "operations": 30,
+  "operations": 41,
   "protocol": "rest-json",
   "title": "Amazon Connect"
  },
@@ -422,7 +422,7 @@
  {
   "model": "devicefarm",
   "official": 77,
-  "operations": 23,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Device Farm"
  },
@@ -485,7 +485,7 @@
  {
   "model": "ecs",
   "official": 64,
-  "operations": 14,
+  "operations": 23,
   "protocol": "json",
   "title": "Amazon Elastic Container Service"
  },
@@ -499,7 +499,7 @@
  {
   "model": "eks",
   "official": 64,
-  "operations": 7,
+  "operations": 20,
   "protocol": "rest-json",
   "title": "Amazon Elastic Kubernetes Service"
  },
@@ -513,7 +513,7 @@
  {
   "model": "elasticbeanstalk",
   "official": 47,
-  "operations": 15,
+  "operations": 20,
   "protocol": "query",
   "title": "AWS Elastic Beanstalk"
  },
@@ -583,7 +583,7 @@
  {
   "model": "forecast",
   "official": 63,
-  "operations": 11,
+  "operations": 16,
   "protocol": "json",
   "title": "Amazon Forecast"
  },
@@ -604,7 +604,7 @@
  {
   "model": "gamelift",
   "official": 118,
-  "operations": 18,
+  "operations": 33,
   "protocol": "json",
   "title": "Amazon GameLift Servers"
  },
@@ -646,7 +646,7 @@
  {
   "model": "greengrassv2",
   "official": 29,
-  "operations": 3,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "AWS IoT Greengrass"
  },
@@ -695,9 +695,16 @@
  {
   "model": "iot",
   "official": 272,
-  "operations": 27,
+  "operations": 57,
   "protocol": "rest-json",
   "title": "AWS IoT"
+ },
+ {
+  "model": "iot-jobs-data",
+  "official": 5,
+  "operations": 4,
+  "protocol": "rest-json",
+  "title": "AWS IoT Jobs data plane"
  },
  {
   "model": "iotfleetwise",
@@ -716,14 +723,14 @@
  {
   "model": "iottwinmaker",
   "official": 40,
-  "operations": 13,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "AWS IoT TwinMaker"
  },
  {
   "model": "iotwireless",
   "official": 112,
-  "operations": 16,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS IoT Wireless"
  },
@@ -758,7 +765,7 @@
  {
   "model": "kendra",
   "official": 66,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Kendra"
  },
@@ -807,9 +814,16 @@
  {
   "model": "lexv2-models",
   "official": 102,
-  "operations": 13,
+  "operations": 38,
   "protocol": "rest-json",
   "title": "Amazon Lex Model Building V2"
+ },
+ {
+  "model": "lexv2-runtime",
+  "official": 6,
+  "operations": 3,
+  "protocol": "rest-json",
+  "title": "Amazon Lex Runtime V2"
  },
  {
   "model": "license-manager",
@@ -828,7 +842,7 @@
  {
   "model": "location",
   "official": 60,
-  "operations": 28,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "Amazon Location Service"
  },
@@ -933,7 +947,7 @@
  {
   "model": "mgn",
   "official": 70,
-  "operations": 27,
+  "operations": 44,
   "protocol": "rest-json",
   "title": "Application Migration Service"
  },
@@ -952,16 +966,23 @@
   "title": "Amazon Managed Workflows for Apache Airflow"
  },
  {
+  "model": "neptune-graph",
+  "official": 34,
+  "operations": 18,
+  "protocol": "rest-json",
+  "title": "Amazon Neptune Analytics"
+ },
+ {
   "model": "network-firewall",
   "official": 79,
-  "operations": 18,
+  "operations": 29,
   "protocol": "json",
   "title": "AWS Network Firewall"
  },
  {
   "model": "networkmanager",
   "official": 95,
-  "operations": 15,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "AWS Network Manager"
  },
@@ -975,7 +996,7 @@
  {
   "model": "odb",
   "official": 43,
-  "operations": 13,
+  "operations": 21,
   "protocol": "json",
   "title": "Oracle Database@AWS"
  },
@@ -1003,7 +1024,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 16,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },
@@ -1045,7 +1066,7 @@
  {
   "model": "pinpoint",
   "official": 122,
-  "operations": 3,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "Amazon Pinpoint"
  },
@@ -1073,7 +1094,7 @@
  {
   "model": "qbusiness",
   "official": 83,
-  "operations": 18,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Q Business"
  },
@@ -1094,9 +1115,16 @@
  {
   "model": "rds",
   "official": 163,
-  "operations": 24,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon Relational Database Service"
+ },
+ {
+  "model": "rds-data",
+  "official": 6,
+  "operations": 1,
+  "protocol": "rest-json",
+  "title": "Amazon RDS Data API"
  },
  {
   "model": "redshift",
@@ -1104,6 +1132,13 @@
   "operations": 14,
   "protocol": "query",
   "title": "Amazon Redshift"
+ },
+ {
+  "model": "redshift-data",
+  "official": 11,
+  "operations": 5,
+  "protocol": "json",
+  "title": "Amazon Redshift Data API"
  },
  {
   "model": "rekognition",
@@ -1167,6 +1202,13 @@
   "operations": 35,
   "protocol": "json",
   "title": "Amazon SageMaker"
+ },
+ {
+  "model": "sagemaker-a2i-runtime",
+  "official": 5,
+  "operations": 5,
+  "protocol": "rest-json",
+  "title": "Amazon Augmented AI Runtime"
  },
  {
   "model": "savingsplans",
@@ -1311,7 +1353,7 @@
  {
   "model": "tnb",
   "official": 33,
-  "operations": 13,
+  "operations": 25,
   "protocol": "rest-json",
   "title": "AWS Telco Network Builder"
  },
@@ -1367,14 +1409,14 @@
  {
   "model": "workmail",
   "official": 92,
-  "operations": 23,
+  "operations": 32,
   "protocol": "json",
   "title": "Amazon WorkMail"
  },
  {
   "model": "workspaces",
   "official": 91,
-  "operations": 7,
+  "operations": 21,
   "protocol": "json",
   "title": "Amazon WorkSpaces"
  },
@@ -1388,7 +1430,7 @@
  {
   "model": "workspaces-web",
   "official": 75,
-  "operations": 28,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "Amazon WorkSpaces Secure Browser"
  },
