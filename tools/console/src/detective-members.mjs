@@ -9,13 +9,15 @@ export function validAccountId(value) {
   return ACCOUNT_ID.test(String(value ?? ''));
 }
 
-// The official EmailAddress pattern: any local part without a line break
-// (CR, LF, U+0085, U+2028 or U+2029, the ones the server refuses), labels of
-// letters, digits or inner hyphens, and a top-level label of letters.
+// The official EmailAddress pattern as the server applies it (detectiveEmail):
+// a local part without a line break (CR, LF, U+0085, U+2028 or U+2029) or any
+// other ASCII control character (U+0000 to U+001F and U+007F, a tab among
+// them), labels of letters, digits or inner hyphens, and a top-level label of
+// letters.
 export function validEmail(value) {
   const text = String(value ?? '');
   if (text.length < 1 || text.length > 64) return false;
-  return /^[^\r\n\u0085\u2028\u2029]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/.test(text);
+  return /^[^\u0000-\u001f\u007f\u0085\u2028\u2029]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/.test(text);
 }
 
 // An empty body is a valid answer, not an error. A body that is not a JSON

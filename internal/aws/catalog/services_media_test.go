@@ -332,8 +332,11 @@ func TestMediaTailorConfigurationsSourcesAndChannels(t *testing.T) {
 		"VideoContentSourceUrl": "https://origin.example.com/", "DashConfiguration": map[string]any{"MpdLocation": "DISABLED"}, "tags": map[string]any{"team": "a"}})
 	expect(t, put, 200, "")
 	arn := str(put.body["PlaybackConfigurationArn"])
-	if arn != "arn:aws:mediatailor:us-east-1:000000000000:playbackConfiguration/ads" || put.body["PlaybackEndpointPrefix"] != nil || put.body["HlsConfiguration"] != nil ||
-		put.body["SessionInitializationEndpointPrefix"] != nil || put.body["DashConfiguration"].(map[string]any)["MpdLocation"] != "DISABLED" ||
+	hash := mtAccountHash("000000000000")
+	if arn != "arn:aws:mediatailor:us-east-1:000000000000:playbackConfiguration/ads" || put.body["PlaybackEndpointPrefix"] != "/_simulator/providers/aws" ||
+		put.body["HlsConfiguration"].(map[string]any)["ManifestEndpointPrefix"] != "/_simulator/providers/aws/v1/master/"+hash+"/ads/" ||
+		put.body["SessionInitializationEndpointPrefix"] != "/_simulator/providers/aws/v1/session/"+hash+"/ads/" ||
+		put.body["DashConfiguration"].(map[string]any)["ManifestEndpointPrefix"] != nil || put.body["DashConfiguration"].(map[string]any)["MpdLocation"] != "DISABLED" ||
 		put.body["tags"].(map[string]any)["team"] != "a" {
 		t.Fatalf("playback configuration %v", put.body)
 	}

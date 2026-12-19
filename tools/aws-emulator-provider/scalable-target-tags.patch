@@ -1,0 +1,167 @@
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/application_auto_scaling.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/application_auto_scaling.rs
+index f87a033f6a825190f30c6baffd387605596fd0ed..f8ec3f96164e0fecd4a46486897ac255edb8d529 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/application_auto_scaling.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/application_auto_scaling.rs
+@@ -32,4 +32,2 @@
+-//! * `SuspendedState` is that call's own member and travels as written.
+-//!
+-//! The type declares no `Tags` property, so there is no tag for CloudFormation to propagate
+-//! to one of these resources.
++//! * `Tags` is a CloudFormation tag list. RegisterScalableTarget takes a map on creation.
++//!   TagResource and UntagResource reconcile a registered target by ARN.
+@@ -54 +52 @@
+-use std::collections::BTreeMap;
++use std::collections::{BTreeMap, BTreeSet};
+@@ -58,0 +57 @@ use super::{call_json_rpc, Created, Refusal, AWS_JSON_1_1};
++use crate::state::provisioner::{tag_delta, tags_of};
+@@ -125,2 +124 @@ const IDENTITY_MEMBERS: [&str; 3] = ["ResourceId", "ScalableDimension", "Service
+-/// the properties the type publishes. `Tags` is a member of the call that the TYPE does not
+-/// publish, so no declaration can carry one.
++/// the properties the type publishes. Tags are converted separately on creation.
+@@ -148,0 +147 @@ const TARGET_PROPERTIES: &[&str] = &[
++    "Tags",
+@@ -243,3 +241,0 @@ fn scaling_target_id(identity: &Map<String, Value>) -> String {
+-///
+-/// Neither type publishes a `Tags` property, so CloudFormation propagates no tag to one of
+-/// these resources: there is no call that could carry one.
+@@ -250,0 +247 @@ pub(super) async fn create(
++    propagated: &[(String, String)],
+@@ -253 +250 @@ pub(super) async fn create(
+-        Kind::ScalableTarget => create_target(ctx, region, resource).await,
++        Kind::ScalableTarget => create_target(ctx, region, resource, propagated).await,
+@@ -263,0 +261 @@ async fn create_target(
++    propagated: &[(String, String)],
+@@ -265 +263,2 @@ async fn create_target(
+-    register_target(ctx, region, &resource.properties, resource).await?;
++    let tags = super::applicable_tags(&tags_of(&resource.properties, propagated));
++    register_target(ctx, region, &resource.properties, resource, tags).await?;
+@@ -279,0 +279,70 @@ async fn create_target(
++fn target_tag_map(tags: Vec<(String, String)>) -> Value {
++    Value::Object(
++        tags.into_iter()
++            .map(|(k, v)| (k, Value::String(v)))
++            .collect(),
++    )
++}
++
++/// The physical ID is the composite target identity. The owning service, not
++/// the stack, assigns the ARN required by its tagging operations.
++pub(super) async fn retag(
++    ctx: &smithy_server_runtime::OperationContext<'_>,
++    region: &str,
++    resource: &StoredResource,
++    declared: &Value,
++    propagated: &[(String, String)],
++    applied_before: &BTreeSet<String>,
++) -> Result<(), Refusal> {
++    let desired = super::applicable_tags(&tags_of(declared, propagated));
++    if desired.is_empty() && applied_before.iter().all(|k| super::is_reserved_tag_key(k)) {
++        return Ok(());
++    }
++    let id = target_identity(declared, resource)?;
++    let request = serde_json::json!({
++        "ServiceNamespace": id["ServiceNamespace"],
++        "ScalableDimension": id["ScalableDimension"],
++        "ResourceIds": [id["ResourceId"]]
++    });
++    let found =
++        call_application_auto_scaling(ctx, region, "DescribeScalableTargets", &request).await?;
++    let arn = found
++        .get("ScalableTargets")
++        .and_then(Value::as_array)
++        .and_then(|targets| {
++            targets
++                .iter()
++                .find(|target| id.iter().all(|(k, v)| target.get(k) == Some(v)))
++        })
++        .and_then(|target| target.get("ScalableTargetARN"))
++        .and_then(Value::as_str)
++        .filter(|arn| !arn.is_empty())
++        .ok_or_else(|| missing(&resource.resource_type, "ScalableTargetARN"))?;
++    let tags = call_application_auto_scaling(
++        ctx,
++        region,
++        "ListTagsForResource",
++        &serde_json::json!({"ResourceARN": arn}),
++    )
++    .await?;
++    let held: Vec<_> = tags
++        .get("Tags")
++        .and_then(Value::as_object)
++        .into_iter()
++        .flatten()
++        .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_string())))
++        .collect();
++    let (added, mut removed) = tag_delta(&held, &desired);
++    // Leave tags added outside this stack in place.
++    removed.retain(|key| applied_before.contains(key) && !super::is_reserved_tag_key(key));
++    if !removed.is_empty() {
++        let remove = serde_json::json!({"ResourceARN":arn, "TagKeys":removed});
++        call_application_auto_scaling(ctx, region, "UntagResource", &remove).await?;
++    }
++    if !added.is_empty() {
++        let add = serde_json::json!({"ResourceARN":arn, "Tags":target_tag_map(added)});
++        call_application_auto_scaling(ctx, region, "TagResource", &add).await?;
++    }
++    Ok(())
++}
++
+@@ -285,0 +355 @@ async fn register_target(
++    tags: Vec<(String, String)>,
+@@ -288,0 +359,3 @@ async fn register_target(
++    if !tags.is_empty() {
++        request.insert("Tags".to_string(), target_tag_map(tags));
++    }
+@@ -386 +459 @@ pub(super) async fn update(
+-            register_target(ctx, region, declared, resource).await?;
++            register_target(ctx, region, declared, resource, Vec::new()).await?;
+@@ -716 +789,3 @@ mod tests {
+-            let placed = TARGET_MEMBERS.contains(property) || *property == SCHEDULED_ACTIONS;
++            let placed = TARGET_MEMBERS.contains(property)
++                || *property == SCHEDULED_ACTIONS
++                || *property == "Tags";
+@@ -720 +795 @@ mod tests {
+-                 target's scheduled actions, got neither"
++                 target's scheduled actions or tags"
+@@ -732,0 +808,19 @@ mod tests {
++    #[test]
++    fn a_target_maps_its_own_and_propagated_tags_without_reserved_keys() {
++        let declared = serde_json::json!({
++            "Tags": [{"Key": "Owner", "Value": "atlas"}],
++        });
++        let propagated = vec![
++            ("Owner".to_string(), "stack".to_string()),
++            ("Team".to_string(), "roads".to_string()),
++            ("aws:cloudformation:stack-name".to_string(), "maps".to_string()),
++        ];
++        let tags = super::super::applicable_tags(&tags_of(&declared, &propagated));
++        assert_eq!(
++            target_tag_map(tags),
++            serde_json::json!({"Owner": "atlas", "Team": "roads"})
++        );
++        assert!(!POLICY_PROPERTIES.contains(&"Tags"));
++        assert!(TARGET_PROPERTIES.contains(&"Tags"));
++    }
++
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/owner.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/owner.rs
+index df72c271bde3591f96180e11a2986d7d17d56e7e..19ce6b90e7a101e564dd0065be8932a380cf1ced 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/owner.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/owner.rs
+@@ -258 +258 @@ impl Owner {
+-                application_auto_scaling::create(ctx, region, kind, resource).await
++                application_auto_scaling::create(ctx, region, kind, resource, propagated).await
+@@ -1764,2 +1764,12 @@ impl Owner {
+-            // Neither of these types is taggable, so nothing is asked about their tags.
+-            Self::ApplicationAutoScaling(_) => Ok(()),
++            Self::ApplicationAutoScaling(application_auto_scaling::Kind::ScalableTarget) => {
++                application_auto_scaling::retag(
++                    ctx,
++                    region,
++                    resource,
++                    declared,
++                    propagated,
++                    applied_before,
++                )
++                .await
++            }
++            Self::ApplicationAutoScaling(application_auto_scaling::Kind::ScalingPolicy) => Ok(()),
