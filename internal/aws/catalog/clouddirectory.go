@@ -743,7 +743,11 @@ func (q *request) cdListFacetAttributes() (map[string]any, error) {
 	attrs := cdAttributes(facet.Facet)
 	list := []any{}
 	out := map[string]any{}
-	for i := int(min(after, int64(len(attrs)))); i < len(attrs); i++ {
+	start := len(attrs)
+	if after >= 0 && after < int64(len(attrs)) {
+		start = int(after)
+	}
+	for i := start; i < len(attrs); i++ {
 		if len(list) == limit {
 			out["NextToken"] = q.cdToken(scope, int64(i))
 			break
