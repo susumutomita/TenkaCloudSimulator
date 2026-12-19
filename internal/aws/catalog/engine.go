@@ -200,6 +200,9 @@ type Config struct {
 	// OmicsObject reads one bounded local S3 object with the permissions of a
 	// HealthOmics import role inside the caller's transaction.
 	OmicsObject func(context.Context, *sql.Tx, OmicsObjectRequest) ([]byte, error)
+	// QuickSightObject reads one bounded object of the native S3 store in the
+	// caller's transaction for a Quick Sight SPICE ingestion.
+	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -314,6 +317,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == cdModel {
+			if _, err := db.Exec(cdSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "cleanrooms" {
 			if _, err := db.Exec(crSchema); err != nil {
 				return nil, err
@@ -416,8 +424,18 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == dlModel {
+			if _, err := db.Exec(dlSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == reModel {
 			if _, err := db.Exec(reDefaultsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "chatbot" {
+			if _, err := db.Exec(chatbotSinkSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -448,6 +466,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == codeBuildModel {
 			if _, err := db.Exec(codeBuildSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "quicksight" {
+			if _, err := db.Exec(qsSchema + qsAssetSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -801,6 +824,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "bedrock-agentcore-control" {
+			if _, err := db.Exec(agcSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == evsModel {
 			if _, err := db.Exec(evsSchema); err != nil {
 				return nil, err
@@ -823,6 +851,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == efsModel {
 			if _, err := db.Exec(efsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == dzModel {
+			if _, err := db.Exec(dzSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1436,6 +1469,14 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
+			}
+			if b.spec.Model == thinClientModel && !thinClientRegions[region] {
+				// Older databases may contain environments in Regions without
+				// endpoints. Allow only reads and cleanup of those environments.
+				if (r.Method == http.MethodGet || r.Method == http.MethodDelete) && r.ContentLength == 0 && strings.HasPrefix(r.URL.Path, "/environments") {
+					return region, nil
+				}
+				return "", invalid("Amazon WorkSpaces Thin Client has no endpoint in %s.", region)
 			}
 			return region, nil
 		}

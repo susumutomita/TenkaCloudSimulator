@@ -16,7 +16,8 @@
    },
    "save": {
     "env": "environment.id",
-    "envArn": "environment.arn"
+    "envArn": "environment.arn",
+    "code": "environment.activationCode"
    },
    "expect": {
     "environment.desktopType": "workspaces-web"
@@ -29,7 +30,8 @@
    },
    "expect": {
     "environment.registeredDevicesCount": 0,
-    "environment.softwareSetComplianceStatus": "NO_REGISTERED_DEVICES"
+    "environment.softwareSetComplianceStatus": "NO_REGISTERED_DEVICES",
+    "environment.activationCode": "${code}"
    }
   },
   {
@@ -66,6 +68,26 @@
     "desktopArn": "arn:aws:s3:::fixture-bucket/desktop"
    },
    "error": "ValidationException"
+  },
+  {
+   "op": "create_environment",
+   "args": {
+    "name": "bad|name",
+    "desktopArn": "arn:aws:workspaces:us-east-1:000000000000:directory/d-1234567890"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "create_environment",
+   "args": {
+    "desktopArn": "arn:aws:workspaces:us-east-1:000000000000:directory/d-1234567890",
+    "deviceCreationTags": {
+     "aws:team": "a"
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
   },
   {
    "op": "tag_resource",
@@ -127,7 +149,8 @@
    },
    "expect": {
     "environment.name": "lobby-2",
-    "environment.desktopType": "appstream"
+    "environment.desktopType": "appstream",
+    "environment.activationCode": "${code}"
    }
   }
  ],
@@ -135,8 +158,24 @@
   {
    "op": "delete_environment",
    "args": {
-    "id": "${env}"
+    "id": "${env}",
+    "clientToken": "fixture-delete"
    }
+  },
+  {
+   "op": "delete_environment",
+   "args": {
+    "id": "${env}",
+    "clientToken": "fixture-delete"
+   }
+  },
+  {
+   "op": "get_environment",
+   "args": {
+    "id": "${env}"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
   },
   {
    "op": "list_environments",

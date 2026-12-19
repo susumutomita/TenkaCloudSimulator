@@ -11,18 +11,41 @@
   {"op": "untag_resource", "args": {"resourceArn": "${identity}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${identity}"}, "expect": {"tags": {"team": "a"}}},
   {"op": "set_token_vault_cmk", "args": {"kmsConfiguration": {"keyType": "CustomerManagedKey"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_agent_runtime", "args": {"agentRuntimeName": "fixture_agent", "agentRuntimeArtifact": {"containerConfiguration": {"containerUri": "000000000000.dkr.ecr.us-east-1.amazonaws.com/agents/fixture:v1"}}, "roleArn": "arn:aws:iam::000000000000:role/fixture-agentcore", "networkConfiguration": {"networkMode": "PUBLIC"}, "tags": {"team": "a"}}, "save": {"runtime": "agentRuntimeId", "runtimeArn": "agentRuntimeArn", "runtimeIdentity": "workloadIdentityDetails.workloadIdentityArn"}, "expect": {"status": "CREATING", "agentRuntimeVersion": "1"}},
+  {"op": "get_agent_runtime", "args": {"agentRuntimeId": "${runtime}"}, "until": {"status": "READY"}, "expect": {"agentRuntimeName": "fixture_agent", "lifecycleConfiguration.maxLifetime": 28800}},
+  {"op": "get_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "DEFAULT"}, "until": {"status": "READY"}, "expect": {"liveVersion": "1"}},
+  {"op": "create_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "name": "prod", "description": "Production"}, "expect": {"targetVersion": "1", "status": "CREATING"}},
+  {"op": "get_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "prod"}, "until": {"status": "READY"}, "expect": {"liveVersion": "1"}},
+  {"op": "update_agent_runtime", "args": {"agentRuntimeId": "${runtime}", "agentRuntimeArtifact": {"containerConfiguration": {"containerUri": "000000000000.dkr.ecr.us-east-1.amazonaws.com/agents/fixture:v1"}}, "roleArn": "arn:aws:iam::000000000000:role/fixture-agentcore", "networkConfiguration": {"networkMode": "PUBLIC"}, "description": "Second version"}, "expect": {"agentRuntimeVersion": "2", "status": "UPDATING"}},
+  {"op": "get_agent_runtime", "args": {"agentRuntimeId": "${runtime}"}, "until": {"status": "READY"}, "expect": {"agentRuntimeVersion": "2", "description": "Second version"}},
+  {"op": "get_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "DEFAULT"}, "until": {"status": "READY"}, "expect": {"liveVersion": "2"}},
+  {"op": "get_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "prod"}, "expect": {"liveVersion": "1"}},
+  {"op": "update_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "prod", "agentRuntimeVersion": "2"}, "expect": {"targetVersion": "2", "liveVersion": "1"}},
+  {"op": "get_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "prod"}, "until": {"status": "READY"}, "expect": {"liveVersion": "2"}},
+  {"op": "list_agent_runtimes", "args": {}, "expect": {"agentRuntimes#count": 1, "agentRuntimes[0].agentRuntimeVersion": "2"}},
+  {"op": "list_agent_runtime_versions", "args": {"agentRuntimeId": "${runtime}"}, "expect": {"agentRuntimes#count": 2, "agentRuntimes[0].agentRuntimeVersion": "2"}},
+  {"op": "list_agent_runtime_endpoints", "args": {"agentRuntimeId": "${runtime}"}, "expect": {"runtimeEndpoints#count": 2}},
+  {"op": "get_workload_identity", "args": {"name": "${runtime}"}, "expect": {"workloadIdentityArn": "${runtimeIdentity}"}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${runtimeArn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "create_agent_runtime", "args": {"agentRuntimeName": "fixture_agent", "agentRuntimeArtifact": {"containerConfiguration": {"containerUri": "000000000000.dkr.ecr.us-east-1.amazonaws.com/agents/fixture:v1"}}, "roleArn": "arn:aws:iam::000000000000:role/fixture-agentcore", "networkConfiguration": {"networkMode": "PUBLIC"}}, "error": "ConflictException", "status": 409},
+  {"op": "delete_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "DEFAULT"}, "error": "ValidationException", "status": 400},
   {"op": "list_memories", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_workload_identity", "args": {"name": "missing-agent"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "list_workload_identities", "args": {}, "expect": {"workloadIdentities#count": 0}},
-  {"op": "get_token_vault", "args": {}, "expect": {"kmsConfiguration.keyType": "ServiceManagedKey"}}
+  {"op": "get_token_vault", "args": {}, "expect": {"kmsConfiguration.keyType": "ServiceManagedKey"}},
+  {"op": "list_agent_runtimes", "args": {}, "expect": {"agentRuntimes#count": 0}}
  ],
  "after_restart": [
   {"op": "get_workload_identity", "args": {"name": "fixture-agent"}, "expect": {"allowedResourceOauth2ReturnUrls[1]": "https://example.com/b"}},
-  {"op": "get_token_vault", "args": {"tokenVaultId": "default"}, "expect": {"kmsConfiguration.keyType": "CustomerManagedKey"}}
+  {"op": "get_token_vault", "args": {"tokenVaultId": "default"}, "expect": {"kmsConfiguration.keyType": "CustomerManagedKey"}},
+  {"op": "get_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "prod"}, "expect": {"liveVersion": "2", "description": "Production"}}
  ],
  "cleanup": [
+  {"op": "delete_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "prod"}, "expect": {"status": "DELETING"}},
+  {"op": "delete_agent_runtime", "args": {"agentRuntimeId": "${runtime}"}, "expect": {"status": "DELETING"}},
+  {"op": "list_agent_runtimes", "args": {}, "expect": {"agentRuntimes#count": 0}},
   {"op": "delete_workload_identity", "args": {"name": "fixture-agent"}},
   {"op": "set_token_vault_cmk", "args": {"kmsConfiguration": {"keyType": "ServiceManagedKey"}}},
   {"op": "list_workload_identities", "args": {}, "expect": {"workloadIdentities#count": 0}}
