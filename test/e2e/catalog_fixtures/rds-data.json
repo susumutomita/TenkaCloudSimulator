@@ -1,0 +1,36 @@
+{
+ "client": "rds-data",
+ "steps": [
+  {"op": "execute_statement", "args": {"resourceArn": "arn:aws:rds:us-east-1:000000000000:cluster:fixture-data", "secretArn": "arn:aws:secretsmanager:us-east-1:000000000000:secret:fixture-db-AbCdEf", "sql": "SELECT * FROM items"}, "error": "HttpEndpointNotEnabledException", "status": 400},
+  {"client": "secretsmanager", "op": "create_secret", "args": {"Name": "fixture-db", "SecretString": "${secret_string}"}, "save": {"secret": "ARN"}},
+  {"client": "rds", "op": "create_db_cluster", "args": {"DBClusterIdentifier": "fixture-data", "Engine": "aurora-postgresql", "EngineVersion": "16.4", "MasterUsername": "admin", "DatabaseName": "app", "EnableHttpEndpoint": true}, "save": {"cluster": "DBCluster.DBClusterArn"}, "expect": {"DBCluster.HttpEndpointEnabled": true}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT * FROM items"}, "error": "InvalidResourceStateException", "status": 400},
+  {"client": "rds", "op": "describe_db_clusters", "args": {"DBClusterIdentifier": "fixture-data"}, "until": {"DBClusters[0].Status": "available"}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT * FROM items"}, "error": "DatabaseNotFoundException", "status": 404},
+  {"client": "rds", "op": "create_db_instance", "args": {"DBInstanceIdentifier": "fixture-data-1", "DBInstanceClass": "db.r6g.large", "Engine": "aurora-postgresql", "DBClusterIdentifier": "fixture-data"}},
+  {"client": "rds", "op": "describe_db_instances", "args": {"DBInstanceIdentifier": "fixture-data-1"}, "until": {"DBInstances[0].DBInstanceStatus": "available"}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "database": "app", "sql": "CREATE TABLE items (id BIGINT PRIMARY KEY, name VARCHAR(20) NOT NULL, active BOOLEAN)"}, "expect": {"numberOfRecordsUpdated": 0}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "INSERT INTO items VALUES (1, 'apple', true), (:id, :name, :active)", "parameters": [{"name": "id", "value": {"longValue": 2}}, {"name": "name", "value": {"stringValue": "pear"}}, {"name": "active", "value": {"isNull": true}}]}, "expect": {"numberOfRecordsUpdated": 2}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "INSERT INTO items VALUES (1, 'dup', false)"}, "error": "DatabaseErrorException", "status": 400},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT id, name, active FROM items ORDER BY id", "includeResultMetadata": true}, "expect": {"records#count": 2, "records[0][1].stringValue": "apple", "records[1][2].isNull": true, "columnMetadata[0].typeName": "BIGINT"}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "UPDATE items SET active = false WHERE id = 2"}, "expect": {"numberOfRecordsUpdated": 1}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT name FROM items WHERE active = false", "formatRecordsAs": "JSON"}, "expect": {"formattedRecords": "[{\"name\":\"pear\"}]"}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT * FROM items", "transactionId": "fixture-tx"}, "error": "TransactionNotFoundException", "status": 404},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT * FROM items OR 1"}, "error": "DatabaseErrorException", "status": 400},
+  {"op": "begin_transaction", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "execute_statement", "args": {"resourceArn": "arn:aws:rds:us-east-1:000000000000:cluster:fixture-data", "secretArn": "arn:aws:secretsmanager:us-east-1:000000000000:secret:fixture-db-AbCdEf", "sql": "SELECT * FROM items"}, "error": "HttpEndpointNotEnabledException", "status": 400}
+ ],
+ "after_restart": [
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT id FROM items WHERE id >= 1 ORDER BY id DESC"}, "expect": {"records#count": 2, "records[0][0].longValue": 2}}
+ ],
+ "cleanup": [
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "DROP TABLE items"}, "expect": {"numberOfRecordsUpdated": 0}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT * FROM items"}, "error": "DatabaseErrorException", "status": 400},
+  {"client": "rds", "op": "delete_db_instance", "args": {"DBInstanceIdentifier": "fixture-data-1", "SkipFinalSnapshot": true}},
+  {"client": "rds", "op": "delete_db_cluster", "args": {"DBClusterIdentifier": "fixture-data", "SkipFinalSnapshot": true}},
+  {"op": "execute_statement", "args": {"resourceArn": "${cluster}", "secretArn": "${secret}", "sql": "SELECT * FROM items"}, "error": "HttpEndpointNotEnabledException", "status": 400},
+  {"client": "secretsmanager", "op": "delete_secret", "args": {"SecretId": "${secret}", "ForceDeleteWithoutRecovery": true}}
+ ]
+}

@@ -1,6 +1,271 @@
 {
  "components": {
   "schemas": {
+   "ADMMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "enum": [
+       "OPEN_APP",
+       "DEEP_LINK",
+       "URL"
+      ],
+      "type": "string"
+     },
+     "Body": {
+      "type": "string"
+     },
+     "ConsolidationKey": {
+      "type": "string"
+     },
+     "Data": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "ExpiresAfter": {
+      "type": "string"
+     },
+     "IconReference": {
+      "type": "string"
+     },
+     "ImageIconUrl": {
+      "type": "string"
+     },
+     "ImageUrl": {
+      "type": "string"
+     },
+     "MD5": {
+      "type": "string"
+     },
+     "RawContent": {
+      "type": "string"
+     },
+     "SilentPush": {
+      "type": "boolean"
+     },
+     "SmallImageIconUrl": {
+      "type": "string"
+     },
+     "Sound": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "Title": {
+      "type": "string"
+     },
+     "Url": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "APNSChannelRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleId": {
+      "type": "string"
+     },
+     "Certificate": {
+      "type": "string"
+     },
+     "DefaultAuthenticationMethod": {
+      "type": "string"
+     },
+     "Enabled": {
+      "type": "boolean"
+     },
+     "PrivateKey": {
+      "type": "string"
+     },
+     "TeamId": {
+      "type": "string"
+     },
+     "TokenKey": {
+      "type": "string"
+     },
+     "TokenKeyId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "APNSChannelResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "type": "string"
+     },
+     "DefaultAuthenticationMethod": {
+      "type": "string"
+     },
+     "Enabled": {
+      "type": "boolean"
+     },
+     "HasCredential": {
+      "type": "boolean"
+     },
+     "HasTokenKey": {
+      "type": "boolean"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "IsArchived": {
+      "type": "boolean"
+     },
+     "LastModifiedBy": {
+      "type": "string"
+     },
+     "LastModifiedDate": {
+      "type": "string"
+     },
+     "Platform": {
+      "type": "string"
+     },
+     "Version": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Platform"
+    ],
+    "type": "object"
+   },
+   "APNSMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "APNSPushType": {
+      "type": "string"
+     },
+     "Action": {
+      "enum": [
+       "OPEN_APP",
+       "DEEP_LINK",
+       "URL"
+      ],
+      "type": "string"
+     },
+     "Badge": {
+      "type": "integer"
+     },
+     "Body": {
+      "type": "string"
+     },
+     "Category": {
+      "type": "string"
+     },
+     "CollapseId": {
+      "type": "string"
+     },
+     "Data": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "MediaUrl": {
+      "type": "string"
+     },
+     "PreferredAuthenticationMethod": {
+      "type": "string"
+     },
+     "Priority": {
+      "type": "string"
+     },
+     "RawContent": {
+      "type": "string"
+     },
+     "SilentPush": {
+      "type": "boolean"
+     },
+     "Sound": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "ThreadId": {
+      "type": "string"
+     },
+     "TimeToLive": {
+      "type": "integer"
+     },
+     "Title": {
+      "type": "string"
+     },
+     "Url": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AddressConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "BodyOverride": {
+      "type": "string"
+     },
+     "ChannelType": {
+      "enum": [
+       "PUSH",
+       "GCM",
+       "APNS",
+       "APNS_SANDBOX",
+       "APNS_VOIP",
+       "APNS_VOIP_SANDBOX",
+       "ADM",
+       "SMS",
+       "VOICE",
+       "EMAIL",
+       "BAIDU",
+       "CUSTOM",
+       "IN_APP"
+      ],
+      "type": "string"
+     },
+     "Context": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "RawContent": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "TitleOverride": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ApplicationResponse": {
     "additionalProperties": false,
     "properties": {
@@ -30,6 +295,83 @@
     ],
     "type": "object"
    },
+   "ApplicationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Item": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationResponse"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BaiduMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "enum": [
+       "OPEN_APP",
+       "DEEP_LINK",
+       "URL"
+      ],
+      "type": "string"
+     },
+     "Body": {
+      "type": "string"
+     },
+     "Data": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "IconReference": {
+      "type": "string"
+     },
+     "ImageIconUrl": {
+      "type": "string"
+     },
+     "ImageUrl": {
+      "type": "string"
+     },
+     "RawContent": {
+      "type": "string"
+     },
+     "SilentPush": {
+      "type": "boolean"
+     },
+     "SmallImageIconUrl": {
+      "type": "string"
+     },
+     "Sound": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "TimeToLive": {
+      "type": "integer"
+     },
+     "Title": {
+      "type": "string"
+     },
+     "Url": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "CreateApplicationRequest": {
     "additionalProperties": false,
     "properties": {
@@ -47,17 +389,663 @@
      "Name"
     ],
     "type": "object"
+   },
+   "DefaultMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Body": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "DefaultPushNotificationMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "enum": [
+       "OPEN_APP",
+       "DEEP_LINK",
+       "URL"
+      ],
+      "type": "string"
+     },
+     "Body": {
+      "type": "string"
+     },
+     "Data": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "SilentPush": {
+      "type": "boolean"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "Title": {
+      "type": "string"
+     },
+     "Url": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DirectMessageConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "ADMMessage": {
+      "$ref": "#/components/schemas/ADMMessage"
+     },
+     "APNSMessage": {
+      "$ref": "#/components/schemas/APNSMessage"
+     },
+     "BaiduMessage": {
+      "$ref": "#/components/schemas/BaiduMessage"
+     },
+     "DefaultMessage": {
+      "$ref": "#/components/schemas/DefaultMessage"
+     },
+     "DefaultPushNotificationMessage": {
+      "$ref": "#/components/schemas/DefaultPushNotificationMessage"
+     },
+     "EmailMessage": {
+      "$ref": "#/components/schemas/EmailMessage"
+     },
+     "GCMMessage": {
+      "$ref": "#/components/schemas/GCMMessage"
+     },
+     "SMSMessage": {
+      "$ref": "#/components/schemas/SMSMessage"
+     },
+     "VoiceMessage": {
+      "$ref": "#/components/schemas/VoiceMessage"
+     }
+    },
+    "type": "object"
+   },
+   "EmailMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Body": {
+      "type": "string"
+     },
+     "FeedbackForwardingAddress": {
+      "type": "string"
+     },
+     "FromAddress": {
+      "type": "string"
+     },
+     "RawEmail": {
+      "$ref": "#/components/schemas/RawEmail"
+     },
+     "ReplyToAddresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "SimpleEmail": {
+      "$ref": "#/components/schemas/SimpleEmail"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "EndpointMessageResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Address": {
+      "type": "string"
+     },
+     "DeliveryStatus": {
+      "enum": [
+       "SUCCESSFUL",
+       "THROTTLED",
+       "TEMPORARY_FAILURE",
+       "PERMANENT_FAILURE",
+       "UNKNOWN_FAILURE",
+       "OPT_OUT",
+       "DUPLICATE"
+      ],
+      "type": "string"
+     },
+     "MessageId": {
+      "type": "string"
+     },
+     "StatusCode": {
+      "type": "integer"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "UpdatedToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "DeliveryStatus",
+     "StatusCode"
+    ],
+    "type": "object"
+   },
+   "EndpointSendConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "BodyOverride": {
+      "type": "string"
+     },
+     "Context": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "RawContent": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "TitleOverride": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GCMChannelRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApiKey": {
+      "type": "string"
+     },
+     "DefaultAuthenticationMethod": {
+      "type": "string"
+     },
+     "Enabled": {
+      "type": "boolean"
+     },
+     "ServiceJson": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GCMChannelResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "type": "string"
+     },
+     "Credential": {
+      "type": "string"
+     },
+     "DefaultAuthenticationMethod": {
+      "type": "string"
+     },
+     "Enabled": {
+      "type": "boolean"
+     },
+     "HasCredential": {
+      "type": "boolean"
+     },
+     "HasFcmServiceCredentials": {
+      "type": "boolean"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "IsArchived": {
+      "type": "boolean"
+     },
+     "LastModifiedBy": {
+      "type": "string"
+     },
+     "LastModifiedDate": {
+      "type": "string"
+     },
+     "Platform": {
+      "type": "string"
+     },
+     "Version": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Platform"
+    ],
+    "type": "object"
+   },
+   "GCMMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "enum": [
+       "OPEN_APP",
+       "DEEP_LINK",
+       "URL"
+      ],
+      "type": "string"
+     },
+     "Body": {
+      "type": "string"
+     },
+     "CollapseKey": {
+      "type": "string"
+     },
+     "Data": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "IconReference": {
+      "type": "string"
+     },
+     "ImageIconUrl": {
+      "type": "string"
+     },
+     "ImageUrl": {
+      "type": "string"
+     },
+     "PreferredAuthenticationMethod": {
+      "type": "string"
+     },
+     "Priority": {
+      "type": "string"
+     },
+     "RawContent": {
+      "type": "string"
+     },
+     "RestrictedPackageName": {
+      "type": "string"
+     },
+     "SilentPush": {
+      "type": "boolean"
+     },
+     "SmallImageIconUrl": {
+      "type": "string"
+     },
+     "Sound": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "TimeToLive": {
+      "type": "integer"
+     },
+     "Title": {
+      "type": "string"
+     },
+     "Url": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MessageHeader": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MessageRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Addresses": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AddressConfiguration"
+      },
+      "type": "object"
+     },
+     "Context": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "Endpoints": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/EndpointSendConfiguration"
+      },
+      "type": "object"
+     },
+     "MessageConfiguration": {
+      "$ref": "#/components/schemas/DirectMessageConfiguration"
+     },
+     "TemplateConfiguration": {
+      "$ref": "#/components/schemas/TemplateConfiguration"
+     },
+     "TraceId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "MessageConfiguration"
+    ],
+    "type": "object"
+   },
+   "MessageResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "type": "string"
+     },
+     "EndpointResult": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/EndpointMessageResult"
+      },
+      "type": "object"
+     },
+     "RequestId": {
+      "type": "string"
+     },
+     "Result": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/MessageResult"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "ApplicationId"
+    ],
+    "type": "object"
+   },
+   "MessageResult": {
+    "additionalProperties": false,
+    "properties": {
+     "DeliveryStatus": {
+      "enum": [
+       "SUCCESSFUL",
+       "THROTTLED",
+       "TEMPORARY_FAILURE",
+       "PERMANENT_FAILURE",
+       "UNKNOWN_FAILURE",
+       "OPT_OUT",
+       "DUPLICATE"
+      ],
+      "type": "string"
+     },
+     "MessageId": {
+      "type": "string"
+     },
+     "StatusCode": {
+      "type": "integer"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "UpdatedToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "DeliveryStatus",
+     "StatusCode"
+    ],
+    "type": "object"
+   },
+   "RawEmail": {
+    "additionalProperties": false,
+    "properties": {
+     "Data": {
+      "contentEncoding": "base64",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SMSMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Body": {
+      "type": "string"
+     },
+     "EntityId": {
+      "type": "string"
+     },
+     "Keyword": {
+      "type": "string"
+     },
+     "MediaUrl": {
+      "type": "string"
+     },
+     "MessageType": {
+      "enum": [
+       "TRANSACTIONAL",
+       "PROMOTIONAL"
+      ],
+      "type": "string"
+     },
+     "OriginationNumber": {
+      "type": "string"
+     },
+     "SenderId": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "TemplateId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SimpleEmail": {
+    "additionalProperties": false,
+    "properties": {
+     "Headers": {
+      "items": {
+       "$ref": "#/components/schemas/MessageHeader"
+      },
+      "type": "array"
+     },
+     "HtmlPart": {
+      "$ref": "#/components/schemas/SimpleEmailPart"
+     },
+     "Subject": {
+      "$ref": "#/components/schemas/SimpleEmailPart"
+     },
+     "TextPart": {
+      "$ref": "#/components/schemas/SimpleEmailPart"
+     }
+    },
+    "type": "object"
+   },
+   "SimpleEmailPart": {
+    "additionalProperties": false,
+    "properties": {
+     "Charset": {
+      "type": "string"
+     },
+     "Data": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Template": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TemplateConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "EmailTemplate": {
+      "$ref": "#/components/schemas/Template"
+     },
+     "InAppTemplate": {
+      "$ref": "#/components/schemas/Template"
+     },
+     "PushTemplate": {
+      "$ref": "#/components/schemas/Template"
+     },
+     "SMSTemplate": {
+      "$ref": "#/components/schemas/Template"
+     },
+     "VoiceTemplate": {
+      "$ref": "#/components/schemas/Template"
+     }
+    },
+    "type": "object"
+   },
+   "VoiceMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Body": {
+      "type": "string"
+     },
+     "LanguageCode": {
+      "type": "string"
+     },
+     "OriginationNumber": {
+      "type": "string"
+     },
+     "Substitutions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "VoiceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Pinpoint API (2016-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Only projects (apps) are stored: no message, campaign, journey, segment, endpoint, template or event is sent, scheduled or recorded, and SendMessages and the other sending APIs return UnknownOperationException with HTTP 501. Push, email, SMS and voice channels are not implemented, so no APNs, FCM, Baidu or ADM credential is accepted. GetApps and the tagging APIs are not implemented, and CreateApp refuses tags.",
+  "description": "Bounded simulator subset of the official Amazon Pinpoint API (2016-12-01). Every other official operation returns HTTP 501 UnknownOperationException. AWS ended Amazon Pinpoint on October 30, 2026; push continues as AWS End User Messaging Push on the same API. Projects (CreateApp, GetApp, GetApps, DeleteApp; at most 100 per Region, the documented quota), the GCM (FCM) and APNs channels (Update, Get and Delete) and SendMessages to device addresses are implemented. Endpoints, segments, campaigns, journeys, analytics, templates, events, SendUsersMessages and the other channels (APNs sandbox and VoIP, Baidu, ADM, email, SMS, voice) return UnknownOperationException with HTTP 501. GetApps returns every project when PageSize is omitted; its token is the simulator's creation sequence. Channel credentials are checked for completeness (GCM: ApiKey for KEY, ServiceJson as one JSON object for TOKEN; APNs: Certificate with PrivateKey for CERTIFICATE, TokenKey, TokenKeyId, TeamId and BundleId for TOKEN) and are never stored or sent to Google or Apple: only which kinds were supplied is kept, so the authentication method needs credentials in that request or an earlier one. An omitted DefaultAuthenticationMethod is KEY for GCM (documented) and, for APNs, TOKEN when only token credentials are sent, otherwise CERTIFICATE; a new channel without Enabled is enabled (simulator choices). Version starts at 1 and grows by one per update; LastModifiedBy, Id and HasCredential are not returned. SendMessages accepts up to 100 addresses of channel type GCM or APNS with DefaultMessage, DefaultPushNotificationMessage, GCMMessage and APNSMessage, Context, RawContent (one JSON object), BodyOverride, TitleOverride and TraceId. Endpoints (sending to a stored endpoint ID, which AWS no longer supports), TemplateConfiguration, Substitutions, other channel messages and other channel types are refused with BadRequestException, as is a rendered payload over the documented 4 KB push quota, and nothing is recorded. No APNs or FCM request is made: an address whose channel exists and is enabled gets DeliveryStatus SUCCESSFUL, StatusCode 200 and a MessageId, meaning delivery to the local sink only; any other address gets PERMANENT_FAILURE with StatusCode 400 (simulator status codes and messages). OPT_OUT, DUPLICATE, THROTTLED and the temporary failures are never produced. Every address result is kept as a local delivery record (address, channel, status, rendered payload, request and trace IDs) that the team operator reads or clears at /_simulator/v1/push/sink/\u003cregion\u003e/\u003cproject-id\u003e/messages; there is no AWS API that returns sent messages. The newest 100 records per project are kept (simulator retention bound), and a project's channels and records are deleted with it. Projects refuse tags because the tagging APIs are not implemented. Text members with control characters other than tab and line breaks are refused with BadRequestException.",
   "title": "Amazon Pinpoint (simulator catalog)",
   "version": "2016-12-01"
  },
  "openapi": "3.1.0",
  "paths": {
   "/v1/apps": {
+   "get": {
+    "operationId": "pinpointGetApps",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page-size",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "token",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationsResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetApps",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   },
    "post": {
     "operationId": "pinpointCreateApp",
     "parameters": [
@@ -98,7 +1086,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -150,7 +1138,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -200,13 +1188,396 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
      }
     },
     "summary": "GetApp",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   }
+  },
+  "/v1/apps/{application-id}/channels/apns": {
+   "delete": {
+    "operationId": "pinpointDeleteApnsChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "application-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/APNSChannelResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteApnsChannel",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   },
+   "get": {
+    "operationId": "pinpointGetApnsChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "application-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/APNSChannelResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetApnsChannel",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   },
+   "put": {
+    "operationId": "pinpointUpdateApnsChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "application-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/APNSChannelRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/APNSChannelResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateApnsChannel",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   }
+  },
+  "/v1/apps/{application-id}/channels/gcm": {
+   "delete": {
+    "operationId": "pinpointDeleteGcmChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "application-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GCMChannelResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteGcmChannel",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   },
+   "get": {
+    "operationId": "pinpointGetGcmChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "application-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GCMChannelResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetGcmChannel",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   },
+   "put": {
+    "operationId": "pinpointUpdateGcmChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "application-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GCMChannelRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GCMChannelResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateGcmChannel",
+    "tags": [
+     "Amazon Pinpoint"
+    ]
+   }
+  },
+  "/v1/apps/{application-id}/messages": {
+   "post": {
+    "operationId": "pinpointSendMessages",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mobiletargeting"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "application-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MessageRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessageResponse"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "SendMessages",
     "tags": [
      "Amazon Pinpoint"
     ]
@@ -221,7 +1592,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Pinpoint API (2016-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Only projects (apps) are stored: no message, campaign, journey, segment, endpoint, template or event is sent, scheduled or recorded, and SendMessages and the other sending APIs return UnknownOperationException with HTTP 501. Push, email, SMS and voice channels are not implemented, so no APNs, FCM, Baidu or ADM credential is accepted. GetApps and the tagging APIs are not implemented, and CreateApp refuses tags.",
+   "description": "Bounded simulator subset of the official Amazon Pinpoint API (2016-12-01). Every other official operation returns HTTP 501 UnknownOperationException. AWS ended Amazon Pinpoint on October 30, 2026; push continues as AWS End User Messaging Push on the same API. Projects (CreateApp, GetApp, GetApps, DeleteApp; at most 100 per Region, the documented quota), the GCM (FCM) and APNs channels (Update, Get and Delete) and SendMessages to device addresses are implemented. Endpoints, segments, campaigns, journeys, analytics, templates, events, SendUsersMessages and the other channels (APNs sandbox and VoIP, Baidu, ADM, email, SMS, voice) return UnknownOperationException with HTTP 501. GetApps returns every project when PageSize is omitted; its token is the simulator's creation sequence. Channel credentials are checked for completeness (GCM: ApiKey for KEY, ServiceJson as one JSON object for TOKEN; APNs: Certificate with PrivateKey for CERTIFICATE, TokenKey, TokenKeyId, TeamId and BundleId for TOKEN) and are never stored or sent to Google or Apple: only which kinds were supplied is kept, so the authentication method needs credentials in that request or an earlier one. An omitted DefaultAuthenticationMethod is KEY for GCM (documented) and, for APNs, TOKEN when only token credentials are sent, otherwise CERTIFICATE; a new channel without Enabled is enabled (simulator choices). Version starts at 1 and grows by one per update; LastModifiedBy, Id and HasCredential are not returned. SendMessages accepts up to 100 addresses of channel type GCM or APNS with DefaultMessage, DefaultPushNotificationMessage, GCMMessage and APNSMessage, Context, RawContent (one JSON object), BodyOverride, TitleOverride and TraceId. Endpoints (sending to a stored endpoint ID, which AWS no longer supports), TemplateConfiguration, Substitutions, other channel messages and other channel types are refused with BadRequestException, as is a rendered payload over the documented 4 KB push quota, and nothing is recorded. No APNs or FCM request is made: an address whose channel exists and is enabled gets DeliveryStatus SUCCESSFUL, StatusCode 200 and a MessageId, meaning delivery to the local sink only; any other address gets PERMANENT_FAILURE with StatusCode 400 (simulator status codes and messages). OPT_OUT, DUPLICATE, THROTTLED and the temporary failures are never produced. Every address result is kept as a local delivery record (address, channel, status, rendered payload, request and trace IDs) that the team operator reads or clears at /_simulator/v1/push/sink/\u003cregion\u003e/\u003cproject-id\u003e/messages; there is no AWS API that returns sent messages. The newest 100 records per project are kept (simulator retention bound), and a project's channels and records are deleted with it. Projects refuse tags because the tagging APIs are not implemented. Text members with control characters other than tab and line breaks are refused with BadRequestException.",
    "name": "Amazon Pinpoint"
   }
  ],
