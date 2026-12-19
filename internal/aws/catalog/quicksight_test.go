@@ -316,3 +316,34 @@ func TestQuickSightDashboardLifecycleAndSharing(t *testing.T) {
 	expect(t, s.call("DELETE", "/dashboards/revenue", nil), 200, "")
 	expect(t, s.call("GET", "/dashboards/revenue", nil), 404, "ResourceNotFoundException")
 }
+
+// The served reference makes Scalar send X-Simulator-Service on every Quick
+// Sight path, because an unsigned /accounts/... request is otherwise claimed
+// by the S3 router, and documents AccessDeniedException as HTTP 401, the status
+// the engine answers.
+func TestQuickSightReferenceRoutesUnsignedSendAndDocumentsTheWire(t *testing.T) {
+	s := newQSTest(t)
+	paths := s.engine.OpenAPI()["quicksight"]["paths"].(map[string]any)
+	if len(paths) < 25 {
+		t.Fatalf("only %d paths", len(paths))
+	}
+	for path, item := range paths {
+		for method, raw := range item.(map[string]any) {
+			op := raw.(map[string]any)
+			header := op["parameters"].([]any)[0].(map[string]any)
+			if header["name"] != "X-Simulator-Service" || header["required"] != true || header["example"] != "quicksight" || header["schema"].(map[string]any)["default"] != "quicksight" {
+				t.Fatalf("%s %s route header: %v", method, path, header)
+			}
+			responses := op["responses"].(map[string]any)
+			if responses["401"] == nil || responses["403"] != nil || responses["409"] == nil {
+				t.Fatalf("%s %s responses: %v", method, path, responses)
+			}
+		}
+	}
+	s.decide["quicksight:ListDashboards"] = "explicit-deny"
+	expect(t, s.call("GET", "/dashboards", nil), 401, "AccessDeniedException")
+	// An unsigned request routed by the header reaches Quick Sight.
+	req := httptest.NewRequest("GET", qsBase+"/data-sources", nil)
+	req.Header.Set("X-Simulator-Service", "quicksight")
+	expect(t, s.do(req), 200, "")
+}

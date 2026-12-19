@@ -15259,6 +15259,7 @@ REQUIRED_SOURCE_SCOPES['QuickSightSharing'] = {
     'internal/aws/catalog/models/quicksight.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
     'internal/server/server.go',
     'internal/server/apidocs/catalog/quicksight.json',
     'internal/server/apidocs/catalog/index.json',

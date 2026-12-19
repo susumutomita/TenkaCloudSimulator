@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {dashboardDetail, errorMessage, ingestionResult, publishVersion, qsCall, qsPages, quickSightOperations, quickSightPanel, readBody, refreshDataSet, selectionLoader, validId} from '../src/quicksight-panel.mjs';
+import {dashboardDetail, errorMessage, ingestionResult, loadSections, publishVersion, qsCall, qsPages, quickSightOperations, quickSightPanel, readBody, refreshDataSet, selectionLoader, validId} from '../src/quicksight-panel.mjs';
 
 // A fake request that records calls and answers from a function of the path.
 function fake(answer) {
@@ -119,4 +119,15 @@ test('a failure of the previous selection never shows under the new one', async 
   assert.deepEqual(applied.at(-1), [null, null, null]);
   loader.stop();
   assert.equal(loader.key, null);
+});
+
+test('one list the caller may not read leaves the others loaded and keeps its own error', async () => {
+  const result = await loadSections({
+    sources: async () => [{DataSourceId: 'a'}],
+    sets: async () => { throw Error('Denied.'); },
+    dashboards: async () => [],
+  });
+  assert.deepEqual(result.sources, {items: [{DataSourceId: 'a'}], error: null});
+  assert.deepEqual(result.sets, {items: null, error: 'Denied.'});
+  assert.deepEqual(result.dashboards, {items: [], error: null});
 });
