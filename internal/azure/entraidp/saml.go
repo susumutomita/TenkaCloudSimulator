@@ -20,6 +20,9 @@ import (
 	dsig "github.com/russellhaering/goxmldsig"
 )
 
+// NameClaimURI is the optional synthetic display name for the profile scope.
+const NameClaimURI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"
+
 // EmailClaimURI is the SAML attribute a relying party maps to its email
 // field. It is not NameID and does not attest to mailbox verification.
 const EmailClaimURI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
@@ -57,7 +60,7 @@ func (s singleProvider) GetServiceProvider(_ *http.Request, entityID string) (*s
 	return s.metadata, nil
 }
 
-func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
+func (f *Fixture) enrollSP(provider ServiceProvider, now time.Time) error {
 	der := provider.SigningCertificateDER
 	if len(der) == 0 || len(der) > 4096 {
 		return errors.New("one bounded SP signing certificate is required")
@@ -71,6 +74,28 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 	if !ok || key.N.BitLen() < 2048 || key.N.BitLen() > 4096 || key.E != 65537 {
 		return errors.New("the SP pin must be RSA 2048–4096 with exponent 65537")
 	}
+	flag := true
+	desc := &saml.EntityDescriptor{EntityID: provider.EntityID, SPSSODescriptors: []saml.SPSSODescriptor{{
+		SSODescriptor: saml.SSODescriptor{RoleDescriptor: saml.RoleDescriptor{
+			ProtocolSupportEnumeration: protocolNamespace,
+			KeyDescriptors:             []saml.KeyDescriptor{signingDescriptor(cert.Raw)},
+		}},
+		AuthnRequestsSigned:  &flag,
+		WantAssertionsSigned: &flag,
+		AssertionConsumerServices: []saml.IndexedEndpoint{{
+			Binding: saml.HTTPPostBinding, Location: provider.ACS, IsDefault: &flag,
+		}},
+	}}}
+	if provider.LogoutACS != "" {
+		f.logoutPinFrom, f.logoutPinUntil = cert.NotBefore, cert.NotAfter
+		desc.SPSSODescriptors[0].SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPPostBinding, Location: provider.LogoutACS}}
+	}
+
+	f.idp.ServiceProviderProvider = singleProvider{desc}
+	return nil
+}
+
+func (f *Fixture) issueMetadata(now time.Time) error {
 	signingKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return err
@@ -94,29 +119,15 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 	f.public.SigningCertificateDER = signed
 	meta, _ := url.Parse(f.public.MetadataURL)
 	sso, _ := url.Parse(f.public.SSOURL)
-	flag := true
-	desc := &saml.EntityDescriptor{EntityID: provider.EntityID, SPSSODescriptors: []saml.SPSSODescriptor{{
-		SSODescriptor: saml.SSODescriptor{RoleDescriptor: saml.RoleDescriptor{
-			ProtocolSupportEnumeration: protocolNamespace,
-			KeyDescriptors:             []saml.KeyDescriptor{signingDescriptor(cert.Raw)},
-		}},
-		AuthnRequestsSigned:  &flag,
-		WantAssertionsSigned: &flag,
-		AssertionConsumerServices: []saml.IndexedEndpoint{{
-			Binding: saml.HTTPPostBinding, Location: provider.ACS, IsDefault: &flag,
-		}},
-	}}}
 	f.idp = &saml.IdentityProvider{
 		MetadataURL: *meta, SSOURL: *sso, Signer: signingKey, Certificate: signingCert,
 		SignatureMethod: dsig.RSASHA256SignatureMethod, RejectSHA1Signatures: true,
-		WantAuthnRequestsSigned: true, StrictACSBinding: true, ServiceProviderProvider: singleProvider{desc},
+		WantAuthnRequestsSigned: true, StrictACSBinding: true,
 		NameIDFormats: []saml.NameIDFormat{saml.PersistentNameIDFormat},
 	}
-	if f.logoutACS != "" {
+	if f.public.LogoutURL != "" {
 		logout, _ := url.Parse(f.public.LogoutURL)
 		f.idp.LogoutURL = *logout
-		f.logoutPinFrom, f.logoutPinUntil = cert.NotBefore, cert.NotAfter
-		desc.SPSSODescriptors[0].SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPPostBinding, Location: f.logoutACS}}
 	}
 	// Publish only the implemented binding and the public signing pin, not the
 	// library's other useful defaults such as encryption or POST initiation.
@@ -127,7 +138,7 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 	role.KeyDescriptors = []saml.KeyDescriptor{signingDescriptor(signed)}
 	role.SingleSignOnServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.SSOURL}}
 	role.SingleLogoutServices = nil
-	if f.logoutACS != "" {
+	if f.public.LogoutURL != "" {
 		role.SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.LogoutURL}}
 	}
 	f.metadata, err = xml.Marshal(published)
@@ -231,13 +242,25 @@ func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAu
 				Values: []saml.AttributeValue{{Value: f.public.Email()}}},
 		}}},
 	}
+	if f.includeName {
+		attributes := &req.Assertion.AttributeStatements[0].Attributes
+		*attributes = append(*attributes, saml.Attribute{
+			Name: NameClaimURI, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri",
+			Values: []saml.AttributeValue{{Value: "Synthetic user"}},
+		})
+	}
 	// Generic XMLDSig signs both the assertion and the response. No
 	// hand-built signed XML or implicit redirect destination.
 	form, err := req.PostBinding()
 	if err == nil && f.logoutACS != "" && now.Before(sessionUntil) {
-		// finish holds f.mu. Store only the exact issued identity and the
-		// one synthetic session, never the browser request or assertion.
-		f.logoutSession = &logoutSession{*req.Assertion.Subject.NameID, req.Assertion.AuthnStatements[0].SessionIndex, sessionUntil}
+		// finish holds f.mu. Retain only the identity and index needed
+		// for a signed logout, never the browser request or assertion.
+		session := &logoutSession{*req.Assertion.Subject.NameID, req.Assertion.AuthnStatements[0].SessionIndex, sessionUntil}
+		if f.interactive != nil && f.interactive.sessions != nil {
+			f.interactive.sessions[session.index] = session
+		} else {
+			f.logoutSession = session
+		}
 	}
 	return form, err
 }

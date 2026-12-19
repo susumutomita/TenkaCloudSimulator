@@ -50,7 +50,7 @@ func (h *harness) docdbReady(cluster string, instances ...string) {
 	h.now = h.now.Add(docdbTransition())
 }
 
-func (h *harness) clusterStatus(name string) string {
+func (h *harness) docdbClusterStatus(name string) string {
 	h.t.Helper()
 	return nodeText(h.docdb("DescribeDBClusters", "DBClusterIdentifier", name).result(h.t, "DescribeDBClusters"), "DBClusters", "DBCluster", "Status")
 }
@@ -60,7 +60,7 @@ func (h *harness) instanceStatus(name string) string {
 	return nodeText(h.docdb("DescribeDBInstances", "DBInstanceIdentifier", name).result(h.t, "DescribeDBInstances"), "DBInstances", "DBInstance", "DBInstanceStatus")
 }
 
-func (h *harness) snapshotStatus(name string) string {
+func (h *harness) docdbSnapshotStatus(name string) string {
 	h.t.Helper()
 	return nodeText(h.docdb("DescribeDBClusterSnapshots", "DBClusterSnapshotIdentifier", name).result(h.t, "DescribeDBClusterSnapshots"), "DBClusterSnapshots", "DBClusterSnapshot", "Status")
 }
@@ -82,7 +82,7 @@ func TestDocDBClusterInstanceAndSnapshotLifecycleOverTheWire(t *testing.T) {
 		t.Fatalf("instance %s", got)
 	}
 	h.now = h.now.Add(docdbTransition() - time.Millisecond)
-	if h.clusterStatus("docs-1") != "creating" {
+	if h.docdbClusterStatus("docs-1") != "creating" {
 		t.Fatal("cluster left creating early")
 	}
 	h.now = h.now.Add(time.Millisecond)
@@ -105,7 +105,7 @@ func TestDocDBClusterInstanceAndSnapshotLifecycleOverTheWire(t *testing.T) {
 	expectFault(t, h.docdb("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", "snap-1"), 400, "InvalidDBClusterSnapshotStateFault")
 	expectFault(t, h.docdb("CreateDBClusterSnapshot", "DBClusterSnapshotIdentifier", "snap-1", "DBClusterIdentifier", "docs-1"), 400, "DBClusterSnapshotAlreadyExistsFault")
 	h.now = h.now.Add(docdbTransition())
-	if h.snapshotStatus("snap-1") != "available" {
+	if h.docdbSnapshotStatus("snap-1") != "available" {
 		t.Fatal("snapshot not available")
 	}
 	tags := h.docdb("ListTagsForResource", "ResourceName", "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:snap-1").result(t, "ListTagsForResource")
@@ -121,7 +121,7 @@ func TestDocDBClusterInstanceAndSnapshotLifecycleOverTheWire(t *testing.T) {
 	expectFault(t, h.docdb("StopDBCluster", "DBClusterIdentifier", "docs-1"), 400, "InvalidDBClusterStateFault")
 	expectFault(t, h.docdb("StartDBCluster", "DBClusterIdentifier", "docs-1"), 400, "InvalidDBClusterStateFault")
 	h.now = h.now.Add(docdbTransition())
-	if h.clusterStatus("docs-1") != "stopped" || h.instanceStatus("docs-1-b") != "stopped" {
+	if h.docdbClusterStatus("docs-1") != "stopped" || h.instanceStatus("docs-1-b") != "stopped" {
 		t.Fatal("not stopped")
 	}
 	expectFault(t, h.docdb("ModifyDBCluster", "DBClusterIdentifier", "docs-1", "BackupRetentionPeriod", "3"), 400, "InvalidDBClusterStateFault")
@@ -135,7 +135,7 @@ func TestDocDBClusterInstanceAndSnapshotLifecycleOverTheWire(t *testing.T) {
 		t.Fatalf("start %v", started)
 	}
 	h.now = h.now.Add(docdbTransition())
-	if h.clusterStatus("docs-1") != "available" || h.instanceStatus("docs-1-a") != "available" {
+	if h.docdbClusterStatus("docs-1") != "available" || h.instanceStatus("docs-1-a") != "available" {
 		t.Fatal("not started")
 	}
 
@@ -160,7 +160,7 @@ func TestDocDBClusterInstanceAndSnapshotLifecycleOverTheWire(t *testing.T) {
 		t.Fatalf("delete %v", deleted)
 	}
 	expectFault(t, h.docdb("DescribeDBClusters", "DBClusterIdentifier", "docs-1"), 404, "DBClusterNotFoundFault")
-	if h.snapshotStatus("final-1") != "creating" {
+	if h.docdbSnapshotStatus("final-1") != "creating" {
 		t.Fatal("final snapshot")
 	}
 	listed := h.docdb("DescribeDBClusterSnapshots", "DBClusterIdentifier", "docs-1").result(t, "DescribeDBClusterSnapshots").get("DBClusterSnapshots").all("DBClusterSnapshot")
@@ -188,20 +188,20 @@ func TestDocDBStoppedClusterStartsAgainAfterSevenDays(t *testing.T) {
 	for round := 0; round < 2; round++ {
 		h.docdb("StopDBCluster", "DBClusterIdentifier", "auto").result(t, "StopDBCluster")
 		h.now = h.now.Add(docdbTransition() + docdbAutoStart - time.Millisecond)
-		if h.clusterStatus("auto") != "stopped" {
+		if h.docdbClusterStatus("auto") != "stopped" {
 			t.Fatalf("round %d: started before seven days", round)
 		}
 		h.now = h.now.Add(time.Millisecond)
-		if h.clusterStatus("auto") != "starting" || h.instanceStatus("auto-1") != "starting" {
+		if h.docdbClusterStatus("auto") != "starting" || h.instanceStatus("auto-1") != "starting" {
 			t.Fatalf("round %d: not starting after seven days", round)
 		}
 		h.now = h.now.Add(docdbTransition())
-		if h.clusterStatus("auto") != "available" {
+		if h.docdbClusterStatus("auto") != "available" {
 			t.Fatalf("round %d: not available", round)
 		}
 		// Well past a second period it stays available.
 		h.now = h.now.Add(3 * docdbAutoStart)
-		if h.clusterStatus("auto") != "available" || h.instanceStatus("auto-1") != "available" {
+		if h.docdbClusterStatus("auto") != "available" || h.instanceStatus("auto-1") != "available" {
 			t.Fatalf("round %d: lifecycle did not settle", round)
 		}
 	}
@@ -244,7 +244,7 @@ func TestDocDBInstancesBelongToADocDBCluster(t *testing.T) {
 		t.Fatalf("refused creates stored rows: %d", n)
 	}
 	// Aurora records keep their stored status: the lifecycle is DocumentDB's.
-	if h.clusterStatus("aurora") != "creating" {
+	if h.docdbClusterStatus("aurora") != "creating" {
 		t.Fatal("aurora cluster changed")
 	}
 	h.now = h.now.Add(docdbTransition())
@@ -274,7 +274,7 @@ func TestDocDBInputRulesAreEnforced(t *testing.T) {
 	expectFault(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", "f--x"), 400, "InvalidParameterValue")
 	expectFault(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", strings.Repeat("a", 256)), 400, "InvalidParameterValue")
 	expectFault(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", strings.Repeat("a", 63)), 400, "DBClusterSnapshotAlreadyExistsFault")
-	if h.clusterStatus("docs") != "available" {
+	if h.docdbClusterStatus("docs") != "available" {
 		t.Fatal("a refused delete removed the cluster")
 	}
 	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", strings.Repeat("b", 255)).result(t, "DeleteDBCluster")
@@ -288,7 +288,7 @@ func TestDocDBSnapshotQuotaIsPerRegion(t *testing.T) {
 	}
 	expectFault(t, h.docdb("CreateDBClusterSnapshot", "DBClusterSnapshotIdentifier", "over", "DBClusterIdentifier", "docs"), 400, "SnapshotQuotaExceeded")
 	expectFault(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", "over"), 400, "SnapshotQuotaExceeded")
-	if h.clusterStatus("docs") != "available" {
+	if h.docdbClusterStatus("docs") != "available" {
 		t.Fatal("cluster deleted although its final snapshot failed")
 	}
 	// Pages of 20 with a Marker, in creation order.
@@ -357,7 +357,7 @@ func TestDocDBAuthorizationPrecedesDisclosureAndChange(t *testing.T) {
 			t.Fatalf("denied %s changed state", c.deny)
 		}
 	}
-	if h.clusterStatus("docs") != "available" {
+	if h.docdbClusterStatus("docs") != "available" {
 		t.Fatal("denied stop changed the cluster")
 	}
 	// Implicit deny is refused like an explicit one.
@@ -398,10 +398,10 @@ func TestDocDBStateSurvivesRestartAndOldRowsStayAsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted.engine = engine
-	if restarted.clusterStatus("docs") != "stopped" || restarted.instanceStatus("docs-1") != "stopped" {
+	if restarted.docdbClusterStatus("docs") != "stopped" || restarted.instanceStatus("docs-1") != "stopped" {
 		t.Fatal("stop did not survive a restart")
 	}
-	if restarted.clusterStatus("legacy") != "creating" || restarted.instanceStatus("legacy-1") != "creating" {
+	if restarted.docdbClusterStatus("legacy") != "creating" || restarted.instanceStatus("legacy-1") != "creating" {
 		t.Fatal("an old row was promoted")
 	}
 	described := restarted.docdb("DescribeDBClusters", "DBClusterIdentifier", "legacy").result(t, "DescribeDBClusters")

@@ -13,17 +13,55 @@
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${controlArn}"}, "expect": {"tags": {"k": "v"}}},
   {"op": "get_settings", "args": {"attribute": "SNS_TOPIC"}, "error": "ValidationException", "status": 400},
   {"op": "update_settings", "args": {"evidenceFinderEnabled": true}, "error": "ValidationException", "status": 400},
-  {"op": "create_assessment_framework", "args": {"name": "fixture", "controlSets": [{"name": "set", "controls": [{"id": "${control}"}]}]}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_assessment_framework", "args": {"name": "fixture", "complianceType": "Internal", "controlSets": [{"name": "set", "controls": [{"id": "${control}"}]}], "tags": {"team": "a"}}, "save": {"framework": "framework.id"}, "expect": {"framework.type": "Custom", "framework.controlSets[0].name": "set", "framework.controlSets[0].controls[0].id": "${control}", "framework.tags.team": "a"}},
+  {"op": "list_assessment_frameworks", "args": {"frameworkType": "Custom"}, "expect": {"frameworkMetadataList#count": 1, "frameworkMetadataList[0].controlsCount": 1}},
+  {"op": "list_assessment_frameworks", "args": {"frameworkType": "Standard"}, "expect": {"frameworkMetadataList#count": 0}},
+  {"op": "create_assessment", "args": {"name": "fixture-audit", "frameworkId": "${framework}", "assessmentReportsDestination": {"destinationType": "S3", "destination": "s3://fixture-missing-bucket/reports"}, "scope": {"awsAccounts": [{"id": "000000000000"}]}, "roles": [{"roleType": "PROCESS_OWNER", "roleArn": "arn:aws:iam::000000000000:role/auditor"}]}, "save": {"assessment": "assessment.metadata.id"}, "expect": {"assessment.metadata.status": "ACTIVE", "assessment.framework.controlSets[0].id": "set", "assessment.framework.controlSets[0].controls[0].status": "UNDER_REVIEW"}},
+  {"op": "create_assessment", "args": {"name": "delegate", "frameworkId": "${framework}", "assessmentReportsDestination": {"destinationType": "S3"}, "scope": {}, "roles": [{"roleType": "RESOURCE_OWNER", "roleArn": "arn:aws:iam::000000000000:role/owner"}]}, "error": "ValidationException", "status": 400},
+  {"op": "batch_import_evidence_to_assessment_control", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "controlId": "${control}", "manualEvidence": [{"textResponse": "The root user has MFA."}]}, "expect": {"errors#count": 0}},
+  {"op": "batch_import_evidence_to_assessment_control", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "controlId": "${control}", "manualEvidence": [{"evidenceFileName": "chart.pdf"}]}, "error": "ValidationException", "status": 400},
+  {"op": "get_evidence_folders_by_assessment", "args": {"assessmentId": "${assessment}"}, "save": {"folder": "evidenceFolders[0].id"}, "expect": {"evidenceFolders#count": 1, "evidenceFolders[0].totalEvidence": 1, "evidenceFolders[0].evidenceByTypeManualCount": 1, "evidenceFolders[0].controlName": "fixture-mfa"}},
+  {"op": "get_evidence_folders_by_assessment_control", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "controlId": "${control}"}, "expect": {"evidenceFolders#count": 1}},
+  {"op": "get_evidence_folder", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "evidenceFolderId": "${folder}"}, "expect": {"evidenceFolder.assessmentReportSelectionCount": 0}},
+  {"op": "create_assessment_report", "args": {"assessmentId": "${assessment}", "name": "fixture-empty"}, "error": "ValidationException", "status": 400},
+  {"op": "get_evidence_by_evidence_folder", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "evidenceFolderId": "${folder}"}, "save": {"evidence": "evidence[0].id"}, "expect": {"evidence#count": 1, "evidence[0].dataSource": "Manual", "evidence[0].assessmentReportSelection": "No", "evidence[0].resourcesIncluded[0].value": "The root user has MFA."}},
+  {"op": "batch_associate_assessment_report_evidence", "args": {"assessmentId": "${assessment}", "evidenceFolderId": "${folder}", "evidenceIds": ["${evidence}"]}, "expect": {"evidenceIds#count": 1, "errors#count": 0}},
+  {"op": "get_evidence", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "evidenceFolderId": "${folder}", "evidenceId": "${evidence}"}, "expect": {"evidence.assessmentReportSelection": "Yes", "evidence.evidenceByType": "Manual"}},
+  {"op": "batch_disassociate_assessment_report_evidence", "args": {"assessmentId": "${assessment}", "evidenceFolderId": "${folder}", "evidenceIds": ["${evidence}"]}, "expect": {"evidenceIds#count": 1}},
+  {"op": "associate_assessment_report_evidence_folder", "args": {"assessmentId": "${assessment}", "evidenceFolderId": "${folder}"}},
+  {"op": "create_assessment_report", "args": {"assessmentId": "${assessment}", "name": "fixture-report"}, "save": {"report": "assessmentReport.id"}, "expect": {"assessmentReport.status": "FAILED", "assessmentReport.assessmentName": "fixture-audit"}},
+  {"op": "list_assessment_reports", "args": {}, "expect": {"assessmentReports#count": 1, "assessmentReports[0].status": "FAILED"}},
+  {"op": "disassociate_assessment_report_evidence_folder", "args": {"assessmentId": "${assessment}", "evidenceFolderId": "${folder}"}},
+  {"op": "update_assessment", "args": {"assessmentId": "${assessment}", "assessmentDescription": "fixture", "scope": {"awsAccounts": [{"id": "000000000000"}]}}, "expect": {"assessment.metadata.description": "fixture", "assessment.metadata.name": "fixture-audit"}},
+  {"op": "update_assessment_framework", "args": {"frameworkId": "${framework}", "name": "fixture-v2", "controlSets": [{"name": "renamed", "controls": [{"id": "${control}"}]}]}, "expect": {"framework.name": "fixture-v2", "framework.complianceType": "Internal", "framework.controlSets[0].name": "renamed"}},
+  {"op": "list_assessments", "args": {"status": "ACTIVE"}, "expect": {"assessmentMetadata#count": 1, "assessmentMetadata[0].name": "fixture-audit"}},
+  {"op": "update_assessment_status", "args": {"assessmentId": "${assessment}", "status": "INACTIVE"}, "expect": {"assessment.metadata.status": "INACTIVE", "assessment.framework.controlSets[0].status": "REVIEWED", "assessment.framework.controlSets[0].controls[0].status": "REVIEWED"}},
+  {"op": "update_assessment_status", "args": {"assessmentId": "${assessment}", "status": "ACTIVE"}, "error": "ValidationException", "status": 400},
+  {"op": "get_account_status", "args": {}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_assessment_report_url", "args": {"assessmentId": "${assessment}", "assessmentReportId": "${report}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_assessment", "args": {"assessmentId": "00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_control", "args": {"controlId": "00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_controls", "args": {"controlType": "Custom"}, "expect": {"controlMetadataList#count": 0}}
+  {"op": "list_controls", "args": {"controlType": "Custom"}, "expect": {"controlMetadataList#count": 0}},
+  {"op": "list_assessments", "args": {}, "expect": {"assessmentMetadata#count": 0}},
+  {"op": "list_assessment_frameworks", "args": {"frameworkType": "Custom"}, "expect": {"frameworkMetadataList#count": 0}},
+  {"op": "list_assessment_reports", "args": {}, "expect": {"assessmentReports#count": 0}}
  ],
  "after_restart": [
   {"op": "get_control", "args": {"controlId": "${control}"}, "expect": {"control.actionPlanTitle": "Enable MFA", "control.tags": {"k": "v"}}},
-  {"op": "get_settings", "args": {"attribute": "ALL"}, "expect": {"settings.defaultProcessOwners[0].roleArn": "arn:aws:iam::000000000000:role/auditor"}}
+  {"op": "get_settings", "args": {"attribute": "ALL"}, "expect": {"settings.defaultProcessOwners[0].roleArn": "arn:aws:iam::000000000000:role/auditor"}},
+  {"op": "get_assessment", "args": {"assessmentId": "${assessment}"}, "expect": {"assessment.metadata.status": "INACTIVE", "assessment.framework.controlSets[0].controls[0].evidenceCount": 1}},
+  {"op": "get_assessment_framework", "args": {"frameworkId": "${framework}"}, "expect": {"framework.name": "fixture-v2", "framework.tags.team": "a"}},
+  {"op": "get_evidence", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "evidenceFolderId": "${folder}", "evidenceId": "${evidence}"}, "expect": {"evidence.resourcesIncluded[0].value": "The root user has MFA."}},
+  {"op": "list_assessment_reports", "args": {}, "expect": {"assessmentReports#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_assessment_report", "args": {"assessmentId": "${assessment}", "assessmentReportId": "${report}"}},
+  {"op": "list_assessment_reports", "args": {}, "expect": {"assessmentReports#count": 0}},
+  {"op": "delete_assessment", "args": {"assessmentId": "${assessment}"}},
+  {"op": "delete_assessment_framework", "args": {"frameworkId": "${framework}"}},
+  {"op": "list_assessment_frameworks", "args": {"frameworkType": "Custom"}, "expect": {"frameworkMetadataList#count": 0}},
   {"op": "delete_control", "args": {"controlId": "${control}"}},
   {"op": "list_controls", "args": {"controlType": "Custom"}, "expect": {"controlMetadataList#count": 0}}
  ]

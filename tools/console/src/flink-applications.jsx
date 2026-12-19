@@ -8,7 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import {applicationVersions, createInput, deleteApplication, flinkCall, flinkPages, flinkRuntimes, updateRole, validApplicationName, validRole} from './flink-applications.mjs';
+import {applicationVersions, createInput, deleteApplication, flinkCall, flinkPages, flinkRuntimes, updateRole, updateRuntime, upgradeTargets, validApplicationName, validRole} from './flink-applications.mjs';
 
 // Applications, their versions and the execution role of one application.
 // The list follows every NextToken the API returns.
@@ -20,6 +20,7 @@ export default function FlinkApplications({region, request, t}) {
   const [runtime, setRuntime] = useState(flinkRuntimes[0]);
   const [role, setRole] = useState('');
   const [newRole, setNewRole] = useState('');
+  const [target, setTarget] = useState(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const active = useRef(null);
@@ -46,13 +47,15 @@ export default function FlinkApplications({region, request, t}) {
   }, [request, region]);
   useEffect(() => {run(signal => refresh(signal, null));}, [run, refresh]);
   const choose = item => run(async signal => {
-    setSelected(item.ApplicationName);
+    setSelected(item.ApplicationName); setTarget(null);
     setVersions(await applicationVersions(request, region, item, signal));
   });
   const current = applications?.find(item => item.ApplicationName === selected);
+  const targets = upgradeTargets(current?.RuntimeEnvironment);
+  const chosenTarget = targets.includes(target) ? target : null;
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2" counter={applications ? '(' + applications.length + ')' : undefined}
-      description={t('Stored records only: no Flink job runs, so every application stays READY and Start, Stop and snapshots are not served.', '保存されたレコードのみです。Flink ジョブは動作しないため、アプリケーションは常に READY で、開始・停止・スナップショットは提供されません。')}>
+      description={t('Stored records only: no Flink job runs, so every application stays READY and Start, Stop and snapshots are not served. A READY Flink application can be upgraded to another Flink runtime in place.', '保存されたレコードのみです。Flink ジョブは動作しないため、アプリケーションは常に READY で、開始・停止・スナップショットは提供されません。READY の Flink アプリケーションは別の Flink ランタイムへインプレースでアップグレードできます。')}>
       {t('Flink applications', 'Flink アプリケーション')}</Header>}>
       <SpaceBetween size="m">
         <Table items={applications || []} loading={applications === null} trackBy="ApplicationName" variant="embedded"
@@ -67,10 +70,18 @@ export default function FlinkApplications({region, request, t}) {
           <FormField label={t('New execution role ARN (creates a new version)', '新しい実行ロール ARN（新しいバージョンを作成）')}
             errorText={newRole && !validRole(newRole) ? t('Enter an ARN.', 'ARN を入力してください。') : undefined}>
             <Input value={newRole} disabled={busy} onChange={e => setNewRole(e.detail.value)}/></FormField>
+          <FormField label={t('Upgrade runtime to (creates a new version)', 'アップグレード先のランタイム（新しいバージョンを作成）')}
+            description={targets.length ? undefined : t('Studio and SQL applications cannot be upgraded in place.', 'Studio と SQL のアプリケーションはインプレースでアップグレードできません。')}>
+            <Select selectedOption={chosenTarget ? {value: chosenTarget, label: chosenTarget} : null} disabled={busy || !targets.length}
+              placeholder={t('Choose a runtime', 'ランタイムを選択')} options={targets.map(value => ({value, label: value}))}
+              onChange={e => setTarget(e.detail.selectedOption.value)}/></FormField>
           <SpaceBetween direction="horizontal" size="xs">
             <Button disabled={busy || !validRole(newRole)} onClick={() => run(async signal => {
               await updateRole(request, region, current.ApplicationName, newRole, signal); setNewRole('');
               await refresh(signal, current.ApplicationName); return t('Version created', 'バージョンを作成しました');})}>{t('Update role', 'ロールを更新')}</Button>
+            <Button disabled={busy || !chosenTarget} onClick={() => run(async signal => {
+              await updateRuntime(request, region, current.ApplicationName, chosenTarget, signal); setTarget(null);
+              await refresh(signal, current.ApplicationName); return t('Runtime upgraded as a new version', 'ランタイムを新しいバージョンとしてアップグレードしました');})}>{t('Upgrade runtime', 'ランタイムをアップグレード')}</Button>
             <Button disabled={busy} onClick={() => run(async signal => {
               await deleteApplication(request, region, current.ApplicationName, signal);
               await refresh(signal, null); return t('Application deleted', 'アプリケーションを削除しました');})}>{t('Delete application', 'アプリケーションを削除')}</Button>
