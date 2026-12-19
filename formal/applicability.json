@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "8ace5ac94eae9a57e71204497e06144a6f583793",
+  "base_sha": "6e9d862a852b377054968d532b711a80c4934899",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "8fc5095019a0111390d2b05f56ff7aad2e7fd25d66ff8a1c0e80f6524e6a5118",
+      "sha256": "3ec1bfccddf74b768af0ec2791666efba7c57d880aa8d053cbe4bd40703c36d3",
       "disposition": "formal-infrastructure",
       "reason": "Adds tools/console/test/location-tracking.test.mjs to the existing \"Check native catalog service panels\" command line; no other change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "d74bcd36b4681dc47a3a8b28d0215972f9e7d8cf8a42a70ca618e96427d9609b",
+      "sha256": "15a5d6266467d0dba9154eaef35aaf6758e6fe2883bf6578151090a7c432ea14",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon Location Service operations and limits page (#150).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "dde30f60ad2b632a1f41ada4abe947e2ac928376cac7b76f788326f5fefe026f",
+      "sha256": "baab0a481b540bd6dae81bc3aa8ccffc1a86bb5cfc92f2f6989a36d6b7344913",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Location operations now bound and the rewritten Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b7814b1d6d2e30f90378745a1084a7af122f4331c0a6a22074b9dd0833a9a429",
+      "sha256": "1652a9840c9f435686ef7197f3ee8dc9818b8ff7d86c84b1f138c3921f078c75",
       "disposition": "documentation",
       "reason": "One Japanese paragraph on the Amazon Location tables, evaluation rules, retention and the local event log.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "19446df2e79e335d982c1600c9e4307af8a55fdc78b54549b5f6e031bff37ec7",
+      "sha256": "2bcda574de184abb5133236ffd29574793ee3f97f92c81c661866d616b6b0f30",
       "disposition": "formal-infrastructure",
       "reason": "Registers LocationGeofenceEvents with its bounds, properties, limits, source scope and eleven mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "2f808512f95e585dba81570083b392375ce734525462835ccd30865fe8d8ed9c",
+      "sha256": "4d1c03aae8c9cfa1095249a08fe292ec78c911d01d732430a6a90d78b362abca",
       "disposition": "modeled",
       "reason": "Creates the Amazon Location tables when the location service is bound; no other change.",
       "models": [
@@ -1337,7 +1337,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "652a691956e40345990418e0347ee9f3a9c89ab793bfe2e33ef69d82bf7efe0d",
+      "sha256": "8f5ffb11a2e38f70b1ab7b12ca87b6a0efa8832643af0b6b67c7d01bf3944f02",
       "disposition": "modeled",
       "reason": "Regenerated selection: the newly bound Location operations.",
       "models": [
@@ -2325,7 +2325,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "d1a7652965e6cea9333cce59a561196a4e1050b9a394b441ae2db4ebd843dacd",
+      "sha256": "84a03e34dde4d70c91326a953abf9e494156d998dede23d755428d8e89623450",
       "disposition": "modeled",
       "reason": "Regenerated API reference index for the Location operations.",
       "models": [
@@ -2637,7 +2637,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "68a99ca18442f48c54e61c3a450fb08381a3bcb61d4fa0108a0b08884d95ec9e",
+      "sha256": "09b1a1ea0685fd23bb27663b91784e4ac76c4032d3f3002374279833ed613c57",
       "disposition": "modeled",
       "reason": "Routes /_simulator/v1/location/ to the event inspection handler; no other change.",
       "models": [
@@ -4093,7 +4093,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e62e0b770b36f8e4500258858057dc4559e5c4de6a0aea2e888db652ba05dda3",
+      "sha256": "b063344eaca4c5d2088b4d2eb67538d7bf6a87d7dcaccdc9618ccd8de35b4fa3",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the Amazon Location panel.",
       "models": [
@@ -5559,14 +5559,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "39e951a5d26496863f27bc6e4328174df087a75a9d09101522e68167c4e37cd6",
+      "sha256": "2516ef0497d1ca04066b50aad77aa1a728d62190ffa6f20b788b5f213ee25ac1",
       "disposition": "formal-infrastructure",
       "reason": "Registers the LocationGeofenceEvents base model, invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "4c9315e4c3b8e024d3cd6825eb5955dfeefa493f2cd91459d1f1b255ed1b8618",
+      "sha256": "7de25e2710f2737f64a5d6f3195159b38bf814c8a68ff7411fae8a6664f8665a",
       "disposition": "formal-infrastructure",
       "reason": "Adds LocationGeofenceEvents to the explicit set of registry ids.",
       "models": []
@@ -5617,7 +5617,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "bcb93bbcf467ef538fabb533121d6200aac681020e64aff95690af91503c8fe7",
+      "sha256": "d271bbd45472cbcda7fdb15e6bd1cd1485a9331b3558727a42c8d34e1b76a87a",
       "disposition": "modeled",
       "reason": "Regenerated bundle digests.",
       "models": [
@@ -6354,7 +6354,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5c93fff8c189e0156fa276944226d55c6dfc9df634406e95e54115700a95d5c0",
+      "sha256": "a021cf5900ca519047439ef90a379160c61f7a697d5b20f6c1e460f8c75bc831",
       "disposition": "modeled",
       "reason": "Regenerated bundle inputs with the Location panel sources.",
       "models": [
@@ -7091,7 +7091,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "b64a3ce1e8c409253de5484858f9f432fae874c35c524aa3021aa6b5bf936391",
+      "sha256": "4c84481a5da702183001a325ef77de4336d7223b8d7a08a8e9fcf6e24e0465ff",
       "disposition": "modeled",
       "reason": "Mounts the Amazon Location panel when its operations are served; no other change.",
       "models": [
