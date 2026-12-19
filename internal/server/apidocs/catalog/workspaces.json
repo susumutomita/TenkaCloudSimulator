@@ -1,6 +1,101 @@
 {
  "components": {
   "schemas": {
+   "AccessEndpoint": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessEndpointType": {
+      "enum": [
+       "STREAMING_WSP"
+      ],
+      "type": "string"
+     },
+     "VpcEndpointId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AccessEndpointConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessEndpoints": {
+      "items": {
+       "$ref": "#/components/schemas/AccessEndpoint"
+      },
+      "type": "array"
+     },
+     "InternetFallbackProtocols": {
+      "items": {
+       "enum": [
+        "PCOIP"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "AccessEndpoints"
+    ],
+    "type": "object"
+   },
+   "ActiveDirectoryConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "DomainName": {
+      "type": "string"
+     },
+     "ServiceAccountSecretArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "DomainName",
+     "ServiceAccountSecretArn"
+    ],
+    "type": "object"
+   },
+   "CertificateBasedAuthProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateAuthorityArn": {
+      "maxLength": 200,
+      "minLength": 5,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "DISABLED",
+       "ENABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComputeType": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "VALUE",
+       "STANDARD",
+       "PERFORMANCE",
+       "POWER",
+       "GRAPHICS",
+       "POWERPRO",
+       "GENERALPURPOSE_4XLARGE",
+       "GENERALPURPOSE_8XLARGE",
+       "GRAPHICSPRO",
+       "GRAPHICS_G4DN",
+       "GRAPHICSPRO_G4DN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ConnectionAlias": {
     "additionalProperties": false,
     "properties": {
@@ -131,6 +226,137 @@
     },
     "type": "object"
    },
+   "CreateWorkspaceBundleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleDescription": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "BundleName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ComputeType": {
+      "$ref": "#/components/schemas/ComputeType"
+     },
+     "ImageId": {
+      "type": "string"
+     },
+     "RootStorage": {
+      "$ref": "#/components/schemas/RootStorage"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "UserStorage": {
+      "$ref": "#/components/schemas/UserStorage"
+     }
+    },
+    "required": [
+     "BundleName",
+     "BundleDescription",
+     "ImageId",
+     "ComputeType",
+     "UserStorage"
+    ],
+    "type": "object"
+   },
+   "CreateWorkspaceBundleResult": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceBundle": {
+      "$ref": "#/components/schemas/WorkspaceBundle"
+     }
+    },
+    "type": "object"
+   },
+   "CreateWorkspacesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Workspaces": {
+      "items": {
+       "$ref": "#/components/schemas/WorkspaceRequest"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Workspaces"
+    ],
+    "type": "object"
+   },
+   "CreateWorkspacesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedRequests": {
+      "items": {
+       "$ref": "#/components/schemas/FailedCreateWorkspaceRequest"
+      },
+      "type": "array"
+     },
+     "PendingRequests": {
+      "items": {
+       "$ref": "#/components/schemas/Workspace"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DataReplicationSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DataReplication": {
+      "enum": [
+       "NO_REPLICATION",
+       "PRIMARY_AS_SOURCE"
+      ],
+      "type": "string"
+     },
+     "RecoverySnapshotTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DefaultWorkspaceCreationProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomSecurityGroupId": {
+      "maxLength": 20,
+      "minLength": 11,
+      "type": "string"
+     },
+     "DefaultOu": {
+      "type": "string"
+     },
+     "EnableInternetAccess": {
+      "type": "boolean"
+     },
+     "EnableMaintenanceMode": {
+      "type": "boolean"
+     },
+     "InstanceIamRoleArn": {
+      "type": "string"
+     },
+     "UserEnabledAsLocalAdministrator": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "DeleteConnectionAliasRequest": {
     "additionalProperties": false,
     "properties": {
@@ -163,6 +389,56 @@
     "type": "object"
    },
    "DeleteIpGroupResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteWorkspaceBundleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteWorkspaceBundleResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteWorkspaceImageRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ImageId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ImageId"
+    ],
+    "type": "object"
+   },
+   "DeleteWorkspaceImageResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeregisterWorkspaceDirectoryRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DirectoryId": {
+      "maxLength": 65,
+      "minLength": 10,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DirectoryId"
+    ],
+    "type": "object"
+   },
+   "DeregisterWorkspaceDirectoryResult": {
     "additionalProperties": false,
     "properties": {},
     "type": "object"
@@ -255,6 +531,451 @@
     },
     "type": "object"
    },
+   "DescribeWorkspaceBundlesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeWorkspaceBundlesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Bundles": {
+      "items": {
+       "$ref": "#/components/schemas/WorkspaceBundle"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeWorkspaceDirectoriesFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "USER_IDENTITY_TYPE",
+       "WORKSPACE_TYPE"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Values"
+    ],
+    "type": "object"
+   },
+   "DescribeWorkspaceDirectoriesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DirectoryIds": {
+      "items": {
+       "maxLength": 65,
+       "minLength": 10,
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/DescribeWorkspaceDirectoriesFilter"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Limit": {
+      "maximum": 25,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WorkspaceDirectoryNames": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeWorkspaceDirectoriesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Directories": {
+      "items": {
+       "$ref": "#/components/schemas/WorkspaceDirectory"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeWorkspaceImagesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ImageIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "ImageType": {
+      "enum": [
+       "OWNED",
+       "SHARED"
+      ],
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 25,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeWorkspaceImagesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Images": {
+      "items": {
+       "$ref": "#/components/schemas/WorkspaceImage"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeWorkspacesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleId": {
+      "type": "string"
+     },
+     "DirectoryId": {
+      "maxLength": 65,
+      "minLength": 10,
+      "type": "string"
+     },
+     "Limit": {
+      "maximum": 25,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WorkspaceIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WorkspaceName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeWorkspacesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Workspaces": {
+      "items": {
+       "$ref": "#/components/schemas/Workspace"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "enum": [
+       "OutdatedPowershellVersion",
+       "OfficeInstalled",
+       "PCoIPAgentInstalled",
+       "WindowsUpdatesEnabled",
+       "AutoMountDisabled",
+       "WorkspacesBYOLAccountNotFound",
+       "WorkspacesBYOLAccountDisabled",
+       "DHCPDisabled",
+       "DiskFreeSpace",
+       "AdditionalDrivesAttached",
+       "OSNotSupported",
+       "DomainJoined",
+       "AzureDomainJoined",
+       "FirewallEnabled",
+       "VMWareToolsInstalled",
+       "DiskSizeExceeded",
+       "IncompatiblePartitioning",
+       "PendingReboot",
+       "AutoLogonEnabled",
+       "RealTimeUniversalDisabled",
+       "MultipleBootPartition",
+       "Requires64BitOS",
+       "ZeroRearmCount",
+       "InPlaceUpgrade",
+       "AntiVirusInstalled",
+       "UEFINotSupported",
+       "UnknownError",
+       "AppXPackagesInstalled",
+       "ReservedStorageInUse",
+       "AdditionalDrivesPresent",
+       "WindowsUpdatesRequired",
+       "SysPrepFileMissing",
+       "UserProfileMissing",
+       "InsufficientDiskSpace",
+       "EnvironmentVariablesPathMissingEntries",
+       "DomainAccountServicesFound",
+       "InvalidIp",
+       "RemoteDesktopServicesDisabled",
+       "WindowsModulesInstallerDisabled",
+       "AmazonSsmAgentEnabled",
+       "UnsupportedSecurityProtocol",
+       "MultipleUserProfiles",
+       "StagedAppxPackage",
+       "UnsupportedOsUpgrade",
+       "InsufficientRearmCount",
+       "ProtocolOSIncompatibility",
+       "MemoryIntegrityIncompatibility",
+       "RestrictedDriveLetterInUse"
+      ],
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FailedCreateWorkspaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "WorkspaceRequest": {
+      "$ref": "#/components/schemas/WorkspaceRequest"
+     }
+    },
+    "type": "object"
+   },
+   "FailedWorkspaceChangeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "WorkspaceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GlobalAcceleratorForDirectory": {
+    "additionalProperties": false,
+    "properties": {
+     "Mode": {
+      "enum": [
+       "ENABLED_AUTO",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "PreferredProtocol": {
+      "enum": [
+       "TCP",
+       "NONE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Mode"
+    ],
+    "type": "object"
+   },
+   "GlobalAcceleratorForWorkSpace": {
+    "additionalProperties": false,
+    "properties": {
+     "Mode": {
+      "enum": [
+       "ENABLED_AUTO",
+       "DISABLED",
+       "INHERITED"
+      ],
+      "type": "string"
+     },
+     "PreferredProtocol": {
+      "enum": [
+       "TCP",
+       "NONE",
+       "INHERITED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Mode"
+    ],
+    "type": "object"
+   },
+   "IDCConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationArn": {
+      "type": "string"
+     },
+     "InstanceArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportWorkspaceImageRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Applications": {
+      "items": {
+       "enum": [
+        "Microsoft_Office_2016",
+        "Microsoft_Office_2019"
+       ],
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Ec2ImageId": {
+      "type": "string"
+     },
+     "ImageDescription": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ImageName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IngestionProcess": {
+      "enum": [
+       "BYOL_REGULAR",
+       "BYOL_GRAPHICS",
+       "BYOL_GRAPHICSPRO",
+       "BYOL_GRAPHICS_G4DN",
+       "BYOL_REGULAR_WSP",
+       "BYOL_GRAPHICS_G4DN_WSP",
+       "BYOL_REGULAR_BYOP",
+       "BYOL_GRAPHICS_G4DN_BYOP"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Ec2ImageId",
+     "IngestionProcess",
+     "ImageName",
+     "ImageDescription"
+    ],
+    "type": "object"
+   },
+   "ImportWorkspaceImageResult": {
+    "additionalProperties": false,
+    "properties": {
+     "ImageId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "IpRuleItem": {
     "additionalProperties": false,
     "properties": {
@@ -263,6 +984,411 @@
      },
      "ruleDesc": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MicrosoftEntraConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationConfigSecretArn": {
+      "type": "string"
+     },
+     "TenantId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ModificationState": {
+    "additionalProperties": false,
+    "properties": {
+     "Resource": {
+      "enum": [
+       "ROOT_VOLUME",
+       "USER_VOLUME",
+       "COMPUTE_TYPE"
+      ],
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "UPDATE_INITIATED",
+       "UPDATE_IN_PROGRESS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OperatingSystem": {
+    "additionalProperties": false,
+    "properties": {
+     "Type": {
+      "enum": [
+       "WINDOWS",
+       "LINUX"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RegisterWorkspaceDirectoryRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ActiveDirectoryConfig": {
+      "$ref": "#/components/schemas/ActiveDirectoryConfig"
+     },
+     "DirectoryId": {
+      "maxLength": 65,
+      "minLength": 10,
+      "type": "string"
+     },
+     "EnableSelfService": {
+      "type": "boolean"
+     },
+     "IdcInstanceArn": {
+      "type": "string"
+     },
+     "MicrosoftEntraConfig": {
+      "$ref": "#/components/schemas/MicrosoftEntraConfig"
+     },
+     "SubnetIds": {
+      "items": {
+       "maxLength": 24,
+       "minLength": 15,
+       "type": "string"
+      },
+      "maxItems": 2,
+      "type": "array"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "Tenancy": {
+      "enum": [
+       "DEDICATED",
+       "SHARED"
+      ],
+      "type": "string"
+     },
+     "UserIdentityType": {
+      "enum": [
+       "CUSTOMER_MANAGED",
+       "AWS_DIRECTORY_SERVICE",
+       "AWS_IAM_IDENTITY_CENTER"
+      ],
+      "type": "string"
+     },
+     "WorkspaceDirectoryDescription": {
+      "type": "string"
+     },
+     "WorkspaceDirectoryName": {
+      "type": "string"
+     },
+     "WorkspaceType": {
+      "enum": [
+       "PERSONAL",
+       "POOLS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RegisterWorkspaceDirectoryResult": {
+    "additionalProperties": false,
+    "properties": {
+     "DirectoryId": {
+      "maxLength": 65,
+      "minLength": 10,
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "REGISTERING",
+       "REGISTERED",
+       "DEREGISTERING",
+       "DEREGISTERED",
+       "ERROR"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RelatedWorkspaceProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "Region": {
+      "maxLength": 31,
+      "minLength": 1,
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "PENDING",
+       "AVAILABLE",
+       "IMPAIRED",
+       "UNHEALTHY",
+       "REBOOTING",
+       "STARTING",
+       "REBUILDING",
+       "RESTORING",
+       "MAINTENANCE",
+       "ADMIN_MAINTENANCE",
+       "TERMINATING",
+       "TERMINATED",
+       "SUSPENDED",
+       "UPDATING",
+       "STOPPING",
+       "STOPPED",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "PRIMARY",
+       "STANDBY"
+      ],
+      "type": "string"
+     },
+     "WorkspaceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RootStorage": {
+    "additionalProperties": false,
+    "properties": {
+     "Capacity": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Capacity"
+    ],
+    "type": "object"
+   },
+   "SamlProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "RelayStateParameterName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "DISABLED",
+       "ENABLED",
+       "ENABLED_WITH_DIRECTORY_LOGIN_FALLBACK"
+      ],
+      "type": "string"
+     },
+     "UserAccessUrl": {
+      "maxLength": 200,
+      "minLength": 8,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SelfservicePermissions": {
+    "additionalProperties": false,
+    "properties": {
+     "ChangeComputeType": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "IncreaseVolumeSize": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "RebuildWorkspace": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "RestartWorkspace": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "SwitchRunningMode": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StandbyWorkspacesProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "DataReplication": {
+      "enum": [
+       "NO_REPLICATION",
+       "PRIMARY_AS_SOURCE"
+      ],
+      "type": "string"
+     },
+     "RecoverySnapshotTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StandbyWorkspaceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartWorkspacesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "StartWorkspaceRequests": {
+      "items": {
+       "$ref": "#/components/schemas/StartRequest"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "StartWorkspaceRequests"
+    ],
+    "type": "object"
+   },
+   "StartWorkspacesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedRequests": {
+      "items": {
+       "$ref": "#/components/schemas/FailedWorkspaceChangeRequest"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "StopRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopWorkspacesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "StopWorkspaceRequests": {
+      "items": {
+       "$ref": "#/components/schemas/StopRequest"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "StopWorkspaceRequests"
+    ],
+    "type": "object"
+   },
+   "StopWorkspacesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedRequests": {
+      "items": {
+       "$ref": "#/components/schemas/FailedWorkspaceChangeRequest"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "StorageConnector": {
+    "additionalProperties": false,
+    "properties": {
+     "ConnectorType": {
+      "enum": [
+       "HOME_FOLDER"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ConnectorType",
+     "Status"
+    ],
+    "type": "object"
+   },
+   "StreamingProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "GlobalAccelerator": {
+      "$ref": "#/components/schemas/GlobalAcceleratorForDirectory"
+     },
+     "StorageConnectors": {
+      "items": {
+       "$ref": "#/components/schemas/StorageConnector"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "StreamingExperiencePreferredProtocol": {
+      "enum": [
+       "TCP",
+       "UDP"
+      ],
+      "type": "string"
+     },
+     "UserSettings": {
+      "items": {
+       "$ref": "#/components/schemas/UserSetting"
+      },
+      "minItems": 1,
+      "type": "array"
      }
     },
     "type": "object"
@@ -283,6 +1409,61 @@
     "required": [
      "Key"
     ],
+    "type": "object"
+   },
+   "TerminateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceId"
+    ],
+    "type": "object"
+   },
+   "TerminateWorkspacesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "TerminateWorkspaceRequests": {
+      "items": {
+       "$ref": "#/components/schemas/TerminateRequest"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "TerminateWorkspaceRequests"
+    ],
+    "type": "object"
+   },
+   "TerminateWorkspacesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedRequests": {
+      "items": {
+       "$ref": "#/components/schemas/FailedWorkspaceChangeRequest"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UpdateAvailable": {
+      "type": "boolean"
+     }
+    },
     "type": "object"
    },
    "UpdateRulesOfIpGroupRequest": {
@@ -309,6 +1490,607 @@
     "properties": {},
     "type": "object"
    },
+   "UserSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "enum": [
+       "CLIPBOARD_COPY_FROM_LOCAL_DEVICE",
+       "CLIPBOARD_COPY_TO_LOCAL_DEVICE",
+       "PRINTING_TO_LOCAL_DEVICE",
+       "SMART_CARD"
+      ],
+      "type": "string"
+     },
+     "MaximumLength": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Permission": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Permission"
+    ],
+    "type": "object"
+   },
+   "UserStorage": {
+    "additionalProperties": false,
+    "properties": {
+     "Capacity": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Capacity"
+    ],
+    "type": "object"
+   },
+   "Workspace": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleId": {
+      "type": "string"
+     },
+     "ComputerName": {
+      "type": "string"
+     },
+     "DataReplicationSettings": {
+      "$ref": "#/components/schemas/DataReplicationSettings"
+     },
+     "DirectoryId": {
+      "maxLength": 65,
+      "minLength": 10,
+      "type": "string"
+     },
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "IpAddress": {
+      "type": "string"
+     },
+     "Ipv6Address": {
+      "type": "string"
+     },
+     "ModificationStates": {
+      "items": {
+       "$ref": "#/components/schemas/ModificationState"
+      },
+      "type": "array"
+     },
+     "RelatedWorkspaces": {
+      "items": {
+       "$ref": "#/components/schemas/RelatedWorkspaceProperties"
+      },
+      "type": "array"
+     },
+     "RootVolumeEncryptionEnabled": {
+      "type": "boolean"
+     },
+     "StandbyWorkspacesProperties": {
+      "items": {
+       "$ref": "#/components/schemas/StandbyWorkspacesProperties"
+      },
+      "type": "array"
+     },
+     "State": {
+      "enum": [
+       "PENDING",
+       "AVAILABLE",
+       "IMPAIRED",
+       "UNHEALTHY",
+       "REBOOTING",
+       "STARTING",
+       "REBUILDING",
+       "RESTORING",
+       "MAINTENANCE",
+       "ADMIN_MAINTENANCE",
+       "TERMINATING",
+       "TERMINATED",
+       "SUSPENDED",
+       "UPDATING",
+       "STOPPING",
+       "STOPPED",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "SubnetId": {
+      "maxLength": 24,
+      "minLength": 15,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UserVolumeEncryptionEnabled": {
+      "type": "boolean"
+     },
+     "VolumeEncryptionKey": {
+      "type": "string"
+     },
+     "WorkspaceId": {
+      "type": "string"
+     },
+     "WorkspaceName": {
+      "type": "string"
+     },
+     "WorkspaceProperties": {
+      "$ref": "#/components/schemas/WorkspaceProperties"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceAccessProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessEndpointConfig": {
+      "$ref": "#/components/schemas/AccessEndpointConfig"
+     },
+     "DeviceTypeAndroid": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeChromeOs": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeIos": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeLinux": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeOsx": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeWeb": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeWindows": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeWorkSpacesThinClient": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DeviceTypeZeroClient": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceBundle": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleId": {
+      "type": "string"
+     },
+     "BundleType": {
+      "enum": [
+       "REGULAR",
+       "STANDBY"
+      ],
+      "type": "string"
+     },
+     "ComputeType": {
+      "$ref": "#/components/schemas/ComputeType"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "type": "string"
+     },
+     "ImageId": {
+      "type": "string"
+     },
+     "LastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "type": "string"
+     },
+     "RootStorage": {
+      "$ref": "#/components/schemas/RootStorage"
+     },
+     "State": {
+      "enum": [
+       "AVAILABLE",
+       "PENDING",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "UserStorage": {
+      "$ref": "#/components/schemas/UserStorage"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceDirectory": {
+    "additionalProperties": false,
+    "properties": {
+     "ActiveDirectoryConfig": {
+      "$ref": "#/components/schemas/ActiveDirectoryConfig"
+     },
+     "Alias": {
+      "type": "string"
+     },
+     "CertificateBasedAuthProperties": {
+      "$ref": "#/components/schemas/CertificateBasedAuthProperties"
+     },
+     "CustomerUserName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DirectoryId": {
+      "maxLength": 65,
+      "minLength": 10,
+      "type": "string"
+     },
+     "DirectoryName": {
+      "type": "string"
+     },
+     "DirectoryType": {
+      "enum": [
+       "SIMPLE_AD",
+       "AD_CONNECTOR",
+       "CUSTOMER_MANAGED",
+       "AWS_IAM_IDENTITY_CENTER"
+      ],
+      "type": "string"
+     },
+     "DnsIpAddresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "DnsIpv6Addresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "EndpointEncryptionMode": {
+      "enum": [
+       "STANDARD_TLS",
+       "FIPS_VALIDATED"
+      ],
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "IDCConfig": {
+      "$ref": "#/components/schemas/IDCConfig"
+     },
+     "IamRoleId": {
+      "type": "string"
+     },
+     "MicrosoftEntraConfig": {
+      "$ref": "#/components/schemas/MicrosoftEntraConfig"
+     },
+     "RegistrationCode": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SamlProperties": {
+      "$ref": "#/components/schemas/SamlProperties"
+     },
+     "SelfservicePermissions": {
+      "$ref": "#/components/schemas/SelfservicePermissions"
+     },
+     "State": {
+      "enum": [
+       "REGISTERING",
+       "REGISTERED",
+       "DEREGISTERING",
+       "DEREGISTERED",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "StreamingProperties": {
+      "$ref": "#/components/schemas/StreamingProperties"
+     },
+     "SubnetIds": {
+      "items": {
+       "maxLength": 24,
+       "minLength": 15,
+       "type": "string"
+      },
+      "maxItems": 2,
+      "type": "array"
+     },
+     "Tenancy": {
+      "enum": [
+       "DEDICATED",
+       "SHARED"
+      ],
+      "type": "string"
+     },
+     "UserIdentityType": {
+      "enum": [
+       "CUSTOMER_MANAGED",
+       "AWS_DIRECTORY_SERVICE",
+       "AWS_IAM_IDENTITY_CENTER"
+      ],
+      "type": "string"
+     },
+     "WorkspaceAccessProperties": {
+      "$ref": "#/components/schemas/WorkspaceAccessProperties"
+     },
+     "WorkspaceCreationProperties": {
+      "$ref": "#/components/schemas/DefaultWorkspaceCreationProperties"
+     },
+     "WorkspaceDirectoryDescription": {
+      "type": "string"
+     },
+     "WorkspaceDirectoryName": {
+      "type": "string"
+     },
+     "WorkspaceSecurityGroupId": {
+      "maxLength": 20,
+      "minLength": 11,
+      "type": "string"
+     },
+     "WorkspaceType": {
+      "enum": [
+       "PERSONAL",
+       "POOLS"
+      ],
+      "type": "string"
+     },
+     "ipGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceImage": {
+    "additionalProperties": false,
+    "properties": {
+     "Created": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorDetails": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorDetails"
+      },
+      "type": "array"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "ImageId": {
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OperatingSystem": {
+      "$ref": "#/components/schemas/OperatingSystem"
+     },
+     "OwnerAccountId": {
+      "type": "string"
+     },
+     "RequiredTenancy": {
+      "enum": [
+       "DEFAULT",
+       "DEDICATED"
+      ],
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "AVAILABLE",
+       "PENDING",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "Updates": {
+      "$ref": "#/components/schemas/UpdateResult"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeTypeName": {
+      "enum": [
+       "VALUE",
+       "STANDARD",
+       "PERFORMANCE",
+       "POWER",
+       "GRAPHICS",
+       "POWERPRO",
+       "GENERALPURPOSE_4XLARGE",
+       "GENERALPURPOSE_8XLARGE",
+       "GRAPHICSPRO",
+       "GRAPHICS_G4DN",
+       "GRAPHICSPRO_G4DN"
+      ],
+      "type": "string"
+     },
+     "GlobalAccelerator": {
+      "$ref": "#/components/schemas/GlobalAcceleratorForWorkSpace"
+     },
+     "OperatingSystemName": {
+      "enum": [
+       "AMAZON_LINUX_2",
+       "UBUNTU_18_04",
+       "UBUNTU_20_04",
+       "UBUNTU_22_04",
+       "UNKNOWN",
+       "WINDOWS_10",
+       "WINDOWS_11",
+       "WINDOWS_7",
+       "WINDOWS_SERVER_2016",
+       "WINDOWS_SERVER_2019",
+       "WINDOWS_SERVER_2022",
+       "RHEL_8",
+       "ROCKY_8"
+      ],
+      "type": "string"
+     },
+     "Protocols": {
+      "items": {
+       "enum": [
+        "PCOIP",
+        "WSP"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "RootVolumeSizeGib": {
+      "type": "integer"
+     },
+     "RunningMode": {
+      "enum": [
+       "AUTO_STOP",
+       "ALWAYS_ON",
+       "MANUAL"
+      ],
+      "type": "string"
+     },
+     "RunningModeAutoStopTimeoutInMinutes": {
+      "type": "integer"
+     },
+     "UserVolumeSizeGib": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BundleId": {
+      "type": "string"
+     },
+     "DirectoryId": {
+      "maxLength": 65,
+      "minLength": 10,
+      "type": "string"
+     },
+     "Ipv6Address": {
+      "type": "string"
+     },
+     "RootVolumeEncryptionEnabled": {
+      "type": "boolean"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "UserName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UserVolumeEncryptionEnabled": {
+      "type": "boolean"
+     },
+     "VolumeEncryptionKey": {
+      "type": "string"
+     },
+     "WorkspaceName": {
+      "type": "string"
+     },
+     "WorkspaceProperties": {
+      "$ref": "#/components/schemas/WorkspaceProperties"
+     }
+    },
+    "required": [
+     "DirectoryId",
+     "UserName",
+     "BundleId"
+    ],
+    "type": "object"
+   },
    "WorkspacesIpGroup": {
     "additionalProperties": false,
     "properties": {
@@ -333,7 +2115,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon WorkSpaces API (2015-04-08). Every other official operation returns HTTP 501 UnknownOperationException. IP access control groups and connection aliases are configuration metadata: no WorkSpace, WorkSpaces Core instance, directory, bundle, image or pool is provisioned, no client traffic is filtered and no connection string is resolved. CreateWorkspaces, RegisterWorkspaceDirectory, CreateWorkspacesPool, ImportWorkspaceImage and the other provisioning and streaming APIs return UnknownOperationException with HTTP 501. Connection aliases are CREATED at once and cannot be associated, shared or redirected; DescribeConnectionAliases ResourceId is refused. UpdateRulesOfIpGroup replaces the whole rule list, every rule must be an IPv4 address or CIDR range, and AuthorizeIpRules, RevokeIpRules and AssociateIpGroups return HTTP 501. CreateTags, DeleteTags and DescribeTags address resources by identifier rather than ARN and are not implemented, so Tags at creation are refused instead of being stored unreadable. DescribeIpGroups and DescribeConnectionAliases fail with ResourceNotFoundException (HTTP 400), which they do not model, when a requested identifier does not exist; generic input validation failures use ValidationException because InvalidParameterValuesException is not a catalog validation name.",
+  "description": "Bounded simulator subset of the official Amazon WorkSpaces API (2015-04-08). Every other official operation returns HTTP 501 UnknownOperationException. Directories, images, bundles and WorkSpaces are native control-plane records: no desktop, volume, network interface, IP address, computer name, directory service, identity source or client session exists, and nothing is contacted. Registration, import, creation, start, stop, termination and deregistration each complete after 2 seconds on the engine clock (a simulator choice; AWS documents no duration), evaluated on read with no background work. TERMINATED and DEREGISTERED are described for one further interval, then the record is no longer described and is removed by the next successful write in that Region. AutoStop WorkSpaces never stop by themselves, because AWS stops them only after a client disconnects and no client connects. RegisterWorkspaceDirectory serves registrations without a DirectoryId: WorkspaceDirectoryName and UserIdentityType CUSTOMER_MANAGED or AWS_IAM_IDENTITY_CENTER are required, AWS_IAM_IDENTITY_CENTER also needs IdcInstanceArn, and a wsd- identifier is assigned. A DirectoryId answers ResourceNotFoundException (or ResourceAlreadyExistsException for a registered wsd- identifier) because the simulator has no AWS Directory Service. The native IAM role workspaces_DefaultRole must exist (WorkspacesDefaultRoleNotFoundException) and its ARN is reported as IamRoleId; its trust and permissions are not read. Every SubnetId must exist in the native EC2 store of the Region (InvalidParameterValuesException), lie in one VPC (UnsupportedNetworkConfigurationException) and in separate Availability Zones (OperationNotSupportedException). The subnets are checked only at registration: deleting one later in native EC2 succeeds and the directory keeps naming it. IdcInstanceArn, MicrosoftEntraConfig and ActiveDirectoryConfig are stored and echoed without being resolved; EnableSelfService true is refused. WorkspaceType defaults to PERSONAL and Tenancy to SHARED (simulator choices; the reference states no defaults); DEDICATED tenancy and BYOL imports are accepted although the account's BYOL eligibility is not modelled. No RegistrationCode, DNS address, security group, self-service, SAML, certificate or streaming property is reported. Deregistration needs a REGISTERED directory (InvalidResourceStateException) without WorkSpaces that are not TERMINATED (OperationNotSupportedException). ImportWorkspaceImage stores a Windows image with RequiredTenancy DEDICATED that is PENDING and then AVAILABLE; the EC2 AMI is not looked up because no native EC2 image store exists. IngestionProcess BYOL_REGULAR, BYOL_REGULAR_WSP, BYOL_GRAPHICS_G4DN and BYOL_GRAPHICS_G4DN_WSP are served; the retired Graphics and GraphicsPro values and the WorkSpaces Core _BYOP values, Applications and tags are refused. Image names are unique per Region (ResourceAlreadyExistsException). DeleteWorkspaceImage needs an AVAILABLE image (InvalidResourceStateException) without bundles (ResourceAssociatedException). ImageType SHARED describes nothing because image sharing is not served. CreateWorkspaceBundle needs an existing (ResourceNotFoundException) AVAILABLE (ResourceUnavailableException) image, a ComputeType Name, a compute type that matches the image (Graphics.g4dn types for G4DN imports, the other offered types otherwise) and capacities written as whole GiB; the retired GRAPHICS and GRAPHICSPRO types are refused, names are unique per Region and bundles are AVAILABLE and REGULAR at once. DescribeWorkspaceBundles describes this account's bundles; Owner AMAZON is refused because the bundles provided by AWS are not served, and any other Owner value is refused. DeleteWorkspaceBundle refuses a bundle used by WorkSpaces that are not TERMINATED (ResourceAssociatedException). CreateWorkspaces needs a REGISTERED PERSONAL directory and an existing bundle per request; failures are reported in FailedRequests with ErrorCode ResourceNotFoundException, InvalidResourceStateException, InvalidParameterValuesException or ResourceLimitExceededException (the codes are a simulator choice). RunningMode defaults to ALWAYS_ON (a simulator choice) and RunningModeAutoStopTimeoutInMinutes to 60 for AUTO_STOP; the timeout must be a positive multiple of 60, and it is accepted and echoed with ALWAYS_ON as well (whether AWS accepts that is not verified). ComputeTypeName, RootVolumeSizeGib, UserVolumeSizeGib and Protocols come from the bundle and its image and are refused when they differ. MANUAL, user-decoupled WorkSpaces (WorkspaceName or UserName [UNDEFINED]), Ipv6Address, volume encryption, OperatingSystemName, GlobalAccelerator and tags refuse the whole request with InvalidParameterValuesException. The SubnetId is the directory's first subnet. User names are matched without regard to case by DescribeWorkspaces and are not checked against any directory. StartWorkspaces needs an AUTO_STOP WorkSpace in STOPPED, StopWorkspaces an AUTO_STOP WorkSpace in AVAILABLE, and TerminateWorkspaces any state; other cases are reported in FailedRequests as OperationNotSupportedException, InvalidResourceStateException or ResourceNotFoundException. Every named WorkSpace is authorized before anything changes, and one denial refuses the whole request. Quotas are the documented defaults per Region: 1 WorkSpace (counted until TERMINATED), 0 Graphics.g4dn and GraphicsPro.g4dn WorkSpaces, 40 images, 50 custom bundles and 50 registered directories; increases are not modelled. Authorization follows the service authorization reference (its additional CreateTags action applies to tags at creation, which are refused before authorization): the new or named directory, bundle, image and WorkSpace ARNs, CreateWorkspaces on the directory, the bundle and the new WorkSpace, CreateWorkspaceBundle on the new bundle and the image, and * for the Describe operations and ImportWorkspaceImage. AccessDeniedException is HTTP 400, as the API reference documents for the operations that model it; the others answer the same. Pages hold 25 records when no Limit or MaxResults is given (a simulator choice) and NextToken continues after the last identifier. Operations that model no validation exception (DescribeWorkspaceImages, StartWorkspaces, StopWorkspaces, TerminateWorkspaces) answer the engine's ValidationException for malformed input. IP access control groups and connection aliases are configuration metadata: no client traffic is filtered and no connection string is resolved. Connection aliases are CREATED at once and cannot be associated, shared or redirected; DescribeConnectionAliases ResourceId is refused. UpdateRulesOfIpGroup replaces the whole rule list, every rule must be an IPv4 address or CIDR range, and AuthorizeIpRules, RevokeIpRules and AssociateIpGroups return HTTP 501. CreateTags, DeleteTags and DescribeTags address resources by identifier rather than ARN and are not implemented, so Tags at creation are refused instead of being stored unreadable. RebootWorkspaces, RebuildWorkspaces, RestoreWorkspace, ModifyWorkspaceProperties, ModifyWorkspaceState, UpdateWorkspaceBundle, CreateWorkspaceImage, CopyWorkspaceImage, WorkSpaces Pools, account BYOL settings (DescribeAccount, ModifyAccount) and the other official operations return UnknownOperationException with HTTP 501; the WorkSpaces Instances API is a separate service. DescribeIpGroups and DescribeConnectionAliases fail with ResourceNotFoundException (HTTP 400), which they do not model, when a requested identifier does not exist. Malformed input answers InvalidParameterValuesException where the operation models it and ValidationException otherwise.",
   "title": "Amazon WorkSpaces (simulator catalog)",
   "version": "2015-04-08"
  },
@@ -352,10 +2134,24 @@
        "enum": [
         "WorkspacesService.CreateConnectionAlias",
         "WorkspacesService.CreateIpGroup",
+        "WorkspacesService.CreateWorkspaceBundle",
+        "WorkspacesService.CreateWorkspaces",
         "WorkspacesService.DeleteConnectionAlias",
         "WorkspacesService.DeleteIpGroup",
+        "WorkspacesService.DeleteWorkspaceBundle",
+        "WorkspacesService.DeleteWorkspaceImage",
+        "WorkspacesService.DeregisterWorkspaceDirectory",
         "WorkspacesService.DescribeConnectionAliases",
         "WorkspacesService.DescribeIpGroups",
+        "WorkspacesService.DescribeWorkspaceBundles",
+        "WorkspacesService.DescribeWorkspaceDirectories",
+        "WorkspacesService.DescribeWorkspaceImages",
+        "WorkspacesService.DescribeWorkspaces",
+        "WorkspacesService.ImportWorkspaceImage",
+        "WorkspacesService.RegisterWorkspaceDirectory",
+        "WorkspacesService.StartWorkspaces",
+        "WorkspacesService.StopWorkspaces",
+        "WorkspacesService.TerminateWorkspaces",
         "WorkspacesService.UpdateRulesOfIpGroup"
        ],
        "type": "string"
@@ -374,6 +2170,14 @@
          "summary": "X-Amz-Target: WorkspacesService.CreateIpGroup",
          "value": {}
         },
+        "CreateWorkspaceBundle": {
+         "summary": "X-Amz-Target: WorkspacesService.CreateWorkspaceBundle",
+         "value": {}
+        },
+        "CreateWorkspaces": {
+         "summary": "X-Amz-Target: WorkspacesService.CreateWorkspaces",
+         "value": {}
+        },
         "DeleteConnectionAlias": {
          "summary": "X-Amz-Target: WorkspacesService.DeleteConnectionAlias",
          "value": {}
@@ -382,12 +2186,60 @@
          "summary": "X-Amz-Target: WorkspacesService.DeleteIpGroup",
          "value": {}
         },
+        "DeleteWorkspaceBundle": {
+         "summary": "X-Amz-Target: WorkspacesService.DeleteWorkspaceBundle",
+         "value": {}
+        },
+        "DeleteWorkspaceImage": {
+         "summary": "X-Amz-Target: WorkspacesService.DeleteWorkspaceImage",
+         "value": {}
+        },
+        "DeregisterWorkspaceDirectory": {
+         "summary": "X-Amz-Target: WorkspacesService.DeregisterWorkspaceDirectory",
+         "value": {}
+        },
         "DescribeConnectionAliases": {
          "summary": "X-Amz-Target: WorkspacesService.DescribeConnectionAliases",
          "value": {}
         },
         "DescribeIpGroups": {
          "summary": "X-Amz-Target: WorkspacesService.DescribeIpGroups",
+         "value": {}
+        },
+        "DescribeWorkspaceBundles": {
+         "summary": "X-Amz-Target: WorkspacesService.DescribeWorkspaceBundles",
+         "value": {}
+        },
+        "DescribeWorkspaceDirectories": {
+         "summary": "X-Amz-Target: WorkspacesService.DescribeWorkspaceDirectories",
+         "value": {}
+        },
+        "DescribeWorkspaceImages": {
+         "summary": "X-Amz-Target: WorkspacesService.DescribeWorkspaceImages",
+         "value": {}
+        },
+        "DescribeWorkspaces": {
+         "summary": "X-Amz-Target: WorkspacesService.DescribeWorkspaces",
+         "value": {}
+        },
+        "ImportWorkspaceImage": {
+         "summary": "X-Amz-Target: WorkspacesService.ImportWorkspaceImage",
+         "value": {}
+        },
+        "RegisterWorkspaceDirectory": {
+         "summary": "X-Amz-Target: WorkspacesService.RegisterWorkspaceDirectory",
+         "value": {}
+        },
+        "StartWorkspaces": {
+         "summary": "X-Amz-Target: WorkspacesService.StartWorkspaces",
+         "value": {}
+        },
+        "StopWorkspaces": {
+         "summary": "X-Amz-Target: WorkspacesService.StopWorkspaces",
+         "value": {}
+        },
+        "TerminateWorkspaces": {
+         "summary": "X-Amz-Target: WorkspacesService.TerminateWorkspaces",
          "value": {}
         },
         "UpdateRulesOfIpGroup": {
@@ -414,10 +2266,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
-     },
-     "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."
@@ -438,7 +2287,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon WorkSpaces API (2015-04-08). Every other official operation returns HTTP 501 UnknownOperationException. IP access control groups and connection aliases are configuration metadata: no WorkSpace, WorkSpaces Core instance, directory, bundle, image or pool is provisioned, no client traffic is filtered and no connection string is resolved. CreateWorkspaces, RegisterWorkspaceDirectory, CreateWorkspacesPool, ImportWorkspaceImage and the other provisioning and streaming APIs return UnknownOperationException with HTTP 501. Connection aliases are CREATED at once and cannot be associated, shared or redirected; DescribeConnectionAliases ResourceId is refused. UpdateRulesOfIpGroup replaces the whole rule list, every rule must be an IPv4 address or CIDR range, and AuthorizeIpRules, RevokeIpRules and AssociateIpGroups return HTTP 501. CreateTags, DeleteTags and DescribeTags address resources by identifier rather than ARN and are not implemented, so Tags at creation are refused instead of being stored unreadable. DescribeIpGroups and DescribeConnectionAliases fail with ResourceNotFoundException (HTTP 400), which they do not model, when a requested identifier does not exist; generic input validation failures use ValidationException because InvalidParameterValuesException is not a catalog validation name.",
+   "description": "Bounded simulator subset of the official Amazon WorkSpaces API (2015-04-08). Every other official operation returns HTTP 501 UnknownOperationException. Directories, images, bundles and WorkSpaces are native control-plane records: no desktop, volume, network interface, IP address, computer name, directory service, identity source or client session exists, and nothing is contacted. Registration, import, creation, start, stop, termination and deregistration each complete after 2 seconds on the engine clock (a simulator choice; AWS documents no duration), evaluated on read with no background work. TERMINATED and DEREGISTERED are described for one further interval, then the record is no longer described and is removed by the next successful write in that Region. AutoStop WorkSpaces never stop by themselves, because AWS stops them only after a client disconnects and no client connects. RegisterWorkspaceDirectory serves registrations without a DirectoryId: WorkspaceDirectoryName and UserIdentityType CUSTOMER_MANAGED or AWS_IAM_IDENTITY_CENTER are required, AWS_IAM_IDENTITY_CENTER also needs IdcInstanceArn, and a wsd- identifier is assigned. A DirectoryId answers ResourceNotFoundException (or ResourceAlreadyExistsException for a registered wsd- identifier) because the simulator has no AWS Directory Service. The native IAM role workspaces_DefaultRole must exist (WorkspacesDefaultRoleNotFoundException) and its ARN is reported as IamRoleId; its trust and permissions are not read. Every SubnetId must exist in the native EC2 store of the Region (InvalidParameterValuesException), lie in one VPC (UnsupportedNetworkConfigurationException) and in separate Availability Zones (OperationNotSupportedException). The subnets are checked only at registration: deleting one later in native EC2 succeeds and the directory keeps naming it. IdcInstanceArn, MicrosoftEntraConfig and ActiveDirectoryConfig are stored and echoed without being resolved; EnableSelfService true is refused. WorkspaceType defaults to PERSONAL and Tenancy to SHARED (simulator choices; the reference states no defaults); DEDICATED tenancy and BYOL imports are accepted although the account's BYOL eligibility is not modelled. No RegistrationCode, DNS address, security group, self-service, SAML, certificate or streaming property is reported. Deregistration needs a REGISTERED directory (InvalidResourceStateException) without WorkSpaces that are not TERMINATED (OperationNotSupportedException). ImportWorkspaceImage stores a Windows image with RequiredTenancy DEDICATED that is PENDING and then AVAILABLE; the EC2 AMI is not looked up because no native EC2 image store exists. IngestionProcess BYOL_REGULAR, BYOL_REGULAR_WSP, BYOL_GRAPHICS_G4DN and BYOL_GRAPHICS_G4DN_WSP are served; the retired Graphics and GraphicsPro values and the WorkSpaces Core _BYOP values, Applications and tags are refused. Image names are unique per Region (ResourceAlreadyExistsException). DeleteWorkspaceImage needs an AVAILABLE image (InvalidResourceStateException) without bundles (ResourceAssociatedException). ImageType SHARED describes nothing because image sharing is not served. CreateWorkspaceBundle needs an existing (ResourceNotFoundException) AVAILABLE (ResourceUnavailableException) image, a ComputeType Name, a compute type that matches the image (Graphics.g4dn types for G4DN imports, the other offered types otherwise) and capacities written as whole GiB; the retired GRAPHICS and GRAPHICSPRO types are refused, names are unique per Region and bundles are AVAILABLE and REGULAR at once. DescribeWorkspaceBundles describes this account's bundles; Owner AMAZON is refused because the bundles provided by AWS are not served, and any other Owner value is refused. DeleteWorkspaceBundle refuses a bundle used by WorkSpaces that are not TERMINATED (ResourceAssociatedException). CreateWorkspaces needs a REGISTERED PERSONAL directory and an existing bundle per request; failures are reported in FailedRequests with ErrorCode ResourceNotFoundException, InvalidResourceStateException, InvalidParameterValuesException or ResourceLimitExceededException (the codes are a simulator choice). RunningMode defaults to ALWAYS_ON (a simulator choice) and RunningModeAutoStopTimeoutInMinutes to 60 for AUTO_STOP; the timeout must be a positive multiple of 60, and it is accepted and echoed with ALWAYS_ON as well (whether AWS accepts that is not verified). ComputeTypeName, RootVolumeSizeGib, UserVolumeSizeGib and Protocols come from the bundle and its image and are refused when they differ. MANUAL, user-decoupled WorkSpaces (WorkspaceName or UserName [UNDEFINED]), Ipv6Address, volume encryption, OperatingSystemName, GlobalAccelerator and tags refuse the whole request with InvalidParameterValuesException. The SubnetId is the directory's first subnet. User names are matched without regard to case by DescribeWorkspaces and are not checked against any directory. StartWorkspaces needs an AUTO_STOP WorkSpace in STOPPED, StopWorkspaces an AUTO_STOP WorkSpace in AVAILABLE, and TerminateWorkspaces any state; other cases are reported in FailedRequests as OperationNotSupportedException, InvalidResourceStateException or ResourceNotFoundException. Every named WorkSpace is authorized before anything changes, and one denial refuses the whole request. Quotas are the documented defaults per Region: 1 WorkSpace (counted until TERMINATED), 0 Graphics.g4dn and GraphicsPro.g4dn WorkSpaces, 40 images, 50 custom bundles and 50 registered directories; increases are not modelled. Authorization follows the service authorization reference (its additional CreateTags action applies to tags at creation, which are refused before authorization): the new or named directory, bundle, image and WorkSpace ARNs, CreateWorkspaces on the directory, the bundle and the new WorkSpace, CreateWorkspaceBundle on the new bundle and the image, and * for the Describe operations and ImportWorkspaceImage. AccessDeniedException is HTTP 400, as the API reference documents for the operations that model it; the others answer the same. Pages hold 25 records when no Limit or MaxResults is given (a simulator choice) and NextToken continues after the last identifier. Operations that model no validation exception (DescribeWorkspaceImages, StartWorkspaces, StopWorkspaces, TerminateWorkspaces) answer the engine's ValidationException for malformed input. IP access control groups and connection aliases are configuration metadata: no client traffic is filtered and no connection string is resolved. Connection aliases are CREATED at once and cannot be associated, shared or redirected; DescribeConnectionAliases ResourceId is refused. UpdateRulesOfIpGroup replaces the whole rule list, every rule must be an IPv4 address or CIDR range, and AuthorizeIpRules, RevokeIpRules and AssociateIpGroups return HTTP 501. CreateTags, DeleteTags and DescribeTags address resources by identifier rather than ARN and are not implemented, so Tags at creation are refused instead of being stored unreadable. RebootWorkspaces, RebuildWorkspaces, RestoreWorkspace, ModifyWorkspaceProperties, ModifyWorkspaceState, UpdateWorkspaceBundle, CreateWorkspaceImage, CopyWorkspaceImage, WorkSpaces Pools, account BYOL settings (DescribeAccount, ModifyAccount) and the other official operations return UnknownOperationException with HTTP 501; the WorkSpaces Instances API is a separate service. DescribeIpGroups and DescribeConnectionAliases fail with ResourceNotFoundException (HTTP 400), which they do not model, when a requested identifier does not exist. Malformed input answers InvalidParameterValuesException where the operation models it and ValidationException otherwise.",
    "name": "Amazon WorkSpaces"
   }
  ],

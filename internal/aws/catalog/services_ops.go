@@ -331,43 +331,49 @@ var telcoNetworkBuilder = &Service{
 	Model: "tnb", Title: "AWS Telco Network Builder", IAMPrefix: "tnb", Issues: []int{212},
 	Resources: []*Resource{
 		{Kind: "functionPackage", Shape: "GetSolFunctionPackageOutput", Summary: "ListSolFunctionPackageInfo", ID: "hex:17:fp-",
-			ARN: "arn:{partition}:tnb:{region}:{account}:function-package/{id}", ARNMember: "arn", IDMember: "id", Limit: 50,
+			ARN: "arn:{partition}:tnb:{region}:{account}:function-package/{id}", ARNMember: "arn", IDMember: "id", Limit: tnbFunctionPackages,
 			Generate: map[string]any{"onboardingState": "CREATED", "operationalState": "DISABLED", "usageState": "NOT_IN_USE",
 				"metadata": map[string]any{"createdAt": "$now", "lastModified": "$now"}}},
 		{Kind: "networkPackage", Shape: "GetSolNetworkPackageOutput", Summary: "ListSolNetworkPackageInfo", ID: "hex:17:np-",
-			ARN: "arn:{partition}:tnb:{region}:{account}:network-package/{id}", ARNMember: "arn", IDMember: "id", Limit: 50,
+			ARN: "arn:{partition}:tnb:{region}:{account}:network-package/{id}", ARNMember: "arn", IDMember: "id", Limit: tnbNetworkPackages,
 			Generate: map[string]any{"nsdOnboardingState": "CREATED", "nsdOperationalState": "DISABLED", "nsdUsageState": "NOT_IN_USE",
 				"metadata": map[string]any{"createdAt": "$now", "lastModified": "$now"}}},
+		{Kind: "networkInstance", Shape: "GetSolNetworkInstanceOutput", Summary: "ListSolNetworkInstanceInfo", ID: "hex:17:ni-",
+			ARN: "arn:{partition}:tnb:{region}:{account}:network-instance/{id}", ARNMember: "arn", IDMember: "id", Limit: tnbNetworkInstances},
 	},
 	Ops: []Op{
-		{Name: "CreateSolFunctionPackage", Kind: Create, Resource: "functionPackage"},
+		{Name: "CreateSolFunctionPackage", Kind: Create, Resource: "functionPackage", Check: tnbCheckTags},
 		{Name: "GetSolFunctionPackage", Kind: Read, Resource: "functionPackage", Lookup: "vnfPkgId"},
 		{Name: "ListSolFunctionPackages", Kind: List, Resource: "functionPackage"},
-		{Name: "UpdateSolFunctionPackage", Kind: Update, Resource: "functionPackage", Lookup: "vnfPkgId", Fields: []string{"operationalState"}, Check: disabledPackage},
-		{Name: "DeleteSolFunctionPackage", Kind: Delete, Resource: "functionPackage", Lookup: "vnfPkgId"},
-		{Name: "CreateSolNetworkPackage", Kind: Create, Resource: "networkPackage"},
+		{Name: "UpdateSolFunctionPackage", Kind: Update, Resource: "functionPackage", Lookup: "vnfPkgId", Fields: []string{"operationalState"}, Merged: tnbEnableOnboarded},
+		{Name: "DeleteSolFunctionPackage", Kind: Native, Handle: tnbDeletePackage},
+		{Name: "PutSolFunctionPackageContent", Kind: Native, Handle: tnbPut},
+		{Name: "ValidateSolFunctionPackageContent", Kind: Native, Handle: tnbValidate},
+		{Name: "GetSolFunctionPackageContent", Kind: Native, Handle: tnbContent},
+		{Name: "GetSolFunctionPackageDescriptor", Kind: Native, Handle: tnbContent},
+		{Name: "CreateSolNetworkPackage", Kind: Create, Resource: "networkPackage", Check: tnbCheckTags},
 		{Name: "GetSolNetworkPackage", Kind: Read, Resource: "networkPackage", Lookup: "nsdInfoId"},
 		{Name: "ListSolNetworkPackages", Kind: List, Resource: "networkPackage"},
-		{Name: "UpdateSolNetworkPackage", Kind: Update, Resource: "networkPackage", Lookup: "nsdInfoId", Fields: []string{"nsdOperationalState"}, Check: disabledPackage},
-		{Name: "DeleteSolNetworkPackage", Kind: Delete, Resource: "networkPackage", Lookup: "nsdInfoId"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "UpdateSolNetworkPackage", Kind: Update, Resource: "networkPackage", Lookup: "nsdInfoId", Fields: []string{"nsdOperationalState"}, Merged: tnbEnableOnboarded},
+		{Name: "DeleteSolNetworkPackage", Kind: Native, Handle: tnbDeletePackage},
+		{Name: "PutSolNetworkPackageContent", Kind: Native, Handle: tnbPut},
+		{Name: "ValidateSolNetworkPackageContent", Kind: Native, Handle: tnbValidate},
+		{Name: "GetSolNetworkPackageContent", Kind: Native, Handle: tnbContent},
+		{Name: "GetSolNetworkPackageDescriptor", Kind: Native, Handle: tnbContent},
+		{Name: "CreateSolNetworkInstance", Kind: Native, Handle: tnbCreateInstance, Check: tnbCheckTags},
+		{Name: "GetSolNetworkInstance", Kind: Read, Resource: "networkInstance", Lookup: "nsInstanceId"},
+		{Name: "ListSolNetworkInstances", Kind: List, Resource: "networkInstance"},
+		{Name: "DeleteSolNetworkInstance", Kind: Native, Handle: tnbDeleteInstance},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: tnbCheckTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Function and network packages are empty CREATED metadata: package content upload, validation and descriptor retrieval return UnknownOperationException with HTTP 501, so no CSAR archive, VNFD or NSD is parsed and descriptor members stay absent.",
-		"Packages stay DISABLED and NOT_IN_USE because their content is never onboarded; enabling one is refused, so every package can be deleted. Package updates do not change metadata.lastModified.",
-		"Network instances, function instances and network operations (instantiate, update, terminate, cancel) return UnknownOperationException with HTTP 501, so no network or infrastructure is deployed.",
+		"Packages are onboarded, stored and served back, and network instances are records only: no network is instantiated, updated or terminated, no EKS cluster, VPC, Helm release or hook runs, and InstantiateSolNetworkInstance, UpdateSolNetworkInstance, TerminateSolNetworkInstance, the network operation APIs, CancelSolNetworkOperation and the function instance APIs return UnknownOperationException with HTTP 501. A network instance is therefore always NOT_INSTANTIATED and can be deleted, following the ETSI SOL005 rule that only a non-instantiated instance is deleted.",
+		"PutSol*PackageContent and ValidateSol*PackageContent accept a .zip CSAR within the 256 KiB catalog request bound, of at most 1000 entries, with no absolute or parent paths. The descriptor is the Entry-Definitions file of TOSCA-Metadata/TOSCA.meta, or else the only .yaml file (a simulator rule), read up to 64 KiB of UTF-8 text. It must be one YAML mapping with tosca_definitions_version tnb_simple_yaml_1_0: a VNFD holds one tosca.nodes.AWS.VNF node with descriptor_id, descriptor_version, descriptor_name and provider plus AWS.Artifacts.Helm nodes whose implementation is a directory of the package; an NSD holds one tosca.nodes.AWS.NS node and only the node types the NSD template page lists, and every vnfds descriptor_id must be carried by an onboarded function package of the Region. Properties not named here are kept but not checked. A refused upload changes nothing (no ERROR state is recorded), and onboarded content cannot be replaced.",
+		"Simulator rules where the documentation found is silent: vnfProductName is the VNFD descriptor_name, topology_template inputs become the package overrides, a VNFD descriptor_id is carried by one function package per Region, only an ONBOARDED package can be ENABLED, and a network instance needs an ONBOARDED and ENABLED network package. A package is IN_USE while a network package or instance refers to it, and DeleteSol*Package needs a DISABLED (documented) and NOT_IN_USE package.",
+		"Quotas are the documented per-Region limits of 200 function packages, 40 network packages and 800 network instances; exceeding one answers ServiceQuotaExceededException with HTTP 402. Lists hold at most 100 items by default, Regions are labels on one local store, and tag keys are refused when they start with aws: or hold control characters. The sources read and every simulator decision are listed in docs/aws-tnb.md.",
 	},
-}
-
-// disabledPackage refuses enabling a package whose content was never
-// onboarded; the simulator never onboards package content.
-func disabledPackage(input map[string]any) error {
-	if input["operationalState"] == "ENABLED" || input["nsdOperationalState"] == "ENABLED" {
-		return Failure("ValidationException", "Package content is never onboarded by the simulator, so packages stay DISABLED.")
-	}
-	return nil
 }
 
 var userNotifications = &Service{
