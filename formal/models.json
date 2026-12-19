@@ -68933,6 +68933,118 @@
           "expect_invariant": "GuardedChange"
         }
       ]
+    },
+    {
+      "id": "IoTWirelessUplinkRouting",
+      "model": "formal/IoTWirelessUplinkRouting.tla",
+      "config": "formal/IoTWirelessUplinkRouting.cfg",
+      "bounds": "One Region with two LoRaWAN devices and two destinations, a peer Region uplink, three IAM decisions per request (allow, explicit deny, implicit deny), a validity outcome, device create, update, test and delete, destination create and delete.",
+      "properties": [
+        "TypeOK",
+        "LiveReferences",
+        "UplinkOwnedByDevice",
+        "RoutedToBinding",
+        "RefusalFrame",
+        "AuthorizedChange",
+        "PeerIsolation"
+      ],
+      "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists.",
+      "source_scope": [
+        "internal/aws/catalog/iotwireless.go",
+        "internal/aws/catalog/iotwireless_test.go",
+        "internal/aws/catalog/models/iotwireless.json",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/iotwireless.json",
+        "test/e2e/iotwireless_uplink.py",
+        "tools/console/src/iotwireless-devices.jsx",
+        "tools/console/src/iotwireless-devices.mjs",
+        "tools/console/test/iotwireless-devices.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteDestinationInUse",
+          "edits": [
+            {
+              "old": "t \\in dests /\\ \\A d \\in live : binding[d] # t,",
+              "new": "t \\in dests /\\ TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveReferences"
+        },
+        {
+          "id": "CreateWithMissingDestination",
+          "edits": [
+            {
+              "old": "d \\notin live /\\ t \\in dests,",
+              "new": "d \\notin live /\\ TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveReferences"
+        },
+        {
+          "id": "KeepUplinkOfDeletedDevice",
+          "edits": [
+            {
+              "old": "/\\ uplink' = [uplink EXCEPT ![d] = None] /\\ UNCHANGED dests",
+              "new": "/\\ UNCHANGED <<uplink, dests>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UplinkOwnedByDevice"
+        },
+        {
+          "id": "RouteToAnotherDestination",
+          "edits": [
+            {
+              "old": "uplink' = [uplink EXCEPT ![d] = binding[d]]",
+              "new": "uplink' = [uplink EXCEPT ![d] = CHOOSE t \\in Dests : TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoutedToBinding"
+        },
+        {
+          "id": "ApplyRefusedRequest",
+          "edits": [
+            {
+              "old": "/\\ IF decision = \"allow\" /\\ valid THEN change",
+              "new": "/\\ IF valid THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "/\\ ok' = (decision = \"allow\" /\\ valid)\n  /\\ IF decision = \"allow\" /\\ valid THEN change",
+              "new": "/\\ ok' = (decision # \"deny\" /\\ valid)\n  /\\ IF decision # \"deny\" /\\ valid THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "WriteAcrossRegions",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<peerUplink, peerTested>>",
+              "new": "/\\ peerUplink' = None /\\ UNCHANGED peerTested",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolation"
+        }
+      ]
     }
   ]
 }

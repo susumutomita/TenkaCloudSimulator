@@ -730,7 +730,7 @@
  {
   "model": "iotwireless",
   "official": 112,
-  "operations": 16,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS IoT Wireless"
  },

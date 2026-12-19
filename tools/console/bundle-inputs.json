@@ -46015,6 +46015,72 @@
       ],
       "format": "esm"
     },
+    "src/iotwireless-devices.mjs": {
+      "bytes": 3794,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/iotwireless-devices.jsx": {
+      "bytes": 6883,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/pagination/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/pagination"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/iotwireless-devices.mjs",
+          "kind": "import-statement",
+          "original": "./iotwireless-devices.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/vpc-lattice.mjs": {
       "bytes": 9209,
       "imports": [],
@@ -47707,7 +47773,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 113403,
+      "bytes": 113633,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48448,6 +48514,16 @@
           "path": "src/transfer-principals.mjs",
           "kind": "import-statement",
           "original": "./transfer-principals.mjs"
+        },
+        {
+          "path": "src/iotwireless-devices.jsx",
+          "kind": "import-statement",
+          "original": "./iotwireless-devices.jsx"
+        },
+        {
+          "path": "src/iotwireless-devices.mjs",
+          "kind": "import-statement",
+          "original": "./iotwireless-devices.mjs"
         },
         {
           "path": "src/appfabric-destinations.mjs",
@@ -53403,7 +53479,7 @@
           "bytesInOutput": 1612
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-form-header.js": {
-          "bytesInOutput": 228
+          "bytesInOutput": 231
         },
         "node_modules/@cloudscape-design/components/wizard/wizard-navigation.js": {
           "bytesInOutput": 1743
@@ -53829,7 +53905,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 73984
+          "bytesInOutput": 74056
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -54512,6 +54588,12 @@
         "src/transfer-principals.mjs": {
           "bytesInOutput": 2411
         },
+        "src/iotwireless-devices.jsx": {
+          "bytesInOutput": 4721
+        },
+        "src/iotwireless-devices.mjs": {
+          "bytesInOutput": 2009
+        },
         "src/vpc-lattice.jsx": {
           "bytesInOutput": 7056
         },
@@ -54765,7 +54847,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4594210
+      "bytes": 4601015
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
