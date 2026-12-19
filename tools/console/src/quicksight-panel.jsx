@@ -5,7 +5,7 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import {dashboardDetail, ingestionResult, ingestionsPath, publishVersion, qsPages, refreshDataSet, selectionLoader} from './quicksight-panel.mjs';
+import {dashboardDetail, ingestionResult, ingestionsPath, loadSections, publishVersion, qsPages, refreshDataSet, selectionLoader} from './quicksight-panel.mjs';
 
 // Data sources, datasets with their SPICE ingestions, and dashboards with
 // their versions and permissions. Each section keeps its own error.
@@ -13,7 +13,7 @@ export default function QuickSightPanel({region, request, account, t}) {
   const [sources, setSources] = useState(null);
   const [sets, setSets] = useState(null);
   const [dashboards, setDashboards] = useState(null);
-  const [listError, setListError] = useState(null);
+  const [listErrors, setListErrors] = useState({});
   const [set, setSet] = useState(null);
   const [ingestions, setIngestions] = useState(null);
   const [setError, setSetError] = useState(null);
@@ -34,16 +34,13 @@ export default function QuickSightPanel({region, request, account, t}) {
     lists.current?.abort();
     const controller = new AbortController();
     lists.current = controller;
-    setListError(null);
-    try {
-      const [a, b, c] = await Promise.all([
-        qsPages(request, region, account, '/data-sources', 'DataSources', controller.signal),
-        qsPages(request, region, account, '/data-sets', 'DataSetSummaries', controller.signal),
-        qsPages(request, region, account, '/dashboards', 'DashboardSummaryList', controller.signal)]);
-      if (lists.current === controller) {setSources(a); setSets(b); setDashboards(c);}
-    } catch (error) {
-      if (lists.current === controller && !controller.signal.aborted) setListError(error.message);
-    }
+    const result = await loadSections({
+      sources: () => qsPages(request, region, account, '/data-sources', 'DataSources', controller.signal),
+      sets: () => qsPages(request, region, account, '/data-sets', 'DataSetSummaries', controller.signal),
+      dashboards: () => qsPages(request, region, account, '/dashboards', 'DashboardSummaryList', controller.signal)});
+    if (lists.current !== controller || controller.signal.aborted) return;
+    setSources(result.sources.items); setSets(result.sets.items); setDashboards(result.dashboards.items);
+    setListErrors({sources: result.sources.error, sets: result.sets.error, dashboards: result.dashboards.error});
   }, [request, region, account]);
   useEffect(() => {
     loadLists();
@@ -76,11 +73,11 @@ export default function QuickSightPanel({region, request, account, t}) {
   };
   const published = dashboards?.find(item => item.DashboardId === board)?.PublishedVersionNumber;
   return <SpaceBetween size="l">
-    {listError && <Alert type="error">{listError}</Alert>}
     <Container header={<Header variant="h2" counter={sources ? '(' + sources.length + ')' : undefined}
       description={t('Amazon S3 manifests in the native S3 store. No other engine is embedded.', 'ネイティブ S3 ストアの Amazon S3 マニフェストです。他のエンジンは組み込まれていません。')}>
       {t('Data sources', 'データソース')}</Header>}>
-      <Table items={sources || []} loading={sources === null && !listError} trackBy="DataSourceId" variant="embedded"
+      {listErrors.sources && <Alert type="error">{listErrors.sources}</Alert>}
+      <Table items={sources || []} loading={sources === null && !listErrors.sources} trackBy="DataSourceId" variant="embedded"
         empty={t('No data sources', 'データソースはありません')}
         columnDefinitions={[{id: 'id', header: 'ID', minWidth: 140, cell: item => item.DataSourceId},
           {id: 'name', header: t('Name', '名前'), minWidth: 140, cell: item => item.Name},
@@ -91,7 +88,8 @@ export default function QuickSightPanel({region, request, account, t}) {
       description={t('SPICE imports count the rows of the CSV or TSV files; no row values are kept.', 'SPICE インポートは CSV/TSV ファイルの行数を数えます。行の値は保持しません。')}>
       {t('Datasets', 'データセット')}</Header>}>
       <SpaceBetween size="m">
-        <Table items={sets || []} loading={sets === null && !listError} trackBy="DataSetId" variant="embedded" selectionType="single"
+        {listErrors.sets && <Alert type="error">{listErrors.sets}</Alert>}
+        <Table items={sets || []} loading={sets === null && !listErrors.sets} trackBy="DataSetId" variant="embedded" selectionType="single"
           selectedItems={(sets || []).filter(item => item.DataSetId === set)} onSelectionChange={e => ingestionLoader.select(e.detail.selectedItems[0]?.DataSetId ?? null)}
           empty={t('No datasets', 'データセットはありません')}
           columnDefinitions={[{id: 'id', header: 'ID', minWidth: 140, cell: item => item.DataSetId},
@@ -111,7 +109,8 @@ export default function QuickSightPanel({region, request, account, t}) {
       description={t('Definitions are stored and checked against their datasets; nothing is rendered.', '定義はデータセットに対して検証して保存されます。描画は行いません。')}>
       {t('Dashboards', 'ダッシュボード')}</Header>}>
       <SpaceBetween size="m">
-        <Table items={dashboards || []} loading={dashboards === null && !listError} trackBy="DashboardId" variant="embedded" selectionType="single"
+        {listErrors.dashboards && <Alert type="error">{listErrors.dashboards}</Alert>}
+        <Table items={dashboards || []} loading={dashboards === null && !listErrors.dashboards} trackBy="DashboardId" variant="embedded" selectionType="single"
           selectedItems={(dashboards || []).filter(item => item.DashboardId === board)} onSelectionChange={e => dashboardLoader.select(e.detail.selectedItems[0]?.DashboardId ?? null)}
           empty={t('No dashboards', 'ダッシュボードはありません')}
           columnDefinitions={[{id: 'id', header: 'ID', minWidth: 140, cell: item => item.DashboardId},

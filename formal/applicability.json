@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "eb1c8904d23a493a829c45a2c86c01f43a08bbe1",
+  "base_sha": "bb05dbafbd3dbf7d76d3efb619d803f7d872f3dd",
   "changes": [
     {
       "path": "internal/aws/catalog/acm_certificates_test.go",

@@ -31,6 +31,13 @@ export function validId(value) {
   return identifier.test(String(value ?? ''));
 }
 
+// A dataset ID follows the unconstrained ResourceId shape; the simulator
+// refuses only a slash, a control character and more than 96 characters.
+export function validDataSetId(value) {
+  const text = String(value ?? '');
+  return text.length > 0 && [...text].length <= 96 && !text.includes('/') && !/\p{Cc}/u.test(text);
+}
+
 // One REST JSON call under /accounts/<account>.
 export async function qsCall(request, region, account, method, path, body, signal) {
   const init = {method, signal, redirect: 'error', headers: {'X-Simulator-Service': 'quicksight', 'X-Simulator-Region': region}};
@@ -73,7 +80,7 @@ export function ingestionResult(ingestion) {
 
 // A new manual refresh of a dataset.
 export async function refreshDataSet(request, region, account, dataSetId, signal, id = 'console-' + Date.now()) {
-  if (!validId(dataSetId)) throw Error('Invalid dataset ID.');
+  if (!validDataSetId(dataSetId)) throw Error('Invalid dataset ID.');
   return qsCall(request, region, account, 'PUT', ingestionsPath(dataSetId) + '/' + encodeURIComponent(id), {IngestionType: 'FULL_REFRESH'}, signal);
 }
 
@@ -115,4 +122,13 @@ export function selectionLoader(load, apply) {
     },
     stop() { controller?.abort(); current = null; controller = null; },
   };
+}
+
+// Loads each list on its own, so a list the caller may not read shows its own
+// error and the other lists still load.
+export async function loadSections(loaders) {
+  const names = Object.keys(loaders);
+  const settled = await Promise.allSettled(names.map(name => loaders[name]()));
+  return Object.fromEntries(names.map((name, i) => [name, settled[i].status === 'fulfilled'
+    ? {items: settled[i].value, error: null} : {items: null, error: settled[i].reason?.message ?? String(settled[i].reason)}]));
 }

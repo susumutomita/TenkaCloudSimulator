@@ -1,7 +1,11 @@
 package catalog
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -388,9 +392,10 @@ func TestQuickSightIngestionFailuresAreRecordedAndChangeNoRows(t *testing.T) {
 	if last["RequestType"] != "EDIT" || qsNum(last["RowInfo"].(map[string]any)["RowsDropped"]) != 1 {
 		t.Fatalf("edit ingestion %v", last)
 	}
-	// No header: every row counts.
+	// No header: every row from the stored StartFromRow 2 on counts (the
+	// first of a.csv's three rows is skipped).
 	s.put("sales", "manifest.json", `{"fileLocations":[{"URIs":["s3://sales/a.csv"]}],"globalUploadSettings":{"containsHeader":false,"delimiter":","}}`)
-	if r := ingest("noheader")["RowInfo"].(map[string]any); qsNum(r["RowsIngested"]) != 3 {
+	if r := ingest("noheader")["RowInfo"].(map[string]any); qsNum(r["RowsIngested"]) != 2 {
 		t.Fatalf("no header %v", r)
 	}
 	// A deleted data source fails the next ingestion.
@@ -411,7 +416,7 @@ func TestQuickSightManualRefreshQuotaHoldsAcrossDays(t *testing.T) {
 	s := newQSTest(t)
 	s.seed()
 	for day := 0; day < 4; day++ {
-		for i := 0; i < qsIngestionsPerDay; i++ {
+		for i := 0; i < 32; i++ { // the documented quota, not the constant
 			expect(t, s.call("PUT", fmt.Sprintf("/data-sets/sales/ingestions/d%d-%d", day, i), map[string]any{"IngestionType": "FULL_REFRESH"}), 200, "")
 			s.now = s.now.Add(time.Minute)
 		}
@@ -662,7 +667,7 @@ func TestQuickSightLoadsRowsOfThePreviousRelease(t *testing.T) {
 	s := newQSTest(t)
 	expect(t, s.call("POST", "/folders/f1", map[string]any{"Name": "F"}), 200, "")
 	expect(t, s.call("POST", "", map[string]any{"Namespace": "finance", "IdentityStore": "QUICKSIGHT"}), 200, "")
-	for _, table := range []string{"aws_qs_dashboard_grants", "aws_qs_dashboard_versions", "aws_qs_dashboards", "aws_qs_analyses", "aws_qs_groups", "aws_qs_ingestions", "aws_qs_data_sets", "aws_qs_data_sources"} {
+	for _, table := range []string{"aws_qs_dashboard_grants", "aws_qs_dashboard_versions", "aws_qs_dashboards", "aws_qs_analyses", "aws_qs_groups", "aws_qs_refreshes", "aws_qs_ingestions", "aws_qs_data_sets", "aws_qs_data_sources"} {
 		if _, err := s.db.Exec("DROP TABLE " + table); err != nil {
 			t.Fatal(err)
 		}
@@ -744,10 +749,15 @@ func TestQuickSightChangesDuringAReadAreDetected(t *testing.T) {
 	// The dataset is replaced by another one with the same identifier.
 	s.hook = once(func() { exec("UPDATE aws_qs_data_sets SET seq=seq+1000") })
 	expect(t, s.call("PUT", "/data-sets/sales/ingestions/i3", map[string]any{}), 404, "ResourceNotFoundException")
-	// A dataset write whose data source changed is refused.
+	// A dataset write whose data source changes while it is authorized
+	// records a superseded ingestion.
 	s.hook = once(func() { exec("UPDATE aws_qs_data_sources SET gen=gen+1") })
+	edited := s.call("PUT", "/data-sets/sales", qsUpdateSetBody("sales", "orders", "region", "amount"))
+	expect(t, edited, 200, "")
+	if got := s.call("GET", "/data-sets/sales/ingestions/"+edited.body["IngestionId"].(string), nil).body["Ingestion"].(map[string]any); got["ErrorInfo"].(map[string]any)["Type"] != "INGESTION_SUPERSEDED" {
+		t.Fatalf("superseded edit %v", got)
+	}
 	before := s.dump()
-	expect(t, s.call("PUT", "/data-sets/sales", qsUpdateSetBody("sales", "orders", "region", "amount")), 409, "ConflictException")
 	s.hook = once(func() { exec("DELETE FROM aws_qs_data_sources") })
 	expect(t, s.call("POST", "/data-sets", qsSetBody("other", "orders", "region")), 404, "ResourceNotFoundException")
 	s.hook = nil
@@ -879,4 +889,195 @@ func TestQuickSightDamagedRowsAreReported(t *testing.T) {
 			t.Fatalf("%s changed state", c.path)
 		}
 	}
+}
+
+// A caller denied s3:GetObject learns neither the manifest's contents nor
+// whether the objects it names exist: the answer is PERMISSION_DENIED in each
+// case and names no object.
+func TestQuickSightDeniedReadsDiscloseNothing(t *testing.T) {
+	for _, c := range []struct {
+		name, deny string
+		setup      func(s *qsTest)
+	}{
+		{"manifest denied and present", "arn:aws:s3:::sales/manifest.json", func(*qsTest) {}},
+		{"manifest denied and missing", "arn:aws:s3:::sales/manifest.json", func(s *qsTest) {
+			if _, err := s.db.Exec("DELETE FROM objects WHERE key='manifest.json'"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"file denied and present", "arn:aws:s3:::sales/a.csv", func(*qsTest) {}},
+		{"file denied and missing", "arn:aws:s3:::secret/payroll-2026.csv", func(s *qsTest) {
+			s.put("sales", "manifest.json", qsManifestText("s3://sales/a.csv", "s3://secret/payroll-2026.csv"))
+		}},
+		{"everything denied and missing", "", func(s *qsTest) {
+			s.put("sales", "manifest.json", qsManifestText("s3://secret/payroll-2026.csv"))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newQSTest(t)
+			s.seed()
+			c.setup(s)
+			if c.deny == "" {
+				s.decide["s3:GetObject"] = "explicit-deny"
+			} else {
+				s.decide["s3:GetObject "+c.deny] = "explicit-deny"
+			}
+			expect(t, s.call("PUT", "/data-sets/sales/ingestions/i1", map[string]any{}), 200, "")
+			got := s.call("GET", "/data-sets/sales/ingestions/i1", nil)
+			info := got.body["Ingestion"].(map[string]any)["ErrorInfo"].(map[string]any)
+			if info["Type"] != "PERMISSION_DENIED" {
+				t.Fatalf("denied read answered %s", got.raw)
+			}
+			for _, leak := range []string{"payroll", "secret", "a.csv", "missing", "s3://"} {
+				if strings.Contains(info["Message"].(string), leak) {
+					t.Fatalf("message discloses %q: %s", leak, info["Message"])
+				}
+			}
+		})
+	}
+}
+
+// A manifest replaced after its files were authorized is not used.
+func TestQuickSightManifestChangedAfterAuthorizationIsSuperseded(t *testing.T) {
+	s := newQSTest(t)
+	s.seed()
+	done := false
+	s.hook = func(action, resource string) {
+		if action == "s3:GetObject" && resource == "arn:aws:s3:::sales/b.csv" && !done {
+			done = true
+			s.put("sales", "manifest.json", qsManifestText("s3://sales/a.csv"))
+		}
+	}
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/i1", map[string]any{}), 200, "")
+	got := s.call("GET", "/data-sets/sales/ingestions/i1", nil).body["Ingestion"].(map[string]any)
+	if got["ErrorInfo"].(map[string]any)["Type"] != "INGESTION_SUPERSEDED" {
+		t.Fatalf("changed manifest %v", got)
+	}
+}
+
+// A request cancelled by its client while it is being authorized or read
+// stores nothing: no dataset, ingestion or dashboard version is left behind.
+func TestQuickSightCancelledRequestsStoreNothing(t *testing.T) {
+	for _, c := range []struct {
+		name, method, path, action string
+		body                       any
+	}{
+		{"create data set", "POST", "/data-sets", "s3:GetObject", qsSetBody("other", "orders", "region", "amount")},
+		{"refresh", "PUT", "/data-sets/sales/ingestions/i1", "s3:GetObject", map[string]any{}},
+		{"update dashboard", "PUT", "/dashboards/d1", "quicksight:PassDataSet", map[string]any{"Name": "D", "Definition": qsDefinitionBody(map[string]string{"s": "sales"}, "")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newQSTest(t)
+			s.seed()
+			expect(t, s.call("POST", "/dashboards/d1", map[string]any{"Name": "D", "Definition": qsDefinitionBody(map[string]string{"s": "sales"}, "")}), 200, "")
+			before := s.dump()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			s.hook = func(action, _ string) {
+				if action == c.action {
+					cancel()
+				}
+			}
+			data, _ := json.Marshal(c.body)
+			req := httptest.NewRequest(c.method, qsBase+c.path, bytes.NewReader(data)).WithContext(ctx)
+			sign(req, "quicksight", "us-east-1")
+			r := s.do(req)
+			s.hook = nil
+			if r.status == 200 {
+				t.Fatalf("a cancelled request succeeded: %s", r.raw)
+			}
+			if after := s.dump(); after != before {
+				t.Fatalf("a cancelled request changed state:\n%s\n%s", before, after)
+			}
+			// The same request succeeds once it is not cancelled.
+			expect(t, s.call(c.method, c.path, c.body), 200, "")
+		})
+	}
+}
+
+// StartFromRow stored with a dataset still applies to a later refresh.
+func TestQuickSightStoredUploadSettingsApplyToRefreshes(t *testing.T) {
+	s := newQSTest(t)
+	s.seed()
+	body := qsUpdateSetBody("sales", "orders", "region", "amount")
+	body["PhysicalTableMap"].(map[string]any)["orders"].(map[string]any)["S3Source"].(map[string]any)["UploadSettings"] = map[string]any{"StartFromRow": 2}
+	edited := s.call("PUT", "/data-sets/sales", body)
+	expect(t, edited, 200, "")
+	rows := func(id string) int64 {
+		t.Helper()
+		got := s.call("GET", "/data-sets/sales/ingestions/"+id, nil).body["Ingestion"].(map[string]any)
+		return qsNum(got["RowInfo"].(map[string]any)["RowsIngested"])
+	}
+	first := rows(edited.body["IngestionId"].(string))
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/r1", map[string]any{}), 200, "")
+	s.restart()
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/r2", map[string]any{}), 200, "")
+	if first != 1 || rows("r1") != first || rows("r2") != first {
+		t.Fatalf("StartFromRow 2 counted %d, then %d and %d", first, rows("r1"), rows("r2"))
+	}
+}
+
+// A data source deleted and created again under the same ARN while an
+// ingestion is authorized is not taken for the one that was read.
+func TestQuickSightRecreatedDataSourceSupersedesTheIngestion(t *testing.T) {
+	s := newQSTest(t)
+	s.seed()
+	done := false
+	s.hook = func(action, resource string) {
+		if action == "s3:GetObject" && resource == "arn:aws:s3:::sales/b.csv" && !done {
+			done = true
+			if _, err := s.db.Exec("DELETE FROM aws_qs_data_sources"); err != nil {
+				t.Error(err)
+			}
+			s.put("sales", "other.json", qsManifestText("s3://sales/a.csv"))
+			if r := s.call("POST", "/data-sources", qsSourceBody("orders", "other.json")); r.status != 200 {
+				t.Error(r.raw)
+			}
+		}
+	}
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/i1", map[string]any{}), 200, "")
+	s.hook = nil
+	got := s.call("GET", "/data-sets/sales/ingestions/i1", nil).body["Ingestion"].(map[string]any)
+	if got["ErrorInfo"].(map[string]any)["Type"] != "INGESTION_SUPERSEDED" {
+		t.Fatalf("a recreated source was taken for the old one: %v", got)
+	}
+}
+
+// Dataset edits that push manual refreshes out of the kept history do not
+// give back quota.
+func TestQuickSightHistoryPruningDoesNotFreeRefreshQuota(t *testing.T) {
+	s := newQSTest(t)
+	s.seed()
+	for i := 0; i < 32; i++ {
+		expect(t, s.call("PUT", fmt.Sprintf("/data-sets/sales/ingestions/m%d", i), map[string]any{}), 200, "")
+	}
+	for i := 0; i < qsKeptIngestions; i++ {
+		expect(t, s.call("PUT", "/data-sets/sales", qsUpdateSetBody("sales", "orders", "region", "amount")), 200, "")
+	}
+	var kept int
+	if err := s.db.QueryRow("SELECT count(*) FROM aws_qs_ingestions WHERE request_type='FULL_REFRESH'").Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("history still holds %d manual refreshes (%v)", kept, err)
+	}
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/over", map[string]any{}), 409, "LimitExceededException")
+	s.now = s.now.Add(24 * time.Hour)
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/later", map[string]any{}), 200, "")
+	var refreshes int
+	if err := s.db.QueryRow("SELECT count(*) FROM aws_qs_refreshes").Scan(&refreshes); err != nil || refreshes != 1 {
+		t.Fatalf("refresh records %d (%v): expired ones are not removed", refreshes, err)
+	}
+}
+
+// FULL_REFRESH ingestions stored by the previous release, before refresh
+// records existed, still count against the quota.
+func TestQuickSightRefreshesOfThePreviousReleaseCount(t *testing.T) {
+	s := newQSTest(t)
+	s.seed()
+	for i := 0; i < 32; i++ {
+		expect(t, s.call("PUT", fmt.Sprintf("/data-sets/sales/ingestions/m%d", i), map[string]any{}), 200, "")
+	}
+	if _, err := s.db.Exec("DROP TABLE aws_qs_refreshes"); err != nil {
+		t.Fatal(err)
+	}
+	s.restart()
+	expect(t, s.call("PUT", "/data-sets/sales/ingestions/over", map[string]any{}), 409, "LimitExceededException")
 }
