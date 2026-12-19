@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "10569cb08f1e8edc0f4d00e7392e343d7847005f",
+  "base_sha": "34270e6a4e1606fd111a74d8e6ef3e81b630bb92",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "e3cb586f2bcfb235ec717337631ff19ef3ea6800bf4c0409a0949f7df5c8270b",
+      "sha256": "ad375bfec2b3bfe45b32850ceaaf3a3eb6e570fba2cc803cd555026179786b9d",
       "disposition": "formal-infrastructure",
       "reason": "#94: Appends tools/console/test/push-messaging.test.mjs to the existing native catalog panel test step; no other workflow change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "9735be61eaef81ae339275a773d2803b0e89ba686f17e8f2e054bdcd3100ada0",
+      "sha256": "f12d3a32a860b88a95f5c3e0b96ddbeec0944bcbeeac28d733d6f789594060ce",
       "disposition": "documentation",
       "reason": "#94: One line describing AWS End User Messaging Push and linking its docs page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "07218c85d44c59a5ff0d9c468082d389aefe34b88993725db0a06dc4f4c79f40",
+      "sha256": "c43cbd53018e4dca98d8cdd369c630a2115ce3a03283a091330f4aa82d282a30",
       "disposition": "documentation",
       "reason": "#94: Regenerated service table with the new pinpoint operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "76b400a409e1162c9b2634fbc87d32f19e2eec4c38c0867e994e1bf895129e40",
+      "sha256": "d90d01ed9516ce60bba93a46cff0b655f6f30e57bfb68d323ff487af8c19fd4d",
       "disposition": "documentation",
       "reason": "#94: One Japanese paragraph for the AWS End User Messaging Push public contract.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "43eda9481bb9abe1676b90e2c3ec122427d65d9f447cb019eccfe593d48aba4b",
+      "sha256": "39c6cc6a7425c3bc730c15d1128f3183815c25278e21df5a543d0c4cc47c7f93",
       "disposition": "formal-infrastructure",
       "reason": "#94: Registers PushLocalSink with properties, limits, source_scope and ten mutants; no other model changes.",
       "models": []
@@ -161,7 +161,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "8940ef5aeba2c0bcfbdc36e86ce0c48af67a0d379421bf849cbeb0c5989356a6",
+      "sha256": "3904c274eb625af9775e81513e9d89ccf5b8a694dcb292e2955557d850c062eb",
       "disposition": "modeled",
       "reason": "#94: Creates the push tables for the pinpoint model and answers pinpoint denials with the modeled 403 ForbiddenException; no other service changes.",
       "models": [
@@ -1334,7 +1334,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "9d24e23a4354f92972d39befeed922ae26aa6990a04bba73c9e69c12ff9422c1",
+      "sha256": "9994dfb07a6705cc84ab58dc48b0dc950fb6c6ec3e6a4c7ed5965ec8cd1cb14f",
       "disposition": "modeled",
       "reason": "#94: Selects the newly bound pinpoint operations.",
       "models": [
@@ -2349,7 +2349,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "2ecaf4789e6c47af3c6a2bf6b778ed9ea218fd8c5862cd33a7c2d69e98a3551d",
+      "sha256": "23f3d3ff046ed374b917038dd6d75e14c75e870610afa4c9c1df12e6a4c21e69",
       "disposition": "modeled",
       "reason": "#94: Regenerated API reference index.",
       "models": [
@@ -2657,7 +2657,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "d78c39634b205915ab6f39736c9144e4699fe8f6bcc83b89d8dee264becef28a",
+      "sha256": "d793208baa1420a524a0351690b0117b923e776f2e5db4448d4869cff0e52a26",
       "disposition": "modeled",
       "reason": "#94: Mounts the push sink route next to the SES sink route.",
       "models": [
@@ -4111,7 +4111,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "343883adaf785ae92210988ea5e69054134bac9ccbb36b2b9890a92ee761d3c5",
+      "sha256": "bf002c41c3e18dc1bd19d858f484382be4dcd9c1cd8e7b3a636506f60a7beb47",
       "disposition": "modeled",
       "reason": "#94: Rebuilt console bundle with the push panel.",
       "models": [
@@ -5563,14 +5563,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "3c91bd03ef03bbf7200edab0dc9f8b5e23ab2308b524deacdf1a5dfddffd1696",
+      "sha256": "0b44d88a3b7169f145f3822230b0135f8d525258ff40b204ab8125b46e66c34e",
       "disposition": "formal-infrastructure",
       "reason": "#94: Appends the PushLocalSink base model, invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "38cf673fa3b04c55aa50e9b29dac9395bb02569820fe6f0e6ea155e585afbf6f",
+      "sha256": "ac500a40ff93f534d3bb0f683104bb0af48ae473905167e9a18d10f9b470a102",
       "disposition": "formal-infrastructure",
       "reason": "#94: Adds PushLocalSink to the expected registry id set.",
       "models": []
@@ -5617,7 +5617,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "2887c08448eba16e5c0774305b490c08606b0edea12de04aeb2b444271856cb7",
+      "sha256": "bfdf364ad17188f517dd667ebb8bdb14e9158eaf457cab5813dfec2678f18ae8",
       "disposition": "modeled",
       "reason": "#94: Regenerated bundle digests for the push panel.",
       "models": [
@@ -6340,7 +6340,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "efd57c1a8d6989c104a7877a4c590466254ac35dd3f50fed8975a70f64aff7bf",
+      "sha256": "7462483fd95893b60d007c6dd047e05232d6f8cda78f664954b840b7f8f3d8f4",
       "disposition": "modeled",
       "reason": "#94: Regenerated bundle inputs for the push panel.",
       "models": [
@@ -7063,7 +7063,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "97c62e00d925121f718d2d13ad31906e287c6847c888815407803d42ef225216",
+      "sha256": "a67bdb538c97ec928c78615a90e256182ade5920c858fbf49ea654e03155a84d",
       "disposition": "modeled",
       "reason": "#94: Registers the push panel for the pinpoint model; no other panel changes.",
       "models": [
