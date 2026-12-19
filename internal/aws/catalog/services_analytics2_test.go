@@ -143,7 +143,8 @@ func TestAppFlowRequiresMatchingNestedS3EndpointProperties(t *testing.T) {
 }
 
 func TestCleanRoomsConfiguredTablesAreStoredRecords(t *testing.T) {
-	h := newHarness(t, cleanRooms)
+	h := newHarness(t, glue, cleanRooms)
+	crGlueOrders(h, "order_id:string", "region:string")
 	table := map[string]any{"name": "orders", "description": "orders table", "analysisMethod": "DIRECT_QUERY",
 		"tableReference": map[string]any{"glue": map[string]any{"databaseName": "sales", "tableName": "orders"}},
 		"allowedColumns": []any{"order_id", "region"}, "tags": map[string]any{"team": "a"}}
@@ -181,11 +182,12 @@ func TestCleanRoomsConfiguredTablesAreStoredRecords(t *testing.T) {
 	expect(t, h.rest("cleanrooms", "DELETE", "/configuredTables/"+id, nil), 204, "")
 	expect(t, h.rest("cleanrooms", "GET", "/configuredTables/"+id, nil), 404, "ResourceNotFoundException")
 	expect(t, h.rest("cleanrooms", "POST", "/memberships/"+id+"/analysistemplates", map[string]any{}), 501, "UnknownOperationException")
-	expect(t, h.rest("cleanrooms", "POST", "/configuredTables/"+id+"/analysisRule", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("cleanrooms", "PATCH", "/configuredTables/"+id+"/analysisRule/AGGREGATION", map[string]any{"analysisRulePolicy": map[string]any{}}), 501, "UnknownOperationException")
 }
 
-func TestCleanRoomsCollaborationHasOnlyItsCreator(t *testing.T) {
-	h := newHarness(t, cleanRooms)
+func TestCleanRoomsCollaborationInvitesMembersAndStartsInvited(t *testing.T) {
+	h := newHarness(t, glue, cleanRooms)
+	crGlueOrders(h, "order_id:string", "region:string")
 	body := func(name string) map[string]any {
 		return map[string]any{"name": name, "description": "joint analysis", "members": []any{}, "creatorMemberAbilities": []any{"CAN_QUERY"},
 			"creatorDisplayName": "Creator", "queryLogStatus": "DISABLED", "autoApprovedChangeRequestTypes": []any{"ADD_MEMBER"}, "tags": map[string]any{"team": "a"}}
@@ -194,21 +196,21 @@ func TestCleanRoomsCollaborationHasOnlyItsCreator(t *testing.T) {
 	expect(t, created, 200, "")
 	made := created.body["collaboration"].(map[string]any)
 	id := str(made["id"])
-	if made["creatorAccountId"] != "000000000000" || made["memberStatus"] != "ACTIVE" || made["membershipId"] != nil || made["creatorDisplayName"] != "Creator" ||
+	if made["creatorAccountId"] != "000000000000" || made["memberStatus"] != "INVITED" || made["membershipId"] != nil || made["creatorDisplayName"] != "Creator" ||
 		len(made["autoApprovedChangeTypes"].([]any)) != 1 || made["arn"] != "arn:aws:cleanrooms:us-east-1:000000000000:collaboration/"+id {
 		t.Fatalf("created %v", made)
 	}
 	invite := body("invite")
 	invite["members"] = []any{map[string]any{"accountId": "111122223333", "memberAbilities": []any{"CAN_QUERY"}, "displayName": "Partner"}}
-	expect(t, h.rest("cleanrooms", "POST", "/collaborations", invite), 400, "ValidationException")
+	expect(t, h.rest("cleanrooms", "POST", "/collaborations", invite), 200, "")
 	ml := body("ml")
 	ml["creatorMLMemberAbilities"] = map[string]any{"customMLMemberAbilities": []any{"CAN_RECEIVE_MODEL_OUTPUT"}}
 	expect(t, h.rest("cleanrooms", "POST", "/collaborations", ml), 400, "ValidationException")
 	pay := body("pay")
 	pay["creatorPaymentConfiguration"] = map[string]any{"queryCompute": map[string]any{"isResponsible": true}}
-	expect(t, h.rest("cleanrooms", "POST", "/collaborations", pay), 400, "ValidationException")
-	listed := h.rest("cleanrooms", "GET", "/collaborations?memberStatus=ACTIVE", nil).body["collaborationList"].([]any)
-	if len(listed) != 1 || len(h.rest("cleanrooms", "GET", "/collaborations?memberStatus=INVITED", nil).body["collaborationList"].([]any)) != 0 {
+	expect(t, h.rest("cleanrooms", "POST", "/collaborations", pay), 200, "")
+	listed := h.rest("cleanrooms", "GET", "/collaborations?memberStatus=INVITED", nil).body["collaborationList"].([]any)
+	if len(listed) != 3 || len(h.rest("cleanrooms", "GET", "/collaborations?memberStatus=ACTIVE", nil).body["collaborationList"].([]any)) != 0 {
 		t.Fatalf("listed %v", listed)
 	}
 	updated := h.rest("cleanrooms", "PATCH", "/collaborations/"+id, map[string]any{"name": "renamed", "analyticsEngine": "SPARK"})
@@ -219,7 +221,7 @@ func TestCleanRoomsCollaborationHasOnlyItsCreator(t *testing.T) {
 	expect(t, h.rest("cleanrooms", "GET", "/collaborations/"+id, nil), 200, "")
 	expect(t, h.rest("cleanrooms", "DELETE", "/collaborations/"+id, nil), 204, "")
 	expect(t, h.rest("cleanrooms", "GET", "/collaborations/"+id, nil), 400, "ValidationException")
-	expect(t, h.rest("cleanrooms", "POST", "/memberships", map[string]any{"collaborationIdentifier": id, "queryLogStatus": "DISABLED"}), 501, "UnknownOperationException")
+	expect(t, h.rest("cleanrooms", "POST", "/memberships", map[string]any{"collaborationIdentifier": id, "queryLogStatus": "DISABLED"}), 404, "ResourceNotFoundException")
 }
 
 func TestCleanRoomsMLStoresTrainingRecords(t *testing.T) {

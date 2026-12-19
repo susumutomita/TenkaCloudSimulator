@@ -180,7 +180,7 @@ func (s *qsTest) restart() {
 	s.engine = engine
 }
 
-func num(v any) int64 {
+func qsNum(v any) int64 {
 	n, _ := v.(json.Number).Int64()
 	return n
 }
@@ -208,7 +208,7 @@ func TestQuickSightImportsABoundedDatasetFromS3(t *testing.T) {
 	}
 	first := list[0].(map[string]any)
 	row := first["RowInfo"].(map[string]any)
-	if first["IngestionStatus"] != "COMPLETED" || first["RequestType"] != "INITIAL_INGESTION" || num(row["RowsIngested"]) != 3 || num(row["RowsDropped"]) != 1 || num(row["TotalRowsInDataset"]) != 3 {
+	if first["IngestionStatus"] != "COMPLETED" || first["RequestType"] != "INITIAL_INGESTION" || qsNum(row["RowsIngested"]) != 3 || qsNum(row["RowsDropped"]) != 1 || qsNum(row["TotalRowsInDataset"]) != 3 {
 		t.Fatalf("ingestion %s", ingestions.raw)
 	}
 	set := s.call("GET", "/data-sets/sales", nil)
@@ -233,7 +233,7 @@ func TestQuickSightDashboardLifecycleAndSharing(t *testing.T) {
 	got := s.call("GET", "/dashboards/revenue", nil)
 	expect(t, got, 200, "")
 	version := got.body["Dashboard"].(map[string]any)["Version"].(map[string]any)
-	if num(version["VersionNumber"]) != 1 || version["Description"] != "first" || version["DataSetArns"].([]any)[0] != "arn:aws:quicksight:us-east-1:000000000000:dataset/sales" {
+	if qsNum(version["VersionNumber"]) != 1 || version["Description"] != "first" || version["DataSetArns"].([]any)[0] != "arn:aws:quicksight:us-east-1:000000000000:dataset/sales" {
 		t.Fatalf("dashboard %s", got.raw)
 	}
 	// Update creates version 2 without publishing it.
@@ -243,15 +243,15 @@ func TestQuickSightDashboardLifecycleAndSharing(t *testing.T) {
 	if updated.body["VersionArn"] != "arn:aws:quicksight:us-east-1:000000000000:dashboard/revenue/version/2" {
 		t.Fatalf("updated %s", updated.raw)
 	}
-	if v := s.call("GET", "/dashboards/revenue", nil).body["Dashboard"].(map[string]any)["Version"].(map[string]any); num(v["VersionNumber"]) != 1 {
+	if v := s.call("GET", "/dashboards/revenue", nil).body["Dashboard"].(map[string]any)["Version"].(map[string]any); qsNum(v["VersionNumber"]) != 1 {
 		t.Fatalf("an update published itself: %v", v)
 	}
-	if v := s.call("GET", "/dashboards/revenue?alias-name=$LATEST", nil).body["Dashboard"].(map[string]any)["Version"].(map[string]any); num(v["VersionNumber"]) != 2 {
+	if v := s.call("GET", "/dashboards/revenue?alias-name=$LATEST", nil).body["Dashboard"].(map[string]any)["Version"].(map[string]any); qsNum(v["VersionNumber"]) != 2 {
 		t.Fatalf("latest %v", v)
 	}
 	expect(t, s.call("PUT", "/dashboards/revenue/versions/2", nil), 200, "")
 	summary := s.call("GET", "/dashboards", nil).body["DashboardSummaryList"].([]any)[0].(map[string]any)
-	if num(summary["PublishedVersionNumber"]) != 2 || summary["Name"] != "Revenue v2" {
+	if qsNum(summary["PublishedVersionNumber"]) != 2 || summary["Name"] != "Revenue v2" {
 		t.Fatalf("summary %v", summary)
 	}
 	definition := s.call("GET", "/dashboards/revenue/definition?version-number=1", nil)

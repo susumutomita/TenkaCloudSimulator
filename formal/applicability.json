@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "274a437114de73fb4debb392e27a7370270be591",
+  "base_sha": "fdf4dad8197cebda6a0d0f8d6424fde2e61f062f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "ceb5a83be4079eb48c4ec074c0e14e9d34fa6ebd57c6ceea9d75f7528c2b350b",
+      "sha256": "684f66ecd2be6de683309e9f04cc4777e4d22203d1e2fd404c898f0b3ec1672c",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds the Quick Sight panel unit test to the existing console panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "99a037e66e02ce7d3a5979cc23279896255f72fc31553d15d58d8219ce84051f",
+      "sha256": "d0fd1129119bc4232d7adb44461a414c426cf8d2416ab33626accd4eb1462311",
       "disposition": "documentation",
       "reason": "#76: One README line for the bounded Amazon Quick Sight workflow.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0df09c710978d6b71130eaa11890a42a00bfb25c97402b922ef9d6d7558c8ecf",
+      "sha256": "adc8d057620c5b5c4113fd867046479d803b872079a9832bbd2b60bdd67da2ae",
       "disposition": "documentation",
       "reason": "#76: Regenerated service table with the new Quick Sight bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "30113cf0b5ed08fc3e9d56d8a6c7c580bfb7f93450fb359ae8392af38940f5bc",
+      "sha256": "1fedb057b162253a46813d3adeaf7a210d2ca0b456c0e91cf8ed22cdce1421fc",
       "disposition": "documentation",
       "reason": "#76: One Japanese paragraph on the Quick Sight design.",
       "models": []
@@ -81,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "5c23d06032776c2e82901d26ae04db38e13eb68b2f61e5ae34140cc83ae4b67a",
+      "sha256": "036a5fe6a20ea08acbc86d29420866e2b9f2d8a3bd9d81a0b150668583040ccc",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds the QuickSightSharing model with properties, limits, source scope and nine mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "aea028d33ad3fdbd4eb31263c926928684df6e8941fcadd4b67c3f7059d91f9d",
+      "sha256": "6c6993a039ae6fe043f95c5062dbe41f096465b2264207ffbbe412f7bae0eb5a",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of CatalogResourceLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, CodeStarBranchNotificationDelivery, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, PCSQueueAssociations, StandaloneAccountProfile, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, MQBrokerLifecycle, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, LightsailRecords, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs, QuickSightSharing.",
       "models": [
@@ -1244,7 +1244,7 @@
     },
     {
       "path": "internal/aws/catalog/quicksight_boundaries_test.go",
-      "sha256": "e9fb9ee7e4974f5e81188a5dd3104265fa1b6458286c37c2bab522dfd36de4fe",
+      "sha256": "9cb82ff85294c854801eaa41abc38488ab1f88d8643221d2e251aac2a211d8a4",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of QuickSightSharing.",
       "models": [
@@ -1307,7 +1307,7 @@
     },
     {
       "path": "internal/aws/catalog/quicksight_test.go",
-      "sha256": "316ad8e3fdc56a538f34c5eaa0cd1ad94127652049b497ee4d3a2c554cbc2134",
+      "sha256": "a671532cdd0d70e5e3825728c901345d36d6966ffe2cb95441037a379fbc41f8",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of QuickSightSharing.",
       "models": [
@@ -1328,7 +1328,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "8950c86f87efa0caf0c99a46f12bdbd24f6f9f6a35def87695d74b8ca2092f93",
+      "sha256": "483da801b4ade0745c2bba20ed6f656127e1d8d032c50bc30df0be32851c1e48",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of CatalogResourceLifecycle, SESLocalDomainProof, Cloud9Memberships, BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, RePostAccessBoundary, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, AppRunnerServiceLifecycle, SageMakerStudio, ImageBuilderLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs, QuickSightSharing.",
       "models": [
@@ -2233,7 +2233,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics2.go",
-      "sha256": "202d172f26d66769ba537ca92547602eb2cefc3ed804209fd60ccadc9059f971",
+      "sha256": "ee9987aed3006a5fcbcbc819e42c96848fa7e440e5425c65c18892728cd883d9",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of CatalogResourceLifecycle, CloudSearchIndex, ManagedFlinkApplications, EmrClusterSteps, QuickSightSharing.",
       "models": [
@@ -2315,7 +2315,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics2_test.go",
-      "sha256": "fc7fe4b33474986271d61dafb5624c92ac68fe4023fe5690bc4a66f2e426cba1",
+      "sha256": "2cee551848cc709af704554d49bcba3ab74eba61cd63083fbe77104fe01bc1db",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of CloudSearchIndex, EmrClusterSteps, QuickSightSharing.",
       "models": [
@@ -2363,7 +2363,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "d69d0e0cef475ee13cf06728b461d1ad07b4fe96d383f5abf1f26a0e1e2e4c92",
+      "sha256": "1b854993354d2e9de43b8e1d91d624bc5a5ed42db568e463030317d6ed936dbe",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, OrganizationsMembership, OrganizationsSCP, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, AppFabricResources, QuickSightSharing.",
       "models": [
@@ -2658,7 +2658,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "6982e7f87ea42eec9624db68ecb6738589ece968282d13efb44a6246989cb587",
+      "sha256": "1dcbba805d8731675384e93585b35f38241d9cf795b948447bf14fd5dc07d1bf",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of SQSLifecycle, ProjectAuthority, KMSProtocolAdmission, CloudWatchLogsLifecycle, SecretsVersionLifecycle, DynamoDBAdmission, IAMManagedPolicies, SakuraStartupAdmission, LandingAccessAdmission, CatalogResourceLifecycle, SNSLifecycle, SNSAdmission, S3MultipartState, ConsoleHandoff, WAFRequestEvaluation, IAMInstanceProfiles, LambdaLogTailDisclosure, SNSQueueFanout, Route53AtomicBatch, SSMDocumentState, CanonicalVMComposition, ParticipantSessionLifecycle, AppEngineTraffic, ELBTargetLifecycle, BedrockRuntimeAdmission, AutoScalingPlanTargets, EC2SecurityGroupConsoleEpoch, EC2ReadDiscovery, VpcOriginReferenceLifecycle, EC2VPCOwnership, CloudDNSConsoleScope, AzureQueueOwnerAccess, SimpleDBConsoleEpoch, RDSPrivatePostgresTopology, RDSOwnedOperatorComposition, CognitoUserPoolMetadata, SimpleDBSelectPage, EC2RouteTableConsoleEpoch, EC2NativeSubnetLifecycle, EC2NativeVPCChildren, EC2DetachedNetworkConsole, CognitoFederationNativeAdmission, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2InstanceStackConsole, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, LocalSSOSyntheticLifecycle, ScalingPlanConsole, SupportCaseLifecycle, CloudFrontLocalCache, ALBNativePlacement, ALBConsoleWorkflow, CodeStarBranchNotificationDelivery, NotificationRuleConsole, CloudWatchMetricTransaction, CloudWatchAlarmEvaluation, SESLocalDomainProof, SESLocalMailbox, CognitoPasswordFamilies, CognitoParticipantConsole, CFNWAFBinding, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, CloudControlParameterRequest, ECRTagMutabilitySetting, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, ApplicationScalingWorker, RegionalLicenseManager, RegionalLicenseView, GCPErrorReporting, DSQLClusterPeering, DlmScheduleEvaluation, ShieldProtectionGroups, EventBridgeRouting, PCSClusterLifecycle, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, GlueVisualJobRun, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, QuickSightSharing.",
       "models": [
@@ -4113,7 +4113,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "3a26ec0e32ddace1a0c4bf8a28416330e8bf8cadcee8ffe349f2822d3d4d6811",
+      "sha256": "97ba845e7c24fee70979831a1610e5fd5bd51884fcdb9a06de8fe00f8ca4cbfa",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, QuickSightSharing.",
       "models": [
@@ -5578,14 +5578,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "40e503719f95b653fafe072e06191ebc587c8645a4e8357da61d28e9982a574c",
+      "sha256": "1899e004cbc9ea00a1f275c87214c55c485087e94a9d403ebf811d3053d2ccd9",
       "disposition": "formal-infrastructure",
       "reason": "#76: Registers QuickSightSharing invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "225fa8f6fa40fc1b4e14091142b1be398c8225f98a829aa90865298fc4b1b40a",
+      "sha256": "4935736b8dff7a33e6437c50117d0d950b620c3465df68952f045c51ac551ee5",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds QuickSightSharing to the expected registry ids.",
       "models": []
@@ -5634,7 +5634,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "52fa63034939bd61779df9f0da40539671b70049d70129cf8c2396529477ee63",
+      "sha256": "bb7c1d88c95439e74a7cb2d20d5d155906e2b91c0742625f887ed319d6297077",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, QuickSightSharing.",
       "models": [
@@ -6370,7 +6370,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "eab2e31e807ee28de8030f74069e04d141d52e4724df6db1aa66340565a4234e",
+      "sha256": "9bf35dd5e6b8a45fe7f4ee3a510094c6b1ea01cff5904917b72b4a51b56af3f3",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, QuickSightSharing.",
       "models": [
@@ -7106,7 +7106,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "54721c3c92697cf53e6ed80faf0d1d58f6f85b4f60ed5b6c7f8f63fa5da0781f",
+      "sha256": "b4445c9d57196292a63b98314bb39bc6690f27d0231c4f4ab743a445ab2e9906",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of CatalogConsoleEpoch, ServiceQuotaRequestConsole, CodeCommitConsoleIntent, KinesisVideoConsole, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, WellArchitectedReviewView, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions, QuickSightSharing.",
       "models": [

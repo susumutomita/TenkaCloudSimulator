@@ -385,12 +385,12 @@ func TestQuickSightIngestionFailuresAreRecordedAndChangeNoRows(t *testing.T) {
 	}
 	got := s.call("GET", "/data-sets/sales/ingestions", nil).body["Ingestions"].([]any)
 	last := got[len(got)-1].(map[string]any)
-	if last["RequestType"] != "EDIT" || num(last["RowInfo"].(map[string]any)["RowsDropped"]) != 1 {
+	if last["RequestType"] != "EDIT" || qsNum(last["RowInfo"].(map[string]any)["RowsDropped"]) != 1 {
 		t.Fatalf("edit ingestion %v", last)
 	}
 	// No header: every row counts.
 	s.put("sales", "manifest.json", `{"fileLocations":[{"URIs":["s3://sales/a.csv"]}],"globalUploadSettings":{"containsHeader":false,"delimiter":","}}`)
-	if r := ingest("noheader")["RowInfo"].(map[string]any); num(r["RowsIngested"]) != 3 {
+	if r := ingest("noheader")["RowInfo"].(map[string]any); qsNum(r["RowsIngested"]) != 3 {
 		t.Fatalf("no header %v", r)
 	}
 	// A deleted data source fails the next ingestion.
@@ -795,7 +795,7 @@ func TestQuickSightSmallerContracts(t *testing.T) {
 	semi := qsSetBody("semi", "semi", "region", "amount")
 	semi["PhysicalTableMap"].(map[string]any)["orders"].(map[string]any)["S3Source"].(map[string]any)["UploadSettings"] = map[string]any{"Format": "CSV", "Delimiter": ";", "ContainsHeader": false}
 	expect(t, s.call("POST", "/data-sets", semi), 200, "")
-	if got := s.call("GET", "/data-sets/semi/ingestions", nil).body["Ingestions"].([]any)[0].(map[string]any)["RowInfo"].(map[string]any); num(got["RowsIngested"]) != 3 {
+	if got := s.call("GET", "/data-sets/semi/ingestions", nil).body["Ingestions"].([]any)[0].(map[string]any)["RowInfo"].(map[string]any); qsNum(got["RowsIngested"]) != 3 {
 		t.Fatalf("semicolon rows %v", got)
 	}
 	// The total read per ingestion is bounded.
