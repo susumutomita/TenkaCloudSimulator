@@ -48,6 +48,8 @@ type hostedBrowser struct {
 	spCertificate    *x509.Certificate
 	idKey, accessKey *rsa.PrivateKey
 	signout          bool
+	managedLogin     bool
+	trigger          PreTokenTrigger
 }
 
 func NewHostedBrowser(store *Store, account, origin string) (HostedBrowser, error) {
@@ -140,7 +142,7 @@ func hostedRoute(r *http.Request) (id, operation string, ok bool) {
 		return "", "", false
 	}
 	switch operation {
-	case hostedAuthorize, hostedMetadata, hostedJWKS, hostedLogoutStart:
+	case hostedAuthorize, hostedLoginPath, hostedMetadata, hostedJWKS, hostedLogoutStart:
 		ok = r.Method == http.MethodGet
 	case hostedACS, hostedToken, hostedLogoutACS:
 		ok = r.Method == http.MethodPost
@@ -177,7 +179,7 @@ func (b *hostedBrowser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", hostedBrowserCSP)
 	id, op, ok := hostedRoute(r)
-	if !ok || (!b.signout && (op == hostedLogoutStart || op == hostedLogoutACS)) {
+	if !ok || (op == hostedLoginPath && !b.managedLogin) || (!b.signout && (op == hostedLogoutStart || op == hostedLogoutACS)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -189,8 +191,8 @@ func (b *hostedBrowser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	scope := Scope{Account: b.account, Region: region}
 	var err error
 	switch op {
-	case hostedAuthorize:
-		err = b.authorize(w, r, scope, id)
+	case hostedAuthorize, hostedLoginPath:
+		err = b.authorize(w, r, scope, id, op == hostedLoginPath)
 	case hostedACS:
 		err = b.acs(w, r, scope, id)
 	case hostedToken:
@@ -255,7 +257,7 @@ func hostedCanonicalNonce(s string) bool {
 // authority, and all three numeric-loopback HTTPS hosts must be the same IP.
 func (b *hostedBrowser) binding(cfg federationConfig, clientID, provider, callback string, scopes []string, now time.Time) (federationProvider, *url.URL, *url.URL, error) {
 	i, j := cfg.clientIndex(clientID), cfg.providerIndex(provider)
-	if i < 0 || j < 0 || !validFederationScopes(scopes) {
+	if i < 0 || j < 0 || !b.store.acceptsFederationProvider(provider) || !b.store.acceptsFederationScopes(scopes) {
 		return federationProvider{}, nil, nil, errInvalid
 	}
 	c, v := cfg.Clients[i], cfg.Providers[j]
@@ -307,30 +309,49 @@ func hostedPost(r *http.Request, allowed string, limit int) (url.Values, error) 
 
 func hostedCookieName(id string) string { return "tcs_cognito_" + id }
 
-func (b *hostedBrowser) authorize(w http.ResponseWriter, r *http.Request, scope Scope, id string) error {
+func (b *hostedBrowser) authorize(w http.ResponseWriter, r *http.Request, scope Scope, id string, login bool) error {
 	if len(r.URL.RawQuery) > 8192 || r.Header.Get("Sec-Fetch-Site") == "cross-site" ||
 		r.Header.Get("Origin") != "" && r.Header.Get("Origin") != hostedOrigin(b.origin) {
 		return errInvalid
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
-	const allowed = "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider"
-	requiredCount := 8
+	const allowed = "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider lang"
+	requiredCount := 7
+	if q.Has("identity_provider") {
+		if login || !providerName(q.Get("identity_provider")) {
+			return errInvalid
+		}
+		requiredCount++
+	} else if !b.managedLogin {
+		return errInvalid
+	}
+	// The managed-login locale never becomes a parameter on the signed SAML request.
+	if q.Has("lang") {
+		switch q.Get("lang") {
+		case "de", "en", "es", "fr", "id", "nl", "it", "ja", "ko", "pt-BR", "zh-CN", "zh-TW":
+			requiredCount++
+		default:
+			return errInvalid
+		}
+	}
 	hasNonce := q.Has("nonce")
 	if hasNonce {
 		requiredCount++
 	}
 	if err != nil || len(q) != requiredCount || !hostedStrictFields(q, allowed, 4096) ||
 		q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" ||
-		!hostedCanonicalNonce(q.Get("code_challenge")) || !providerName(q.Get("identity_provider")) ||
+		!hostedCanonicalNonce(q.Get("code_challenge")) ||
 		!printableNonSpace(q.Get("state"), 1024) {
 		return errInvalid
 	}
 	nonce := q.Get("nonce")
-	if hasNonce {
-		if !printableNonSpace(nonce, 1024) {
-			return errInvalid
-		}
-	} else {
+	if hasNonce && !printableNonSpace(nonce, 1024) {
+		return errInvalid
+	}
+	if !q.Has("identity_provider") {
+		return b.chooseProvider(w, r, scope, id, q, login)
+	}
+	if !hasNonce {
 		// Cognito generates a nonce for third-party federation when the app
 		// omits it. Bind it to the same pending row and grant, not the caller.
 		nonce = hostedRandom()
@@ -441,9 +462,15 @@ func (b *hostedBrowser) acs(w http.ResponseWriter, r *http.Request, scope Scope,
 				return false, err
 			}
 		}
-		s.Codes[hostedDigest(code)] = hostedGrant{Client: p.Client, Provider: p.Provider, Redirect: p.Redirect,
+		grant := hostedGrant{Client: p.Client, Provider: p.Provider, Redirect: p.Redirect,
 			Challenge: p.Challenge, Scope: p.Scope, Nonce: p.Nonce, Subject: sub, Attributes: verified.attributes,
 			AuthTime: assertion.AuthnStatements[0].AuthnInstant, Until: now.Add(hostedCodeTTL)}
+		// Legacy Entra fixtures can put a mutable UPN in NameID. Never
+		// expose it as a stable identity or an unscoped mailbox.
+		if assertion.Subject.NameID.Value == verified.principal {
+			grant.NameID, grant.Issuer = verified.principal, assertion.Issuer.Value
+		}
+		s.Codes[hostedDigest(code)] = grant
 		s.Replay[replay] = assertion.Conditions.NotOnOrAfter
 		delete(s.Pending, lookup)
 		return true, nil
@@ -489,11 +516,15 @@ func (b *hostedBrowser) token(w http.ResponseWriter, r *http.Request, scope Scop
 		if corsOrigin != "" && corsOrigin != hostedOrigin(redirect) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 			return false, errInvalid
 		}
-		identity, err := b.sign(id, g, "id", now)
+		overrides, err := b.tokenOverrides(r.Context(), id, g)
+		if err != nil {
+			return false, errInvalid
+		}
+		identity, err := b.sign(id, g, "id", now, overrides)
 		if err != nil {
 			return false, err
 		}
-		access, err := b.sign(id, g, "access", now)
+		access, err := b.sign(id, g, "access", now, nil)
 		if err != nil {
 			return false, err
 		}
@@ -513,7 +544,7 @@ func (b *hostedBrowser) token(w http.ResponseWriter, r *http.Request, scope Scop
 	return nil
 }
 
-func (b *hostedBrowser) sign(id string, g hostedGrant, use string, now time.Time) (string, error) {
+func (b *hostedBrowser) sign(id string, g hostedGrant, use string, now time.Time, overrides map[string]string) (string, error) {
 	jti := hostedRandom()
 	c := jwt.MapClaims{"iss": b.root(id), "sub": g.Subject, "iat": now.Unix(), "exp": now.Add(hostedTokenTTL).Unix(),
 		"auth_time": g.AuthTime.Unix(), "token_use": use, "jti": jti}
@@ -521,6 +552,15 @@ func (b *hostedBrowser) sign(id string, g hostedGrant, use string, now time.Time
 	if use == "id" {
 		key = b.idKey
 		c["aud"], c["nonce"] = g.Client, g.Nonce
+		if identities := g.identities(); identities != nil {
+			c["identities"] = identities
+		}
+		for name, value := range overrides {
+			if !strings.HasPrefix(name, "custom:") || len(name) <= len("custom:") {
+				return "", errInvalid
+			}
+			c[name] = value
+		}
 		for name, value := range g.Attributes {
 			if !validAttribute(name, value) {
 				return "", errInvalid
@@ -548,17 +588,57 @@ func hostedJWK(key *rsa.PublicKey) map[string]string {
 		"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())}
 }
 
-func (b *hostedBrowser) publicRead(r *http.Request, scope Scope, id string) error {
-	if r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("Sec-Fetch-Site") == "cross-site" ||
-		r.Header.Get("Origin") != "" && r.Header.Get("Origin") != hostedOrigin(b.origin) {
+// A browser exchanging a code at its registered callback must be able to
+// verify the issuer's signatures. Only the public keys are readable there.
+// Consult the same live pool bindings as the token endpoint on each read.
+func (b *hostedBrowser) allowKeyOrigin(r *http.Request, scope Scope, id string) error {
+	if !slices.Equal(r.Header.Values("Sec-Fetch-Site"), []string{"same-site"}) ||
+		!slices.Equal(r.Header.Values("Sec-Fetch-Mode"), []string{"cors"}) {
 		return errInvalid
+	}
+	origin := r.Header.Get("Origin")
+	return b.transition(r.Context(), scope, id, nil, func(cfg federationConfig, _ federationRevision, _ *hostedState) (bool, error) {
+		now := time.Now().UTC()
+		for _, c := range cfg.Clients {
+			for _, callback := range c.Callbacks {
+				u, err := hostedLocalURL(callback, true, b.origin.Hostname())
+				if err != nil || hostedOrigin(u) != origin {
+					continue
+				}
+				for _, provider := range c.Providers {
+					// Every valid request includes openid. Optional claims vary by
+					// provider and are checked at authorization and token exchange.
+					if _, _, _, err := b.binding(cfg, c.ID, provider, callback, []string{"openid"}, now); err == nil {
+						return false, nil
+					}
+				}
+			}
+		}
+		return false, errInvalid
+	})
+}
+
+func (b *hostedBrowser) publicRead(w http.ResponseWriter, r *http.Request, scope Scope, id, document string) error {
+	if r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return errInvalid
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && origin != hostedOrigin(b.origin) {
+		if document != hostedJWKS {
+			return errInvalid
+		}
+		if err := b.allowKeyOrigin(r, scope, id); err != nil {
+			return err
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Vary", "Origin")
+		return nil
 	}
 	_, err := b.store.describe(r.Context(), scope, id)
 	return err
 }
 
 func (b *hostedBrowser) jwks(w http.ResponseWriter, r *http.Request, scope Scope, id string) error {
-	if err := b.publicRead(r, scope, id); err != nil {
+	if err := b.publicRead(w, r, scope, id, hostedJWKS); err != nil {
 		return err
 	}
 	hostedJSON(w, map[string]any{"keys": []map[string]string{hostedJWK(&b.idKey.PublicKey), hostedJWK(&b.accessKey.PublicKey)}})
@@ -566,7 +646,7 @@ func (b *hostedBrowser) jwks(w http.ResponseWriter, r *http.Request, scope Scope
 }
 
 func (b *hostedBrowser) metadata(w http.ResponseWriter, r *http.Request, scope Scope, id string) error {
-	if err := b.publicRead(r, scope, id); err != nil {
+	if err := b.publicRead(w, r, scope, id, hostedMetadata); err != nil {
 		return err
 	}
 	md := b.serviceProvider(id, nil).Metadata()

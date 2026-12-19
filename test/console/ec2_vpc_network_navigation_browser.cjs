@@ -263,7 +263,7 @@ async function run(){
     await page.goto(root+'#/vpc/network-acls'+q);
     await page.reload();
     await page.getByRole('heading',{name:'ネットワーク ACL',level:1,exact:true}).waitFor();
-    await text('VPC の絞り込みに一致する関連付けのないネットワーク ACL はありません。').waitFor();
+    await text('VPC の絞り込みに一致するネットワーク ACL はありません。').waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await shot('network-acl-mobile-ja');
     assert.deepEqual(faults,[]);

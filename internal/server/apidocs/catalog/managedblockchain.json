@@ -133,6 +133,61 @@
     },
     "type": "object"
    },
+   "Invitation": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ExpirationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "InvitationId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NetworkSummary": {
+      "$ref": "#/components/schemas/NetworkSummary"
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "ACCEPTED",
+       "ACCEPTING",
+       "REJECTED",
+       "EXPIRED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InviteAction": {
+    "additionalProperties": false,
+    "properties": {
+     "Principal": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Principal"
+    ],
+    "type": "object"
+   },
    "LogConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -769,6 +824,196 @@
     },
     "type": "object"
    },
+   "Proposal": {
+    "additionalProperties": false,
+    "properties": {
+     "Actions": {
+      "$ref": "#/components/schemas/ProposalActions"
+     },
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "ExpirationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "NetworkId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NoVoteCount": {
+      "type": "integer"
+     },
+     "OutstandingVoteCount": {
+      "type": "integer"
+     },
+     "ProposalId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProposedByMemberId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProposedByMemberName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "IN_PROGRESS",
+       "APPROVED",
+       "REJECTED",
+       "EXPIRED",
+       "ACTION_FAILED"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 200,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "YesVoteCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ProposalActions": {
+    "additionalProperties": false,
+    "properties": {
+     "Invitations": {
+      "items": {
+       "$ref": "#/components/schemas/InviteAction"
+      },
+      "type": "array"
+     },
+     "Removals": {
+      "items": {
+       "$ref": "#/components/schemas/RemoveAction"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ProposalSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "ExpirationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ProposalId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProposedByMemberId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProposedByMemberName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "IN_PROGRESS",
+       "APPROVED",
+       "REJECTED",
+       "EXPIRED",
+       "ACTION_FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RemoveAction": {
+    "additionalProperties": false,
+    "properties": {
+     "MemberId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "MemberId"
+    ],
+    "type": "object"
+   },
+   "VoteSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "MemberId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MemberName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Vote": {
+      "enum": [
+       "YES",
+       "NO"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "VotingPolicy": {
     "additionalProperties": false,
     "properties": {
@@ -781,7 +1026,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Token-based accessors keep their generic implementation: the BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Deleted accessors are removed immediately instead of passing through PENDING_DELETION. Hyperledger Fabric control plane only: CreateNetwork (with its first member), GetNetwork, ListNetworks, GetMember, ListMembers, UpdateMember, DeleteMember, CreateNode, GetNode, ListNodes, UpdateNode and DeleteNode. Only Fabric version 2.2, the one the current guide documents, is accepted, and Ethereum networks, including the public ones, are refused or not found. There is no ledger, peer, ordering service or certificate authority: no transaction, block or chaincode exists, and the endpoints, VpcEndpointServiceName and Fabric client credentials the real service returns are omitted rather than invented. Transaction and ledger queries belong to the separate managedblockchain-query service, which is not implemented. Resources are AVAILABLE as soon as they are created and removed as soon as they are deleted: there is no CREATING, UPDATING or DELETING period, no DELETED retention and no UNHEALTHY or FAILED state. A network has only its first member, so DeleteMember deletes the member, its nodes and the network. Members and a network cannot be added or removed otherwise because CreateMember, proposals, votes and invitations (CreateProposal, GetProposal, ListProposals, ListProposalVotes, VoteOnProposal, ListInvitations, RejectInvitation) are not implemented in this change, although AWS also lets an account invite and vote for its own additional member; they return UnknownOperationException with HTTP 501, and the VotingPolicy is stored and returned but never evaluated. Limits: six networks per edition per Region (documented account quota for networks with a member), Starter nodes bc.t3.small or bc.t3.medium with at most 2 peer nodes per member, Standard nodes of the twelve documented types (bc.t3.small, medium, large and xlarge, bc.m5.large, xlarge, 2xlarge and 4xlarge, bc.c5.large, xlarge, 2xlarge and 4xlarge) with at most 3 per member, as listed on the Managed Blockchain pricing page. Edition has no default in the official model, so FrameworkConfiguration.Fabric.Edition is required. StateDB defaults to CouchDB. The administrator password is validated and never stored, a customer managed KmsKeyArn is refused because nothing is encrypted (KmsKeyArn reads AWS Owned KMS Key), and log publishing settings are stored and returned but nothing is published. TagResource, UntagResource and ListTagsForResource work for networks, members, nodes and accessors; a network ARN has an empty account segment, which the simulator accepts although the model's ResourceArn pattern needs five non-empty segments. A create request with tags is also checked as managedblockchain:TagResource on the new resource. CreateNode and ListNodes are evaluated on the member and the network ARN (an explicit denial on either wins). Lists return 10 networks or 20 members or nodes by default (a simulator choice) and reject a NextToken from another operation, filter or Region; ClientRequestToken replays are honoured for 24 hours (the administrator password is not part of the replay fingerprint) and a reused token with other parameters returns InvalidRequestException (a simulator choice). Missing parents of ListMembers and ListNodes return InvalidRequestException because those operations model no ResourceNotFoundException.",
+  "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Token-based accessors keep their generic implementation: the BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Deleted accessors are removed immediately instead of passing through PENDING_DELETION. Hyperledger Fabric control plane only: CreateNetwork (with its first member), GetNetwork, ListNetworks, CreateMember, GetMember, ListMembers, UpdateMember, DeleteMember, CreateNode, GetNode, ListNodes, UpdateNode, DeleteNode, CreateProposal, GetProposal, ListProposals, ListProposalVotes, VoteOnProposal, ListInvitations and RejectInvitation. Only Fabric version 2.2, the one the current guide documents, is accepted, and Ethereum networks, including the public ones, are refused or not found. There is no ledger, peer, ordering service or certificate authority: no transaction, block or chaincode exists, and the endpoints, VpcEndpointServiceName and Fabric client credentials the real service returns are omitted rather than invented. Transaction and ledger queries belong to the separate managedblockchain-query service, which is not implemented. Resources are AVAILABLE as soon as they are created and removed as soon as they are deleted: there is no CREATING, UPDATING or DELETING period, no DELETED retention and no UNHEALTHY or FAILED state. DeleteMember removes the member and its nodes; deleting the network's last member also deletes the network with its proposals, votes and invitations, as the guide documents. Members join through proposals: CreateProposal (Invitations or Removals, not both; at most 20 actions, a simulator choice; Principal must be a 12-digit account ID and a removal must name a member of the network) records how many members the network has; only those members can vote, once each, and IllegalActionException answers a second vote, a vote by a member that joined later and a vote on a decided or expired proposal. The network's ApprovalThresholdPolicy is evaluated at each vote: APPROVED when YES votes times 100 exceed (GREATER_THAN) or reach (GREATER_THAN_OR_EQUAL_TO) ThresholdPercentage times the voter count, REJECTED when that can no longer happen, and EXPIRED on read once ProposalDurationInHours have passed (evaluated against the engine clock; no background work). An approved proposal acts in the same transaction: an invitation to this account becomes a PENDING invitation expiring ProposalDurationInHours later, an invitation to another account is kept in the proposal only because no other account exists in the process, and a removal deletes the member and its nodes; a removal of a member that no longer exists or of the network's last member fails that action and the proposal reads ACTION_FAILED. CreateMember needs a PENDING invitation of the same network (other states return InvalidRequestException) and marks it ACCEPTED; RejectInvitation marks it REJECTED. CreateNetwork requires all three ApprovalThresholdPolicy members because none has a documented default; a network stored by an earlier release without them still loads, lists and deletes, and CreateProposal on it returns InvalidRequestException. Limits: six networks per edition per Region (documented account quota for networks with a member), 5 members per Starter network and 14 per Standard network (CreateMember beyond that returns ResourceLimitExceededException), Starter nodes bc.t3.small or bc.t3.medium with at most 2 peer nodes per member, Standard nodes of the twelve documented types (bc.t3.small, medium, large and xlarge, bc.m5.large, xlarge, 2xlarge and 4xlarge, bc.c5.large, xlarge, 2xlarge and 4xlarge) with at most 3 per member, as listed on the Managed Blockchain pricing page. Edition has no default in the official model, so FrameworkConfiguration.Fabric.Edition is required. StateDB defaults to CouchDB. The administrator password is validated and never stored, a customer managed KmsKeyArn is refused because nothing is encrypted (KmsKeyArn reads AWS Owned KMS Key), and log publishing settings are stored and returned but nothing is published. TagResource, UntagResource and ListTagsForResource work for networks, members, nodes, proposals, invitations and accessors; network and proposal ARNs have an empty account segment, which the simulator accepts although the model's ResourceArn pattern needs five non-empty segments. A create request with tags is also checked as managedblockchain:TagResource on the new resource. CreateNode and ListNodes are evaluated on the member and the network ARN (an explicit denial on either wins); CreateMember, CreateProposal and ListProposals on the network ARN; GetProposal, ListProposalVotes and VoteOnProposal on the proposal ARN; RejectInvitation on the invitation ARN; ListInvitations on *. Lists return 10 networks or 20 members, nodes, proposals, votes or invitations by default (a simulator choice) and reject a NextToken from another operation, filter or Region; ClientRequestToken replays are honoured for 24 hours (the administrator password is not part of the replay fingerprint) and a reused token with other parameters returns InvalidRequestException (a simulator choice). Missing parents of ListMembers, ListNodes and ListProposalVotes return InvalidRequestException because those operations model no ResourceNotFoundException.",
   "title": "Amazon Managed Blockchain (simulator catalog)",
   "version": "2018-09-24"
  },
@@ -793,10 +1038,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -878,10 +1125,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -990,10 +1239,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1043,10 +1294,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1096,16 +1349,150 @@
     ]
    }
   },
+  "/invitations": {
+   "get": {
+    "operationId": "managedblockchainListInvitations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Invitations": {
+           "items": {
+            "$ref": "#/components/schemas/Invitation"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 128,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListInvitations",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/invitations/{invitationId}": {
+   "delete": {
+    "operationId": "managedblockchainRejectInvitation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "invitationId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RejectInvitation",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
   "/networks": {
    "get": {
     "operationId": "managedblockchainListNetworks",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1205,10 +1592,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1325,10 +1714,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1384,10 +1775,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1489,6 +1882,96 @@
     "tags": [
      "Amazon Managed Blockchain"
     ]
+   },
+   "post": {
+    "operationId": "managedblockchainCreateMember",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "InvitationId": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+         },
+         "MemberConfiguration": {
+          "$ref": "#/components/schemas/MemberConfiguration"
+         }
+        },
+        "required": [
+         "ClientRequestToken",
+         "InvitationId",
+         "MemberConfiguration"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "MemberId": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMember",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
    }
   },
   "/networks/{networkId}/members/{memberId}": {
@@ -1497,10 +1980,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1560,10 +2045,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1627,10 +2114,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1706,10 +2195,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1814,10 +2305,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1913,10 +2406,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -1985,10 +2480,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -2061,10 +2558,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -2139,16 +2638,465 @@
     ]
    }
   },
+  "/networks/{networkId}/proposals": {
+   "get": {
+    "operationId": "managedblockchainListProposals",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 128,
+           "type": "string"
+          },
+          "Proposals": {
+           "items": {
+            "$ref": "#/components/schemas/ProposalSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListProposals",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "post": {
+    "operationId": "managedblockchainCreateProposal",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Actions": {
+          "$ref": "#/components/schemas/ProposalActions"
+         },
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Description": {
+          "maxLength": 128,
+          "type": "string"
+         },
+         "MemberId": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "Actions",
+         "ClientRequestToken",
+         "MemberId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ProposalId": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateProposal",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/networks/{networkId}/proposals/{proposalId}": {
+   "get": {
+    "operationId": "managedblockchainGetProposal",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "proposalId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Proposal": {
+           "$ref": "#/components/schemas/Proposal"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetProposal",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/networks/{networkId}/proposals/{proposalId}/votes": {
+   "get": {
+    "operationId": "managedblockchainListProposalVotes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "proposalId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 128,
+           "type": "string"
+          },
+          "ProposalVotes": {
+           "items": {
+            "$ref": "#/components/schemas/VoteSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListProposalVotes",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "post": {
+    "operationId": "managedblockchainVoteOnProposal",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "managedblockchain",
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "proposalId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Vote": {
+          "enum": [
+           "YES",
+           "NO"
+          ],
+          "type": "string"
+         },
+         "VoterMemberId": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "Vote",
+         "VoterMemberId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "VoteOnProposal",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "managedblockchainUntagResource",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -2212,10 +3160,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -2276,10 +3226,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "managedblockchain",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "managedblockchain",
        "enum": [
         "managedblockchain"
        ],
@@ -2358,7 +3310,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Token-based accessors keep their generic implementation: the BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Deleted accessors are removed immediately instead of passing through PENDING_DELETION. Hyperledger Fabric control plane only: CreateNetwork (with its first member), GetNetwork, ListNetworks, GetMember, ListMembers, UpdateMember, DeleteMember, CreateNode, GetNode, ListNodes, UpdateNode and DeleteNode. Only Fabric version 2.2, the one the current guide documents, is accepted, and Ethereum networks, including the public ones, are refused or not found. There is no ledger, peer, ordering service or certificate authority: no transaction, block or chaincode exists, and the endpoints, VpcEndpointServiceName and Fabric client credentials the real service returns are omitted rather than invented. Transaction and ledger queries belong to the separate managedblockchain-query service, which is not implemented. Resources are AVAILABLE as soon as they are created and removed as soon as they are deleted: there is no CREATING, UPDATING or DELETING period, no DELETED retention and no UNHEALTHY or FAILED state. A network has only its first member, so DeleteMember deletes the member, its nodes and the network. Members and a network cannot be added or removed otherwise because CreateMember, proposals, votes and invitations (CreateProposal, GetProposal, ListProposals, ListProposalVotes, VoteOnProposal, ListInvitations, RejectInvitation) are not implemented in this change, although AWS also lets an account invite and vote for its own additional member; they return UnknownOperationException with HTTP 501, and the VotingPolicy is stored and returned but never evaluated. Limits: six networks per edition per Region (documented account quota for networks with a member), Starter nodes bc.t3.small or bc.t3.medium with at most 2 peer nodes per member, Standard nodes of the twelve documented types (bc.t3.small, medium, large and xlarge, bc.m5.large, xlarge, 2xlarge and 4xlarge, bc.c5.large, xlarge, 2xlarge and 4xlarge) with at most 3 per member, as listed on the Managed Blockchain pricing page. Edition has no default in the official model, so FrameworkConfiguration.Fabric.Edition is required. StateDB defaults to CouchDB. The administrator password is validated and never stored, a customer managed KmsKeyArn is refused because nothing is encrypted (KmsKeyArn reads AWS Owned KMS Key), and log publishing settings are stored and returned but nothing is published. TagResource, UntagResource and ListTagsForResource work for networks, members, nodes and accessors; a network ARN has an empty account segment, which the simulator accepts although the model's ResourceArn pattern needs five non-empty segments. A create request with tags is also checked as managedblockchain:TagResource on the new resource. CreateNode and ListNodes are evaluated on the member and the network ARN (an explicit denial on either wins). Lists return 10 networks or 20 members or nodes by default (a simulator choice) and reject a NextToken from another operation, filter or Region; ClientRequestToken replays are honoured for 24 hours (the administrator password is not part of the replay fingerprint) and a reused token with other parameters returns InvalidRequestException (a simulator choice). Missing parents of ListMembers and ListNodes return InvalidRequestException because those operations model no ResourceNotFoundException.",
+   "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Token-based accessors keep their generic implementation: the BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Deleted accessors are removed immediately instead of passing through PENDING_DELETION. Hyperledger Fabric control plane only: CreateNetwork (with its first member), GetNetwork, ListNetworks, CreateMember, GetMember, ListMembers, UpdateMember, DeleteMember, CreateNode, GetNode, ListNodes, UpdateNode, DeleteNode, CreateProposal, GetProposal, ListProposals, ListProposalVotes, VoteOnProposal, ListInvitations and RejectInvitation. Only Fabric version 2.2, the one the current guide documents, is accepted, and Ethereum networks, including the public ones, are refused or not found. There is no ledger, peer, ordering service or certificate authority: no transaction, block or chaincode exists, and the endpoints, VpcEndpointServiceName and Fabric client credentials the real service returns are omitted rather than invented. Transaction and ledger queries belong to the separate managedblockchain-query service, which is not implemented. Resources are AVAILABLE as soon as they are created and removed as soon as they are deleted: there is no CREATING, UPDATING or DELETING period, no DELETED retention and no UNHEALTHY or FAILED state. DeleteMember removes the member and its nodes; deleting the network's last member also deletes the network with its proposals, votes and invitations, as the guide documents. Members join through proposals: CreateProposal (Invitations or Removals, not both; at most 20 actions, a simulator choice; Principal must be a 12-digit account ID and a removal must name a member of the network) records how many members the network has; only those members can vote, once each, and IllegalActionException answers a second vote, a vote by a member that joined later and a vote on a decided or expired proposal. The network's ApprovalThresholdPolicy is evaluated at each vote: APPROVED when YES votes times 100 exceed (GREATER_THAN) or reach (GREATER_THAN_OR_EQUAL_TO) ThresholdPercentage times the voter count, REJECTED when that can no longer happen, and EXPIRED on read once ProposalDurationInHours have passed (evaluated against the engine clock; no background work). An approved proposal acts in the same transaction: an invitation to this account becomes a PENDING invitation expiring ProposalDurationInHours later, an invitation to another account is kept in the proposal only because no other account exists in the process, and a removal deletes the member and its nodes; a removal of a member that no longer exists or of the network's last member fails that action and the proposal reads ACTION_FAILED. CreateMember needs a PENDING invitation of the same network (other states return InvalidRequestException) and marks it ACCEPTED; RejectInvitation marks it REJECTED. CreateNetwork requires all three ApprovalThresholdPolicy members because none has a documented default; a network stored by an earlier release without them still loads, lists and deletes, and CreateProposal on it returns InvalidRequestException. Limits: six networks per edition per Region (documented account quota for networks with a member), 5 members per Starter network and 14 per Standard network (CreateMember beyond that returns ResourceLimitExceededException), Starter nodes bc.t3.small or bc.t3.medium with at most 2 peer nodes per member, Standard nodes of the twelve documented types (bc.t3.small, medium, large and xlarge, bc.m5.large, xlarge, 2xlarge and 4xlarge, bc.c5.large, xlarge, 2xlarge and 4xlarge) with at most 3 per member, as listed on the Managed Blockchain pricing page. Edition has no default in the official model, so FrameworkConfiguration.Fabric.Edition is required. StateDB defaults to CouchDB. The administrator password is validated and never stored, a customer managed KmsKeyArn is refused because nothing is encrypted (KmsKeyArn reads AWS Owned KMS Key), and log publishing settings are stored and returned but nothing is published. TagResource, UntagResource and ListTagsForResource work for networks, members, nodes, proposals, invitations and accessors; network and proposal ARNs have an empty account segment, which the simulator accepts although the model's ResourceArn pattern needs five non-empty segments. A create request with tags is also checked as managedblockchain:TagResource on the new resource. CreateNode and ListNodes are evaluated on the member and the network ARN (an explicit denial on either wins); CreateMember, CreateProposal and ListProposals on the network ARN; GetProposal, ListProposalVotes and VoteOnProposal on the proposal ARN; RejectInvitation on the invitation ARN; ListInvitations on *. Lists return 10 networks or 20 members, nodes, proposals, votes or invitations by default (a simulator choice) and reject a NextToken from another operation, filter or Region; ClientRequestToken replays are honoured for 24 hours (the administrator password is not part of the replay fingerprint) and a reused token with other parameters returns InvalidRequestException (a simulator choice). Missing parents of ListMembers, ListNodes and ListProposalVotes return InvalidRequestException because those operations model no ResourceNotFoundException.",
    "name": "Amazon Managed Blockchain"
   }
  ],

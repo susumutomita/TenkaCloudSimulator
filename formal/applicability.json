@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "e0fd12ec2db6f2809f3be69305e35f756d269992",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "a5b345c4f62f6f3d0d06ab3e34a2a34581adee59c39a51e7be4db331ea23da53",
+      "sha256": "f8da8fba885a67fbc3239ff0f7a912a705ca4871284abd24e0a5bead1a6c1175",
       "disposition": "formal-infrastructure",
       "reason": "Registers the console unit test of the new panel in CI; no runtime state.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "b3ebc282c47d2fada449115e77288873df1d025874665ae774b9da6313d34460",
+      "sha256": "699d514c3032479aacd4753e3c610e228c6cb0ce1541716cdd8d67630d292131",
       "disposition": "documentation",
       "reason": "Documentation of the WorkSpaces Secure Browser association contract; it changes no runtime state.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1b11548ec07a8640b29b46b4b25071da332c8d772a950cd79049ddf041283f1d",
+      "sha256": "4a4eb55ff33a6d7f5259aa81d87819e2d896937d0382e44f395621ab91cd9b65",
       "disposition": "documentation",
       "reason": "Documentation of the WorkSpaces Secure Browser association contract; it changes no runtime state.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5b756513f08da2285a8f0400f12da8c809a701dfcfe49a4c21b99650f627eb07",
+      "sha256": "be3e466d97d9a4325a94ac82ed38deaa53ca2c775ed86267617a571fde042f93",
       "disposition": "documentation",
       "reason": "Documentation of the WorkSpaces Secure Browser association contract; it changes no runtime state.",
       "models": []
@@ -81,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4d28ad028af069f013d4252b7019a046a3984b5f5b7189ee9c506d7ec0ae2be9",
+      "sha256": "030cbae544472b8cab2570873d27b90bc14a801091b61bbf84acc14c6d52c677",
       "disposition": "formal-infrastructure",
       "reason": "Registers the console unit test of the new panel in CI; no runtime state.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "9bd674e73915c21cad0ce85dafbd316cbae3c54e3a7c977e307e48b8b73f0f35",
+      "sha256": "b59afed12efd4d1a6ab88054800547f5047d5a59b0b3d1bddfdd799fec623590",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -1294,7 +1294,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "e187251b66f4e10c5d0417d165cdea92c6dd1e1aba806dbd61310409911b866f",
+      "sha256": "5e13a8233ef23c8808b0cd7ee922e5075655715c74906dc0a86ae03125be8c30",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -1354,7 +1354,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "d41b371eb90890746037702720eee587ad3b641ce961a10d4ba83d07ab142e42",
+      "sha256": "edbc6425009435ed433b3e5375518a4a2257f17f043d24be9c357bf021562b3f",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -2313,7 +2313,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "4a8c9d62c24c60b1d128aba7513cc1fe63b402381cb74872f8b69ba16ebf3cc0",
+      "sha256": "c80fff1b9a7d954c18ef22a162f607c11709188db1c2650c91ad33f8c89863e6",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -3174,7 +3174,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "b561980cba557b47285b1ddc052bec54edabf43f5ef21f4c1ff1072fc7a3c677",
+      "sha256": "113175cc5df6990af72fbc96e036b4fd096c1fb6770f1651ef6122e02bc24e42",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -3255,7 +3255,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "cf8874018d10bc5060568e820468d65d78ce86b104c490f39b1142dd366e12c1",
+      "sha256": "71ce6b15206ae03cf41ac29e001fa72909e2c4c85092d96756dca08995ebd497",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -3519,7 +3519,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "f22e5ab650da6b78e83897208904941bf42464a048cd7ef20998377b587eaa7d",
+      "sha256": "35c25aef37e323582b3f850cb94e196ab43344446ab8ac4fd5f96afd5ed7bc7f",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -4905,7 +4905,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "1ad1e2ef563738d41cf0b87a711206772bac316c1fa4e2c38efc3865f30277d1",
+      "sha256": "945b4da0a52aa259a10aec697108b8481aa8976036261cdea7a54cc1f810c120",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -6321,14 +6321,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "42a7e80dbc0fcaad83fe23b2b395402751bd56c848e3f02d8800eb67c80ff07c",
+      "sha256": "7547015a7241b752c55ff7cead710ce4eb1358ab3a5699e80f25f939101c7926",
       "disposition": "formal-infrastructure",
       "reason": "Registers the console unit test of the new panel in CI; no runtime state.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "fc843cb5005f4c7f105e6a118116073141d368172cb625f3a904fbe686322640",
+      "sha256": "a3795d42d61dd004da7f365d7df2b4f3b953723dd85385eb46e333d202440c11",
       "disposition": "formal-infrastructure",
       "reason": "Registers the console unit test of the new panel in CI; no runtime state.",
       "models": []
@@ -6377,7 +6377,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b1f57e662d91346f0e03a86c59b7585a7ff70803a7daa7356c0e78e5fbd3a958",
+      "sha256": "0a2a13a4171a381cbe5f56ca03702b78589442b7a3e6ce99e56b2b9ec7d9920d",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -7112,7 +7112,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "290b4bc9994196da89ad47dc994a5e0673bb3c9ef9ec5d69289d2ce7d92117ac",
+      "sha256": "bed6ef9620915e62ef221342c804c14bfaa8573e833524397391c6a280019413",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
@@ -7847,7 +7847,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "f23d110b541be32b18a1b540daa23aab188bdd18a45041a7a940cb0928b174f7",
+      "sha256": "7345bc84648fc31beb339f337a387efacb8379451f4a4bc865a1d688a8808368",
       "disposition": "modeled",
       "reason": "Part of the scope of the models it binds; the WorkSpaces Secure Browser association change is checked against SecureBrowserAssociations, and other bound models keep their own properties because this change does not alter their behaviour.",
       "models": [
