@@ -509,10 +509,11 @@ func (q *request) dzPageOffset(domain row, scope string, total int) (from, to in
 	if err != nil {
 		return 0, 0, "", err
 	}
-	// A token past the end (the list shrank) continues at the end; the
-	// comparison bounds the value before it is converted to int.
+	// A token past the end (the list shrank) continues at the end. A list
+	// holds at most dzMaxRequests records, which bounds the value before it is
+	// converted to int.
 	from = total
-	if after < int64(total) {
+	if after < int64(total) && after <= dzMaxRequests {
 		from = int(after)
 	}
 	to = min(from+limit, total)
