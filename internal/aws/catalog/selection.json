@@ -1391,9 +1391,14 @@
   "fis": [
     "CreateExperimentTemplate",
     "DeleteExperimentTemplate",
+    "GetExperiment",
     "GetExperimentTemplate",
+    "ListExperimentResolvedTargets",
     "ListExperimentTemplates",
+    "ListExperiments",
     "ListTagsForResource",
+    "StartExperiment",
+    "StopExperiment",
     "TagResource",
     "UntagResource",
     "UpdateExperimentTemplate"

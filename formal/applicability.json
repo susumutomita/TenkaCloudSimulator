@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "98bc760077bc687f0c667dbff9d9ce0223169f97",
+  "base_sha": "10569cb08f1e8edc0f4d00e7392e343d7847005f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "349fd4caa8a6167c726704f63d9fcb8e69395cb8d51de7c135284b3606344748",
+      "sha256": "fbd88c860053da080d261b15bb5e7b06a68e9de684e8edc03bcd579f24ff0997",
       "disposition": "formal-infrastructure",
       "reason": "#145: Appends tools/console/test/thinclient-environments.test.mjs to the existing step \"Check native catalog service panels\"; no step is added and nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "8998082af0e02902549ad4773c19b17981ade0c611afba0c3039a35b8868cf67",
+      "sha256": "35d281ca1f56df0c9b7c2d90980b7de2e57f63b4c28191164343412d7a1c50e5",
       "disposition": "documentation",
       "reason": "#145: One bullet for the WorkSpaces Thin Client environments contract.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "c25fd2025b038be3cf471479883d15d7095876bc4939a46d5df4a8583b4b5070",
+      "sha256": "dca74bc9a05028d0eb48dae102a3dacbae7320c8892eb155c580a661dc8f1329",
       "disposition": "documentation",
       "reason": "#145: Regenerated service table with the new WorkSpaces Thin Client bounds. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4561a24e1d782e84516a9d5e2427333463225b613423230893831baa4289cc69",
+      "sha256": "d091cd6e7cb2a570a0d170e7b24834337263b0815632a5eb14596c4850634d9c",
       "disposition": "documentation",
       "reason": "#145: One Japanese paragraph for the WorkSpaces Thin Client environments contract.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "5ac0906b44d430ab2af2f4fc71c207484b53e199c469b84c402086f06c121b41",
+      "sha256": "0d84f8b6f1ee4d72a32377deaa5d06ce243c13d78a959bbe5f1279fb59a6b0be",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "85ac77d4aab6f066486af0d2f4e02155d668fe65efa7b148d821b0a7ee55b245",
+      "sha256": "e4accd398ac5f42d898d9759c6d3b4b48e3d935793ec37ca975e5299b2a2e711",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": [
@@ -765,6 +765,18 @@
             "OnlyMatchingRoutes"
           ],
           "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "FISExperimentFault",
+          "properties": [
+            "TypeOK",
+            "FaultOnlyWhileRunning",
+            "RunningInjects",
+            "ActiveQuota",
+            "RefusedFrame",
+            "DataPlaneMatches"
+          ],
+          "limits": "The finite model checks that a fault window is open exactly while its experiment runs against the stream incarnation it resolved, that stopped, previewed and failed experiments inject nothing, that the active-experiment quota holds and that refused requests change nothing. It abstracts the HTTP wire, SQLite, IAM policy evaluation, multi-action schedules, pagination, retention and the console, which the native tests and the boto3 flows exercise; it is not a proof of the Go code."
         },
         {
           "id": "FirehoseS3Delivery",
@@ -1622,7 +1634,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "48aabb661837ccc2b47fff23cd9e605a83782ffb86cd48a9af1ef12f54237a00",
+      "sha256": "9f4aa3a0fe8900086d8d54a511c8dd4f91194999041f52161f5cc5e40926b743",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": [
@@ -2057,6 +2069,18 @@
             "OnlyMatchingRoutes"
           ],
           "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "FISExperimentFault",
+          "properties": [
+            "TypeOK",
+            "FaultOnlyWhileRunning",
+            "RunningInjects",
+            "ActiveQuota",
+            "RefusedFrame",
+            "DataPlaneMatches"
+          ],
+          "limits": "The finite model checks that a fault window is open exactly while its experiment runs against the stream incarnation it resolved, that stopped, previewed and failed experiments inject nothing, that the active-experiment quota holds and that refused requests change nothing. It abstracts the HTTP wire, SQLite, IAM policy evaluation, multi-action schedules, pagination, retention and the console, which the native tests and the boto3 flows exercise; it is not a proof of the Go code."
         },
         {
           "id": "FirehoseS3Delivery",
@@ -2741,7 +2765,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "20712f0567d52c2d45eae53e7e41a39e40ead2b638b5fe7ae148df157ed06889",
+      "sha256": "df0522f786e20440e1b36fca4a826ab6c4b9f8ac3b88e0009efc9ba0f4eb3909",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -4511,14 +4535,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "e0c138e871a381b726c2eb355b537c2c6497107c3d72a9a828acc4b4d58f61d0",
+      "sha256": "2a4d08d92ca6736a537df39882f65bd6304360386614befd13dbfefd60b2179b",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "5f8d0529b5c01befc68efa6b03a593c63d6fe88fb9a5d0f4cffde9af2cc7b29f",
+      "sha256": "75798097588ab5267c55c08d05c1b33908c89a4944b18f1bcb48d1453b0ce278",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
@@ -4565,7 +4589,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "ff5d44fd535598c2eac12acd42770a4648bf5c9ede0c6d17df18127ef5a259e1",
+      "sha256": "82a19fdf21cd3be5c38bebe5e0fa608751f82b0246a9ed699179a1b834f64b08",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -5592,7 +5616,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "fd8a0631e6402c31a3ab65c7efd58df958201e9b27182ef46643ed4dedf125d0",
+      "sha256": "7a57d153d9c53014ec2bd35ff4dc4462fca44d3a2030011ddec4750051072649",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -6619,7 +6643,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "e507530b1a2119d10108e1c74a461964a692ebfa37fe9cddb27c4007d6ba6b41",
+      "sha256": "ecaee1278a6e4a38e8e52b88bf42204f7f751a2a535d2ccb43edd1168f30c0d5",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [

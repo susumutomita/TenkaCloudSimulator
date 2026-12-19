@@ -12,6 +12,8 @@ import ArtifactDocuments from './artifact-documents.jsx';
 import AuditManager from './auditmanager.jsx';
 import {auditManagerAvailable} from './auditmanager.mjs';
 import AthenaQueries from './athena-queries.jsx';
+import FISExperiments from './fis-experiments.jsx';
+import {FIS_OPERATIONS} from './fis-experiments.mjs';
 import B2BIJobs from './b2bi-jobs.jsx';
 import DataSyncTransfers from './datasync-transfers.jsx';
 import MacieJobs from './macie-jobs.jsx';
@@ -1067,6 +1069,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='elasticache' && elastiCacheOperations.every(op=>service.operations.includes(op)) && <ElastiCacheCaches key={region} region={region} request={request}/>}
    {service.model==='servicecatalog' && ['SearchProductsAsAdmin','ListProvisioningArtifacts','ScanProvisionedProducts','ProvisionProduct','TerminateProvisionedProduct'].every(op=>service.operations.includes(op)) && <ServiceCatalog key={region} region={region} request={request}/>}
    {codeBuildPanel(service) && <CodeBuildBuilds key={region} region={region} request={request} t={t}/>}
+   {service.model==='fis' && FIS_OPERATIONS.every(op=>service.operations.includes(op)) && <FISExperiments key={region} region={region} request={request} onPending={onSaving}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>

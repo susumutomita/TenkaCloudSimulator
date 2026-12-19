@@ -3030,6 +3030,7 @@ class FormalGateTests(unittest.TestCase):
             'ResourceExplorerNativeInventory',
             'ManagedBlockchainProposals',
             'ConfigRecording',
+            'FISExperimentFault',
             'ThinClientEnvironments',
         })
 
