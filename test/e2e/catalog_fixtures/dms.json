@@ -19,13 +19,37 @@
   {"op": "describe_migration_projects", "args": {}, "expect": {"MigrationProjects#count": 1, "MigrationProjects[0].Description": "fixture project", "MigrationProjects[0].InstanceProfileArn": "${profile}"}},
   {"op": "create_data_provider", "args": {"DataProviderName": "bad", "Engine": "nope", "Settings": {"PostgreSqlSettings": {"ServerName": "db.example.invalid", "Port": 5432, "DatabaseName": "app", "SslMode": "none"}}}, "error": "ValidationException"},
   {"op": "create_migration_project", "args": {"MigrationProjectName": "bad", "SourceDataProviderDescriptors": [{"DataProviderIdentifier": "fixture-source"}], "TargetDataProviderDescriptors": [{"DataProviderIdentifier": "${provider}"}], "InstanceProfileIdentifier": "${profile}"}, "error": "ValidationException"},
-  {"op": "delete_replication_subnet_group", "args": {"ReplicationSubnetGroupIdentifier": "missing-group"}, "error": "ResourceNotFoundFault"}
+  {"op": "delete_replication_subnet_group", "args": {"ReplicationSubnetGroupIdentifier": "missing-group"}, "error": "ResourceNotFoundFault"},
+  {"op": "create_replication_instance", "args": {"ReplicationInstanceIdentifier": "Fixture-Rep", "ReplicationInstanceClass": "dms.t3.micro"}, "save": {"rep": "ReplicationInstance.ReplicationInstanceArn"}, "expect": {"ReplicationInstance.ReplicationInstanceIdentifier": "fixture-rep", "ReplicationInstance.ReplicationInstanceStatus": "available", "ReplicationInstance.EngineVersion": "3.5.4"}},
+  {"op": "describe_replication_instances", "args": {"Filters": [{"Name": "replication-instance-id", "Values": ["fixture-rep"]}]}, "expect": {"ReplicationInstances#count": 1}},
+  {"op": "create_endpoint", "args": {"EndpointIdentifier": "fixture-src", "EndpointType": "source", "EngineName": "s3", "S3Settings": {"ServiceAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-dms-access", "BucketName": "fixture-dms-source", "ExternalTableDefinition": "{\"TableCount\": 1, \"Tables\": [{\"TableName\": \"items\", \"TablePath\": \"shop/items/\", \"TableOwner\": \"shop\", \"TableColumnsTotal\": 1, \"TableColumns\": [{\"ColumnName\": \"id\", \"ColumnType\": \"INT4\"}]}]}"}}, "save": {"src": "Endpoint.EndpointArn"}, "expect": {"Endpoint.Status": "active", "Endpoint.S3Settings.CsvDelimiter": ","}},
+  {"op": "create_endpoint", "args": {"EndpointIdentifier": "fixture-dst", "EndpointType": "target", "EngineName": "s3", "S3Settings": {"ServiceAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-dms-access", "BucketName": "fixture-dms-target"}}, "save": {"dst": "Endpoint.EndpointArn"}},
+  {"op": "modify_endpoint", "args": {"EndpointArn": "${dst}", "S3Settings": {"AddColumnName": true}}, "expect": {"Endpoint.S3Settings.AddColumnName": true, "Endpoint.S3Settings.BucketName": "fixture-dms-target"}},
+  {"op": "describe_endpoints", "args": {"Filters": [{"Name": "endpoint-type", "Values": ["target"]}]}, "expect": {"Endpoints#count": 1, "Endpoints[0].EndpointIdentifier": "fixture-dst"}},
+  {"op": "create_endpoint", "args": {"EndpointIdentifier": "fixture-mysql", "EndpointType": "source", "EngineName": "mysql", "ServerName": "db.example.invalid", "Port": 3306}, "error": "ValidationException"},
+  {"op": "create_replication_task", "args": {"ReplicationTaskIdentifier": "fixture-task", "SourceEndpointArn": "${src}", "TargetEndpointArn": "${dst}", "ReplicationInstanceArn": "${rep}", "MigrationType": "full-load", "TableMappings": "{\"rules\": [{\"rule-type\": \"selection\", \"rule-id\": \"1\", \"rule-name\": \"all\", \"object-locator\": {\"schema-name\": \"shop\", \"table-name\": \"%\"}, \"rule-action\": \"include\"}]}"}, "save": {"task": "ReplicationTask.ReplicationTaskArn"}, "expect": {"ReplicationTask.Status": "ready"}},
+  {"op": "create_replication_task", "args": {"ReplicationTaskIdentifier": "fixture-cdc", "SourceEndpointArn": "${src}", "TargetEndpointArn": "${dst}", "ReplicationInstanceArn": "${rep}", "MigrationType": "cdc", "TableMappings": "{\"rules\": [{\"rule-type\": \"selection\", \"rule-id\": \"1\", \"rule-name\": \"all\", \"object-locator\": {\"schema-name\": \"shop\", \"table-name\": \"%\"}, \"rule-action\": \"include\"}]}"}, "error": "ValidationException"},
+  {"op": "modify_replication_task", "args": {"ReplicationTaskArn": "${task}", "ReplicationTaskIdentifier": "fixture-task-2"}, "expect": {"ReplicationTask.ReplicationTaskIdentifier": "fixture-task-2"}},
+  {"op": "describe_replication_tasks", "args": {"Filters": [{"Name": "replication-instance-arn", "Values": ["${rep}"]}]}, "expect": {"ReplicationTasks#count": 1}},
+  {"op": "start_replication_task", "args": {"ReplicationTaskArn": "${task}", "StartReplicationTaskType": "start-replication"}, "expect": {"ReplicationTask.Status": "failed", "ReplicationTask.ReplicationTaskStats.TablesErrored": 1}},
+  {"op": "start_replication_task", "args": {"ReplicationTaskArn": "${task}", "StartReplicationTaskType": "start-replication"}, "error": "InvalidResourceStateFault"},
+  {"op": "stop_replication_task", "args": {"ReplicationTaskArn": "${task}"}, "error": "InvalidResourceStateFault"},
+  {"op": "describe_table_statistics", "args": {"ReplicationTaskArn": "${task}"}, "expect": {"TableStatistics#count": 1, "TableStatistics[0].TableState": "Table error"}},
+  {"op": "create_replication_config", "args": {"ReplicationConfigIdentifier": "fixture-serverless", "SourceEndpointArn": "${src}", "TargetEndpointArn": "${dst}", "ComputeConfig": {"MaxCapacityUnits": 2}, "ReplicationType": "full-load", "TableMappings": "{\"rules\": [{\"rule-type\": \"selection\", \"rule-id\": \"1\", \"rule-name\": \"all\", \"object-locator\": {\"schema-name\": \"shop\", \"table-name\": \"%\"}, \"rule-action\": \"include\"}]}"}, "save": {"cfg": "ReplicationConfig.ReplicationConfigArn"}, "expect": {"ReplicationConfig.ComputeConfig.MinCapacityUnits": 1}},
+  {"op": "modify_replication_config", "args": {"ReplicationConfigArn": "${cfg}", "ComputeConfig": {"MaxCapacityUnits": 4}}, "expect": {"ReplicationConfig.ComputeConfig.MaxCapacityUnits": 4}},
+  {"op": "describe_replication_configs", "args": {}, "expect": {"ReplicationConfigs#count": 1}},
+  {"op": "describe_replications", "args": {}, "expect": {"Replications[0].Status": "created"}},
+  {"op": "start_replication", "args": {"ReplicationConfigArn": "${cfg}", "StartReplicationType": "start-replication"}, "expect": {"Replication.Status": "failed"}},
+  {"op": "stop_replication", "args": {"ReplicationConfigArn": "${cfg}"}, "error": "InvalidResourceStateFault"},
+  {"op": "describe_replication_table_statistics", "args": {"ReplicationConfigArn": "${cfg}"}, "expect": {"ReplicationTableStatistics#count": 1}},
+  {"op": "delete_endpoint", "args": {"EndpointArn": "${src}"}, "error": "InvalidResourceStateFault"}
  ],
  "isolation": [
   {"op": "describe_data_providers", "args": {}, "expect": {"DataProviders#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_migration_projects", "args": {}, "expect": {"MigrationProjects[0].Description": "fixture project"}}
+  {"op": "describe_migration_projects", "args": {}, "expect": {"MigrationProjects[0].Description": "fixture project"}},
+  {"op": "describe_replication_tasks", "args": {}, "expect": {"ReplicationTasks[0].Status": "failed", "ReplicationTasks[0].ReplicationTaskIdentifier": "fixture-task-2"}}
  ],
  "cleanup": [
   {"op": "delete_migration_project", "args": {"MigrationProjectIdentifier": "fixture-project"}},
@@ -33,6 +57,13 @@
   {"op": "delete_data_provider", "args": {"DataProviderIdentifier": "fixture-source"}},
   {"op": "delete_event_subscription", "args": {"SubscriptionName": "fixture-sub"}},
   {"op": "delete_replication_subnet_group", "args": {"ReplicationSubnetGroupIdentifier": "fixture-group"}},
+  {"op": "delete_replication_config", "args": {"ReplicationConfigArn": "${cfg}"}},
+  {"op": "delete_replication_task", "args": {"ReplicationTaskArn": "${task}"}, "expect": {"ReplicationTask.Status": "deleting"}},
+  {"op": "delete_endpoint", "args": {"EndpointArn": "${src}"}},
+  {"op": "delete_endpoint", "args": {"EndpointArn": "${dst}"}},
+  {"op": "delete_replication_instance", "args": {"ReplicationInstanceArn": "${rep}"}},
+  {"op": "describe_endpoints", "args": {}, "error": "ResourceNotFoundFault"},
   {"op": "describe_data_providers", "args": {}, "expect": {"DataProviders#count": 0}}
- ]
+ ],
+ "not_exercised": {"StopReplicationTask": "A local full load finishes inside the start request, so a task or replication is never running and a stop always answers InvalidResourceStateFault; this fixture checks that refusal.", "StopReplication": "A local full load finishes inside the start request, so a task or replication is never running and a stop always answers InvalidResourceStateFault; this fixture checks that refusal."}
 }

@@ -3029,6 +3029,13 @@ class FormalGateTests(unittest.TestCase):
             'IdentityCenterAssignments',
             'ResourceExplorerNativeInventory',
             'ManagedBlockchainProposals',
+            'ConfigRecording',
+            'FISExperimentFault',
+            'ComprehendClassification',
+            'SecurityLakeSubscribers',
+            'DMSFullLoadCheckpoint',
+            'OpenSearchDocumentStore',
+            'PersonalizePopularity',
             'CloudDirectoryGraph',
         })
 
