@@ -10,7 +10,7 @@ const pinned = JSON.parse(readFileSync(new URL('../../../internal/aws/catalog/mo
 const go = readFileSync(new URL('../../../internal/aws/catalog/services_compute.go', import.meta.url), 'utf8');
 const model = 'imagebuilder', descriptorPath = '/_simulator/v1/catalog/aws';
 const east = 'us-east-1', west = 'us-west-2', account = '000000000000', admin = 'simulator-admin';
-const summary = {model, serviceId:pinned.metadata.serviceId, protocol:pinned.metadata.protocol, operations:38};
+const summary = {model, serviceId:pinned.metadata.serviceId, protocol:pinned.metadata.protocol, operations:40};
 const catalog = {descriptors:descriptorPath, services:[summary]};
 const caps = {principal:'', identitySelection:true, regions:[east, west], services:{catalog}};
 const options = (patch = {}) => ({capabilities:caps, authenticationRequired:true, region:east,

@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "2a8bd7fc7cfaf552ca79a9dd1d485544e459cf11",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "12cceb6e6f5bd1ba19af52c0dddc6155696d8bc751a213eb4f03e6f2e3981d03",
+      "sha256": "725f617926c568a207038f9aab6e8047af9054b5ef0614180c572c48a82f6902",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Storage Gateway console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "6ab62534784e00a6ce9b67022db8bbe6c9ef688497a91de7a2d0c3267524ec32",
+      "sha256": "9f6e18bfbf2b62874138d6b5f2215b889ef216032acddcd1b8237fd939025925",
       "disposition": "documentation",
       "reason": "Adds one line linking the AWS Storage Gateway document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "2aefe80319d80d4ff1da76ada7c1ee29ee7259498b641291d732cbb2aeca3ab4",
+      "sha256": "13e8f55953f835e8c92bc49b6e8ac8e8b3828d7ef0dfec5b6cdb1fa1cdc626ef",
       "disposition": "documentation",
       "reason": "Regenerated catalog service table with the Storage Gateway operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "3722cc68cc970d123329e2374d3b1102005d22e52dc753e49849634c5d5167f4",
+      "sha256": "f8747d60cac571cf940732bc7fd7803918762a1a8323ff9c5376204fd26a4990",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the Storage Gateway local appliance.",
       "models": []
@@ -87,14 +87,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "1abaf65e3fa1f991cbf4206c953c3f4c485b6dd723777364814de22ac67af8dc",
+      "sha256": "6c942fc9626743d36a31ec0cada3ae5db8e1e6b427d444046f77081b32bcaba7",
       "disposition": "formal-infrastructure",
       "reason": "Registers the StorageGatewayAppliance model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "b8ddc197f82548ae87cec6bf39c5a6e0e55f65a21e3c61660ee9e921b61ed972",
+      "sha256": "ad2b0f6c55f9f07a6ae8e84be9fcee6f97194268f429d8ae6b1b8622a2497483",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -1235,7 +1235,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "61c551f892ffd16da432c64aa4f49de0f9f5fe6db4734df37ba0ad5d8d49c1c7",
+      "sha256": "8dc3412e69aa7ffea33acf1a4e25430b30d6f3001c1be3dd7ab66fe246bf7002",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -1315,7 +1315,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "e1b2428333b7dbb5c60c7112356b68d567237f0a8e9c6be812c4eafdf5b2e152",
+      "sha256": "37c7560338b3846d7d84a2d7a59a8e01009bffaf7f4401f13499c4c87efb2163",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2223,7 +2223,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data.go",
-      "sha256": "73670d42fdab76e18997fe34d72f6c571db13dbca317232bfef814321223da42",
+      "sha256": "080ad52e44084c21aa4132b7b814adefdf49a1303bba1e3a27063cd0843071c7",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2401,7 +2401,7 @@
     },
     {
       "path": "internal/aws/catalog/storagegateway_media.go",
-      "sha256": "e87289a9f2b69aabba2eb98c68b6bb29715de72943759201232d29e63189e697",
+      "sha256": "66d41989e6c761a03cbfe2125b27c75f1a09c10a9cb3f51fd32949f0de398345",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2497,7 +2497,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "de2ec67d38b2cae33390960b206b293f8d26e7b51f885c5fd5a250b3c2a7bdfb",
+      "sha256": "9eaea3b8755c11ada0bfb9383a88df4ae4afcd28877269803fa0b62922207e17",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2765,7 +2765,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "a942b441b5243f87240e0a6aa97f7fc7f89242a31a0abc6132cab42f9c6f9d89",
+      "sha256": "2f4b298e315919bd6e5e5c929acc84772ebd47f71a2997be6c170237cf1b140d",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -4271,7 +4271,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "3fc1848ad0fa4c04a58026d2b865df96ba05aa3a205c60c1ae2376844ab7efda",
+      "sha256": "1cfbe32a24c1abcb4b16a197ff62c7c53f27670dfc46a98dc9a6e092a6f9d4c8",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -5739,21 +5739,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "fecd15f8c7c8233fd25722c39d4b879ca23d2010f0bbfc34ae43a0afcf6f022f",
+      "sha256": "23c06dcdcccc5fa73a787da2d0e20fdfaa86a230746ea162eacdb7c9cabe0a67",
       "disposition": "formal-infrastructure",
       "reason": "Registers StorageGatewayAppliance invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "89fa23f9e19891239ac4b654d421e044368d13b0500248081a8b06a98735bbd2",
+      "sha256": "289f706e0df936ef93213985dff0006d4c2fdf0ce1c53e7244b379493755f1e2",
       "disposition": "formal-infrastructure",
       "reason": "Adds StorageGatewayAppliance to the expected registry ids.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "d2d6059edbb9cdad72bf08e754f4b9dbf761c1a8c5949b60a3ab59957566a967",
+      "sha256": "e5bd3a1fa7a255580706fa11063e1eb1352a5c1aa6f30d3d8db084ebb586ee9d",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -6027,7 +6027,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "5aa874bd222800f171070ce6f8262bac766d309513503e5675c2fbda7c9dcf05",
+      "sha256": "ef5dac6e25209384204b022d256f8e26d29ca7a9307e3b96d735bdcf72031e23",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -6766,7 +6766,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "81b8b9ca48e39ac9a41a5da67250df0666da74b755e05b9e7b7cfe49273154ef",
+      "sha256": "5def26421beeb056847c103315ade6d899186be160ef66d69e9046927f376695",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -7505,7 +7505,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "95efbaef33ed12ca66d9c6f43e2ee067a8011e985172959afc52468f929e75c9",
+      "sha256": "e7079d0dd4fb2f45ba9f0a4681363b7113df67bf26c387172170314e71554d27",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [

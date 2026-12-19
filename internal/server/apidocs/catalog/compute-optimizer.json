@@ -1,0 +1,814 @@
+{
+ "components": {
+  "schemas": {
+   "CustomizableMetricParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "headroom": {
+      "enum": [
+       "PERCENT_30",
+       "PERCENT_20",
+       "PERCENT_10",
+       "PERCENT_0"
+      ],
+      "type": "string"
+     },
+     "threshold": {
+      "enum": [
+       "P90",
+       "P95",
+       "P99_5"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EffectivePreferredResource": {
+    "additionalProperties": false,
+    "properties": {
+     "effectiveIncludeList": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "excludeList": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "includeList": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "name": {
+      "enum": [
+       "Ec2InstanceTypes"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EffectiveRecommendationPreferences": {
+    "additionalProperties": false,
+    "properties": {
+     "cpuVendorArchitectures": {
+      "items": {
+       "enum": [
+        "AWS_ARM64",
+        "CURRENT"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "enhancedInfrastructureMetrics": {
+      "enum": [
+       "Active",
+       "Inactive"
+      ],
+      "type": "string"
+     },
+     "externalMetricsPreference": {
+      "$ref": "#/components/schemas/ExternalMetricsPreference"
+     },
+     "inferredWorkloadTypes": {
+      "enum": [
+       "Active",
+       "Inactive"
+      ],
+      "type": "string"
+     },
+     "lookBackPeriod": {
+      "enum": [
+       "DAYS_14",
+       "DAYS_32",
+       "DAYS_93"
+      ],
+      "type": "string"
+     },
+     "preferredResources": {
+      "items": {
+       "$ref": "#/components/schemas/EffectivePreferredResource"
+      },
+      "type": "array"
+     },
+     "savingsEstimationMode": {
+      "$ref": "#/components/schemas/InstanceSavingsEstimationMode"
+     },
+     "utilizationPreferences": {
+      "items": {
+       "$ref": "#/components/schemas/UtilizationPreference"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "EstimatedMonthlySavings": {
+    "additionalProperties": false,
+    "properties": {
+     "currency": {
+      "enum": [
+       "USD",
+       "CNY"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "ExternalMetricStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "statusCode": {
+      "enum": [
+       "NO_EXTERNAL_METRIC_SET",
+       "INTEGRATION_SUCCESS",
+       "DATADOG_INTEGRATION_ERROR",
+       "DYNATRACE_INTEGRATION_ERROR",
+       "NEWRELIC_INTEGRATION_ERROR",
+       "INSTANA_INTEGRATION_ERROR",
+       "INSUFFICIENT_DATADOG_METRICS",
+       "INSUFFICIENT_DYNATRACE_METRICS",
+       "INSUFFICIENT_NEWRELIC_METRICS",
+       "INSUFFICIENT_INSTANA_METRICS"
+      ],
+      "type": "string"
+     },
+     "statusReason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ExternalMetricsPreference": {
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "enum": [
+       "Datadog",
+       "Dynatrace",
+       "NewRelic",
+       "Instana"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Filter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "Finding",
+       "FindingReasonCodes",
+       "RecommendationSourceType",
+       "InferredWorkloadTypes"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "GetEC2InstanceRecommendationsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "accountIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "instanceArns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "maxResults": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "recommendationPreferences": {
+      "$ref": "#/components/schemas/RecommendationPreferences"
+     }
+    },
+    "type": "object"
+   },
+   "GetEC2InstanceRecommendationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/GetRecommendationError"
+      },
+      "type": "array"
+     },
+     "instanceRecommendations": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceRecommendation"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetEnrollmentStatusRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "GetEnrollmentStatusResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "lastUpdatedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "memberAccountsEnrolled": {
+      "type": "boolean"
+     },
+     "numberOfMemberAccountsOptedIn": {
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "Active",
+       "Inactive",
+       "Pending",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "statusReason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetRecommendationError": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "identifier": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Gpu": {
+    "additionalProperties": false,
+    "properties": {
+     "gpuCount": {
+      "type": "integer"
+     },
+     "gpuMemorySizeInMiB": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "GpuInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "gpus": {
+      "items": {
+       "$ref": "#/components/schemas/Gpu"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceEstimatedMonthlySavings": {
+    "additionalProperties": false,
+    "properties": {
+     "currency": {
+      "enum": [
+       "USD",
+       "CNY"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceRecommendation": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "type": "string"
+     },
+     "currentInstanceGpuInfo": {
+      "$ref": "#/components/schemas/GpuInfo"
+     },
+     "currentInstanceType": {
+      "type": "string"
+     },
+     "currentPerformanceRisk": {
+      "enum": [
+       "VeryLow",
+       "Low",
+       "Medium",
+       "High"
+      ],
+      "type": "string"
+     },
+     "effectiveRecommendationPreferences": {
+      "$ref": "#/components/schemas/EffectiveRecommendationPreferences"
+     },
+     "externalMetricStatus": {
+      "$ref": "#/components/schemas/ExternalMetricStatus"
+     },
+     "finding": {
+      "enum": [
+       "Underprovisioned",
+       "Overprovisioned",
+       "Optimized",
+       "NotOptimized"
+      ],
+      "type": "string"
+     },
+     "findingReasonCodes": {
+      "items": {
+       "enum": [
+        "CPUOverprovisioned",
+        "CPUUnderprovisioned",
+        "MemoryOverprovisioned",
+        "MemoryUnderprovisioned",
+        "EBSThroughputOverprovisioned",
+        "EBSThroughputUnderprovisioned",
+        "EBSIOPSOverprovisioned",
+        "EBSIOPSUnderprovisioned",
+        "NetworkBandwidthOverprovisioned",
+        "NetworkBandwidthUnderprovisioned",
+        "NetworkPPSOverprovisioned",
+        "NetworkPPSUnderprovisioned",
+        "DiskIOPSOverprovisioned",
+        "DiskIOPSUnderprovisioned",
+        "DiskThroughputOverprovisioned",
+        "DiskThroughputUnderprovisioned",
+        "GPUUnderprovisioned",
+        "GPUOverprovisioned",
+        "GPUMemoryUnderprovisioned",
+        "GPUMemoryOverprovisioned"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "idle": {
+      "enum": [
+       "True",
+       "False"
+      ],
+      "type": "string"
+     },
+     "inferredWorkloadTypes": {
+      "items": {
+       "enum": [
+        "AmazonEmr",
+        "ApacheCassandra",
+        "ApacheHadoop",
+        "Memcached",
+        "Nginx",
+        "PostgreSql",
+        "Redis",
+        "Kafka",
+        "SQLServer"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "instanceArn": {
+      "type": "string"
+     },
+     "instanceName": {
+      "type": "string"
+     },
+     "instanceState": {
+      "enum": [
+       "pending",
+       "running",
+       "shutting-down",
+       "terminated",
+       "stopping",
+       "stopped"
+      ],
+      "type": "string"
+     },
+     "lastRefreshTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lookBackPeriodInDays": {
+      "type": "number"
+     },
+     "recommendationOptions": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceRecommendationOption"
+      },
+      "type": "array"
+     },
+     "recommendationSources": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationSource"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "utilizationMetrics": {
+      "items": {
+       "$ref": "#/components/schemas/UtilizationMetric"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceRecommendationOption": {
+    "additionalProperties": false,
+    "properties": {
+     "instanceGpuInfo": {
+      "$ref": "#/components/schemas/GpuInfo"
+     },
+     "instanceType": {
+      "type": "string"
+     },
+     "migrationEffort": {
+      "enum": [
+       "VeryLow",
+       "Low",
+       "Medium",
+       "High"
+      ],
+      "type": "string"
+     },
+     "performanceRisk": {
+      "maximum": 4,
+      "minimum": 0,
+      "type": "number"
+     },
+     "platformDifferences": {
+      "items": {
+       "enum": [
+        "Hypervisor",
+        "NetworkInterface",
+        "StorageInterface",
+        "InstanceStoreAvailability",
+        "VirtualizationType",
+        "Architecture"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "projectedUtilizationMetrics": {
+      "items": {
+       "$ref": "#/components/schemas/UtilizationMetric"
+      },
+      "type": "array"
+     },
+     "rank": {
+      "type": "integer"
+     },
+     "savingsOpportunity": {
+      "$ref": "#/components/schemas/SavingsOpportunity"
+     },
+     "savingsOpportunityAfterDiscounts": {
+      "$ref": "#/components/schemas/InstanceSavingsOpportunityAfterDiscounts"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceSavingsEstimationMode": {
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "enum": [
+       "PublicPricing",
+       "CostExplorerRightsizing",
+       "CostOptimizationHub"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceSavingsOpportunityAfterDiscounts": {
+    "additionalProperties": false,
+    "properties": {
+     "estimatedMonthlySavings": {
+      "$ref": "#/components/schemas/InstanceEstimatedMonthlySavings"
+     },
+     "savingsOpportunityPercentage": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationPreferences": {
+    "additionalProperties": false,
+    "properties": {
+     "cpuVendorArchitectures": {
+      "items": {
+       "enum": [
+        "AWS_ARM64",
+        "CURRENT"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationSource": {
+    "additionalProperties": false,
+    "properties": {
+     "recommendationSourceArn": {
+      "type": "string"
+     },
+     "recommendationSourceType": {
+      "enum": [
+       "Ec2Instance",
+       "AutoScalingGroup",
+       "EbsVolume",
+       "LambdaFunction",
+       "EcsService",
+       "License",
+       "RdsDBInstance",
+       "RdsDBInstanceStorage",
+       "AuroraDBClusterStorage",
+       "NatGateway"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsOpportunity": {
+    "additionalProperties": false,
+    "properties": {
+     "estimatedMonthlySavings": {
+      "$ref": "#/components/schemas/EstimatedMonthlySavings"
+     },
+     "savingsOpportunityPercentage": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateEnrollmentStatusRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "includeMemberAccounts": {
+      "type": "boolean"
+     },
+     "status": {
+      "enum": [
+       "Active",
+       "Inactive",
+       "Pending",
+       "Failed"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "type": "object"
+   },
+   "UpdateEnrollmentStatusResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "Active",
+       "Inactive",
+       "Pending",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "statusReason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UtilizationMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "Cpu",
+       "Memory",
+       "EBS_READ_OPS_PER_SECOND",
+       "EBS_WRITE_OPS_PER_SECOND",
+       "EBS_READ_BYTES_PER_SECOND",
+       "EBS_WRITE_BYTES_PER_SECOND",
+       "DISK_READ_OPS_PER_SECOND",
+       "DISK_WRITE_OPS_PER_SECOND",
+       "DISK_READ_BYTES_PER_SECOND",
+       "DISK_WRITE_BYTES_PER_SECOND",
+       "NETWORK_IN_BYTES_PER_SECOND",
+       "NETWORK_OUT_BYTES_PER_SECOND",
+       "NETWORK_PACKETS_IN_PER_SECOND",
+       "NETWORK_PACKETS_OUT_PER_SECOND",
+       "GPU_PERCENTAGE",
+       "GPU_MEMORY_PERCENTAGE"
+      ],
+      "type": "string"
+     },
+     "statistic": {
+      "enum": [
+       "Maximum",
+       "Average"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "UtilizationPreference": {
+    "additionalProperties": false,
+    "properties": {
+     "metricName": {
+      "enum": [
+       "CpuUtilization",
+       "MemoryUtilization"
+      ],
+      "type": "string"
+     },
+     "metricParameters": {
+      "$ref": "#/components/schemas/CustomizableMetricParameters"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Compute Optimizer API (2019-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Compute Optimizer recommendations are produced by an AWS analysis of CloudWatch metrics, and the API has no operation that takes utilization data or authors a recommendation. The simulator runs no analysis and reads no local EC2 or CloudWatch state: EC2 instance recommendations and the utilization samples behind them come only from a JSON file the operator names with --compute-optimizer-recommendations-file, and every value in it is operator-supplied synthetic data, not an AWS finding. The file must state its provenance (source and generatedBy), is validated whole at start-up (a bad file, or an instance ARN of another account or of a Region the simulator does not serve, stops the start), is read once and cannot be changed while the process runs. Its provenance and SHA-256 are printed at start-up and are not part of any API response, because the official shapes have no member for them. Without the file an opted-in Region has no recommendations. UpdateEnrollmentStatus and GetEnrollmentStatus keep one stored enrollment status per Region (Inactive until the first opt-in). The pages read for this change do not say whether AWS keeps enrollment per Region or per account, so the per-Region scope is the simulator's choice and is not verified. status Active or Inactive takes effect at once: Pending and Failed are never reported, no service-linked role is created, and the up-to-24-hour analysis delay of AWS does not exist. A request that names Pending or Failed answers InvalidParameterValueException, as the API reference says they cannot be used. A request that repeats the current status succeeds and leaves lastUpdatedTimestamp unchanged (not verified against AWS). includeMemberAccounts true is refused with InvalidParameterValueException: with Inactive because the user guide says it is an error, and with Active because the simulator enrolls no organization member accounts. memberAccountsEnrolled is always false and statusReason and numberOfMemberAccountsOptedIn are never returned. GetEC2InstanceRecommendations answers OptInRequiredException (HTTP 403, as the API reference states) unless the Region is Active, so opting out withdraws the recommendations and opting in again serves the file's recommendations at once. It returns the file's entries whose instance ARN is in the request's Region. utilizationMetrics and projectedUtilizationMetrics hold one Maximum statistic per metric, the highest of the file's samples, as the API reference says the API returns only the Maximum statistic. accountId and recommendationSources (the instance itself, type Ec2Instance) are derived from the instance ARN. lastRefreshTimestamp, savingsOpportunity, savingsOpportunityAfterDiscounts, effectiveRecommendationPreferences, tags, externalMetricStatus, GPU information and idle are never returned, and the errors list is always empty: an instanceArns entry without a recommendation is left out, because the error codes of AWS are not documented. filters are combined with AND and the values of one filter with OR (the AWS combination rule is not documented). Finding takes Underprovisioned, Overprovisioned, Optimized or NotOptimized (which no instance has), RecommendationSourceType takes Ec2Instance or AutoScalingGroup (which no instance has), FindingReasonCodes and InferredWorkloadTypes take the values of the pinned model; any other value, a filter without a name or without values, more than one accountIds entry (the API reference allows one) or an account other than the simulator account answers InvalidParameterValueException. The tag:key and tag-key filters of the API reference cannot be sent because the pinned model's filter name enumeration does not hold them. recommendationPreferences.cpuVendorArchitectures is refused with InvalidParameterValueException because the simulator cannot recompute recommendations for another architecture. maxResults is 0 to 1,000 as modeled; 0 or no value means 100, the simulator's choice of default page size. A nextToken is bound to the operation, Region, filters and the loaded file. IAM actions are compute-optimizer:GetEnrollmentStatus, compute-optimizer:UpdateEnrollmentStatus and compute-optimizer:GetEC2InstanceRecommendations on resource *, as the service authorization reference lists them without resource types or dependent actions; the condition key compute-optimizer:ResourceType is not evaluated. Authorization precedes the enrollment check, so a denied caller cannot learn whether the Region is opted in. The file holds at most 200 instance recommendations, 3 options per instance (the user guide's instance details page lists up to three), 2,232 samples per metric and 1 MiB (local limits). Every other operation of the official model (Auto Scaling group, EBS, Lambda, ECS, license, RDS and idle recommendations, projected metrics, summaries, recommendation preferences, exports and organization enrollment statuses) answers HTTP 501 UnknownOperationException.",
+  "title": "AWS Compute Optimizer (simulator catalog)",
+  "version": "2019-11-01"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "compute-optimizerJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "ComputeOptimizerService.GetEC2InstanceRecommendations",
+        "ComputeOptimizerService.GetEnrollmentStatus",
+        "ComputeOptimizerService.UpdateEnrollmentStatus"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "examples": {
+        "GetEC2InstanceRecommendations": {
+         "summary": "X-Amz-Target: ComputeOptimizerService.GetEC2InstanceRecommendations",
+         "value": {}
+        },
+        "GetEnrollmentStatus": {
+         "summary": "X-Amz-Target: ComputeOptimizerService.GetEnrollmentStatus",
+         "value": {}
+        },
+        "UpdateEnrollmentStatus": {
+         "summary": "X-Amz-Target: ComputeOptimizerService.UpdateEnrollmentStatus",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation, or OptInRequiredException when the Region is not opted in."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Compute Optimizer JSON 1.0 operations",
+    "tags": [
+     "AWS Compute Optimizer"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Compute Optimizer API (2019-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Compute Optimizer recommendations are produced by an AWS analysis of CloudWatch metrics, and the API has no operation that takes utilization data or authors a recommendation. The simulator runs no analysis and reads no local EC2 or CloudWatch state: EC2 instance recommendations and the utilization samples behind them come only from a JSON file the operator names with --compute-optimizer-recommendations-file, and every value in it is operator-supplied synthetic data, not an AWS finding. The file must state its provenance (source and generatedBy), is validated whole at start-up (a bad file, or an instance ARN of another account or of a Region the simulator does not serve, stops the start), is read once and cannot be changed while the process runs. Its provenance and SHA-256 are printed at start-up and are not part of any API response, because the official shapes have no member for them. Without the file an opted-in Region has no recommendations. UpdateEnrollmentStatus and GetEnrollmentStatus keep one stored enrollment status per Region (Inactive until the first opt-in). The pages read for this change do not say whether AWS keeps enrollment per Region or per account, so the per-Region scope is the simulator's choice and is not verified. status Active or Inactive takes effect at once: Pending and Failed are never reported, no service-linked role is created, and the up-to-24-hour analysis delay of AWS does not exist. A request that names Pending or Failed answers InvalidParameterValueException, as the API reference says they cannot be used. A request that repeats the current status succeeds and leaves lastUpdatedTimestamp unchanged (not verified against AWS). includeMemberAccounts true is refused with InvalidParameterValueException: with Inactive because the user guide says it is an error, and with Active because the simulator enrolls no organization member accounts. memberAccountsEnrolled is always false and statusReason and numberOfMemberAccountsOptedIn are never returned. GetEC2InstanceRecommendations answers OptInRequiredException (HTTP 403, as the API reference states) unless the Region is Active, so opting out withdraws the recommendations and opting in again serves the file's recommendations at once. It returns the file's entries whose instance ARN is in the request's Region. utilizationMetrics and projectedUtilizationMetrics hold one Maximum statistic per metric, the highest of the file's samples, as the API reference says the API returns only the Maximum statistic. accountId and recommendationSources (the instance itself, type Ec2Instance) are derived from the instance ARN. lastRefreshTimestamp, savingsOpportunity, savingsOpportunityAfterDiscounts, effectiveRecommendationPreferences, tags, externalMetricStatus, GPU information and idle are never returned, and the errors list is always empty: an instanceArns entry without a recommendation is left out, because the error codes of AWS are not documented. filters are combined with AND and the values of one filter with OR (the AWS combination rule is not documented). Finding takes Underprovisioned, Overprovisioned, Optimized or NotOptimized (which no instance has), RecommendationSourceType takes Ec2Instance or AutoScalingGroup (which no instance has), FindingReasonCodes and InferredWorkloadTypes take the values of the pinned model; any other value, a filter without a name or without values, more than one accountIds entry (the API reference allows one) or an account other than the simulator account answers InvalidParameterValueException. The tag:key and tag-key filters of the API reference cannot be sent because the pinned model's filter name enumeration does not hold them. recommendationPreferences.cpuVendorArchitectures is refused with InvalidParameterValueException because the simulator cannot recompute recommendations for another architecture. maxResults is 0 to 1,000 as modeled; 0 or no value means 100, the simulator's choice of default page size. A nextToken is bound to the operation, Region, filters and the loaded file. IAM actions are compute-optimizer:GetEnrollmentStatus, compute-optimizer:UpdateEnrollmentStatus and compute-optimizer:GetEC2InstanceRecommendations on resource *, as the service authorization reference lists them without resource types or dependent actions; the condition key compute-optimizer:ResourceType is not evaluated. Authorization precedes the enrollment check, so a denied caller cannot learn whether the Region is opted in. The file holds at most 200 instance recommendations, 3 options per instance (the user guide's instance details page lists up to three), 2,232 samples per metric and 1 MiB (local limits). Every other operation of the official model (Auto Scaling group, EBS, Lambda, ECS, license, RDS and idle recommendations, projected metrics, summaries, recommendation preferences, exports and organization enrollment statuses) answers HTTP 501 UnknownOperationException.",
+   "name": "AWS Compute Optimizer"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/compute-optimizer/2019-11-01/service-2.json",
+  "sha256": "a2f5a392671ce0bdd0003a93c5a7e3c2138b3fbf3faf0f34c92c895d6098e1af",
+  "license": "Apache-2.0"
+ }
+}

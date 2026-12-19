@@ -596,11 +596,6 @@ func (q *request) sgwShareSettings() (map[string]any, string, error) {
 	return settings, bucket, nil
 }
 
-func anyList(value any) []any {
-	items, _ := value.([]any)
-	return items
-}
-
 func sgwShareBucket(r row) string {
 	match := sgwBucketARN.FindStringSubmatch(dataText(r.Document["LocationARN"]))
 	if match == nil {

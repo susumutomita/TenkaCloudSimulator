@@ -55,7 +55,7 @@ def main():
             sdk = team.client('ram')
             invitation = sdk.get_resource_share_invitations(resourceShareArns=[arn])['resourceShareInvitations'][0]
             assert invitation['status'] == 'PENDING'
-            with sync_playwright() as pw, pw.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
+            with sync_playwright() as pw, pw.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1', executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
                 ctx = browser.new_context(service_workers='block', viewport={'width': 1440, 'height': 960})
                 assert ctx.request.post(team.endpoint + '/_simulator/login', form={'token': team.token}, max_redirects=0).status == 303
                 page = ctx.new_page()
