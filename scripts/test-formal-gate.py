@@ -3040,6 +3040,7 @@ class FormalGateTests(unittest.TestCase):
             'CodeGuruProfilerAggregates',
             'DocDBClusterLifecycle',
             'CleanRoomsProtectedQuery',
+            'NeptuneGraphLifecycle',
         })
 
         for model in registry['models']:
