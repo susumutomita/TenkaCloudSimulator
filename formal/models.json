@@ -51763,7 +51763,7 @@
         "ProtectionSurvivesDelete",
         "EventsNeedIncident"
       ],
-      "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise.",
+      "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, the panel unit test and the by-hand SDK, browser and Scalar script test/e2e/ssm_incidents_workflow.py exercise.",
       "source_scope": [
         "internal/aws/catalog/ssm_incidents.go",
         "internal/aws/catalog/ssm_incidents_test.go",
@@ -51780,7 +51780,10 @@
         "tools/console/test/incident-manager.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/openapi.go",
+        "test/e2e/ssm_incidents_workflow.py",
+        "test/e2e/ssm_incidents_console.cjs"
       ],
       "mutants": [
         {
@@ -52037,7 +52040,7 @@
       "id": "ACMCertificates",
       "model": "formal/ACMCertificates.tla",
       "config": "formal/ACMCertificates.cfg",
-      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome.",
+      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome. Renew and revoke, each with three authorization decisions and a storage outcome, with at most two renewals.",
       "properties": [
         "TypeOK",
         "KeyIffIssued",
@@ -52047,9 +52050,13 @@
         "GetOnlyIssued",
         "ExportOnlyPrivate",
         "DeleteRemovesKey",
-        "RefusalFrame"
+        "RefusalFrame",
+        "RenewOnlyExported",
+        "RevokeOnlyExported",
+        "NoRenewAfterRevoke",
+        "ExportNeverRevoked"
       ],
-      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
+      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acm_certificates.go",
         "internal/aws/catalog/acm_certificates_test.go",
@@ -52247,6 +52254,61 @@
             }
           ],
           "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "RenewWithoutExport",
+          "edits": [
+            {
+              "old": "CanRenew == cert=\"private\" /\\ exported /\\ ~revoked",
+              "new": "CanRenew == cert=\"private\" /\\ ~revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RenewOnlyExported"
+        },
+        {
+          "id": "RevokeWithoutExport",
+          "edits": [
+            {
+              "old": "CanRevoke == cert=\"private\" /\\ exported /\\ ~revoked",
+              "new": "CanRevoke == cert=\"private\" /\\ ~revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokeOnlyExported"
+        },
+        {
+          "id": "RenewFromInactiveAuthority",
+          "edits": [
+            {
+              "old": "/\\ auth=\"active\" /\\ gen<MaxRenewals",
+              "new": "/\\ gen<MaxRenewals",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateNeedsActiveAuthority"
+        },
+        {
+          "id": "RenewRevokedCertificate",
+          "edits": [
+            {
+              "old": "/\\ exported /\\ ~revoked /\\ auth=\"active\"",
+              "new": "/\\ exported /\\ auth=\"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRenewAfterRevoke"
+        },
+        {
+          "id": "ExportRevokedCertificate",
+          "edits": [
+            {
+              "old": "CanExport(p) == cert=\"private\" /\\ p /\\ ~revoked",
+              "new": "CanExport(p) == cert=\"private\" /\\ p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportNeverRevoked"
         }
       ]
     },
@@ -64755,6 +64817,182 @@
             }
           ],
           "expect_invariant": "AuthorizedChange"
+        }
+      ]
+    },
+    {
+      "id": "IdentityCenterAssignments",
+      "model": "formal/IdentityCenterAssignments.tla",
+      "config": "formal/IdentityCenterAssignments.cfg",
+      "bounds": "One instance with one permission set, two principals in the one account, a clock of six instants, a two-instant request interval, one outstanding creation, and an allowed or denied caller for every create, delete and permission set deletion.",
+      "properties": [
+        "TypeOK",
+        "RefusedWriteFrame",
+        "OutstandingBound",
+        "HiddenUntilCreated",
+        "DeleteAfterCreate",
+        "ListedUntilDeleted",
+        "NoAssignmentWithoutSet"
+      ],
+      "limits": "The finite model checks that a refused request changes nothing, the outstanding-creation limit, that an assignment is listed only after its creation interval and until its deletion interval ends, that deletion follows creation, and that a permission set is deleted only without assignments. It abstracts the HTTP wire, the three authorized ARNs, SQLite, request status records and their retention, pagination, Regions, restart and the console, which are exercised by Go tests and the boto3 script. It is a bounded model, not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/identitycenter_assignments.go",
+        "internal/aws/catalog/identitycenter_assignments_test.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/services_security2_test.go",
+        "internal/aws/catalog/models/sso-admin.json",
+        "test/e2e/catalog_fixtures/sso-admin.json",
+        "test/e2e/identitycenter_assignments.py",
+        "formal/IdentityCenterAssignments.tla",
+        "formal/IdentityCenterAssignments.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "UnboundedClock",
+          "edits": [
+            {
+              "old": "/\\ now < MaxTime /\\ now'=now+1",
+              "new": "/\\ now'=now+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ free /\\ room",
+              "new": "ok == TRUE /\\ set=\"present\" /\\ free /\\ room",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CreateOverExistingAssignment",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ free /\\ room",
+              "new": "ok == allowed /\\ set=\"present\" /\\ TRUE /\\ room",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CreateInDeletedPermissionSet",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ free /\\ room",
+              "new": "ok == allowed /\\ TRUE /\\ free /\\ room",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DeleteIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ Live(rows[p], now) /\\ created",
+              "new": "ok == TRUE /\\ set=\"present\" /\\ Live(rows[p], now) /\\ created",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DeleteTwice",
+          "edits": [
+            {
+              "old": "/\\ created /\\ rows[p].removed=None",
+              "new": "/\\ created /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DeletePermissionSetIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ unused",
+              "new": "ok == TRUE /\\ set=\"present\" /\\ unused",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DropOutstandingLimit",
+          "edits": [
+            {
+              "old": "room == Cardinality(Pending(now)) < Outstanding",
+              "new": "room == TRUE",
+              "count": 1
+            },
+            {
+              "old": "~Live(rows[p], now) /\\ Cardinality(Pending(now)) < Outstanding)",
+              "new": "~Live(rows[p], now) /\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutstandingBound"
+        },
+        {
+          "id": "ListBeforeCreationSucceeds",
+          "edits": [
+            {
+              "old": "active |-> now+Step",
+              "new": "active |-> now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HiddenUntilCreated"
+        },
+        {
+          "id": "DeleteWhileCreating",
+          "edits": [
+            {
+              "old": "created == rows[p].active <= now",
+              "new": "created == TRUE",
+              "count": 1
+            },
+            {
+              "old": "Live(rows[p], now) /\\ rows[p].active <= now /\\ rows[p].removed=None)",
+              "new": "Live(rows[p], now) /\\ TRUE /\\ rows[p].removed=None)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteAfterCreate"
+        },
+        {
+          "id": "UnlistBeforeDeletionSucceeds",
+          "edits": [
+            {
+              "old": "![p].removed=now+Step",
+              "new": "![p].removed=now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ListedUntilDeleted"
+        },
+        {
+          "id": "DeletePermissionSetWithAssignments",
+          "edits": [
+            {
+              "old": "unused == \\A p \\in Principals : ~Live(rows[p], now)",
+              "new": "unused == TRUE",
+              "count": 1
+            },
+            {
+              "old": "set=\"present\" /\\ \\A p \\in Principals : ~Live(rows[p], now))",
+              "new": "set=\"present\" /\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoAssignmentWithoutSet"
         }
       ]
     },

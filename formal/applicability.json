@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "055e12c890f49cb04c2f7d9b9f302cb110a50cc6",
+  "base_sha": "c675d6f82d3f333952bf9500a2b565236a542f79",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "6b49ab4c403f9a93446e62f6ddd5f12a728ed6f6aa7d07b8d9e57b31f860607d",
+      "sha256": "3833896a2dd34acf35fe1ac52dbcb7c4dd16acdfbd50c402609b8701b7e3c625",
       "disposition": "formal-infrastructure",
       "reason": "#145: Appends tools/console/test/thinclient-environments.test.mjs to the existing step \"Check native catalog service panels\"; no step is added and nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "efbb37374ab4e3136dd8343578f8f469db7749fb50e250529c62ae05e19007ba",
+      "sha256": "6ac3641c1ca66f36c5275a990f5df5c70658a2a886a336e9b353b329100c462a",
       "disposition": "documentation",
       "reason": "#145: One bullet for the WorkSpaces Thin Client environments contract.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "ec9d91fc5caa6a0ac1f0bb3d2f1d39a2c213b0199bd0d24e62e66f8f4b9f79fa",
+      "sha256": "ec360a8eb807e605f21a84f7ad2b74d7542a78ecc8d59865992f762333150d44",
       "disposition": "documentation",
       "reason": "#145: Regenerated service table with the new WorkSpaces Thin Client bounds. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "aea56ec88d37662aa01b574707e359006886fc43b22f1640f4ecd48831629c38",
+      "sha256": "3233ab946a11991f8766f4a83c869ddb2e10c1868bfdc26bb83a81f4efcae6da",
       "disposition": "documentation",
       "reason": "#145: One Japanese paragraph for the WorkSpaces Thin Client environments contract.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e10c7078d410544689333b46b550827203766b0667c85526d50872899bb82611",
+      "sha256": "02a1eb6f13bcd68e0a33ed2531395b508e7b3c6e4410fbee148e90b5fcb74fb8",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "0101e4d477ebaf66229377b6fd32cb2a86fe586cd72e2c3f54254100ba43d8f5",
+      "sha256": "c35bb3c5b23a415c90d8e0401f28320ea805bed078261f2ae30177799d303f40",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": [
@@ -101,9 +101,13 @@
             "GetOnlyIssued",
             "ExportOnlyPrivate",
             "DeleteRemovesKey",
-            "RefusalFrame"
+            "RefusalFrame",
+            "RenewOnlyExported",
+            "RevokeOnlyExported",
+            "NoRenewAfterRevoke",
+            "ExportNeverRevoked"
           ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         },
         {
           "id": "ARCSafetyRules",
@@ -1590,7 +1594,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "85c3cee9a6f313f350631fb49e6dadea3c8c2d72b8d0f998c40d39949a84cd8e",
+      "sha256": "e3469a659c51bee5d924243cda1049d45d9febe57295a3c1547e6fbac724e5ce",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": [
@@ -1605,9 +1609,13 @@
             "GetOnlyIssued",
             "ExportOnlyPrivate",
             "DeleteRemovesKey",
-            "RefusalFrame"
+            "RefusalFrame",
+            "RenewOnlyExported",
+            "RevokeOnlyExported",
+            "NoRenewAfterRevoke",
+            "ExportNeverRevoked"
           ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         },
         {
           "id": "ARCSafetyRules",
@@ -2705,7 +2713,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4add0031dce8a5fd641e4f5214f50ac54a0ec7c18534a89796938cd4eca004f0",
+      "sha256": "5c766dc27856dd803b62f9e0c4bfc741d2d59f3198bcde41bb48a230d25e2435",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -2720,9 +2728,13 @@
             "GetOnlyIssued",
             "ExportOnlyPrivate",
             "DeleteRemovesKey",
-            "RefusalFrame"
+            "RefusalFrame",
+            "RenewOnlyExported",
+            "RevokeOnlyExported",
+            "NoRenewAfterRevoke",
+            "ExportNeverRevoked"
           ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         },
         {
           "id": "ALBConsoleWorkflow",
@@ -3769,7 +3781,7 @@
             "ProtectionSurvivesDelete",
             "EventsNeedIncident"
           ],
-          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, the panel unit test and the by-hand SDK, browser and Scalar script test/e2e/ssm_incidents_workflow.py exercise."
         },
         {
           "id": "KMSAliasesViewEpoch",
@@ -4443,14 +4455,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d47790c9ac3996f6f7e2e584e676e4ced94199c8346a40c8328e871981f94cf7",
+      "sha256": "7cec1cbc82e389313505577b187edb5ebe886bc03bc58fb852b3bf6ba9db4dce",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "a0ffa3adb62f4197595acabacd72682c7e896b79ef4673571c8552cdc9628dbc",
+      "sha256": "9e795659e951e47d9fba529c9bb7bc67d30e15a491259362fd26d2bfd4596ce2",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
@@ -4497,7 +4509,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "3e1611708e5e0d4d3501f236a7cfdeac907eb0ac4e65c48db8539e6b7382ba5e",
+      "sha256": "21dda82f256b2bcd26bd07e7b17b32b7ab81bd501ec7f900b9c7eb3ef9f940a3",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -4512,9 +4524,13 @@
             "GetOnlyIssued",
             "ExportOnlyPrivate",
             "DeleteRemovesKey",
-            "RefusalFrame"
+            "RefusalFrame",
+            "RenewOnlyExported",
+            "RevokeOnlyExported",
+            "NoRenewAfterRevoke",
+            "ExportNeverRevoked"
           ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         },
         {
           "id": "AWSLicenseManagerAssociations",
@@ -5047,7 +5063,7 @@
             "ProtectionSurvivesDelete",
             "EventsNeedIncident"
           ],
-          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, the panel unit test and the by-hand SDK, browser and Scalar script test/e2e/ssm_incidents_workflow.py exercise."
         },
         {
           "id": "KinesisStreamRecords",
@@ -5492,7 +5508,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "38ff4e61232c931a7f76a7c69e098fc7ab617b5e1f4f12515793b4825f2081e8",
+      "sha256": "ca7b764c0fa36573ddf761d87a9fbac88be286758297ca1a6b94a092d3025d8d",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -5507,9 +5523,13 @@
             "GetOnlyIssued",
             "ExportOnlyPrivate",
             "DeleteRemovesKey",
-            "RefusalFrame"
+            "RefusalFrame",
+            "RenewOnlyExported",
+            "RevokeOnlyExported",
+            "NoRenewAfterRevoke",
+            "ExportNeverRevoked"
           ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         },
         {
           "id": "AWSLicenseManagerAssociations",
@@ -6042,7 +6062,7 @@
             "ProtectionSurvivesDelete",
             "EventsNeedIncident"
           ],
-          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, the panel unit test and the by-hand SDK, browser and Scalar script test/e2e/ssm_incidents_workflow.py exercise."
         },
         {
           "id": "KinesisStreamRecords",
@@ -6487,7 +6507,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "49653d0725558819c79eb1589f291a67ca752f1122ec74b24069ec642ce32816",
+      "sha256": "8fb7da4cc3a89e891d93cc490fbb8dd70b22b5d547d1b18bce56e745664e2b2c",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -6502,9 +6522,13 @@
             "GetOnlyIssued",
             "ExportOnlyPrivate",
             "DeleteRemovesKey",
-            "RefusalFrame"
+            "RefusalFrame",
+            "RenewOnlyExported",
+            "RevokeOnlyExported",
+            "NoRenewAfterRevoke",
+            "ExportNeverRevoked"
           ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         },
         {
           "id": "AWSLicenseManagerAssociations",
@@ -7084,7 +7108,7 @@
             "ProtectionSurvivesDelete",
             "EventsNeedIncident"
           ],
-          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, the panel unit test and the by-hand SDK, browser and Scalar script test/e2e/ssm_incidents_workflow.py exercise."
         },
         {
           "id": "KinesisStreamRecords",
