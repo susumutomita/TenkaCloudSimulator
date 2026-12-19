@@ -1,0 +1,10 @@
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs
+index 054830e32c9dde4d72393ee627c506a03ad3184e..85bca3f8680acf17bbc95db2998c8ac84aebe643 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs
+@@ -602 +602,4 @@
+-pub const HOST_WAIT_CEILING: Duration = Duration::from_secs(30);
++/// With the optional interpreted guest toolchain, nested programs spend
++/// substantial time on the host. Bound that work independently of the
++/// function timeout. Keep the shorter cap on real sleeps unchanged.
++pub const HOST_WAIT_CEILING: Duration = Duration::from_secs(120);

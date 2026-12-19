@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "274a437114de73fb4debb392e27a7370270be591",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "e0d881864257a7897f0c4475ab9f231de31fc2627a5530a80a25a6a1092f5b84",
+      "sha256": "020926b467b42019963ff4066aa5c2239d66d20cb8f569a7282b6cb36c0cc0df",
       "disposition": "formal-infrastructure",
       "reason": "Adds the Cloud WAN console unit test to the existing native catalog panel step; no state transition.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "11474f3715f7da7dc1190ace403cb4c64c693b9384ab567b0cfd4b2d232d64a4",
+      "sha256": "c15e71fb0614bbca5e58c5079292c327bda2a61f4d2d09ae4ceef0f5d1121c21",
       "disposition": "documentation",
       "reason": "One documentation line for Cloud WAN; no state transition.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "16c69ebf3cacb3dd63203f15c1fd96e6a947ab2060a789dc8a6cf8718453299a",
+      "sha256": "6222f5d6edf4d1673d7e172c33a0f6a74749ac81caf4e52b59aab70c4d1e00d3",
       "disposition": "documentation",
       "reason": "Regenerated service table text from the Network Manager bounds; no state transition.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "04cac2732d26a76a064309a36995dc10904121a69b30285b31c3107f47a9f9c9",
+      "sha256": "c671d2cfab3a2061b92866e39be2a854621ab133901f717d13e13f42ae7f7e04",
       "disposition": "documentation",
       "reason": "One design paragraph for Cloud WAN; no state transition.",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "eae2b38989706d5edec61d39053d4a2e37a3a636c46291a5845a957ff751b0d1",
+      "sha256": "5db1b4fbf2300a43a7a03eb553dd4b2624bfff44d691719fce18b16e2a397261",
       "disposition": "formal-infrastructure",
       "reason": "Registers the Cloud WAN model, its properties, limits, source scope and mutants.",
       "models": []
@@ -156,7 +156,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "57414c480b0be49b7e048fa5ff897a3a0d4b0301cc41d9444400a10e3183a367",
+      "sha256": "14be72f7473f26a8af492c9f715ad87eae7bf56ab189369651c3f69ec0e77460",
       "disposition": "modeled",
       "reason": "Creates the Cloud WAN tables at start-up; no change to existing transitions.",
       "models": [
@@ -1293,7 +1293,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "60947a5f59121ba6762daa652364088bfe78850247ca79922e17e29eb78e13ed",
+      "sha256": "f064d4db05de69805c5e000dd1ef92cde446c1c7a2d1a5f6f1d99b80b8c0c16f",
       "disposition": "modeled",
       "reason": "Adds networkmanager to the models whose modeled error members are written; no state transition.",
       "models": [
@@ -1371,7 +1371,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "c0d52b8ed330aae4de40440a71e67ac9794c7b79d2b092e9943ec031c411f204",
+      "sha256": "ee8254dfd038d22c97c3238f4de86c92ba33d97b1d0a34dd936469b1bacc22d3",
       "disposition": "modeled",
       "reason": "Binds the 19 Cloud WAN operations of networkmanager.",
       "models": [
@@ -2277,7 +2277,7 @@
     },
     {
       "path": "internal/aws/catalog/services_network.go",
-      "sha256": "6c8c0f988afb488b49c0d5e480dbbc0924267a8e9dd5fe2417d06909206ead2f",
+      "sha256": "90c670293022577cd9517ce3664030e7e7b06c4178c4a82efd8f13b0e2fa655e",
       "disposition": "modeled",
       "reason": "Routes the Cloud WAN operations and tags to native handlers and refuses deleting a global network with a core network.",
       "models": [
@@ -2359,7 +2359,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "0541d2a93895a2ec40bc7660036173a3fff1a0f9abb75c93b6e05a1b2f84e31e",
+      "sha256": "49a20ce13afb67aea50ca508ffdc57502f7e664c8d350eae54150eda123e95ed",
       "disposition": "modeled",
       "reason": "Regenerated API reference index; no state transition.",
       "models": [
@@ -2642,7 +2642,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "558a625de7707b22380a3e7dcd556703a89205039adf408983bc54b2203895eb",
+      "sha256": "e57f5bf2061767a74d1805778feef143dd29bf20a43ef3a4c95f40df61e7826b",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle including the Cloud WAN panel.",
       "models": [
@@ -4108,14 +4108,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "84e455e2728e7012c69eb63a65c0364839fec0062cedd41d1c518d9593f22f06",
+      "sha256": "43327240899bccd839cd8eb2647d6721f52edcc600871fb57b750d0a631d31b5",
       "disposition": "formal-infrastructure",
       "reason": "Registers the Cloud WAN model in the base models, invariants, mutants and source scopes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "7135cd01b6689708514d839beba3e26ad8ed69aa28bc513ca0e8108f8ad3f129",
+      "sha256": "b262de1a491e75f7bd8e8554127dff72c96923340f947cb92351a6eddd35f9ec",
       "disposition": "formal-infrastructure",
       "reason": "Adds the Cloud WAN model id to the expected registry set.",
       "models": []
@@ -4166,7 +4166,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "4c4461f82aa2fa79ed53e60e377adb5afdd639594aef37c0ff872b3ff3e214ed",
+      "sha256": "24fa0f18c94613e95c434d7633a1cbc8f680a12aab4405a266fd6d755cdfd98d",
       "disposition": "modeled",
       "reason": "Digests of the rebuilt console bundle.",
       "models": [
@@ -4903,7 +4903,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "be9115665acd438c039b1be60664da389eec96e9ad8a0b4cb677bda23bed5e02",
+      "sha256": "ab2fa184b73c03171e36166dd90633447eb7a36e5a9ae419302f3a6c80ad2548",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt console bundle.",
       "models": [
@@ -5640,7 +5640,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3bff1876d48d8d986aabdb37a3005f4154a1ffaf69515972a7b4d09d7eb45031",
+      "sha256": "402b9cca58aa6f63442f14decddae072b1882d0465859a361322da0dabe5e228",
       "disposition": "modeled",
       "reason": "Registers the Cloud WAN panel for the networkmanager catalog service.",
       "models": [

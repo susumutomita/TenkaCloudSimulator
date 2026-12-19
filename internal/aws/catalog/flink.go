@@ -15,7 +15,8 @@ import (
 // Amazon Managed Service for Apache Flink (kinesisanalyticsv2): applications,
 // their versions and tags. Each application is a stored control-plane record.
 // The simulator embeds no Flink engine, so an application is always READY and
-// no job, snapshot or application state exists. StartApplication,
+// no job, snapshot or application state exists. An in-place runtime upgrade of
+// a READY application is a stored change, as AWS documents it. StartApplication,
 // StopApplication, the snapshot operations, RollbackApplication and the
 // operation history are not bound. docs/aws-managed-flink.md lists every rule,
 // where it comes from and which rules could not be checked.
@@ -30,6 +31,27 @@ CREATE TABLE IF NOT EXISTS aws_flink_versions(
  arn TEXT NOT NULL REFERENCES aws_flink_applications(arn) ON DELETE CASCADE,
  version INTEGER NOT NULL CHECK(version>=1), role TEXT NOT NULL, created_ms INTEGER NOT NULL,
  PRIMARY KEY(arn,version));`
+
+// flinkPrepare creates the tables and adds the per-version runtime column to a
+// database of the previous release. A version row without a runtime was
+// written before runtime upgrades existed, when an application's runtime
+// never changed, so it has the runtime of its application. Start-up writes no
+// row.
+func flinkPrepare(db *sql.DB) error {
+	if _, err := db.Exec(flinkSchema); err != nil {
+		return err
+	}
+	var present int
+	if err := db.QueryRow("SELECT count(*) FROM pragma_table_info('aws_flink_versions') WHERE name='runtime'").Scan(&present); err != nil {
+		return err
+	}
+	if present == 0 {
+		if _, err := db.Exec("ALTER TABLE aws_flink_versions ADD COLUMN runtime TEXT"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 const (
 	// The documented maximum of user-defined tags per application.
@@ -109,6 +131,32 @@ var flinkClosedRuntimes = map[string]string{
 	"FLINK-1_11": "AWS stopped creating applications for Apache Flink 1.6, 1.8 and 1.11 on 2024-11-05",
 }
 
+// flinkUpgrade applies the documented in-place version upgrade rules to a
+// READY application, the only state the simulator has. The page "Upgrade your
+// application to a new Apache Flink version" says "You can update the runtime
+// of your applications in READY state to any Flink version" and that no check
+// runs until the application starts; "Use in-place version upgrades for Apache
+// Flink" says the feature cannot be used with Managed Service for Apache Flink
+// Studio. A runtime AWS no longer accepts for new applications is refused as
+// a target too. UpdateApplication models no UnsupportedOperationException, so
+// the refusal is InvalidArgumentException, the model's error for an input
+// value that is not valid; which exception AWS returns is not documented.
+func flinkUpgrade(from, to string) error {
+	if to == from {
+		return nil
+	}
+	if !strings.HasPrefix(from, "FLINK-") {
+		return flinkInvalid("RuntimeEnvironmentUpdate is not supported for an application on %s: in-place version upgrades are only for Apache Flink applications, not Studio or SQL applications.", from)
+	}
+	if !strings.HasPrefix(to, "FLINK-") {
+		return flinkInvalid("RuntimeEnvironmentUpdate %s is not supported: an Apache Flink application can be upgraded only to another Apache Flink runtime.", to)
+	}
+	if reason := flinkClosedRuntimes[to]; reason != "" {
+		return flinkInvalid("RuntimeEnvironmentUpdate %s is not supported: %s.", to, reason)
+	}
+	return nil
+}
+
 func flinkCheckUpdate(input map[string]any) error {
 	for _, member := range []string{"ApplicationConfigurationUpdate", "RunConfigurationUpdate", "CloudWatchLoggingOptionUpdates"} {
 		if _, ok := input[member]; ok {
@@ -161,9 +209,10 @@ func (q *request) flinkLoad(db flinkQuerier, arn string) (flinkApp, error) {
 	var tags string
 	var role sql.NullString
 	var versioned sql.NullInt64
-	err := db.QueryRowContext(q.ctx, `SELECT a.arn,a.name,a.description,a.runtime,a.mode,a.version,a.created_ms,a.tags,a.seq,v.role,v.created_ms
+	var versionRuntime sql.NullString
+	err := db.QueryRowContext(q.ctx, `SELECT a.arn,a.name,a.description,a.runtime,a.mode,a.version,a.created_ms,a.tags,a.seq,v.role,v.created_ms,v.runtime
 		FROM aws_flink_applications a LEFT JOIN aws_flink_versions v ON v.arn=a.arn AND v.version=a.version WHERE a.arn=? AND a.region=?`, arn, q.region).
-		Scan(&a.ARN, &a.Name, &a.Description, &a.Runtime, &a.Mode, &a.Version, &a.CreatedMS, &tags, &a.Seq, &role, &versioned)
+		Scan(&a.ARN, &a.Name, &a.Description, &a.Runtime, &a.Mode, &a.Version, &a.CreatedMS, &tags, &a.Seq, &role, &versioned, &versionRuntime)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, flinkNotFound("Application %s was not found.", arn)
 	}
@@ -174,6 +223,9 @@ func (q *request) flinkLoad(db flinkQuerier, arn string) (flinkApp, error) {
 		return a, errors.New("stored Flink application has no current version")
 	}
 	a.Role, a.VersionedMS = role.String, versioned.Int64
+	if versionRuntime.Valid && versionRuntime.String != a.Runtime {
+		return a, errors.New("stored Flink application disagrees with the runtime of its current version")
+	}
 	if err := json.Unmarshal([]byte(tags), &a.Tags); err != nil || a.Tags == nil {
 		return a, errors.New("stored Flink application has invalid tags")
 	}
@@ -196,8 +248,8 @@ func (q *request) flinkProject(shape string, value map[string]any) (map[string]a
 // flinkDetail is the ApplicationDetail of one version of an application. The
 // application is always READY. LastUpdateTimestamp is the creation time of the
 // version, because only the creation of a version updates an application.
-func flinkDetail(a flinkApp, version int64, role string, versionedMS int64) map[string]any {
-	detail := map[string]any{"ApplicationARN": a.ARN, "ApplicationName": a.Name, "RuntimeEnvironment": a.Runtime,
+func flinkDetail(a flinkApp, version int64, role, runtime string, versionedMS int64) map[string]any {
+	detail := map[string]any{"ApplicationARN": a.ARN, "ApplicationName": a.Name, "RuntimeEnvironment": runtime,
 		"ServiceExecutionRole": role, "ApplicationStatus": "READY", "ApplicationVersionId": version,
 		"CreateTimestamp": flinkMS(a.CreatedMS), "LastUpdateTimestamp": flinkMS(versionedMS), "ApplicationVersionCreateTimestamp": flinkMS(versionedMS)}
 	if a.Description.Valid {
@@ -213,7 +265,7 @@ func flinkDetail(a flinkApp, version int64, role string, versionedMS int64) map[
 }
 
 func (q *request) flinkResponse(a flinkApp) (map[string]any, error) {
-	return q.flinkProject(q.official.Output, map[string]any{"ApplicationDetail": flinkDetail(a, a.Version, a.Role, a.VersionedMS)})
+	return q.flinkProject(q.official.Output, map[string]any{"ApplicationDetail": flinkDetail(a, a.Version, a.Role, a.Runtime, a.VersionedMS)})
 }
 
 // flinkPage validates Limit and the pagination token of a list. The token binds
@@ -320,7 +372,7 @@ func (q *request) flinkCreate() (map[string]any, error) {
 			arn, q.region, name, a.Description, runtime, a.Mode, created, jsonMarshalTags(tags), seq)); err != nil {
 			return err
 		}
-		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_flink_versions(arn,version,role,created_ms) VALUES(?,1,?,?)", arn, role, created)); err != nil {
+		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_flink_versions(arn,version,role,created_ms,runtime) VALUES(?,1,?,?,?)", arn, role, created, runtime)); err != nil {
 			return err
 		}
 		out, err = q.flinkResponse(a)
@@ -390,8 +442,12 @@ func (q *request) flinkUpdate(arn string) (map[string]any, error) {
 		if a.Version != current {
 			return flinkConcurrent("CurrentApplicationVersionId %d is not the current version %d of the application.", current, a.Version)
 		}
-		if runtime, ok := q.input["RuntimeEnvironmentUpdate"].(string); ok && runtime != a.Runtime {
-			return flinkInvalid("RuntimeEnvironmentUpdate %s is not supported: the simulator keeps the runtime %s (the documented upgrade paths are not modeled).", runtime, a.Runtime)
+		runtime := a.Runtime
+		if update, ok := q.input["RuntimeEnvironmentUpdate"].(string); ok {
+			if err := flinkUpgrade(a.Runtime, update); err != nil {
+				return err
+			}
+			runtime = update
 		}
 		if a.Version >= flinkMaxVersions {
 			return &fault{kind: "limit", code: "LimitExceededException", message: fmt.Sprintf("The simulator keeps at most %d versions per application.", flinkMaxVersions)}
@@ -399,12 +455,19 @@ func (q *request) flinkUpdate(arn string) (map[string]any, error) {
 		if hasRole {
 			a.Role = role
 		}
-		a.Version++
-		a.VersionedMS = q.now().UnixMilli()
-		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_flink_versions(arn,version,role,created_ms) VALUES(?,?,?,?)", arn, a.Version, a.Role, a.VersionedMS)); err != nil {
+		// Versions stored by the previous release carry no runtime; they have
+		// the runtime the application had until now, so it is written into
+		// them before the runtime can change.
+		if _, err := tx.ExecContext(q.ctx, "UPDATE aws_flink_versions SET runtime=? WHERE arn=? AND runtime IS NULL", a.Runtime, arn); err != nil {
 			return err
 		}
-		if err := exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_flink_applications SET version=? WHERE arn=? AND version=?", a.Version, arn, a.Version-1)); err != nil {
+		a.Version++
+		a.Runtime = runtime
+		a.VersionedMS = q.now().UnixMilli()
+		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_flink_versions(arn,version,role,created_ms,runtime) VALUES(?,?,?,?,?)", arn, a.Version, a.Role, a.VersionedMS, a.Runtime)); err != nil {
+			return err
+		}
+		if err := exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_flink_applications SET version=?, runtime=? WHERE arn=? AND version=?", a.Version, a.Runtime, arn, a.Version-1)); err != nil {
 			return err
 		}
 		out, err = q.flinkResponse(a)
@@ -444,14 +507,20 @@ func (q *request) flinkDescribeVersion(arn string) (map[string]any, error) {
 	}
 	var role string
 	var versioned int64
-	err = q.e.store.db.QueryRowContext(q.ctx, "SELECT role,created_ms FROM aws_flink_versions WHERE arn=? AND version=?", arn, id).Scan(&role, &versioned)
+	var runtime sql.NullString
+	err = q.e.store.db.QueryRowContext(q.ctx, "SELECT role,created_ms,runtime FROM aws_flink_versions WHERE arn=? AND version=?", arn, id).Scan(&role, &versioned, &runtime)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, flinkNotFound("Version %d of application %s was not found.", id, a.Name)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return q.flinkProject(q.official.Output, map[string]any{"ApplicationVersionDetail": flinkDetail(a, id, role, versioned)})
+	// A version of the previous release has no stored runtime: the runtime
+	// never changed then, so it is the application's.
+	if !runtime.Valid {
+		runtime.String = a.Runtime
+	}
+	return q.flinkProject(q.official.Output, map[string]any{"ApplicationVersionDetail": flinkDetail(a, id, role, runtime.String, versioned)})
 }
 
 func (q *request) flinkVersions(arn string) (map[string]any, error) {
