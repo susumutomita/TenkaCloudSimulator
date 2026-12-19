@@ -123,3 +123,49 @@ func TestOrdinaryFixtureRemainsSingleUseAfterLogout(t *testing.T) {
 		t.Fatal("ordinary fixture offered a second login")
 	}
 }
+
+func TestDeferredSPMustBePinnedBeforeInteractiveSignIn(t *testing.T) {
+	var code string
+	f, bind, err := PrepareInteractive(origin, func(c string) error { code = c; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	pub := f.Public()
+	metadata := func() string { return serve(f, incoming(t, http.MethodGet, pub.MetadataURL, nil)).Body.String() }
+	before := metadata()
+	var md saml.EntityDescriptor
+	if xml.Unmarshal([]byte(before), &md) != nil || md.EntityID != pub.Issuer {
+		t.Fatal("metadata unavailable")
+	}
+	key, cert := temporarySP(t)
+	a, _ := url.Parse(acs)
+	l, _ := url.Parse(logoutACS)
+	sp := &saml.ServiceProvider{Key: key, Certificate: cert, EntityID: entity, AcsURL: *a, SloURL: *l, IDPMetadata: &md, SignatureMethod: dsig.RSASHA256SignatureMethod, AuthnNameIDFormat: saml.PersistentNameIDFormat}
+	_, target := signed(t, f, sp, "pending")
+	if serve(f, incoming(t, http.MethodGet, target.String(), nil)).Code != http.StatusForbidden || code != "" {
+		t.Fatal("unbound login allowed")
+	}
+	reg := ServiceProvider{EntityID: entity, ACS: acs, LogoutACS: logoutACS}
+	if bind(reg) == nil {
+		t.Fatal("missing signing certificate accepted")
+	}
+	reg.SigningCertificateDER = cert.Raw
+	if err = bind(reg); err != nil {
+		t.Fatal(err)
+	}
+	if bind(reg) == nil || metadata() != before {
+		t.Fatal("trust changed after registration")
+	}
+	req, target := signed(t, f, sp, "registered")
+	ticket := beginLogin(t, f, target)
+	out := serve(f, complete(t, f, ticket, code))
+	post := incoming(t, http.MethodPost, acs, url.Values{"SAMLResponse": {hidden(t, out.Body.String(), "SAMLResponse")}})
+	if err = post.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	post.URL = a
+	if _, err = sp.ParseResponse(post, []string{req.ID}); err != nil {
+		t.Fatal("response did not verify against initial metadata")
+	}
+}

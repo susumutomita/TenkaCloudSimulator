@@ -239,15 +239,22 @@ func ibCreateImage(q *request) (map[string]any, error) {
 
 // ibPipeline resolves a pipeline of this Region after an IAM decision.
 func (q *request) ibPipeline(arn string) (row, error) {
+	return q.ibLookup("imagePipeline", "image pipeline", arn)
+}
+
+// ibLookup returns the row of kind that arn names in this Region after
+// authorizing the caller on it. A missing row is authorized on the ARN as
+// given, so a denied caller learns nothing about what exists.
+func (q *request) ibLookup(kind, label, arn string) (row, error) {
 	found, err := findARN(q.e.store.db, "imagebuilder", arn)
-	if err == nil && (found.Region != q.region || found.Kind != "imagePipeline") {
+	if err == nil && (found.Region != q.region || found.Kind != kind) {
 		err = sql.ErrNoRows
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := q.authorize(arn); err != nil {
 			return row{}, err
 		}
-		return row{}, ibNotFound("image pipeline " + arn)
+		return row{}, ibNotFound(label + " " + arn)
 	}
 	if err != nil {
 		return row{}, err
@@ -263,9 +270,8 @@ func ibStartPipeline(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.Document["status"] == "DISABLED" {
-		return nil, ibRefuse("InvalidRequestException", "The image pipeline is disabled.")
-	}
+	// A manual start does not depend on whether the pipeline is enabled for
+	// automatic executions. The local simulator does not run a scheduler.
 	recipe := dataText(p.Document["imageRecipeArn"])
 	target, err := q.ibImageTarget(recipe)
 	if err != nil {
@@ -277,6 +283,118 @@ func ibStartPipeline(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	return q.ibEncode(map[string]any{"clientToken": q.input["clientToken"], "imageBuildVersionArn": arn})
+}
+
+// ---- updates ----
+
+// Update requests replace the configuration: an updatable member left out of
+// the request is removed, as in the Image Builder API, while the name, ARN,
+// creation time and tags stay.
+var (
+	ibPipelineUpdatable = []string{"description", "imageRecipeArn", "infrastructureConfigurationArn", "distributionConfigurationArn",
+		"imageTestsConfiguration", "enhancedImageMetadataEnabled", "status", "platform"}
+	ibInfrastructureUpdatable = []string{"description", "instanceTypes", "instanceProfileName", "securityGroupIds", "subnetId", "logging",
+		"keyPair", "terminateInstanceOnFailure", "snsTopicArn", "resourceTags", "instanceMetadataOptions", "placement"}
+)
+
+// ibUpdate stores the document that build derives from r, unless the client
+// token already answered an identical request, and answers with the ARN.
+// The row was read and authorized before; a concurrent change, deletion or
+// re-creation makes updateRow fail instead of overwriting the newer row.
+func (q *request) ibUpdate(r row, build func(tx *sql.Tx, doc map[string]any) error) (string, error) {
+	token, _ := q.input["clientToken"].(string)
+	sum := fingerprint(q.input, "clientToken")
+	var arn string
+	err := q.commit(func(tx *sql.Tx) error {
+		replay, err := q.ibReplay(tx, token, sum)
+		if err != nil || replay != "" {
+			arn = replay
+			return err
+		}
+		doc := ibClone(r.Document)
+		if err := build(tx, doc); err != nil {
+			return err
+		}
+		doc["dateUpdated"] = q.ibStamp()
+		r.Document = doc
+		if err := updateRow(tx, r); err != nil {
+			return err
+		}
+		if err := q.ibRecord(tx, token, sum, r.ARN); err != nil {
+			return err
+		}
+		arn = r.ARN
+		return nil
+	})
+	return arn, err
+}
+
+func ibUpdatePipeline(q *request) (map[string]any, error) {
+	p, err := q.ibPipeline(q.input["imagePipelineArn"].(string))
+	if err != nil {
+		return nil, err
+	}
+	recipe := q.input["imageRecipeArn"].(string)
+	infrastructure := q.input["infrastructureConfigurationArn"].(string)
+	distribution := dataText(q.input["distributionConfigurationArn"])
+	// Check referenced ARNs before resolving them or looking up a replay token.
+	for _, dependency := range []struct{ action, arn string }{
+		{"imagebuilder:GetImageRecipe", recipe},
+		{"imagebuilder:GetInfrastructureConfiguration", infrastructure},
+		{"imagebuilder:GetDistributionConfiguration", distribution},
+	} {
+		if dependency.arn != "" {
+			if err := q.authorizeAction(dependency.action, dependency.arn); err != nil {
+				return nil, err
+			}
+		}
+	}
+	arn, err := q.ibUpdate(p, func(tx *sql.Tx, doc map[string]any) error {
+		source, err := q.ibLoadSource(tx, recipe, infrastructure, distribution)
+		if err != nil {
+			return err
+		}
+		for _, member := range ibPipelineUpdatable {
+			delete(doc, member)
+		}
+		doc["imageRecipeArn"], doc["infrastructureConfigurationArn"], doc["status"] = source.recipe.ARN, source.infrastructure.ARN, "ENABLED"
+		if platform, ok := source.recipe.Document["platform"]; ok {
+			doc["platform"] = platform
+		}
+		if source.distribution != nil {
+			doc["distributionConfigurationArn"] = source.distribution.ARN
+		}
+		for _, member := range []string{"description", "imageTestsConfiguration", "enhancedImageMetadataEnabled", "status"} {
+			if v, ok := q.input[member]; ok {
+				doc[member] = stored(v)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return q.ibEncode(map[string]any{"clientToken": q.input["clientToken"], "imagePipelineArn": arn})
+}
+
+func ibUpdateInfrastructure(q *request) (map[string]any, error) {
+	r, err := q.ibLookup("infrastructureConfiguration", "infrastructure configuration", q.input["infrastructureConfigurationArn"].(string))
+	if err != nil {
+		return nil, err
+	}
+	arn, err := q.ibUpdate(r, func(_ *sql.Tx, doc map[string]any) error {
+		for _, member := range ibInfrastructureUpdatable {
+			delete(doc, member)
+			if v, ok := q.input[member]; ok {
+				doc[member] = stored(v)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return q.ibEncode(map[string]any{"clientToken": q.input["clientToken"], "infrastructureConfigurationArn": arn})
 }
 
 // ---- reading images ----
