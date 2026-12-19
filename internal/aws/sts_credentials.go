@@ -156,7 +156,11 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 // The returned cloned request omits the now-verified session token so legacy
 // service adapters cannot misinterpret it as an unverified real AWS credential.
 func (a *STSAuthority) Authenticate(r *http.Request) (*http.Request, SDKIdentity, error) {
-	signature, err := parseSDKSignature(r)
+	return a.AuthenticateRouted(r, nil)
+}
+
+func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes) (*http.Request, SDKIdentity, error) {
+	signature, err := parseRequestSignature(r, routes)
 	if err != nil {
 		return nil, SDKIdentity{}, err
 	}
@@ -186,7 +190,7 @@ func (a *STSAuthority) Authenticate(r *http.Request) (*http.Request, SDKIdentity
 		return nil, SDKIdentity{}, fmt.Errorf("operator credentials cannot carry a session token")
 	}
 	a.mu.Unlock()
-	if err := verifySDKSignature(r, signature, secret, now); err != nil {
+	if err := verifyRequestSignature(r, signature, secret, now, routes); err != nil {
 		return nil, SDKIdentity{}, err
 	}
 	if validate != nil {
@@ -195,6 +199,12 @@ func (a *STSAuthority) Authenticate(r *http.Request) (*http.Request, SDKIdentity
 		}
 	}
 	ctx := context.WithValue(r.Context(), stsAuthorityContextKey{}, a)
+	if routes.enabled(signature.service) {
+		if routes.external[signature.service] && signature.key != "TCSIMOPERATOR" {
+			return nil, SDKIdentity{}, fmt.Errorf("local roles cannot be delegated")
+		}
+		ctx = context.WithValue(ctx, routedSignatureKey{}, signature)
+	}
 	ctx = context.WithValue(ctx, sdkSessionKeyContextKey{}, signature.key)
 	ctx = context.WithValue(ctx, sdkIdentityContextKey{}, identity)
 	if snapshot != nil {

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
@@ -34,6 +35,7 @@ type browserSession struct {
 type Access struct {
 	next             http.Handler
 	sdk              *sdkAuthority
+	routes           *aws.ServiceRoutes
 	operator         [32]byte
 	cookie           string
 	remote           bool
@@ -48,11 +50,18 @@ type Access struct {
 }
 
 func NewAccess(next http.Handler, operatorToken string, allowRemote bool) (*Access, error) {
+	return NewAccessWithRoutes(next, operatorToken, allowRemote, nil)
+}
+
+func NewAccessWithRoutes(next http.Handler, operatorToken string, allowRemote bool, routes *aws.ServiceRoutes) (*Access, error) {
+	if routes != nil && allowRemote {
+		return nil, fmt.Errorf("AWS service routing requires local access")
+	}
 	if !regexp.MustCompile(`^[A-Za-z0-9_-]{32,256}$`).MatchString(operatorToken) {
 		return nil, fmt.Errorf("operator token must contain 32–256 URL-safe characters")
 	}
 	sum := sha256.Sum256([]byte(operatorToken))
-	return &Access{next: next, sdk: newSDKAuthority(operatorToken), operator: sum, cookie: "tcsim_" + hex.EncodeToString(sum[:6]), remote: allowRemote, sessions: map[[32]byte]accessSession{}, browsers: map[[32]byte]browserSession{}, handoffs: map[[32]byte]consoleHandoff{}, terminalHandoffs: map[[32]byte]terminalHandoff{}, terminalBrowsers: map[[32]byte]terminalHandoff{}, boundBrowsers: map[[32]byte]consoleHandoff{}, now: time.Now}, nil
+	return &Access{next: next, routes: routes, sdk: newSDKAuthority(operatorToken), operator: sum, cookie: "tcsim_" + hex.EncodeToString(sum[:6]), remote: allowRemote, sessions: map[[32]byte]accessSession{}, browsers: map[[32]byte]browserSession{}, handoffs: map[[32]byte]consoleHandoff{}, terminalHandoffs: map[[32]byte]terminalHandoff{}, terminalBrowsers: map[[32]byte]terminalHandoff{}, boundBrowsers: map[[32]byte]consoleHandoff{}, now: time.Now}, nil
 }
 func (a *Access) credential(token string) (accessSession, bool) {
 	sum := sha256.Sum256([]byte(token))
@@ -266,6 +275,9 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var ok bool
 	if request, identity, attempted := a.sdkAuthentication(w, r); attempted {
 		if identity == "" {
+			return
+		}
+		if a.routes.Forward(w, request) {
 			return
 		}
 		r, principal, ok = request, identity, true

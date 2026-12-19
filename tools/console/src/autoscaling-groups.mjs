@@ -1,8 +1,8 @@
 // Amazon EC2 Auto Scaling groups and scaling policies use native Query
 // operations that the generic catalog descriptors leave out, so the panel
 // speaks the wire protocol itself. The controller below owns every request:
-// each section keeps its own error, and an answer for a group that is no
-// longer selected is dropped.
+// each section keeps its own error, and an answer that arrives while another
+// group is selected than the one it was asked for is dropped.
 import {child, errorMessage, members, parseXML, text} from './beanstalk-environments.mjs';
 
 export const groupOperations = ['CreateAutoScalingGroup', 'DescribeAutoScalingGroups', 'SetDesiredCapacity', 'DescribePolicies', 'ExecutePolicy'];
@@ -101,7 +101,7 @@ export function createController(request, region, notify = () => {}) {
   const state = {groups: [], truncated: false, groupsLoading: false, groupsError: '',
     selected: null, policies: [], policiesTruncated: false, policiesLoading: false, policiesError: '',
     writing: false, writeError: '', notice: ''};
-  let groupsRequest = null, policiesRequest = null, closed = false, selection = 0;
+  let groupsRequest = null, policiesRequest = null, closed = false;
   const publish = () => { if (!closed) notify({...state}); };
 
   async function loadPolicies() {
@@ -150,27 +150,29 @@ export function createController(request, region, notify = () => {}) {
 
   function select(name) {
     if (name === state.selected) return Promise.resolve();
-    state.selected = name || null; selection += 1;
+    state.selected = name || null;
     // What a write reported belongs to the selection it was made for.
     state.writeError = ''; state.notice = '';
     return loadPolicies();
   }
 
-  // One write at a time. The write names the group it was started for; its
-  // outcome is reported in the write section only, and only while the
-  // selection it was started under is still the current one.
+  // One write at a time. A write is started for the group selected at that
+  // moment (none, for a new group created with nothing selected). Its outcome
+  // is reported in the write section only, and only when that group is the
+  // selected one as the answer arrives: selecting another group and coming
+  // back keeps the outcome, staying on another group drops it.
   async function write(action, input, done) {
     if (state.writing) return false;
-    const startedUnder = selection;
+    const startedFor = state.selected;
     state.writing = true; state.writeError = ''; state.notice = '';
     publish();
     let ok = false;
     try {
       await call(request, region, action, input);
       ok = true;
-      if (startedUnder === selection) state.notice = done;
+      if (startedFor === state.selected) state.notice = done;
     } catch (e) {
-      if (startedUnder === selection) state.writeError = e.message;
+      if (startedFor === state.selected) state.writeError = e.message;
     }
     state.writing = false;
     publish();
