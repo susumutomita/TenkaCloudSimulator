@@ -163,7 +163,7 @@
  {
   "model": "bedrock-agentcore-control",
   "official": 55,
-  "operations": 10,
+  "operations": 21,
   "protocol": "rest-json",
   "title": "Amazon Bedrock AgentCore Control"
  },
@@ -254,7 +254,7 @@
  {
   "model": "clouddirectory",
   "official": 66,
-  "operations": 8,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "Amazon Cloud Directory"
  },
@@ -401,14 +401,14 @@
  {
   "model": "datazone",
   "official": 172,
-  "operations": 13,
+  "operations": 33,
   "protocol": "rest-json",
   "title": "Amazon DataZone"
  },
  {
   "model": "deadline",
   "official": 113,
-  "operations": 33,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "AWS Deadline Cloud"
  },
@@ -1101,7 +1101,7 @@
  {
   "model": "quicksight",
   "official": 225,
-  "operations": 12,
+  "operations": 47,
   "protocol": "rest-json",
   "title": "Amazon Quick Sight"
  },

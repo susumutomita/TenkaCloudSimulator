@@ -11227,6 +11227,43 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'test/e2e/grafana_workspace.py',
 }
 
+# Amazon Bedrock AgentCore Runtime: versions, DEFAULT and pinned endpoints, workload identity and refused requests.
+BASE_MODELS.add('AgentCoreRuntimeLifecycle')
+BASE_INVARIANTS['AgentCoreRuntimeLifecycle'] = {
+    'TypeOK',
+    'DefaultFollowsLatest',
+    'EndpointsOnStoredVersions',
+    'IdentityWithRuntime',
+    'NoOrphans',
+    'VersionQuota',
+    'RefusedFrame',
+    'LiveIsSettledTarget',
+}
+REQUIRED_MUTANTS['AgentCoreRuntimeLifecycle'] = {
+    'UpdateKeepsDefault',
+    'PinUnstoredVersion',
+    'DeleteKeepsIdentity',
+    'DeleteKeepsVersions',
+    'IgnoreVersionQuota',
+    'ChangeWithoutAuthorization',
+    'SettleWithoutServingTarget',
+}
+REQUIRED_SOURCE_SCOPES['AgentCoreRuntimeLifecycle'] = {
+    'internal/aws/catalog/agentcore_runtime.go',
+    'internal/aws/catalog/agentcore_tags.go',
+    'internal/aws/catalog/agentcore_test.go',
+    'internal/aws/catalog/agentcore_boundaries_test.go',
+    'internal/aws/catalog/agentcore_lifecycle_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/bedrock-agentcore-control.json',
+    'test/e2e/catalog_fixtures/bedrock-agentcore-control.json',
+    'test/e2e/agentcore_runtimes.py',
+    'formal/AgentCoreRuntimeLifecycle.tla',
+    'formal/AgentCoreRuntimeLifecycle.cfg',
+}
+
 BASE_MODELS.add('MacieClassificationJob')
 BASE_INVARIANTS['MacieClassificationJob'] = {
     'TypeOK',
@@ -15000,6 +15037,246 @@ REQUIRED_SOURCE_SCOPES['SiteWiseAssets'] = {
     'tools/console/src/sitewise-assets.jsx',
     'tools/console/src/sitewise-assets.mjs',
     'tools/console/test/sitewise-assets.test.mjs',
+}
+
+BASE_MODELS.add('DataZoneSubscriptions')
+BASE_INVARIANTS['DataZoneSubscriptions'] = {
+    'TypeOK',
+    'AcceptedHasSubscription',
+    'DecidedByPublisher',
+    'RevokedByPublisher',
+    'FreshAcceptance',
+    'NoSelfSubscription',
+    'RequesterOwnsSubscriber',
+    'OnePendingPerProject',
+    'OneApprovedPerProject',
+    'RevokeBeforeDelete',
+    'NoOrphans',
+    'AuthorizedChange',
+}
+REQUIRED_MUTANTS['DataZoneSubscriptions'] = {
+    'AcceptByAnyMember',
+    'RejectByAnyMember',
+    'AcceptStaleListing',
+    'AcceptWithoutSubscription',
+    'AllowSelfSubscription',
+    'RequestForForeignProject',
+    'DuplicatePendingRequest',
+    'RequestBesideApproved',
+    'AutoApproveAnyRequester',
+    'WithdrawAccepted',
+    'RevokeByAnyMember',
+    'DeleteWithLiveSubscription',
+    'DeleteKeepsRequests',
+    'IgnoreDecision',
+}
+REQUIRED_SOURCE_SCOPES['DataZoneSubscriptions'] = {
+    'internal/aws/catalog/openapi.go',
+    'test/e2e/aws_catalog_fixtures.py',
+    'formal/DataZoneSubscriptions.cfg',
+    'formal/DataZoneSubscriptions.tla',
+    'internal/aws/catalog/datazone.go',
+    'internal/aws/catalog/datazone_asset.go',
+    'internal/aws/catalog/datazone_listing.go',
+    'internal/aws/catalog/datazone_rules_test.go',
+    'internal/aws/catalog/datazone_subscription.go',
+    'internal/aws/catalog/datazone_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/datazone.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/datazone.json',
+    'test/e2e/datazone_subscriptions.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/datazone-catalog.jsx',
+    'tools/console/src/datazone-catalog.mjs',
+    'tools/console/test/datazone-catalog.test.mjs',
+}
+
+BASE_MODELS.add('ChatbotNotificationSink')
+BASE_INVARIANTS['ChatbotNotificationSink'] = {
+    'TypeOK',
+    'DeliveredHasMessage',
+    'ExactFanout',
+    'NoFailedRecord',
+    'OnlyLiveConfigs',
+}
+REQUIRED_MUTANTS['ChatbotNotificationSink'] = {
+    'FanoutIgnoresTopic',
+    'DeliveryWithoutMessage',
+    'FailedPublishStoresMessage',
+    'KeepDeliveriesOnDelete',
+}
+REQUIRED_SOURCE_SCOPES['ChatbotNotificationSink'] = {
+    'internal/aws/catalog/chatbot_sink.go',
+    'internal/aws/catalog/chatbot_sink_test.go',
+    'internal/aws/sns_store.go',
+    'internal/aws/sns_chatbot_test.go',
+    'internal/server/chatbot_sink.go',
+    'internal/server/chatbot_sink_test.go',
+    'formal/ChatbotNotificationSink.tla',
+    'formal/ChatbotNotificationSink.cfg',
+    'test/e2e/chatbot_sink.py',
+}
+
+
+# Amazon Cloud Directory: node and leaf link rules, directory states and refusals.
+BASE_MODELS.add('CloudDirectoryGraph')
+BASE_INVARIANTS['CloudDirectoryGraph'] = {
+    'TypeOK',
+    'NodeHasOneParent',
+    'LeafHasNoChildren',
+    'RootHasNoParent',
+    'NoCycle',
+    'LinkNamesUnique',
+    'LinksJoinLiveObjects',
+    'DepthBounded',
+    'WritesOnlyWhenEnabled',
+    'DeleteNeedsDisabled',
+    'DeletedDirectoryIsEmpty',
+    'RefusedRequestChangesNothing',
+}
+REQUIRED_MUTANTS['CloudDirectoryGraph'] = {
+    'AllowLeafParent',
+    'AttachRoot',
+    'AllowSecondParent',
+    'SkipCycleCheck',
+    'DuplicateLinkName',
+    'SkipDepthCheck',
+    'DeleteLinkedObject',
+    'CreateWhileDisabled',
+    'DeleteEnabledDirectory',
+    'KeepObjectsOnDelete',
+    'IgnoreDeny',
+}
+REQUIRED_SOURCE_SCOPES['CloudDirectoryGraph'] = {
+    'internal/aws/catalog/clouddirectory.go',
+    'internal/aws/catalog/clouddirectory_directory.go',
+    'internal/aws/catalog/clouddirectory_object.go',
+    'internal/aws/catalog/clouddirectory_test.go',
+    'internal/aws/catalog/clouddirectory_rules_test.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/clouddirectory.json',
+    'test/e2e/catalog_fixtures/clouddirectory.json',
+    'test/e2e/clouddirectory_graph.py',
+    'tools/console/src/clouddirectory-graph.jsx',
+    'tools/console/src/clouddirectory-graph.mjs',
+    'tools/console/test/clouddirectory-graph.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/CloudDirectoryGraph.tla',
+    'formal/CloudDirectoryGraph.cfg',
+}
+
+
+# Amazon Quick Sight: dashboard sharing with groups, versions and SPICE ingestion.
+BASE_MODELS.add('QuickSightSharing')
+BASE_INVARIANTS['QuickSightSharing'] = {
+    'TypeOK',
+    'GrantsAreGroups',
+    'SearchReflectsGrants',
+    'PublishedExists',
+    'DeniedChangesNothing',
+    'FailedKeepsRows',
+    'NoStaleImport',
+}
+REQUIRED_MUTANTS['QuickSightSharing'] = {
+    'GrantToMissingGroup',
+    'KeepGrantsOfDeletedGroup',
+    'SearchIgnoresGrants',
+    'DeletePublishedVersion',
+    'PublishMissingVersion',
+    'GrantWithoutAuthorization',
+    'UpdateWithoutAuthorization',
+    'FailedIngestionOverwritesRows',
+    'IgnoreSourceChange',
+}
+REQUIRED_SOURCE_SCOPES['QuickSightSharing'] = {
+    'internal/aws/catalog/quicksight_data.go',
+    'internal/aws/catalog/quicksight_assets.go',
+    'internal/aws/catalog/quicksight_test.go',
+    'internal/aws/catalog/quicksight_boundaries_test.go',
+    'internal/aws/catalog/quicksight_faults_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/models/quicksight.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/quicksight.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/quicksight.json',
+    'test/e2e/quicksight_dashboard.py',
+    'formal/QuickSightSharing.tla',
+    'formal/QuickSightSharing.cfg',
+    'tools/console/src/quicksight-panel.jsx',
+    'tools/console/src/quicksight-panel.mjs',
+    'tools/console/test/quicksight-panel.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('DeadlineTaskLifecycle')
+BASE_INVARIANTS['DeadlineTaskLifecycle'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'ArchivedFrozen',
+    'ArchiveSettled',
+    'CancelKeepsFinished',
+    'FailKeepsSucceeded',
+    'SuspendKeepsFinished',
+    'RequeueHoldsDependents',
+    'ReleasedWhenSatisfied',
+    'CanceledWhenDependencyFails',
+}
+REQUIRED_MUTANTS['DeadlineTaskLifecycle'] = {
+    'StoreUnknownStatus',
+    'ChangeOnRefusal',
+    'SkipBulkAuthorization',
+    'UpdateArchivedTask',
+    'ArchiveUnsettled',
+    'CancelFinished',
+    'FailSucceeded',
+    'SuspendFinished',
+    'RequeueWithoutHold',
+    'NeverRelease',
+    'NeverCancelConsumers',
+}
+REQUIRED_SOURCE_SCOPES['DeadlineTaskLifecycle'] = {
+    'internal/aws/catalog/deadline_jobs.go',
+    'internal/aws/catalog/deadline_jobs_test.go',
+    'internal/aws/catalog/deadline_template.go',
+    'internal/aws/catalog/deadline_template_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/pcs_availability.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/deadline.json',
+    'test/e2e/catalog_fixtures/deadline.json',
+    'test/e2e/deadline_jobs.py',
+    'tools/console/src/deadline-jobs.jsx',
+    'tools/console/src/deadline-jobs.mjs',
+    'tools/console/test/deadline-jobs.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/openapi.go',
 }
 
 BASE_MODELS.add('ThinClientEnvironments')

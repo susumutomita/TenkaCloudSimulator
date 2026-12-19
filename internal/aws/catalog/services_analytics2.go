@@ -220,7 +220,9 @@ var cloudSearch = &Service{
 	},
 }
 
-// dataZone serves domains and projects as stored records.
+// dataZone serves domains and projects as stored records, and custom asset
+// types, assets, listings, subscription requests and subscriptions natively.
+// See datazone.go.
 var dataZone = &Service{
 	Model: "datazone", Title: "Amazon DataZone", IAMPrefix: "datazone", Issues: []int{67},
 	Resources: []*Resource{
@@ -231,7 +233,7 @@ var dataZone = &Service{
 		{Kind: "project", Shape: "GetProjectOutput", Summary: "ProjectSummary", ID: "alnum:14", Parent: "domain", ParentMember: "domainId",
 			ARN:        "arn:{partition}:datazone:{region}:{account}:domain/{parent}/project/{id}",
 			NameMember: "name", IDMember: "id", Unique: true, Limit: 100,
-			Generate: map[string]any{"domainId": "$parentId", "createdBy": "simulator", "projectStatus": "ACTIVE", "createdAt": "$now", "lastUpdatedAt": "$now", "updatedAt": "$now"}},
+			Generate: map[string]any{"domainId": "$parentId", "createdBy": "$principal", "projectStatus": "ACTIVE", "createdAt": "$now", "lastUpdatedAt": "$now", "updatedAt": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateDomain", Kind: Create, Resource: "domain", Check: dataZoneDomain},
@@ -245,16 +247,40 @@ var dataZone = &Service{
 		{Name: "ListProjects", Kind: List, Resource: "project", Parent: "domainIdentifier", Filters: map[string]string{"name": "name"}},
 		{Name: "UpdateProject", Kind: Update, Resource: "project", Parent: "domainIdentifier", Lookup: "identifier", Touch: []string{"lastUpdatedAt", "updatedAt"}, Check: dataZoneProject,
 			Fields: []string{"description", "name"}},
-		{Name: "DeleteProject", Kind: Delete, Resource: "project", Parent: "domainIdentifier", Lookup: "identifier", Accept: []string{"skipDeletionCheck"}},
+		{Name: "DeleteProject", Kind: Delete, Resource: "project", Parent: "domainIdentifier", Lookup: "identifier", Accept: []string{"skipDeletionCheck"}, CheckInUse: dzProjectInUse},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "CreateAssetType", Kind: Native, Handle: dzCreateAssetType},
+		{Name: "GetAssetType", Kind: Native, Handle: dzGetAssetType},
+		{Name: "DeleteAssetType", Kind: Native, Handle: dzDeleteAssetType},
+		{Name: "CreateAsset", Kind: Native, Handle: dzCreateAsset},
+		{Name: "CreateAssetRevision", Kind: Native, Handle: dzCreateAssetRevision},
+		{Name: "GetAsset", Kind: Native, Handle: dzGetAsset},
+		{Name: "ListAssetRevisions", Kind: Native, Handle: dzListAssetRevisions},
+		{Name: "DeleteAsset", Kind: Native, Handle: dzDeleteAsset},
+		{Name: "CreateListingChangeSet", Kind: Native, Handle: dzCreateListingChangeSet},
+		{Name: "GetListing", Kind: Native, Handle: dzGetListing},
+		{Name: "SearchListings", Kind: Native, Handle: dzSearchListings},
+		{Name: "CreateSubscriptionRequest", Kind: Native, Handle: dzCreateSubscriptionRequest},
+		{Name: "GetSubscriptionRequestDetails", Kind: Native, Handle: dzGetSubscriptionRequest},
+		{Name: "ListSubscriptionRequests", Kind: Native, Handle: dzListSubscriptionRequests},
+		{Name: "AcceptSubscriptionRequest", Kind: Native, Handle: dzDecide},
+		{Name: "RejectSubscriptionRequest", Kind: Native, Handle: dzDecide},
+		{Name: "DeleteSubscriptionRequest", Kind: Native, Handle: dzDeleteSubscriptionRequest},
+		{Name: "ListSubscriptions", Kind: Native, Handle: dzListSubscriptions},
+		{Name: "GetSubscription", Kind: Native, Handle: dzGetSubscription},
+		{Name: "RevokeSubscription", Kind: Native, Handle: dzRevokeSubscription},
 	},
 	Bounds: []string{
-		"Domains and projects are stored records: no data portal, catalog, environment, data source, asset, subscription, connection or run exists, no portalUrl or rootDomainUnitId is returned, and every other official operation returns UnknownOperationException with HTTP 501. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once.",
-		"Business glossaries and glossary terms are not implemented: a glossary names its owning project and a term its glossary, and the stored model cannot check either reference or keep it from dangling when the project is deleted. Domain units, project profiles, form types, asset types and environments are not implemented either.",
-		"Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect, and a project is deleted whether or not skipDeletionCheck is sent.",
-		"Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, createdBy is always simulator, and the project ARN used for authorization (domain/<domain id>/project/<project id>) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN.",
+		"Domains, projects, custom asset types, assets with their revisions, asset listings, subscription requests and subscriptions are stored records. Implemented besides the domain, project and tag operations are CreateAssetType, GetAssetType, DeleteAssetType, CreateAsset, CreateAssetRevision, GetAsset, ListAssetRevisions, DeleteAsset, CreateListingChangeSet, GetListing, SearchListings, CreateSubscriptionRequest, GetSubscriptionRequestDetails, ListSubscriptionRequests, AcceptSubscriptionRequest, RejectSubscriptionRequest, DeleteSubscriptionRequest, ListSubscriptions, GetSubscription and RevokeSubscription. Every other official operation returns UnknownOperationException with HTTP 501, including form types, glossaries, data sources, environments, data products, subscription grants and targets, CancelSubscription and UpdateSubscriptionRequest. No data portal, data source, environment or connection exists, no portalUrl or rootDomainUnitId is returned, and an approved subscription grants nothing: no S3, Lake Formation, Redshift, Glue or IAM permission is created or changed. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once.",
+		"A project has one member, its owner: the principal that called CreateProject, which createdBy reports. A project stored by the previous release says createdBy simulator and is owned by the team administrator, not by any participant. IAM comes first: each of the twenty operations above asks for datazone:<operation> on * (the service authorization reference lists no resource type and no dependent action for them) before the domain is read, so a denied caller learns nothing. Membership then decides: asset types, assets, revisions, publishing, accepting, rejecting and revoking belong to the owner of the owning (publishing) project; CreateSubscriptionRequest and DeleteSubscriptionRequest to the owner of the subscribing project; GetSubscriptionRequestDetails and GetSubscription to either; SearchListings and GetListing to the owner of any project of the domain. Anyone else gets AccessDeniedException (HTTP 403) once the record was found, so a caller IAM allows can tell an existing record (403) from a missing one (404). ListSubscriptionRequests and ListSubscriptions return only records of the caller's projects. Project members, roles, users, groups, IAM Identity Center and authorization policies are not implemented.",
+		"Asset types take an empty formsInput (anything else is ValidationException), have names of letters, digits and underscores so that the name is a valid typeIdentifier, have revision 1 and are unique within the domain, as the API reference requires (ConflictException); AWS lists AssetCommonDetailsForm in formsOutput, the simulator returns an empty formsOutput. Managed types (amazon.datazone.*), form types, metadata forms, glossary terms, externalIdentifier and predictionConfiguration are refused with ValidationException, and an asset uses a type of its own project. CreateAssetRevision adds the next revision with the given name and description (an omitted description is empty, not copied), GetAsset reads the latest or a given revision and ListAssetRevisions lists revisions in ascending order. An asset type that an asset uses cannot be deleted (ConflictException). A project that owns asset types or assets, or is a party to a subscription request, cannot be deleted: DeleteProject declares no ConflictException and answers ValidationException, whether or not skipDeletionCheck is sent.",
+		"CreateListingChangeSet publishes or unpublishes an asset (entityType ASSET; DATA_PRODUCT is refused) and completes inside the call, so a listing is ACTIVE or INACTIVE and never CREATING. An asset has one listing ID; publishing another asset revision, or publishing after an unpublish, adds a listing revision, and publishing the listed revision again changes nothing. entityRevision is refused on UNPUBLISH, unpublishing an asset that was never published is ResourceNotFoundException and unpublishing an inactive listing ConflictException. A listing name is at most 64 characters (ListingName in the model), so publishing an asset revision with a longer name is ValidationException. A new asset revision changes neither the listing nor the requests made for it until it is published. SearchListings returns the ACTIVE listings of the domain in publish order, matching searchText case-insensitively as a substring of the listed name or description, with no semantic search, ranking or quoting rules; filters, aggregations, searchIn, sort and additionalAttributes are refused with ValidationException, and totalMatchCount counts every match. GetListing reads the current or a given listing revision, ACTIVE or INACTIVE.",
+		"CreateSubscriptionRequest takes one listing and one project; users, groups, assetScopes, assetPermissions and metadataForms are refused with ValidationException. The listing must be ACTIVE (ConflictException otherwise), the subscribing project must differ from the publishing project (ValidationException), and a project holds at most one pending request and one approved subscription per listing (ConflictException). A requester who owns both projects is approved at once, as the user guide describes for a member of both projects: the request is ACCEPTED and an APPROVED subscription is stored in the same transaction. Otherwise the request stays PENDING until the publishing project accepts or rejects it, once; accepting refuses (ConflictException) when the listing was unpublished or published again since the request, and assetScopes and assetPermissions are refused. Accepting stores one APPROVED subscription with its own ID. DeleteSubscriptionRequest removes a PENDING or REJECTED request of the caller's subscribing project and refuses an ACCEPTED one (ConflictException). RevokeSubscription moves an APPROVED subscription to REVOKED, refuses retainPermissions true because nothing was granted, and a revoked subscription is never approved again; CANCELLED never occurs because CancelSubscription is not implemented. ListSubscriptionRequests lists PENDING and ListSubscriptions APPROVED records unless status is given (both documented defaults), filtered by owningProjectId (the subscribing project), approverProjectId (the publishing project), subscribedListingId and subscriptionRequestIdentifier, ordered by sortBy (CREATED_AT unless given) and sortOrder (ASCENDING unless given; both defaults are the simulator's choice) with ties in creation order; owningUserId and owningGroupId are refused.",
+		"DeleteAsset refuses (ConflictException) while the listing of the asset has an approved subscription or a pending request, because the user guide requires revoking subscriptions first; it then removes the asset, its revisions, its listing and the finished requests and subscriptions of that listing in one transaction. clientToken is honoured on CreateAsset, CreateAssetRevision, CreateListingChangeSet and CreateSubscriptionRequest per caller and domain for 24 hours (the simulator's choice): the same input returns the recorded result, and other input or a record deleted since is ConflictException. Simulator limits: 64 asset types and 256 assets per domain (ServiceQuotaExceededException; the documented quotas are 1,000 and 1,000,000), 32 revisions per asset (ConflictException, because CreateAssetRevision declares no quota error), 32 revisions per listing and 512 subscription requests of any status per domain (ServiceQuotaExceededException). A page holds up to maxResults (1 to 50, 50 when omitted, the simulator's choice); a nextToken is bound to the operation, Region, caller, domain and filters, and a sorted list continues at an offset, so records that change between pages can move. Times come from the engine clock in milliseconds and nothing runs in the background.",
+		"Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect.",
+		"Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, and the project ARN used for authorization of the project operations (domain/<domain id>/project/<project id>) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN. The domain and project operations keep the authorization of the previous release: IAM only, without a membership check, so any caller IAM allows can rename or delete a project another principal owns once it holds no DataZone records.",
 	},
 }
 
@@ -532,7 +558,9 @@ func lakeFormationRegister(input map[string]any) error {
 	return nil
 }
 
-// quickSight serves folders and namespaces as stored records.
+// quickSight serves folders and namespaces as stored records, and data
+// sources, datasets, SPICE ingestions, groups, analyses, dashboards and
+// dashboard sharing natively (quicksight_data.go and quicksight_assets.go).
 var quickSight = &Service{
 	Model: "quicksight", Title: "Amazon Quick Sight", IAMPrefix: "quicksight", Issues: []int{76},
 	AccountMembers: []string{"AwsAccountId"},
@@ -560,13 +588,43 @@ var quickSight = &Service{
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDataSources", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDataSets", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateIngestion", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeIngestion", Kind: Native, Handle: quickSightNative},
+		{Name: "ListIngestions", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "ListGroups", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeAnalysisDefinition", Kind: Native, Handle: quickSightNative, Action: "DescribeAnalysis"},
+		{Name: "ListAnalyses", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "RestoreAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboardDefinition", Kind: Native, Handle: quickSightNative, Action: "DescribeDashboard"},
+		{Name: "ListDashboards", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDashboardVersions", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboardPublishedVersion", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboardPermissions", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboardPermissions", Kind: Native, Handle: quickSightNative},
+		{Name: "SearchDashboards", Kind: Native, Handle: quickSightNative},
 	},
-	Bounds: []string{
-		"Folders and namespaces are stored records: there is no Quick Sight account subscription, user, group, data source, data set, analysis, dashboard, template, theme, topic or embedded session, and no data is read. Every other official operation, including folder membership and permissions, returns UnknownOperationException with HTTP 501.",
-		"A folder is a flat container with a name: An omitted or empty ParentFolderArn means the root and a nonempty parent is refused, so FolderPath is never reported. Permissions are refused because nothing evaluates them. FolderType defaults to SHARED and SharingModel to ACCOUNT; explicit supported enum values are stored as metadata only. UpdateFolder changes only the name. The FolderId is the identity and must be new; a duplicate fails with ConflictException where AWS answers ResourceExistsException, as it does for a duplicate namespace.",
-		"A namespace is CREATED at once, with CapacityRegion set to the Region, and has no members. The account's default namespace is not pre-created, so DescribeNamespace default fails with ResourceNotFoundException and ListNamespaces shows only namespaces that were created. Deleting a namespace removes it without checking for users or groups, because none can exist.",
-		"AwsAccountId must be the simulator account. Responses carry Status and RequestId as the official shapes require. Tags are stored from the create operations and by TagResource on the ARN. The limits of 100 folders and 100 namespaces per Region are local.",
-	},
+	Bounds: quickSightBounds,
 }
 
 // quickSightFolder refuses folder nesting and permissions the stored model
