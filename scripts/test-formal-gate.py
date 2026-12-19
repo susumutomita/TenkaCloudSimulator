@@ -3038,6 +3038,8 @@ class FormalGateTests(unittest.TestCase):
             'PersonalizePopularity',
             'StorageGatewayAppliance',
             'CodeGuruProfilerAggregates',
+            'DocDBClusterLifecycle',
+            'CleanRoomsProtectedQuery',
             'CloudDirectoryGraph',
         })
 

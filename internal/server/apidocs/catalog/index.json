@@ -226,7 +226,7 @@
  {
   "model": "cleanrooms",
   "official": 87,
-  "operations": 13,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS Clean Rooms"
  },
@@ -1094,7 +1094,7 @@
  {
   "model": "rds",
   "official": 163,
-  "operations": 24,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon Relational Database Service"
  },

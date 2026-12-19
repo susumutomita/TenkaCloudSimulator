@@ -28,6 +28,8 @@ AWS IAM Identity Center は、インスタンス、許可セット、アカウ�
 
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
+AWS Clean Rooms は、コラボレーション、作成者のメンバーシップ、集計分析ルール付きの設定済みテーブルと関連付けを `aws_catalog_resources` と専用テーブルに保存する。保護クエリはリクエスト内で、関連付けのロールが読めるローカル S3 上の Glue テキストテーブルに対して限定 SQL を実行し、ルールの最小値を満たさないグループを除いた CSV を結果ロールまたは呼び出し元の権限でローカル S3 に書く。単一アカウントのため招待メンバーは参加せず、結合、分析テンプレート、ML は 501 または拒否とする。[範囲と制限](../aws-clean-rooms.md)
+
 AWS Resource Access Manager は、シミュレーターのアカウントが所有するリソース共有に、12 桁のアカウント ID のプリンシパルを関連付ける。新しいプリンシパルごとに保留中の招待を 1 件作り、承諾と拒否はそのアカウント宛ての招待にだけ働く。リソース ARN、権限、組織のプリンシパルは拒否し、実際には何も共有しない。共有の削除はプリンシパルと招待を同じトランザクションで消す。[仕様と制限](../aws-resource-access-manager.md)
 
 AWS CodeDeploy は、Server プラットフォームのデプロイグループとデプロイをチームごとの SQLite に保存する。インスタンスへの配布は行わないため、デプロイはエンジン時計で作成 10 秒後に `NO_INSTANCES` で失敗し、成功しない。停止とロールバック要求は記録だけを残し、ロールバック用のデプロイは作らない。Lambda と ECS のデプロイグループ、通知、アラーム、Auto Scaling 連携は拒否する。[操作と制限](../aws-codedeploy.md)
@@ -111,6 +113,8 @@ Amazon ElastiCache は、キャッシュクラスター、レプリケーショ�
 AWS End User Messaging SMS は、送信者 ID、送信者 ID のプール、設定セット、オプトアウトリストをチームごとの SQLite に保存する。SendTextMessage は AWS が公開している宛先シミュレーター電話番号だけを受け付け、メッセージをリージョンごとのローカルシンクに保存して、その番号について文書化された Success または Failure を結果として記録する。通信事業者には何も送信せず、TEXT_* イベントも生成しない。メッセージフィードバックを有効にした送信は PutMessageFeedback で RECEIVED か FAILED になり、1 時間設定されなければ読み取り時の評価で FAILED になる。メッセージを返す公式操作は存在しないため、記録はチームのオペレーターだけが `/_simulator/v1/sms/sink/<region>/messages` で参照・削除する。電話番号、音声、MMS、登録、イベント送信先、オプトアウト番号など他の操作は HTTP 501 を返す。AccessDeniedException は API リファレンスどおり HTTP 400 とする。リージョンごとに分離され、起動時に行は書き込まない。[AWS End User Messaging SMS](../aws-end-user-messaging-sms.md)
 
 AWS Fault Injection Service は、実験テンプレートから実験を開始・停止する。実行できるアクションは `aws:fis:wait` と `aws:kinesis:stream-provisioned-throughput-exception` の 2 つだけで、後者は解決したローカルの Kinesis データストリームに対する GetRecords・GetShardIterator・PutRecord・PutRecords を、アクションの終了か StopExperiment まで ProvisionedThroughputExceededException にする。実験の状態はバックグラウンド処理を持たず、開始時に保存したスケジュールとエンジンの時計から読み取りのたびに導出する。対象は ARN 指定のストリームのみで、存在しない ARN の実験は InvalidTarget で失敗する。ロールは引き受けず、他のアクション、CloudWatch アラームの停止条件、ログ、レポート、マルチアカウント、セーフティレバーは拒否する。公式クォータ（リージョンあたり実行中 5、テンプレート 500、保持 120 日など）を適用する。[操作と制限](../aws-fis.md)
+
+Amazon DocumentDB は、docdb SDK クライアントが使う RDS API（署名名 rds、API 2014-10-31）を通じ、エンジンが docdb の DB クラスター・DB インスタンス・手動クラスタースナップショットをチームごとの SQLite に保存する。状態はバックグラウンド処理なしで読み取りのたびにエンジン時計で評価し、creating・stopping・starting は 3 秒（シミュレーターの選択）、停止したクラスターは 7 日後に自動で起動する。インスタンスは既存の docdb クラスターに属し、停止中のクラスターは変更・削除・スナップショット取得ができず、削除はインスタンスのない available のクラスターだけで、最終スナップショットは削除と同じトランザクションで保存する。以前のリリースが保存した行はライフサイクルを持たず creating のまま残る。エンジン、エンドポイント、MongoDB プロトコルは存在しないため Issue #124 は一部のみを満たす。[仕様と制限](../aws-documentdb.md)
 
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)
 

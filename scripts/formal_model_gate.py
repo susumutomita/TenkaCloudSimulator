@@ -12928,6 +12928,115 @@ REQUIRED_SOURCE_SCOPES['CodeGuruProfilerAggregates'] = {
     'formal/CodeGuruProfilerAggregates.cfg',
 }
 
+BASE_MODELS.add('DocDBClusterLifecycle')
+BASE_INVARIANTS['DocDBClusterLifecycle'] = {
+    'TypeOK',
+    'DeniedFrame',
+    'GuardedChange',
+    'SnapshotQuota',
+    'InstanceCap',
+    'AutoStart',
+    'StopHolds',
+    'SnapshotsOutlive',
+    'FinalWithDelete',
+    'PeerIsolation',
+}
+REQUIRED_MUTANTS['DocDBClusterLifecycle'] = {
+    'ClockEscapesBound',
+    'IgnoreDenial',
+    'StopWithoutAvailableInstance',
+    'StartWhenNotStopped',
+    'DeleteWithInstances',
+    'SnapshotStoppedCluster',
+    'AddToStoppedCluster',
+    'RemoveFromStoppedCluster',
+    'DeleteCreatingSnapshot',
+    'IgnoreSnapshotQuota',
+    'IgnoreInstanceCap',
+    'NeverAutoStart',
+    'AutoStartEarly',
+    'CascadeSnapshotsOnDelete',
+    'DropFinalSnapshot',
+    'ReachPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
+    'internal/aws/catalog/docdb_lifecycle.go',
+    'internal/aws/catalog/docdb_lifecycle_test.go',
+    'internal/aws/catalog/models/rds.json',
+    'internal/aws/catalog/rds_instance_groups_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_records_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/docdb.json',
+    'test/e2e/catalog_fixtures/rds.json',
+    'test/e2e/docdb_lifecycle.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/docdb-lifecycle.jsx',
+    'tools/console/src/docdb-lifecycle.mjs',
+    'tools/console/test/docdb-lifecycle.test.mjs',
+}
+
+
+# AWS Clean Rooms: authorized writes, ACTIVE memberships, rule-bound aggregation output and delete order.
+BASE_MODELS.add('CleanRoomsProtectedQuery')
+BASE_INVARIANTS['CleanRoomsProtectedQuery'] = {
+    'TypeOK',
+    'AuthorizedWrites',
+    'QueryNeedsActiveMembership',
+    'SuccessNeedsRuleAndAssociation',
+    'SuppressedGroupsNeverReleased',
+    'FailedQueryReleasesNothing',
+    'RefusalFrame',
+    'NoDanglingAssociation',
+    'RuleNeedsTable',
+    'CreatorLeavesOnlyAfterDeletion',
+}
+REQUIRED_MUTANTS['CleanRoomsProtectedQuery'] = {
+    'JoinWithoutAuthorization',
+    'AssociateWithoutAuthorization',
+    'QueryWithoutAuthorization',
+    'QueryWithoutActiveMembership',
+    'SucceedWithoutRule',
+    'SucceedWithoutAssociation',
+    'SucceedOutsideTheRule',
+    'SucceedWithoutReadableData',
+    'ReleaseSuppressedGroups',
+    'ReleaseOnFailure',
+    'RefusalDropsAssociation',
+    'DeleteTableWhileAssociated',
+    'AssociateWithoutActiveMembership',
+    'KeepRuleOfDeletedTable',
+    'CreatorLeavesEarly',
+}
+REQUIRED_SOURCE_SCOPES['CleanRoomsProtectedQuery'] = {
+    'internal/aws/catalog/cleanrooms.go',
+    'internal/aws/catalog/cleanrooms_tables.go',
+    'internal/aws/catalog/cleanrooms_sql.go',
+    'internal/aws/catalog/cleanrooms_query.go',
+    'internal/aws/catalog/cleanrooms_test.go',
+    'internal/aws/catalog/cleanrooms_boundaries_test.go',
+    'internal/aws/catalog/cleanrooms_faults_test.go',
+    'internal/aws/catalog/cleanrooms_sql_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/models/cleanrooms.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/cleanrooms_s3.go',
+    'internal/aws/cleanrooms_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/cleanrooms.json',
+    'test/e2e/cleanrooms_query.py',
+    'formal/CleanRoomsProtectedQuery.tla',
+    'formal/CleanRoomsProtectedQuery.cfg',
+    'internal/aws/catalog/cleanrooms_review_test.go',
+    'internal/aws/catalog/cleanrooms_methods_contract_test.go',
+}
+
 
 # Amazon Cloud Directory: node and leaf link rules, directory states and refusals.
 BASE_MODELS.add('CloudDirectoryGraph')
