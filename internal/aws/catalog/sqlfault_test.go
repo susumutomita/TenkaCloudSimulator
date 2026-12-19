@@ -127,7 +127,10 @@ func newFaultDB(t testing.TB) *faultDB {
 		_ = probe.Close()
 	})
 	path := filepath.Join(t.TempDir(), "state.db")
-	dsn := (&url.URL{Scheme: "file", Path: path, RawQuery: "_txlock=immediate"}).String()
+	// The same connection parameters as the production store
+	// (internal/core/store.go), so read-only transactions behave alike.
+	params := url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(5000)", "foreign_keys(ON)"}}
+	dsn := (&url.URL{Scheme: "file", Path: path, RawQuery: params.Encode()}).String()
 	c := &faultCounter{}
 	faultCounters.Store(dsn, c)
 	t.Cleanup(func() { faultCounters.Delete(dsn) })
