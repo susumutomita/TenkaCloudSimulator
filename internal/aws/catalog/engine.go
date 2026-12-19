@@ -170,6 +170,9 @@ type Config struct {
 	// CleanRoomsS3 makes one Glue or S3 access of a protected query inside the
 	// caller's transaction. A *CleanRoomsS3Error fails the query.
 	CleanRoomsS3 func(context.Context, *sql.Tx, CleanRoomsS3Request) ([]CleanRoomsS3Object, error)
+	// BraketResult writes one Amazon Braket quantum task result file into the
+	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
+	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -209,6 +212,7 @@ type Engine struct {
 	taData           *TrustedAdvisorData
 	taDigest         string
 	artifact         *ArtifactCatalog
+	acHook           func(stage string)  // test seam: runs between an AppConfig read and its write transaction
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -502,6 +506,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "location" {
+			if _, err := db.Exec(locationSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "iot" || spec.Model == "iot-jobs-data" {
+			if err := e.initIoTJobs(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "m2" {
 			if _, err := db.Exec(m2Schema); err != nil {
 				return nil, err
@@ -562,6 +576,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 			e.notifications = true
+		}
+		if spec.Model == "appconfig" {
+			if err := e.initAppConfig(); err != nil {
+				return nil, err
+			}
 		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
@@ -1055,6 +1074,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := readBody(w, r, op.BodyLimit)
 	if err != nil {
+		if b.spec.Model == "appconfig" && op.Name == "CreateHostedConfigurationVersion" {
+			writeAppConfigTooLarge(w, b.model, r.ContentLength)
+			return
+		}
 		e.fail(w, b, op, err)
 		return
 	}
@@ -1377,6 +1400,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		return
 	}
 	if b.spec.Model == "dsql" && writeDSQLError(w, b.model, code, status, f.message, err) {
+		return
+	}
+	var invalidConfiguration *acInvalidConfiguration
+	if b.spec.Model == "appconfig" && code == "BadRequestException" && errors.As(err, &invalidConfiguration) {
+		writeAppConfigInvalid(w, b.model, status, invalidConfiguration)
 		return
 	}
 	writeErrorFields(w, b.model, code, status, f.message, b.errorMembers(code, f))

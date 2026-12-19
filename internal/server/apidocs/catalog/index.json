@@ -44,7 +44,7 @@
  {
   "model": "appconfig",
   "official": 45,
-  "operations": 23,
+  "operations": 32,
   "protocol": "rest-json",
   "title": "AWS AppConfig"
  },
@@ -177,7 +177,7 @@
  {
   "model": "braket",
   "official": 17,
-  "operations": 7,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Braket"
  },
@@ -695,9 +695,16 @@
  {
   "model": "iot",
   "official": 272,
-  "operations": 27,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "AWS IoT"
+ },
+ {
+  "model": "iot-jobs-data",
+  "official": 5,
+  "operations": 4,
+  "protocol": "rest-json",
+  "title": "AWS IoT Jobs data plane"
  },
  {
   "model": "iotfleetwise",
@@ -828,7 +835,7 @@
  {
   "model": "location",
   "official": 60,
-  "operations": 28,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "Amazon Location Service"
  },
@@ -1010,7 +1017,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 16,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },

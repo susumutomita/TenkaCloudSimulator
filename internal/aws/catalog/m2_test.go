@@ -95,7 +95,7 @@ func m2Env(name string) map[string]any {
 		"subnetIds": []any{"subnet-0000000a", "subnet-0000000b"}, "securityGroupIds": []any{"sg-0000000a"}}
 }
 
-func with(base map[string]any, pairs ...any) map[string]any {
+func m2With(base map[string]any, pairs ...any) map[string]any {
 	out := map[string]any{}
 	for k, v := range base {
 		out[k] = v
@@ -125,7 +125,7 @@ func (h *m2Harness) rows() (int, int) {
 
 func TestM2ApplicationVersionsKeepTheirDefinitions(t *testing.T) {
 	h := newM2Harness(t)
-	created := h.ok("POST", "/applications", with(m2App("payroll"), "description", "first"))
+	created := h.ok("POST", "/applications", m2With(m2App("payroll"), "description", "first"))
 	id := str(created["applicationId"])
 	if fmt.Sprint(created["applicationVersion"]) != "1" {
 		t.Fatalf("create %v", created)
@@ -213,47 +213,47 @@ func TestM2RefusedRequestsChangeNothing(t *testing.T) {
 		code         string
 		status       int
 	}{
-		"s3 location":          {"POST", "/applications", with(m2App("a1"), "definition", map[string]any{"s3Location": "s3://b/k"}), "ValidationException", 400},
-		"both":                 {"POST", "/applications", with(m2App("a2"), "definition", map[string]any{"s3Location": "s3://b/k", "content": "{}"}), "ValidationException", 400},
-		"neither":              {"POST", "/applications", with(m2App("a3"), "definition", map[string]any{}), "ValidationException", 400},
-		"array":                {"POST", "/applications", with(m2App("a4"), "definition", map[string]any{"content": "[1]"}), "ValidationException", 400},
-		"null":                 {"POST", "/applications", with(m2App("a5"), "definition", map[string]any{"content": "null"}), "ValidationException", 400},
-		"trailing":             {"POST", "/applications", with(m2App("a6"), "definition", map[string]any{"content": `{"a":1}]`}), "ValidationException", 400},
-		"two objects":          {"POST", "/applications", with(m2App("a7"), "definition", map[string]any{"content": `{} {}`}), "ValidationException", 400},
-		"not json":             {"POST", "/applications", with(m2App("a8"), "definition", map[string]any{"content": "nope"}), "ValidationException", 400},
-		"kms":                  {"POST", "/applications", with(m2App("a9"), "kmsKeyId", "alias/x"), "ValidationException", 400},
-		"control description":  {"POST", "/applications", with(m2App("b1"), "description", "a\x00b"), "ValidationException", 400},
-		"reserved tag":         {"POST", "/applications", with(m2App("b2"), "tags", map[string]any{"aws:x": "v"}), "ValidationException", 400},
-		"reserved tag case":    {"POST", "/applications", with(m2App("b3"), "tags", map[string]any{"AWS:x": "v"}), "ValidationException", 400},
-		"engine":               {"POST", "/applications", with(m2App("b4"), "engineType", "other"), "ValidationException", 400},
+		"s3 location":          {"POST", "/applications", m2With(m2App("a1"), "definition", map[string]any{"s3Location": "s3://b/k"}), "ValidationException", 400},
+		"both":                 {"POST", "/applications", m2With(m2App("a2"), "definition", map[string]any{"s3Location": "s3://b/k", "content": "{}"}), "ValidationException", 400},
+		"neither":              {"POST", "/applications", m2With(m2App("a3"), "definition", map[string]any{}), "ValidationException", 400},
+		"array":                {"POST", "/applications", m2With(m2App("a4"), "definition", map[string]any{"content": "[1]"}), "ValidationException", 400},
+		"null":                 {"POST", "/applications", m2With(m2App("a5"), "definition", map[string]any{"content": "null"}), "ValidationException", 400},
+		"trailing":             {"POST", "/applications", m2With(m2App("a6"), "definition", map[string]any{"content": `{"a":1}]`}), "ValidationException", 400},
+		"two objects":          {"POST", "/applications", m2With(m2App("a7"), "definition", map[string]any{"content": `{} {}`}), "ValidationException", 400},
+		"not json":             {"POST", "/applications", m2With(m2App("a8"), "definition", map[string]any{"content": "nope"}), "ValidationException", 400},
+		"kms":                  {"POST", "/applications", m2With(m2App("a9"), "kmsKeyId", "alias/x"), "ValidationException", 400},
+		"control description":  {"POST", "/applications", m2With(m2App("b1"), "description", "a\x00b"), "ValidationException", 400},
+		"reserved tag":         {"POST", "/applications", m2With(m2App("b2"), "tags", map[string]any{"aws:x": "v"}), "ValidationException", 400},
+		"reserved tag case":    {"POST", "/applications", m2With(m2App("b3"), "tags", map[string]any{"AWS:x": "v"}), "ValidationException", 400},
+		"engine":               {"POST", "/applications", m2With(m2App("b4"), "engineType", "other"), "ValidationException", 400},
 		"duplicate name":       {"POST", "/applications", m2App("kept"), "ConflictException", 409},
 		"update s3":            {"PATCH", "/applications/" + id, map[string]any{"currentApplicationVersion": 1, "definition": map[string]any{"s3Location": "s3://b/k"}}, "ValidationException", 400},
 		"update control":       {"PATCH", "/applications/" + id, map[string]any{"currentApplicationVersion": 1, "description": "\x07"}, "ValidationException", 400},
 		"update stale":         {"PATCH", "/applications/" + id, map[string]any{"currentApplicationVersion": 2, "description": "x"}, "ConflictException", 409},
 		"tag reserved":         {"POST", "/tags/" + url.PathEscape(arn), map[string]any{"tags": map[string]any{"Aws:k": "v"}}, "ValidationException", 400},
-		"env kms":              {"POST", "/environments", with(m2Env("e1"), "kmsKeyId", "k"), "ValidationException", 400},
-		"env storage":          {"POST", "/environments", with(m2Env("e2"), "storageConfigurations", []any{map[string]any{"efs": map[string]any{"fileSystemId": "fs-1", "mountPoint": "/m2/mount/x"}}}), "ValidationException", 400},
-		"env no version":       {"POST", "/environments", with(m2Env("e3"), "engineVersion", nil), "ValidationException", 400},
-		"env no subnets":       {"POST", "/environments", with(m2Env("e4"), "subnetIds", nil), "ValidationException", 400},
-		"env empty subnets":    {"POST", "/environments", with(m2Env("e4b"), "subnetIds", []any{}), "ValidationException", 400},
-		"env no groups":        {"POST", "/environments", with(m2Env("e5"), "securityGroupIds", nil), "ValidationException", 400},
-		"env duplicate subnet": {"POST", "/environments", with(m2Env("e6"), "subnetIds", []any{"subnet-0000000a", "subnet-0000000a"}), "ValidationException", 400},
-		"env missing subnet":   {"POST", "/environments", with(m2Env("e7"), "subnetIds", []any{"subnet-0000000f"}), "ValidationException", 400},
-		"env other vpc":        {"POST", "/environments", with(m2Env("e8"), "securityGroupIds", []any{"sg-0000000c"}), "ValidationException", 400},
-		"env capacity zero":    {"POST", "/environments", with(m2Env("e9"), "highAvailabilityConfig", map[string]any{"desiredCapacity": 0}), "ValidationException", 400},
-		"env capacity 101":     {"POST", "/environments", with(m2Env("f1"), "highAvailabilityConfig", map[string]any{"desiredCapacity": 101}), "ValidationException", 400},
-		"env capacity 13":      {"POST", "/environments", with(m2Env("f2"), "highAvailabilityConfig", map[string]any{"desiredCapacity": 13}), "ServiceQuotaExceededException", 402},
-		"env window format":    {"POST", "/environments", with(m2Env("f3"), "preferredMaintenanceWindow", "sun:23:45"), "ValidationException", 400},
-		"env window day":       {"POST", "/environments", with(m2Env("f4"), "preferredMaintenanceWindow", "sund:23:45-mon:00:15"), "ValidationException", 400},
-		"env window hour":      {"POST", "/environments", with(m2Env("f5"), "preferredMaintenanceWindow", "sun:24:00-mon:00:15"), "ValidationException", 400},
-		"env window minute":    {"POST", "/environments", with(m2Env("f6"), "preferredMaintenanceWindow", "sun:23:60-mon:00:15"), "ValidationException", 400},
-		"env window digits":    {"POST", "/environments", with(m2Env("f7"), "preferredMaintenanceWindow", "sun:1:00-sun:02:00"), "ValidationException", 400},
-		"env window 24h":       {"POST", "/environments", with(m2Env("f8"), "preferredMaintenanceWindow", "sun:01:00-mon:01:00"), "ValidationException", 400},
-		"env window empty":     {"POST", "/environments", with(m2Env("f9"), "preferredMaintenanceWindow", "sun:01:00-sun:01:00"), "ValidationException", 400},
-		"env control":          {"POST", "/environments", with(m2Env("g1"), "description", "a\nb"), "ValidationException", 400},
-		"env reserved tag":     {"POST", "/environments", with(m2Env("g2"), "tags", map[string]any{"aWs:k": "v"}), "ValidationException", 400},
+		"env kms":              {"POST", "/environments", m2With(m2Env("e1"), "kmsKeyId", "k"), "ValidationException", 400},
+		"env storage":          {"POST", "/environments", m2With(m2Env("e2"), "storageConfigurations", []any{map[string]any{"efs": map[string]any{"fileSystemId": "fs-1", "mountPoint": "/m2/mount/x"}}}), "ValidationException", 400},
+		"env no version":       {"POST", "/environments", m2With(m2Env("e3"), "engineVersion", nil), "ValidationException", 400},
+		"env no subnets":       {"POST", "/environments", m2With(m2Env("e4"), "subnetIds", nil), "ValidationException", 400},
+		"env empty subnets":    {"POST", "/environments", m2With(m2Env("e4b"), "subnetIds", []any{}), "ValidationException", 400},
+		"env no groups":        {"POST", "/environments", m2With(m2Env("e5"), "securityGroupIds", nil), "ValidationException", 400},
+		"env duplicate subnet": {"POST", "/environments", m2With(m2Env("e6"), "subnetIds", []any{"subnet-0000000a", "subnet-0000000a"}), "ValidationException", 400},
+		"env missing subnet":   {"POST", "/environments", m2With(m2Env("e7"), "subnetIds", []any{"subnet-0000000f"}), "ValidationException", 400},
+		"env other vpc":        {"POST", "/environments", m2With(m2Env("e8"), "securityGroupIds", []any{"sg-0000000c"}), "ValidationException", 400},
+		"env capacity zero":    {"POST", "/environments", m2With(m2Env("e9"), "highAvailabilityConfig", map[string]any{"desiredCapacity": 0}), "ValidationException", 400},
+		"env capacity 101":     {"POST", "/environments", m2With(m2Env("f1"), "highAvailabilityConfig", map[string]any{"desiredCapacity": 101}), "ValidationException", 400},
+		"env capacity 13":      {"POST", "/environments", m2With(m2Env("f2"), "highAvailabilityConfig", map[string]any{"desiredCapacity": 13}), "ServiceQuotaExceededException", 402},
+		"env window format":    {"POST", "/environments", m2With(m2Env("f3"), "preferredMaintenanceWindow", "sun:23:45"), "ValidationException", 400},
+		"env window day":       {"POST", "/environments", m2With(m2Env("f4"), "preferredMaintenanceWindow", "sund:23:45-mon:00:15"), "ValidationException", 400},
+		"env window hour":      {"POST", "/environments", m2With(m2Env("f5"), "preferredMaintenanceWindow", "sun:24:00-mon:00:15"), "ValidationException", 400},
+		"env window minute":    {"POST", "/environments", m2With(m2Env("f6"), "preferredMaintenanceWindow", "sun:23:60-mon:00:15"), "ValidationException", 400},
+		"env window digits":    {"POST", "/environments", m2With(m2Env("f7"), "preferredMaintenanceWindow", "sun:1:00-sun:02:00"), "ValidationException", 400},
+		"env window 24h":       {"POST", "/environments", m2With(m2Env("f8"), "preferredMaintenanceWindow", "sun:01:00-mon:01:00"), "ValidationException", 400},
+		"env window empty":     {"POST", "/environments", m2With(m2Env("f9"), "preferredMaintenanceWindow", "sun:01:00-sun:01:00"), "ValidationException", 400},
+		"env control":          {"POST", "/environments", m2With(m2Env("g1"), "description", "a\nb"), "ValidationException", 400},
+		"env reserved tag":     {"POST", "/environments", m2With(m2Env("g2"), "tags", map[string]any{"aWs:k": "v"}), "ValidationException", 400},
 		"env duplicate name":   {"POST", "/environments", m2Env("kept-env"), "ConflictException", 409},
-		"env engine":           {"POST", "/environments", with(m2Env("g3"), "engineType", "cobol"), "ValidationException", 400},
+		"env engine":           {"POST", "/environments", m2With(m2Env("g3"), "engineType", "cobol"), "ValidationException", 400},
 		"list app names":       {"GET", "/applications?names=kept", nil, "ValidationException", 400},
 		"list env names":       {"GET", "/environments?names=kept-env", nil, "ValidationException", 400},
 		"delete missing app":   {"DELETE", "/applications/missing0001", nil, "ValidationException", 400},
@@ -266,7 +266,7 @@ func TestM2RefusedRequestsChangeNothing(t *testing.T) {
 			}
 		})
 	}
-	if r := h.call("POST", "/applications", with(m2App("c1"), "definition", map[string]any{"s3Location": "s3://b/k"})); !strings.Contains(r.raw, "does not read application definitions from Amazon S3") {
+	if r := h.call("POST", "/applications", m2With(m2App("c1"), "definition", map[string]any{"s3Location": "s3://b/k"})); !strings.Contains(r.raw, "does not read application definitions from Amazon S3") {
 		t.Fatalf("s3Location refusal %s", r.raw)
 	}
 	if got := h.ok("GET", "/applications/"+id, nil); fmt.Sprint(got["latestVersion"].(map[string]any)["applicationVersion"]) != "1" || got["description"] != nil {
@@ -280,7 +280,7 @@ func TestM2RefusedRequestsChangeNothing(t *testing.T) {
 func TestM2MaintenanceWindowsInsideTheRule(t *testing.T) {
 	h := newM2Harness(t)
 	for i, window := range []string{"sun:23:45-mon:00:15", "sat:01:00-sat:03:00", "SUN:23:00-MON:22:59", "mon:00:00-mon:00:01"} {
-		r := h.ok("POST", "/environments", with(m2Env(fmt.Sprintf("w%d", i)), "preferredMaintenanceWindow", window))
+		r := h.ok("POST", "/environments", m2With(m2Env(fmt.Sprintf("w%d", i)), "preferredMaintenanceWindow", window))
 		if got := h.ok("GET", "/environments/"+str(r["environmentId"]), nil); got["preferredMaintenanceWindow"] != window {
 			t.Fatalf("window %s -> %v", window, got)
 		}
@@ -289,7 +289,7 @@ func TestM2MaintenanceWindowsInsideTheRule(t *testing.T) {
 
 func TestM2EnvironmentLifecycle(t *testing.T) {
 	h := newM2Harness(t)
-	created := h.ok("POST", "/environments", with(m2Env("batch"), "description", "fixture", "highAvailabilityConfig", map[string]any{"desiredCapacity": 12},
+	created := h.ok("POST", "/environments", m2With(m2Env("batch"), "description", "fixture", "highAvailabilityConfig", map[string]any{"desiredCapacity": 12},
 		"publiclyAccessible", true, "networkType", "dual", "tags", map[string]any{"team": "a"}))
 	id := str(created["environmentId"])
 	if len(id) != 10 || len(created) != 1 {
@@ -306,7 +306,7 @@ func TestM2EnvironmentLifecycle(t *testing.T) {
 	if got["creationTime"] != json.Number(m2Seconds(h.now)) {
 		t.Fatalf("creationTime %v", got["creationTime"])
 	}
-	h.ok("POST", "/environments", with(m2Env("online"), "engineType", "bluage", "engineVersion", "3.5.0"))
+	h.ok("POST", "/environments", m2With(m2Env("online"), "engineType", "bluage", "engineVersion", "3.5.0"))
 	all := h.ok("GET", "/environments", nil)["environments"].([]any)
 	blu := h.ok("GET", "/environments?engineType=bluage", nil)["environments"].([]any)
 	if len(all) != 2 || len(blu) != 1 || blu[0].(map[string]any)["name"] != "online" || all[0].(map[string]any)["engineVersion"] != "8.0.6" {
@@ -326,8 +326,8 @@ func TestM2EnvironmentLifecycle(t *testing.T) {
 	expect(t, h.call("DELETE", "/tags/"+escaped+"?tagKeys=k", nil), 200, "")
 
 	// Names are unique within the account, so another Region refuses it too.
-	expect(t, h.in("ap-northeast-1", "POST", "/environments", with(m2Env("batch"), "subnetIds", []any{"subnet-0000000a"})), 409, "ConflictException")
-	other := h.in("ap-northeast-1", "POST", "/environments", with(m2Env("tokyo"), "subnetIds", []any{"subnet-0000000a"}))
+	expect(t, h.in("ap-northeast-1", "POST", "/environments", m2With(m2Env("batch"), "subnetIds", []any{"subnet-0000000a"})), 409, "ConflictException")
+	other := h.in("ap-northeast-1", "POST", "/environments", m2With(m2Env("tokyo"), "subnetIds", []any{"subnet-0000000a"}))
 	expect(t, other, 200, "")
 	if got := h.in("ap-northeast-1", "GET", "/environments/"+str(other.body["environmentId"]), nil); got.body["vpcId"] != "vpc-9" {
 		t.Fatalf("tokyo %v", got.body)
@@ -337,7 +337,7 @@ func TestM2EnvironmentLifecycle(t *testing.T) {
 		t.Fatalf("Region isolation %v", items)
 	}
 	// The us-east-1 network does not resolve another Region's subnet.
-	expect(t, h.call("POST", "/environments", with(m2Env("cross"), "subnetIds", []any{"subnet-0000000c"}, "securityGroupIds", []any{"sg-0000000a"})), 400, "ValidationException")
+	expect(t, h.call("POST", "/environments", m2With(m2Env("cross"), "subnetIds", []any{"subnet-0000000c"}, "securityGroupIds", []any{"sg-0000000a"})), 400, "ValidationException")
 
 	expect(t, h.call("DELETE", "/environments/"+id, nil), 200, "")
 	expect(t, h.call("GET", "/environments/"+id, nil), 404, "ResourceNotFoundException")
@@ -372,7 +372,7 @@ func TestM2DocumentedQuotas(t *testing.T) {
 func TestM2AuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 	h := newM2Harness(t)
 	role := "arn:aws:iam::000000000000:role/m2-runtime"
-	created := h.ok("POST", "/applications", with(m2App("seen"), "roleArn", role, "tags", map[string]any{"t": "1"}))
+	created := h.ok("POST", "/applications", m2With(m2App("seen"), "roleArn", role, "tags", map[string]any{"t": "1"}))
 	id := str(created["applicationId"])
 	arn := "arn:aws:m2:us-east-1:000000000000:app/" + id
 	calls := strings.Join(h.policy.calls, "\n")
@@ -387,7 +387,7 @@ func TestM2AuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 		t.Fatalf("unexpected dependent checks\n%s", calls)
 	}
 	h.policy.calls = nil
-	envID := str(h.ok("POST", "/environments", with(m2Env("seen-env"), "tags", map[string]any{"t": "1"}))["environmentId"])
+	envID := str(h.ok("POST", "/environments", m2With(m2Env("seen-env"), "tags", map[string]any{"t": "1"}))["environmentId"])
 	envARN := "arn:aws:m2:us-east-1:000000000000:env/" + envID
 	if calls := strings.Join(h.policy.calls, "\n"); !strings.Contains(calls, "m2:CreateEnvironment *") || !strings.Contains(calls, "m2:TagResource "+envARN) {
 		t.Fatalf("environment checks\n%s", calls)
@@ -415,10 +415,10 @@ func TestM2AuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 			name, action, method, path string
 			input                      map[string]any
 		}{
-			{"pass role", "iam:PassRole", "POST", "/applications", with(m2App("denied-role"), "roleArn", role)},
-			{"tag app", "m2:TagResource", "POST", "/applications", with(m2App("denied-tag"), "tags", map[string]any{"t": "1"})},
+			{"pass role", "iam:PassRole", "POST", "/applications", m2With(m2App("denied-role"), "roleArn", role)},
+			{"tag app", "m2:TagResource", "POST", "/applications", m2With(m2App("denied-tag"), "tags", map[string]any{"t": "1"})},
 			{"create app", "m2:CreateApplication", "POST", "/applications", m2App("denied-app")},
-			{"tag env", "m2:TagResource", "POST", "/environments", with(m2Env("denied-tag"), "tags", map[string]any{"t": "1"})},
+			{"tag env", "m2:TagResource", "POST", "/environments", m2With(m2Env("denied-tag"), "tags", map[string]any{"t": "1"})},
 			{"create env", "m2:CreateEnvironment", "POST", "/environments", m2Env("denied-env")},
 			{"version of existing", "m2:GetApplicationVersion", "GET", "/applications/" + id + "/versions/1", nil},
 			{"version of missing", "m2:GetApplicationVersion", "GET", "/applications/missing0001/versions/1", nil},
@@ -462,18 +462,18 @@ func TestM2AuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 
 func TestM2ClientTokens(t *testing.T) {
 	h := newM2Harness(t)
-	env := with(m2Env("tokened"), "clientToken", "token-1")
+	env := m2With(m2Env("tokened"), "clientToken", "token-1")
 	first := h.ok("POST", "/environments", env)
 	h.now = h.now.Add(59 * time.Minute)
 	if again := h.ok("POST", "/environments", env); again["environmentId"] != first["environmentId"] {
 		t.Fatalf("replay within the hour %v %v", first, again)
 	}
-	expect(t, h.call("POST", "/environments", with(env, "description", "different")), 409, "ConflictException")
+	expect(t, h.call("POST", "/environments", m2With(env, "description", "different")), 409, "ConflictException")
 	// The token expires after one hour; the same name is then a new request
 	// that conflicts on the name, and a renamed request succeeds with it.
 	h.now = h.now.Add(2 * time.Minute)
 	expect(t, h.call("POST", "/environments", env), 409, "ConflictException")
-	renamed := h.ok("POST", "/environments", with(env, "name", "tokened-2"))
+	renamed := h.ok("POST", "/environments", m2With(env, "name", "tokened-2"))
 	if renamed["environmentId"] == first["environmentId"] {
 		t.Fatal("expired token replayed")
 	}
@@ -481,7 +481,7 @@ func TestM2ClientTokens(t *testing.T) {
 		t.Fatalf("token rows %d", n)
 	}
 
-	app := with(m2App("tokened"), "clientToken", "token-a")
+	app := m2With(m2App("tokened"), "clientToken", "token-a")
 	made := h.ok("POST", "/applications", app)
 	h.now = h.now.Add(23 * time.Hour)
 	if again := h.ok("POST", "/applications", app); again["applicationId"] != made["applicationId"] {

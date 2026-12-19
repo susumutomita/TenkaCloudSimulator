@@ -26,6 +26,8 @@ AWS CloudTrail は、カタログエンジンが実行した各リクエスト�
 
 AWS IAM Identity Center は、インスタンス、許可セット、アカウント割り当て、その作成・削除リクエストをチームごとの SQLite に保存する。割り当て先はシミュレーターのアカウントだけで、リクエストはエンジン時刻で固定 2 秒間 IN_PROGRESS となり、読み取り時に SUCCEEDED と判定する。ID ストア、IAM ロール、ポータル、SSO トークンは作らないため、割り当ては記録にとどまる。[操作と制限](../aws-iam-identity-center.md)
 
+AWS AppConfig は、ホスト型の設定バージョンと展開をチームごとの SQLite に保存する。展開の状態、進捗率、イベントログは保存せず、開始時刻と開始時にコピーした戦略をエンジンの時計で評価して読み出しごとに導出する。バックグラウンド処理はなく、再起動しても結果は変わらない。環境ごとに進行中の展開は 1 件で、環境の State は最新の展開から導く。検証は draft-4 の部分集合のみで、LAMBDA 検証、外部の LocationUri、EXPONENTIAL 戦略、拡張機能、データプレーン（GetLatestConfiguration）は実装せず明示的に拒否する。[仕様と制限](../aws-appconfig.md)
+
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
 AWS Clean Rooms は、コラボレーション、作成者のメンバーシップ、集計分析ルール付きの設定済みテーブルと関連付けを `aws_catalog_resources` と専用テーブルに保存する。保護クエリはリクエスト内で、関連付けのロールが読めるローカル S3 上の Glue テキストテーブルに対して限定 SQL を実行し、ルールの最小値を満たさないグループを除いた CSV を結果ロールまたは呼び出し元の権限でローカル S3 に書く。単一アカウントのため招待メンバーは参加せず、結合、分析テンプレート、ML は 501 または拒否とする。[範囲と制限](../aws-clean-rooms.md)
@@ -37,6 +39,8 @@ AWS CodeDeploy は、Server プラットフォームのデプロイグループ�
 AWS Glue のジョブ実行は、`JobMode` が `VISUAL` で S3 の CSV 読み取り、ApplyMapping、S3 の CSV 書き込みの三つのノードだけを持つジョブに限る。`StartJobRun` はリクエスト内で完了し、ジョブのロールで S3 を読み書きし、実行履歴をチームごとの SQLite に保存する。スクリプトジョブ、クローラー、トリガーは実行せず 501 を返す。[仕様と制限](../aws-glue.md)
 
 Amazon Comprehend のカスタム分類は、`CreateDocumentClassifier` がリクエスト内でローカル S3 の COMPREHEND_CSV（ラベル、文書の 2 列）からマルチクラス分類子を学習し、`StartDocumentClassificationJob` がリクエスト内で入力を分類して `output.tar.gz` をローカル S3 に書く。S3 へはデータアクセスロールの権限だけで読み書きする。モデルはシミュレーター独自の多項ナイーブベイズで、学習データから計算するが Amazon Comprehend のモデルではなく、スコアも比較できない。分類子、モデル、ジョブはチームごとの SQLite にリージョン単位で保存する。検出 API、エンドポイント、マルチラベル、その他の分析ジョブは 501 または InvalidRequestException で拒否する。[仕様と制限](../aws-comprehend.md)
+
+Amazon Braket の量子タスクは、SV1 の ARN で提供するシミュレーター独自の状態ベクトル計算で実行する（最大 12 量子ビット、明示したゲートだけの OpenQASM 3 の部分集合）。`CreateQuantumTask` はプログラムを検証し、トランザクションの外で状態ベクトルを計算して、タスクの ARN から作ったシードでショットを標本化し、`results.json` をローカル S3 に書いてタスクと同じトランザクションで保存する。状態ベクトルは Amazon Braket default simulator の結果と照合したテストデータで検証する。AWS の SV1 や QPU ではなく、ハイブリッドジョブは 501 を返す。[仕様と制限](../aws-braket.md)
 
 Amazon EMR は、クラスターと S3DistCp ステップをチームごとの SQLite に保存する。ステップは、クラスターの EC2 インスタンスプロファイルのロールの権限だけで、同一リージョンの S3 プレフィックス間のオブジェクトを複製する（Hadoop、インスタンス、JVM は存在せず、それ以外のジャーとリモート実行は拒否する）。バックグラウンド処理はなく、期限を迎えたステップは、そのクラスターを最初に読むリクエストがエンジン時計で実行する。1 ステップは全ファイルを書くか何も書かない。[操作と制限](../aws-emr.md)
 
@@ -98,7 +102,7 @@ AWS Signer は Notation プロファイルの SignPayload を実装する。プ�
 
 AWS Backup は、ボールト・バックアッププラン（バージョン）・リソース選択・バックアップジョブ・復元ジョブ・復旧ポイントを、チームごとの SQLite にリージョン単位で保存する。シミュレーターが自ら保持し、かつ AWS Backup の対象である Amazon Timestream for LiveAnalytics のテーブルだけをバックアップでき、StartBackupJob はリクエスト内でその時点のレコードを復旧ポイントへコピーして完了する。StartRestoreJob は既存データベースの新しいテーブルへコピーを書き込み、データベースがない・テーブルが既にある・上限を超える場合は FAILED のジョブを記録し、savepoint を戻して他を変えない。保持期間（コールドストレージへの移行と削除）は常にエンジンの時計で読み取り時に評価し、期限切れの復旧ポイントは読み取りから消え、次の書き込みで物理的に削除する。プランのスケジュールはジョブを開始せず、他のリソース種別・コピー・スキャン・StopBackupJob などは拒否または HTTP 501 とする。[仕様](../aws-backup.md)
 
-AWS Outposts は、サイトと Outpost を SQLite の保存レコードとして管理する。サイトの住所とラック物理プロパティを保存し、Outpost は存在するサイトを必須とする。ハードウェアの発注・出荷・設置は行わず、旧版が保存した行はそのまま読み取れる。[保存と認可の仕様](../aws-outposts.md)
+AWS Outposts は、サイトと Outpost を SQLite の保存レコードとして管理する。サイトの住所とラック物理プロパティを保存し、Outpost は存在するサイトを必須とする。ハードウェアの発注・出荷・設置は行わず、旧版が保存した行はそのまま読み取れる。ListAssets と ListAssetInstances は Region 内の保存済み Outpost を認可してから引き、設置されたハードウェアがないため空の一覧を返す。カタログ、注文、キャパシティタスクは AWS のデータや設置済みの容量を必要とするため 501 のままとする。[保存と認可の仕様](../aws-outposts.md)
 
 Amazon Detective は、リージョンごとに 1 つの動作グラフと、管理者アカウントが招待したメンバーアカウントを SQLite に保存する。招待は同じチームのローカル AWS Organizations アカウント台帳と照合し、ID とメールアドレスが一致すれば INVITED、一致しなければ VERIFICATION_FAILED とする。メールは送信せず、データの取り込み、メンバー側の応答、データソースパッケージ、調査は行わない（HTTP 501）。[保存と認可の仕様](../aws-detective.md)
 
@@ -193,6 +197,8 @@ S3 を AWS Emulator に委譲している場合、`--codebuild-allow-action s3:G
 運営者はランチャーの `--codebuild-node-image=sha256:…` で事前に用意したローカルの Linux イメージを指定できる。完全なイメージ ID として検証し、ボリュームを宣言したイメージは拒否する。ビルド側はイメージを選択できない。AWS CLI 用の一時設定はジョブ内に作り、S3 の単一リクエストによる転送を使う。外部ネットワークやホストの Docker ソケットは渡さない。
 
 運営者が明示的に許可した場合に限り、隔離したワーカーから AWS Emulator の DynamoDB GetItem、PutItem とネイティブ SSM の GetParameter を個別に利用できる。各要求で実行中のビルド、リージョン、ロールの信頼関係と権限を確認する。書き込みには独立した `--codebuild-allow-action dynamodb:PutItem` が必要。条件式はテーブルを管理するサービスが評価する。更新前の値を取得する指定は拒否する。合成データのみを使用し、ワーカーの外部通信は禁止する。
+
+AWS IoT Device Management は、iot モデルのモノと静的モノグループのメンバーシップ、SNAPSHOT ジョブ、ターゲットごとに 1 つのジョブ実行をチームごとの SQLite の専用テーブルにリージョン別に保存し、デバイス側は AWS IoT Jobs データプレーン（iot-jobs-data）の GetPendingJobExecutions、StartNextPendingJobExecution、DescribeJobExecution、UpdateJobExecution で実行を進める。メンバーシップと実行はモノとグループの行 ID に結び付け、同名で作り直したモノやグループには引き継がない。ジョブはキャンセルされない限り IN_PROGRESS で、保留中の実行がなくなると読み取り時に COMPLETED と評価する。デバイスが設定できる状態遷移は公式の状態表に従い（QUEUED から IN_PROGRESS、IN_PROGRESS から IN_PROGRESS、SUCCEEDED、FAILED、REJECTED）、終端状態の実行は変更しない。CancelJob と CancelJobExecution は IN_PROGRESS の実行を force 指定時だけキャンセルし、DeleteJob は即座に削除するため DELETION_IN_PROGRESS は報告しない。ターゲット 100 件とモノあたり 10 グループは公式クォータ、リージョンあたり 10000 実行と 32 MiB はシミュレーターの選択である。CONTINUOUS ジョブ、S3 のジョブドキュメント、タイマー、ロールアウト、中止、再試行、スケジュール、名前空間、テンプレート、動的グループは拒否または HTTP 501 とし、MQTT 通知は送らない。認可はサービス認可リファレンスが挙げるリソース（ジョブ、モノ、モノグループ）ごとに読み取りより前に評価する。[仕様](../aws-iot-device-management.md)
 
 Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
 
@@ -596,3 +602,5 @@ The optional browser embedding build reuses the same console source but writes a
 `entra-saml --wait-for-sp` はメタデータを先に発行する。専用の非公開ディレクトリで明示した SP の証明書と応答先を一度だけ受け付ける。登録が終わるまでサインインを拒否する。
 
 [ブラウザー用の接続先](../aws-service-routing.md#isolated-browser-endpoints) は使い捨てのローカル環境で明示的に有効にする。エミュレーターが管理するリソース名に限ってループバックに対応付ける。システムの DNS と信頼ストアを変更しない。API Gateway の REST API と HTTP API は、両方の一覧で ID が一意で、既定のエンドポイントが有効な場合だけ登録する。
+
+Amazon Location Service のジオフェンス、デバイス位置、トラッカーとコレクションの関連付けは、コレクションまたはトラッカーの行に外部キーで結び付いた専用テーブルに保存し、親の削除と同時に消える。ポリゴンと円は公式ドキュメントの規則（閉じたリング、外周は反時計回りで内側は時計回り、交差や接触の禁止、頂点 1,000 以下、半径 100 km 以下）で検証し、包含判定は経度緯度平面と球面距離によるシミュレーター独自の規則と明記する。位置の受信から 30 日の保持、デバイスが最後にいたジオフェンスの 30 日保持、TimeBased・DistanceBased・AccuracyBased の位置フィルタリングは、バックグラウンド処理を持たず読み取り時にエンジンの時計で判定する。ENTER と EXIT のイベントは、シミュレーターの EventBridge がデフォルトのイベントバスを扱わないため配信せず、公式のイベント形式でリージョンごとに最新 1,000 件を保持し、チーム運用者だけが一覧できる。地図、場所検索、経路は地図データがないため 501 を返す。[仕様と制限](../aws-location.md)

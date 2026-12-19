@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "6e9d862a852b377054968d532b711a80c4934899",
+  "base_sha": "d9e172d9c92edee551f728402f2d35d1684dc71f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "f8d9d3c63e2108d4d1c41bf1333f9e7f121f5d681e4598f4eed5a4bc9b2eda04",
+      "sha256": "7f2d6a4121c9d0dd89f51cc15b8d0a500fb7588953ba47471580727a3f004313",
       "disposition": "formal-infrastructure",
       "reason": "#231: Adds tools/console/test/m2-versions.test.mjs to the existing step that runs the native catalog service panel tests; no other workflow change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "9da3624c1d24fc0362afa070fdb01c13c312fbd648d614858ac8adc13d91199b",
+      "sha256": "4f0c0672f84f9603b70e0b66b23b30f84cde79949677f5d63a75a75e2237849e",
       "disposition": "documentation",
       "reason": "#231: One line describing the AWS Mainframe Modernization application versions and environments that are served and the refused deployments and runs.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b54f80d15633f3a7ab497f951930d00cca3366766ddf4da0f00ff40294b1c8ae",
+      "sha256": "fdb0ff4ee53f027a75c413fbc948f6389619a1370695d45068d514655731f1bd",
       "disposition": "documentation",
       "reason": "#231: Regenerated service table carrying the new AWS Mainframe Modernization Bounds and bound operations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0579ee7233290d894b6881f29a4afb7f94ee85a53e5d2ca93007bdb0dbfbfb9f",
+      "sha256": "3a5aea8649d913361077d320889d19b00dc8e609851c359826a45cff4cdc3f5a",
       "disposition": "documentation",
       "reason": "#231: One Japanese paragraph on the AWS Mainframe Modernization versions, environments and refused runtime operations.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b890dfb95ac5d4749199cb833eab8c83e849fe132c6f341d98991049978318a7",
+      "sha256": "3f27c0399dd5a1eb2bdf8cb30d0511f48e3560300a9b6d0da6bd8ee12049649e",
       "disposition": "formal-infrastructure",
       "reason": "#231: Registers M2ApplicationVersions with its properties, limits, source scope and twelve mutants; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "c63e265ac31f7005e0154ec445a37bd52143440526b83747b367df7c299543f5",
+      "sha256": "bd3cc486cda8c9aeb63f817355b79194b7bd01e14fd9f3ab9a53f3390e82f218",
       "disposition": "modeled",
       "reason": "#231: Creates the AWS Mainframe Modernization version table when the service is bound and adds the M2Network configuration hook; start-up stores no row and other services are unchanged.",
       "models": [
@@ -1296,7 +1296,7 @@
     },
     {
       "path": "internal/aws/catalog/m2_test.go",
-      "sha256": "c266eb2aba13e2cdaa36ed828e5cd7519cbda41ee15d7c57558f15b4cb9d76d1",
+      "sha256": "5acc97c8281f20a53a2e19087b8802d199fdf33892c44e5869a98ea51b5e7541",
       "disposition": "modeled",
       "reason": "#231: Tests version storage and copying, refusals without writes, quotas, IAM allow and deny, client tokens, earlier-release rows, restart, Region isolation and concurrent updates that the model checks.",
       "models": [
@@ -1381,7 +1381,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "79ed6773a3b7f6be40d46e8b47fa7188f4b05a99f09fe2c1774dce3d71e8a2d5",
+      "sha256": "60e8a3913724ba0b6f84cebf6692366ba2c111af834b0a52ff09d6bdbdbf7e0a",
       "disposition": "modeled",
       "reason": "#231: Marks X-Simulator-Service as required for m2, whose unsigned paths are not routed without it; other services are unchanged.",
       "models": [
@@ -1572,7 +1572,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "7b04d9054a0969f0294783fa141fbb5d8f3e58cc0e2ea6f6a7cc317df6923d05",
+      "sha256": "7dd93b0aa7aacd4d95ea00b7611bf3d5ac23b367c68509e6fb03095cf8423d5f",
       "disposition": "modeled",
       "reason": "#231: Regenerated selection adding the AWS Mainframe Modernization version and environment operations to m2 only.",
       "models": [
@@ -2601,7 +2601,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "e1816509140785816c8c766fa14a2e82baee6801b2cd13907cf136791e0f0036",
+      "sha256": "f597ee4e62cf2e01435d491061fc80117b444c47440e6779a8052080a2770829",
       "disposition": "modeled",
       "reason": "#231: Adds the m2 hooks to the generic create and update: iam:PassRole, the stored version, environment networking and the one-hour CreateEnvironment token in lookup and purge; other services are unchanged.",
       "models": [
@@ -3665,7 +3665,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "8d7fd80f345f40a20c5d7fe92685f781345afe93fb26cbba5e33da245f7f644e",
+      "sha256": "5864750209d3357d8040c3ebef45a8a76bd86fbb6387149de85bba0e43209d41",
       "disposition": "modeled",
       "reason": "#231: Regenerated API reference index for the newly bound AWS Mainframe Modernization operations; no model behaviour changes.",
       "models": [
@@ -3946,7 +3946,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "034891aff764f0c708461022095c315dcfa4907918a38ebee0ccbd788769ba83",
+      "sha256": "ba293b1708cd729d2d6df32fd558f65dba36ad91a7c83a7021e9c8d31470dba2",
       "disposition": "modeled",
       "reason": "#231: Connects the M2Network hook to the native EC2 store; other configuration is unchanged.",
       "models": [
@@ -5442,7 +5442,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "79383fd97c6bd1277751bab474a2be40baeea224d70709d1aebd69697ca5de8b",
+      "sha256": "e13fa9a762e700b20c52b765d72a34f99c78ac2dbd8e6ee9b3ee53311bd6a924",
       "disposition": "modeled",
       "reason": "#231: Rebuilt console bundle including the AWS Mainframe Modernization version panel.",
       "models": [
@@ -6975,21 +6975,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "9fc7cfc2747ab2ca484125f493e9b337b39520990deb8b7b7b3d903ae85950ae",
+      "sha256": "d1ce494ae3b05976d2c38e7a4cd26135c3c5fb1cee46ef5473d4dcbcf8f7c722",
       "disposition": "formal-infrastructure",
       "reason": "#231: Requires the M2ApplicationVersions base model, invariants, mutants and source scope; no other gate change.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "4fd08cca2a1a54371a16365f2591be951dc265f8bbc45783be47b1a929ef395b",
+      "sha256": "8ea1dd978c1b651441f3a36530075671757b93baf75d65d1463c47f7603795b3",
       "disposition": "formal-infrastructure",
       "reason": "#231: Adds M2ApplicationVersions to the expected registry ids.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "a68bfe9b9c10708a66bab0254ffe03b29420c02481814f43ea183dcb0d01b834",
+      "sha256": "0a82a6d70cd0aa890ce5f9076fa3b5d844e84c9facba778cc90f673e3517dadd",
       "disposition": "modeled",
       "reason": "#231: Creates a native EC2 VPC, subnets and security group for the m2 fixture; other fixtures are unchanged.",
       "models": [
@@ -7311,7 +7311,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "1f941c971a80e3796a48f5207f3e6f0db9049c56882d674c188d72c078cb917d",
+      "sha256": "aabb477651bc9cec57bf74e0132d638fc47c1fe7ae4ac65c2820df89d8f75938",
       "disposition": "modeled",
       "reason": "#231: Rebuilt console bundle digest.",
       "models": [
@@ -8115,7 +8115,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c1809782215cf492f70b6f565696fcdfa2888f76430d9c27c6c7edb5a7f6d32d",
+      "sha256": "34c864327aff3181b8818c51cfc3e45e68c6633b4db45aa391ca87e2a57392db",
       "disposition": "modeled",
       "reason": "#231: Rebuilt console bundle inputs including the AWS Mainframe Modernization panel sources.",
       "models": [
@@ -8919,7 +8919,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3b38112cbb005788e4314d57aabeea9b1053c58827d58cd3a2170d0fe28fcf09",
+      "sha256": "a0571e72d5ada04c5a74484279f2c331427e1ed35f8987b5d6dc3527579c762d",
       "disposition": "modeled",
       "reason": "#231: Shows the AWS Mainframe Modernization version panel when the service binds its version operations; other panels are unchanged.",
       "models": [
