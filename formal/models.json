@@ -71707,6 +71707,179 @@
           "expect_invariant": "BothSidesAgree"
         }
       ]
+    },
+    {
+      "id": "QBusinessDocumentIndex",
+      "model": "formal/QBusinessDocumentIndex.tla",
+      "config": "formal/QBusinessDocumentIndex.cfg",
+      "bounds": "Two Regions, three document IDs, one word, at most two documents per index, put and delete batches with allow and validity decisions, index drop and re-creation, and search.",
+      "properties": [
+        "TypeOK",
+        "RegionIsolation",
+        "WithinLimit",
+        "CascadeDelete",
+        "RefusedBatchFrame",
+        "WholeBatch",
+        "RemovedBatch",
+        "SourceBacked"
+      ],
+      "limits": "The finite model checks two Regions, three document IDs, one word and a limit of two documents per index: whole-batch ingestion and deletion, refusal by denial, invalid input, a dropped index or the limit without a change, the cascade on index deletion, Region isolation and retrieval that returns exactly the stored documents holding the query word. It abstracts passage splitting, BM25 ranking, attribute filters, page tokens, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/qbusiness_test.go, the console unit test and the boto3 script. Bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/qbusiness_documents.go",
+        "internal/aws/catalog/qbusiness_search.go",
+        "internal/aws/catalog/qbusiness_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/qbusiness.json",
+        "test/e2e/catalog_fixtures/qbusiness.json",
+        "test/e2e/qbusiness_retrieval.py",
+        "formal/QBusinessDocumentIndex.tla",
+        "formal/QBusinessDocumentIndex.cfg",
+        "tools/console/src/qbusiness-documents.jsx",
+        "tools/console/src/qbusiness-documents.mjs",
+        "tools/console/test/qbusiness-documents.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "StoreUntypedText",
+          "edits": [
+            {
+              "old": "IF id \\in batch THEN w ELSE",
+              "new": "IF id \\in batch THEN \"omitted\" ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "PutWritesEveryRegion",
+          "edits": [
+            {
+              "old": "[docs EXCEPT ![r] = [id \\in Ids |-> IF id \\in batch THEN w ELSE docs[r][id]]]",
+              "new": "[q \\in Regions |-> [id \\in Ids |-> IF id \\in batch THEN w ELSE docs[q][id]]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "PutPastLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(after) <= Max\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WithinLimit"
+        },
+        {
+          "id": "PutIntoDroppedIndex",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\ live[r] /\\",
+              "new": "ok == allow /\\ valid /\\ TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CascadeDelete"
+        },
+        {
+          "id": "DropKeepsDocuments",
+          "edits": [
+            {
+              "old": "/\\ docs' = [docs EXCEPT ![r] = Empty]",
+              "new": "/\\ docs' = docs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CascadeDelete"
+        },
+        {
+          "id": "PutIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid",
+              "new": "ok == TRUE /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedBatchFrame"
+        },
+        {
+          "id": "PutStoresInvalidBatch",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\",
+              "new": "ok == allow /\\ TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedBatchFrame"
+        },
+        {
+          "id": "DeleteIgnoresDeny",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ live[r]",
+              "new": "LET ok == TRUE /\\ live[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedBatchFrame"
+        },
+        {
+          "id": "PartialBatch",
+          "edits": [
+            {
+              "old": "IF id \\in batch THEN w ELSE",
+              "new": "IF id \\in batch /\\ id = CHOOSE x \\in batch : TRUE THEN w ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WholeBatch"
+        },
+        {
+          "id": "DeleteKeepsDocument",
+          "edits": [
+            {
+              "old": "IF id \\in batch THEN None ELSE",
+              "new": "IF id \\in batch THEN docs[r][id] ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemovedBatch"
+        },
+        {
+          "id": "SearchOtherRegion",
+          "edits": [
+            {
+              "old": "result' = {id \\in Ids : docs[r][id] = w}",
+              "new": "result' = {id \\in Ids : docs[CHOOSE q \\in Regions : q # r][id] = w}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceBacked"
+        },
+        {
+          "id": "SearchDropsDocument",
+          "edits": [
+            {
+              "old": "result' = {id \\in Ids : docs[r][id] = w}",
+              "new": "result' = {id \\in Ids : docs[r][id] = w /\\ id # \"d1\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceBacked"
+        }
+      ]
     }
   ]
 }

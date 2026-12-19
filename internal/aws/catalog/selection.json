@@ -3024,6 +3024,8 @@
     "UpdateServiceTemplate"
   ],
   "qbusiness": [
+    "BatchDeleteDocument",
+    "BatchPutDocument",
     "CreateApplication",
     "CreateIndex",
     "CreateRetriever",
@@ -3034,9 +3036,11 @@
     "GetIndex",
     "GetRetriever",
     "ListApplications",
+    "ListDocuments",
     "ListIndices",
     "ListRetrievers",
     "ListTagsForResource",
+    "SearchRelevantContent",
     "TagResource",
     "UntagResource",
     "UpdateApplication",

@@ -82,6 +82,8 @@ import {panelOperations as elastiCacheOperations} from './elasticache-caches.mjs
 import MemoryDBClusters from './memorydb-clusters.jsx';
 import CloudSearchIndex from './cloudsearch-domain.jsx';
 import OpenSearchIndexes from './opensearch.jsx';
+import QBusinessDocuments from './qbusiness-documents.jsx';
+import {OPERATIONS as qBusinessOperations} from './qbusiness-documents.mjs';
 import DataExchangeAssets from './dataexchange-assets.jsx';
 import {dataExchangeAvailable} from './dataexchange-assets.mjs';
 import ArcRoutingControls from './arc-routing.jsx';
@@ -1130,6 +1132,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
    {service.model==='iot' && iotCertificateOperations.every(op=>service.operations.includes(op)) && <IoTCertificates key={region} region={region} request={request}/>}
+   {service.model==='qbusiness' && qBusinessOperations.every(op=>service.operations.includes(op)) && <QBusinessDocuments key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
    {service.model==='opensearch' && ['DescribeDomain','CreateIndex','GetIndex','UpdateIndex','DeleteIndex'].every(op=>service.operations.includes(op)) && <OpenSearchIndexes key={region} region={region} request={request}/>}
    {service.model==='eks' && eksPanelOperations.every(op=>service.operations.includes(op)) && <EKSClusters key={region} region={region} request={request}/>}

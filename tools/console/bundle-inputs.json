@@ -42146,6 +42146,92 @@
       ],
       "format": "esm"
     },
+    "src/qbusiness-documents.mjs": {
+      "bytes": 10943,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/qbusiness-documents.jsx": {
+      "bytes": 10911,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/qbusiness-documents.mjs",
+          "kind": "import-statement",
+          "original": "./qbusiness-documents.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/dataexchange-assets.mjs": {
       "bytes": 5450,
       "imports": [],
@@ -48950,7 +49036,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 118876,
+      "bytes": 119236,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49356,6 +49442,16 @@
           "path": "src/opensearch.jsx",
           "kind": "import-statement",
           "original": "./opensearch.jsx"
+        },
+        {
+          "path": "src/qbusiness-documents.jsx",
+          "kind": "import-statement",
+          "original": "./qbusiness-documents.jsx"
+        },
+        {
+          "path": "src/qbusiness-documents.mjs",
+          "kind": "import-statement",
+          "original": "./qbusiness-documents.mjs"
         },
         {
           "path": "src/dataexchange-assets.jsx",
@@ -54664,13 +54760,13 @@
           "bytesInOutput": 924
         },
         "src/ec2-native-security-groups.mjs": {
-          "bytesInOutput": 7125
+          "bytesInOutput": 7133
         },
         "src/ec2-security-group-inventory.mjs": {
           "bytesInOutput": 1078
         },
         "src/ec2-internet-gateways.mjs": {
-          "bytesInOutput": 7856
+          "bytesInOutput": 7868
         },
         "src/ec2-internet-gateway-console.mjs": {
           "bytesInOutput": 2733
@@ -55222,7 +55318,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 76796
+          "bytesInOutput": 76949
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55589,6 +55685,12 @@
         },
         "src/opensearch.mjs": {
           "bytesInOutput": 1494
+        },
+        "src/qbusiness-documents.jsx": {
+          "bytesInOutput": 9526
+        },
+        "src/qbusiness-documents.mjs": {
+          "bytesInOutput": 6394
         },
         "src/dataexchange-assets.jsx": {
           "bytesInOutput": 7847
@@ -56260,7 +56362,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4788250
+      "bytes": 4804343
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

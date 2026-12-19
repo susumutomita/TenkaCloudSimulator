@@ -1094,7 +1094,7 @@
  {
   "model": "qbusiness",
   "official": 83,
-  "operations": 18,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Q Business"
  },

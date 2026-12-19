@@ -3069,6 +3069,7 @@ class FormalGateTests(unittest.TestCase):
             'IoTCertificateAttachments',
             'AppStreamProvisioning',
             'SecureBrowserAssociations',
+            'QBusinessDocumentIndex',
         })
 
         for model in registry['models']:
