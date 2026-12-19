@@ -20,7 +20,7 @@ func Services() []*Service {
 		// Networking and content delivery, front-end web and mobile, and location.
 		appMesh, appSync, cloudMap, deviceFarm, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, rtbFabric, vpcLattice,
 		// Databases, storage, backup, archive, streaming and messaging.
-		auroraDSQL, awsBackup, dataSync, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, neptuneAnalytics, oracleDatabaseAtAWS, rds, redshift, redshiftData, storageGateway, timestreamWrite, timestreamQuery,
+		auroraDSQL, awsBackup, dataSync, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, neptuneAnalytics, oracleDatabaseAtAWS, rds, rdsData, redshift, redshiftData, storageGateway, timestreamWrite, timestreamQuery,
 		// Machine learning and AI.
 		bedrock, bedrockAgentCore, comprehend, comprehendMedical, kendra, lexModels, lexRuntime, polly, rekognition, sageMaker, augmentedAIRuntime, textract, transcribe, translate,
 		// End-user computing, game technology and IoT.

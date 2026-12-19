@@ -1599,22 +1599,37 @@
   ],
   "gamelift": [
     "CreateAlias",
+    "CreateBuild",
+    "CreateFleet",
     "CreateGameSessionQueue",
     "CreateLocation",
     "CreateMatchmakingRuleSet",
     "DeleteAlias",
+    "DeleteBuild",
+    "DeleteFleet",
     "DeleteGameSessionQueue",
     "DeleteLocation",
     "DeleteMatchmakingRuleSet",
+    "DeregisterCompute",
     "DescribeAlias",
+    "DescribeBuild",
+    "DescribeCompute",
+    "DescribeFleetAttributes",
+    "DescribeFleetLocationAttributes",
     "DescribeGameSessionQueues",
     "DescribeMatchmakingRuleSets",
     "ListAliases",
+    "ListBuilds",
+    "ListCompute",
+    "ListFleets",
     "ListLocations",
     "ListTagsForResource",
+    "RegisterCompute",
     "TagResource",
     "UntagResource",
     "UpdateAlias",
+    "UpdateBuild",
+    "UpdateFleetAttributes",
     "UpdateGameSessionQueue"
   ],
   "gameliftstreams": [
@@ -3014,6 +3029,9 @@
     "RemoveTagsFromResource",
     "StartDBCluster",
     "StopDBCluster"
+  ],
+  "rds-data": [
+    "ExecuteStatement"
   ],
   "redshift": [
     "CreateCluster",

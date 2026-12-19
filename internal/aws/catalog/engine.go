@@ -115,6 +115,8 @@ type Config struct {
 	Now               func() time.Time
 	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
 	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
+	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
+	AuroraSecret AuroraSecret
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
 	// KMS service inside the caller's transaction: its ARN, whether it exists in
 	// this account and Region, and whether it is enabled.
@@ -174,6 +176,10 @@ type Config struct {
 	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
 	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
 	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
+	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
+	// GameLift Servers can read a build zip file in the local S3 store with
+	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
+	GameLiftBuildObject func(context.Context, *sql.Tx, GameLiftBuildObjectRequest) error
 	// WorkSpacesReferences reads the native IAM role workspaces_DefaultRole
 	// and the EC2 subnets of a WorkSpaces directory registration inside the
 	// writing transaction.
@@ -694,6 +700,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == glModel {
+			if _, err := db.Exec(gameLiftComputeSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -816,6 +827,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["eks"] {
 		if _, err := db.Exec(eksSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["rds"] || seen["rds-data"] {
+		if _, err := db.Exec(auroraSQLSchema); err != nil {
 			return nil, err
 		}
 	}

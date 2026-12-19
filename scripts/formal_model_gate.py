@@ -13810,6 +13810,109 @@ REQUIRED_SOURCE_SCOPES['EKSClusterLifecycle'] = {
     'formal/EKSClusterLifecycle.tla',
     'formal/EKSClusterLifecycle.cfg',
 }
+BASE_MODELS.add('GameLiftAnywhereHosting')
+BASE_INVARIANTS['GameLiftAnywhereHosting'] = {
+    'TypeOK',
+    'NoOrphanComputes',
+    'FleetQuota',
+    'ComputeQuota',
+    'ReadableBuildsOnly',
+    'DeniedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['GameLiftAnywhereHosting'] = {
+    'SkipFleetQuota',
+    'SkipComputeQuota',
+    'KeepComputesOfDeletedFleet',
+    'RegisterWithoutFleet',
+    'StoreUnreadableBuild',
+    'SkipCreateFleetAuthorization',
+    'SkipRegisterAuthorization',
+    'SkipDeregisterAuthorization',
+    'SkipDeleteFleetAuthorization',
+    'SkipCreateBuildAuthorization',
+    'SkipDeleteBuildAuthorization',
+    'CreateFleetInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['GameLiftAnywhereHosting'] = {
+    'internal/aws/catalog/gamelift_hosting.go',
+    'internal/aws/catalog/gamelift_fleets.go',
+    'internal/aws/catalog/gamelift_hosting_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/models/gamelift.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/gamelift_s3.go',
+    'internal/aws/gamelift_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/gamelift.json',
+    'test/e2e/gamelift_hosting.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/gamelift-hosting.jsx',
+    'tools/console/src/gamelift-hosting.mjs',
+    'tools/console/test/gamelift-hosting.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+# Amazon Aurora clusters, snapshots and the RDS Data API local SQL subset.
+BASE_MODELS.add('AuroraClusterData')
+BASE_INVARIANTS['AuroraClusterData'] = {
+    'TypeOK',
+    'AuthorizationGate',
+    'RefusalFrame',
+    'PeerFrame',
+    'DataGate',
+    'DeleteGate',
+    'DataWithCluster',
+    'SnapshotGate',
+    'LegacyStays',
+    'InstanceBound',
+}
+REQUIRED_MUTANTS['AuroraClusterData'] = {
+    'IgnoreDenial',
+    'CommitRefusedRequest',
+    'WriteEveryRegion',
+    'SkipHttpEndpoint',
+    'SkipWriterReady',
+    'DeleteWithInstances',
+    'KeepDataOnDelete',
+    'SnapshotCreatingCluster',
+    'PromoteEarlierRecord',
+    'IgnoreInstanceQuota',
+    'UndocumentedStatus',
+}
+REQUIRED_SOURCE_SCOPES['AuroraClusterData'] = {
+    'internal/aws/catalog/aurora_lifecycle.go',
+    'internal/aws/catalog/aurora_data.go',
+    'internal/aws/catalog/aurora_sql.go',
+    'internal/aws/catalog/aurora_test.go',
+    'internal/aws/aurora_data_secret.go',
+    'internal/aws/aurora_data_secret_test.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/rds.json',
+    'internal/aws/catalog/models/rds-data.json',
+    'internal/aws/catalog/rds_instance_groups_test.go',
+    'internal/aws/catalog/services_records_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/rds.json',
+    'test/e2e/catalog_fixtures/rds-data.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/aurora_data_api.py',
+    'tools/console/src/aurora.jsx',
+    'tools/console/src/aurora.mjs',
+    'tools/console/test/aurora.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'formal/AuroraClusterData.tla',
+    'formal/AuroraClusterData.cfg',
+}
 
 # Amazon WorkSpaces directories and WorkSpaces: quota, deregistration, AutoStop actions, denials, termination and Region isolation.
 BASE_MODELS.add('WorkSpacesLifecycle')
