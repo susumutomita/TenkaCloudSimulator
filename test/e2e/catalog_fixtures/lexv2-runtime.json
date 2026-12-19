@@ -1,0 +1,21 @@
+{
+ "client": "lexv2-runtime",
+ "steps": [
+  {"op": "recognize_text", "args": {"botId": "MISSING123", "botAliasId": "MISSING123", "localeId": "en_US", "sessionId": "fixture-0", "text": "hi"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "recognize_text", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-1", "text": "I want flowers"}, "expect": {"sessionState.dialogAction.type": "ElicitSlot", "sessionState.dialogAction.slotToElicit": "FlowerType", "sessionState.intent.state": "InProgress", "messages[0].content": "Which flowers?"}},
+  {"op": "recognize_text", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-1", "text": "Red Roses"}, "expect": {"sessionState.dialogAction.slotToElicit": "Count", "messages[0].content": "How many?"}},
+  {"op": "recognize_text", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-1", "text": "12"}, "expect": {"sessionState.dialogAction.type": "Close", "sessionState.intent.state": "ReadyForFulfillment", "sessionState.intent.slots.FlowerType.value.interpretedValue": "roses", "sessionState.intent.slots.Count.value.interpretedValue": "12"}},
+  {"op": "recognize_text", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-2", "text": "what time is it"}, "expect": {"sessionState.intent.name": "FallbackIntent", "sessionState.dialogAction.type": "Close"}},
+  {"op": "get_session", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-1"}, "expect": {"sessionState.intent.name": "OrderFlowers", "sessionState.intent.state": "ReadyForFulfillment"}},
+  {"op": "get_session", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-missing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "put_session", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-3", "sessionState": {"dialogAction": {"type": "ElicitIntent"}}}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [],
+ "after_restart": [
+  {"op": "get_session", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-1"}, "expect": {"sessionState.intent.slots.FlowerType.value.interpretedValue": "roses"}}
+ ],
+ "cleanup": [
+  {"op": "delete_session", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-1"}, "expect": {"sessionId": "fixture-1"}},
+  {"op": "get_session", "args": {"botId": "${bot}", "botAliasId": "${alias}", "localeId": "en_US", "sessionId": "fixture-1"}, "error": "ResourceNotFoundException", "status": 404}
+ ]
+}
