@@ -1,0 +1,62 @@
+package aws
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+func TestM2NetworkResolvesOneVPCInTheNativeStore(t *testing.T) {
+	s := profileStore(t)
+	db := s.db
+	if _, err := NewEC2NetworkStore(db); err != nil {
+		t.Fatal(err)
+	}
+	pcsSeedNetwork(t, db,
+		EC2NetworkResource{ID: "vpc-aaaa1111", Kind: "AWS::EC2::VPC", CIDR: "10.1.0.0/16"},
+		EC2NetworkResource{ID: "vpc-bbbb2222", Kind: "AWS::EC2::VPC", CIDR: "10.2.0.0/16"},
+		EC2NetworkResource{ID: "subnet-aaaa1111", Kind: "AWS::EC2::Subnet", VPCID: "vpc-aaaa1111", CIDR: "10.1.1.0/24", AvailabilityZone: "us-east-1a"},
+		EC2NetworkResource{ID: "subnet-aaaa2222", Kind: "AWS::EC2::Subnet", VPCID: "vpc-aaaa1111", CIDR: "10.1.2.0/24", AvailabilityZone: "us-east-1b"},
+		EC2NetworkResource{ID: "subnet-bbbb1111", Kind: "AWS::EC2::Subnet", VPCID: "vpc-bbbb2222", CIDR: "10.2.1.0/24", AvailabilityZone: "us-east-1a"},
+		EC2NetworkResource{ID: "sg-aaaa1111", Kind: "AWS::EC2::SecurityGroup", VPCID: "vpc-aaaa1111"},
+		EC2NetworkResource{ID: "sg-bbbb1111", Kind: "AWS::EC2::SecurityGroup", VPCID: "vpc-bbbb2222"},
+	)
+	for _, test := range []struct {
+		name            string
+		region          string
+		subnets, groups []string
+		vpc, want       string
+	}{
+		{"two subnets and a group", pcsFixtureRegion, []string{"subnet-aaaa1111", "subnet-aaaa2222"}, []string{"sg-aaaa1111"}, "vpc-aaaa1111", ""},
+		{"missing subnet", pcsFixtureRegion, []string{"subnet-nothere"}, []string{"sg-aaaa1111"}, "", "subnet subnet-nothere does not exist"},
+		{"group named as a subnet", pcsFixtureRegion, []string{"sg-aaaa1111"}, nil, "", "subnet sg-aaaa1111 does not exist"},
+		{"subnet named as a group", pcsFixtureRegion, []string{"subnet-aaaa1111"}, []string{"subnet-aaaa2222"}, "", "security group subnet-aaaa2222 does not exist"},
+		{"subnets in two VPCs", pcsFixtureRegion, []string{"subnet-aaaa1111", "subnet-bbbb1111"}, []string{"sg-aaaa1111"}, "", "subnet subnet-bbbb1111 is not in the VPC vpc-aaaa1111"},
+		{"group in another VPC", pcsFixtureRegion, []string{"subnet-aaaa1111"}, []string{"sg-bbbb1111"}, "", "security group sg-bbbb1111 is not in the VPC vpc-aaaa1111"},
+		{"another Region", "us-west-2", []string{"subnet-aaaa1111"}, []string{"sg-aaaa1111"}, "", "does not exist in Region us-west-2"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tx, err := db.BeginTx(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			vpc, err := M2Network(t.Context(), tx, test.region, test.subnets, test.groups)
+			if test.want == "" && (err != nil || vpc != test.vpc) || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
+				t.Fatalf("got %q %v, want %q %q", vpc, err, test.vpc, test.want)
+			}
+		})
+	}
+	t.Run("cancelled", func(t *testing.T) {
+		tx, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := M2Network(ctx, tx, pcsFixtureRegion, nil, nil); err == nil {
+			t.Fatal("a cancelled request resolved its network")
+		}
+	})
+}

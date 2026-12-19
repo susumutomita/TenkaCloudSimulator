@@ -167,7 +167,7 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == efsModel && shape != nil {
 		return efsErrorMembers(shape, code, f)
 	}
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != ggModel && b.spec.Model != odbModel && b.spec.Model != "qbusiness" && b.spec.Model != sbModel && b.spec.Model != "iot" && b.spec.Model != "ecs" && b.spec.Model != "workspaces" && b.spec.Model != cwanModel && b.spec.Model != rsdModel && b.spec.Model != "connect" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel && b.spec.Model != "eks" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != "medialive" && b.spec.Model != ggModel && b.spec.Model != odbModel && b.spec.Model != "qbusiness" && b.spec.Model != sbModel && b.spec.Model != "iot" && b.spec.Model != "ecs" && b.spec.Model != "workspaces" && b.spec.Model != cwanModel && b.spec.Model != rsdModel && b.spec.Model != "connect" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel && b.spec.Model != "eks" && b.spec.Model != "iotsitewise" || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
@@ -175,6 +175,14 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 		if _, ok := shape.Members[name]; ok {
 			out[name] = value
 		}
+	}
+	if b.spec.Model == "medialive" {
+		// Nested modeled members (ValidationErrors) leave with their wire names.
+		enc := &encoder{model: b.model, protocol: b.model.Metadata.Protocol}
+		if projected, ok := enc.project(code, out, 0); ok {
+			out, _ = projected.(map[string]any)
+		}
+		return out
 	}
 	if b.spec.Model == evsModel || b.spec.Model == odbModel {
 		// The model requires reason on ValidationException. A refusal from the

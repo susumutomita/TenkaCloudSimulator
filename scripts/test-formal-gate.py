@@ -3025,6 +3025,7 @@ class FormalGateTests(unittest.TestCase):
             'DelegatedRoleRouting', 'EntraApplicationGrant', 'RoutedPoolMFA', 'RoutedStackOwnership',
             'CloudFrontViewerRouting', 'DelegatedProviderLifecycle', 'LocalBrowserAdmission',
             'FleetWiseVehicles',
+            'DataZoneSubscriptions',
             'AppSyncResolverPath', 'AthenaQueryExecutions', 'AuditManagerAssessmentReport', 'CloudTrailEventHistory', 'CodeDeployDeployments', 'CodePipelineExecutions', 'DevOpsGuruInsights', 'EFSMountTargets', 'ElastiCacheSnapshotLifecycle', 'FraudDetectorVersions', 'KeyspacesTypeUse', 'MacieClassificationJob', 'MemoryDBClusterACL', 'SMSLocalSink', 'SecurityHubFindings', 'ServiceCatalogProvisioning', 'TransferServerPrincipals', 'VPCLatticeRequestPath',
             'IdentityCenterAssignments',
             'ResourceExplorerNativeInventory',
@@ -3076,6 +3077,12 @@ class FormalGateTests(unittest.TestCase):
             'MediaConnectFlows',
             'MediaPackageOrigins',
             'WorkspacesInstancesLifecycle',
+            'IVSChannelStreamKeys',
+            'MediaLiveSchedule',
+            'HealthImagingImports',
+            'OmicsReferenceImport',
+            'M2ApplicationVersions',
+            'SiteWiseAssets',
             'AgentCoreRuntimeLifecycle',
         })
 
