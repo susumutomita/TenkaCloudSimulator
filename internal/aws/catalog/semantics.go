@@ -20,7 +20,8 @@ import (
 )
 
 type request struct {
-	// erFailure is a storage error met while deriving an Entity Resolution member.
+	// erFailure is a storage error met while deriving an Entity Resolution or
+	// Elastic Beanstalk member.
 	erFailure        error
 	erGuarded        bool
 	sarFirst         sarVersion
@@ -61,7 +62,7 @@ type request struct {
 }
 
 func (q *request) execute() (map[string]any, error) {
-	if q.b.spec.Model == erModel && !q.erGuarded {
+	if (q.b.spec.Model == erModel || q.b.spec.Model == "elasticbeanstalk") && !q.erGuarded {
 		q.erGuarded = true
 		out, err := q.execute()
 		if err == nil && q.erFailure != nil {
@@ -2189,6 +2190,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "redshift" && res.Kind == "cluster" {
 		doc["ClusterStatus"] = redshiftClusterStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "elasticbeanstalk" && res.Kind == "application" {
+		doc["ConfigurationTemplates"] = q.beanstalkTemplateNames(r)
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())

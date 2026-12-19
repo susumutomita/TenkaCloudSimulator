@@ -3062,6 +3062,7 @@ class FormalGateTests(unittest.TestCase):
             'WorkSpacesLifecycle',
             'TNBPackageOnboarding',
             'WorkMailMailboxes',
+            'BeanstalkConfigurationTemplates',
         })
 
         for model in registry['models']:

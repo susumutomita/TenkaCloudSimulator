@@ -1351,11 +1351,15 @@
   "elasticbeanstalk": [
     "CreateApplication",
     "CreateApplicationVersion",
+    "CreateConfigurationTemplate",
     "CreateEnvironment",
     "DeleteApplication",
     "DeleteApplicationVersion",
+    "DeleteConfigurationTemplate",
     "DescribeApplicationVersions",
     "DescribeApplications",
+    "DescribeConfigurationOptions",
+    "DescribeConfigurationSettings",
     "DescribeEnvironments",
     "DescribeEvents",
     "ListTagsForResource",
@@ -1363,6 +1367,7 @@
     "UpdateApplication",
     "UpdateApplicationResourceLifecycle",
     "UpdateApplicationVersion",
+    "UpdateConfigurationTemplate",
     "UpdateEnvironment"
   ],
   "emr": [

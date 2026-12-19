@@ -158,7 +158,7 @@ import CodePipelineExecutions from './codepipeline-executions.jsx';
 import {executionsAvailable as codePipelineExecutionsAvailable} from './codepipeline-executions.mjs';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
-import BeanstalkEnvironments from './beanstalk-environments.jsx';
+import BeanstalkEnvironments, {BeanstalkTemplates} from './beanstalk-environments.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import KendraDocuments from './kendra-documents.jsx';
 import RePostAccess from './repostspace-access.jsx';
@@ -202,7 +202,7 @@ import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
 import {kendraDocumentOperations} from './kendra-documents.mjs';
-import {environmentOperations as beanstalkOperations} from './beanstalk-environments.mjs';
+import {environmentOperations as beanstalkOperations, templateOperations as beanstalkTemplateOperations} from './beanstalk-environments.mjs';
 import {contentOperations} from './codecommit-content.mjs';
 import Organizations from './organizations.jsx';
 import ServiceQuotas from './service-quotas.jsx';
@@ -1205,7 +1205,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
-   {parentResource&&!(service.model==='elasticbeanstalk'&&resource.kind==='environment')&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
+   {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
    {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
@@ -1213,6 +1213,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}
    {service.model==='wellarchitected'&&resource.kind==='customLens'?<LensLibrary key={region} request={request} region={region} lock={lockCustomReview}/>:wirelessDevicePanel(service,resource)?<WirelessDevices key={region} request={request} region={region} t={t}/>:service.model==='elasticbeanstalk'&&resource.kind==='environment'&&beanstalkOperations.every(op=>service.operations.includes(op))?<BeanstalkEnvironments key={region} request={request} region={region} t={t} busy={busy}
+    write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:service.model==='elasticbeanstalk'&&resource.kind==='configurationTemplate'&&beanstalkTemplateOperations.every(op=>service.operations.includes(op))?<BeanstalkTemplates key={region} request={request} region={region} t={t} busy={busy}
     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:<Table loading={loading} loadingText={t('Loading ','読み込み中: ')+phrase(many)} items={shown} columnDefinitions={columns} trackBy={item=>identity(item)}
     selectionType={resource.operations.delete||updateOp?'single':undefined} selectedItems={chosen} onSelectionChange={e=>setChosen(e.detail.selectedItems)}
     ariaLabels={{selectionGroupLabel:t('Select','選択'),itemSelectionLabel:(_,item)=>identity(item),allItemsSelectionLabel:()=>t('Select all','すべて選択')}}

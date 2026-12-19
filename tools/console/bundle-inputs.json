@@ -43617,7 +43617,7 @@
       "format": "esm"
     },
     "src/beanstalk-environments.mjs": {
-      "bytes": 5648,
+      "bytes": 8718,
       "imports": [],
       "format": "esm"
     },
@@ -46356,7 +46356,7 @@
       "format": "esm"
     },
     "src/beanstalk-environments.jsx": {
-      "bytes": 9995,
+      "bytes": 21588,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48504,7 +48504,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 116634,
+      "bytes": 117153,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -54205,7 +54205,7 @@
           "bytesInOutput": 12534
         },
         "src/ec2-native-route-tables.mjs": {
-          "bytesInOutput": 10351
+          "bytesInOutput": 10355
         },
         "src/ec2-route-table-tags.mjs": {
           "bytesInOutput": 3139
@@ -54721,7 +54721,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 75624
+          "bytesInOutput": 75938
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55213,7 +55213,7 @@
           "bytesInOutput": 7324
         },
         "src/beanstalk-environments.mjs": {
-          "bytesInOutput": 2917
+          "bytesInOutput": 4500
         },
         "src/autoscaling-groups.mjs": {
           "bytesInOutput": 5675
@@ -55432,7 +55432,7 @@
           "bytesInOutput": 5089
         },
         "src/beanstalk-environments.jsx": {
-          "bytesInOutput": 7628
+          "bytesInOutput": 17215
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4234
@@ -55723,7 +55723,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4713509
+      "bytes": 4724997
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

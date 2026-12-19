@@ -14046,3 +14046,50 @@ REQUIRED_SOURCE_SCOPES['WorkMailMailboxes'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('BeanstalkConfigurationTemplates')
+BASE_INVARIANTS['BeanstalkConfigurationTemplates'] = {
+    'TypeOK',
+    'TemplateLimit',
+    'OnlyValidTemplates',
+    'RefusedFrame',
+    'OnlyLegitimateChanges',
+    'SettingsKeptAfterCreation',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['BeanstalkConfigurationTemplates'] = {
+    'SkipTemplateLimit',
+    'CopySkipsTemplateLimit',
+    'StoreInvalidTemplate',
+    'RefusedRequestWrites',
+    'AcceptWithoutPermission',
+    'ApplyFailedConfigurationUpdate',
+    'TemplateDeleteResetsEnvironment',
+    'TemplateUpdateReachesEnvironment',
+    'CreateIgnoresTemplate',
+    'TouchPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['BeanstalkConfigurationTemplates'] = {
+    'internal/aws/catalog/beanstalk_config.go',
+    'internal/aws/catalog/beanstalk_config_test.go',
+    'internal/aws/catalog/beanstalk_environments.go',
+    'internal/aws/catalog/beanstalk_environments_test.go',
+    'internal/aws/catalog/services_compute2.go',
+    'internal/aws/catalog/services_compute2_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/elasticbeanstalk.json',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/elasticbeanstalk.json',
+    'test/e2e/beanstalk_environments.py',
+    'tools/console/src/beanstalk-environments.jsx',
+    'tools/console/src/beanstalk-environments.mjs',
+    'tools/console/test/beanstalk-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/BeanstalkConfigurationTemplates.tla',
+    'formal/BeanstalkConfigurationTemplates.cfg',
+    'test/e2e/beanstalk_config_teams.py',
+    'test/e2e/beanstalk_config_browser.cjs',
+}
