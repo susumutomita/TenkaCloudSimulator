@@ -19,6 +19,23 @@
   {"op": "create_reference_store", "args": {"name": "fixture-genomes", "description": "fixture"}, "save": {"ref": "id", "ref_arn": "arn"}},
   {"op": "get_reference_store", "args": {"id": "${ref}"}, "expect": {"arn": "${ref_arn}", "name": "fixture-genomes"}},
   {"op": "list_reference_stores", "args": {"filter": {"name": "fixture-genomes"}}, "expect": {"referenceStores#count": 1, "referenceStores[0].id": "${ref}"}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-omics-genomes"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-omics-genomes", "Key": "ref/fixture.fa", "Body": ">chr1 fixture\nACGTACGT\nACGTAC\n>chr2\nNNNN\n"}},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-omics-import", "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"omics.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"}, "save": {"role_arn": "Role.Arn"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-omics-import", "PolicyName": "read-genomes", "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::fixture-omics-genomes/*\"}]}"}},
+  {"op": "start_reference_import_job", "args": {"referenceStoreId": "${ref}", "roleArn": "${role_arn}", "clientToken": "fixture-import", "sources": [{"sourceFile": "s3://fixture-omics-genomes/ref/fixture.fa", "name": "fixture-genome", "description": "two contigs", "tags": {"team": "a"}}, {"sourceFile": "s3://fixture-omics-genomes/ref/missing.fa", "name": "missing-genome"}]}, "save": {"job": "id"}, "expect": {"status": "COMPLETED_WITH_FAILURES", "roleArn": "${role_arn}"}},
+  {"op": "start_reference_import_job", "args": {"referenceStoreId": "${ref}", "roleArn": "${role_arn}", "clientToken": "fixture-import", "sources": [{"sourceFile": "s3://fixture-omics-genomes/ref/fixture.fa", "name": "fixture-genome", "description": "two contigs", "tags": {"team": "a"}}, {"sourceFile": "s3://fixture-omics-genomes/ref/missing.fa", "name": "missing-genome"}]}, "expect": {"id": "${job}"}},
+  {"op": "get_reference_import_job", "args": {"referenceStoreId": "${ref}", "id": "${job}"}, "save": {"reference": "sources[0].referenceId"}, "expect": {"sources[0].status": "FINISHED", "sources[1].status": "FAILED", "sources[1].statusMessage": "The source file does not exist."}},
+  {"op": "list_reference_import_jobs", "args": {"referenceStoreId": "${ref}", "filter": {"status": "COMPLETED_WITH_FAILURES"}}, "expect": {"importJobs#count": 1, "importJobs[0].id": "${job}"}},
+  {"op": "get_reference_metadata", "args": {"referenceStoreId": "${ref}", "id": "${reference}"}, "save": {"reference_arn": "arn"}, "expect": {"status": "ACTIVE", "name": "fixture-genome", "creationType": "IMPORT", "creationJobId": "${job}", "files.source.contentLength": 41, "files.index.contentLength": 29}},
+  {"op": "list_references", "args": {"referenceStoreId": "${ref}", "filter": {"name": "fixture-genome"}}, "expect": {"references#count": 1, "references[0].id": "${reference}"}},
+  {"op": "get_reference", "args": {"referenceStoreId": "${ref}", "id": "${reference}", "partNumber": 1}, "expect_utf8_bytes": {"payload": ">chr1 fixture\nACGTACGT\nACGTAC\n>chr2\nNNNN\n"}},
+  {"op": "get_reference", "args": {"referenceStoreId": "${ref}", "id": "${reference}", "partNumber": 1, "file": "INDEX"}, "expect_utf8_bytes": {"payload": "chr1\t14\t14\t8\t9\nchr2\t4\t36\t4\t5\n"}},
+  {"op": "get_reference", "args": {"referenceStoreId": "${ref}", "id": "${reference}", "partNumber": 1, "range": "0-4"}, "expect_utf8_bytes": {"payload": ">chr1"}},
+  {"op": "get_reference", "args": {"referenceStoreId": "${ref}", "id": "${reference}", "partNumber": 2}, "error": "RangeNotSatisfiableException", "status": 416},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${reference_arn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "delete_reference_store", "args": {"id": "${ref}"}, "error": "ConflictException", "status": 409},
+  {"op": "create_reference_store", "args": {"name": "second-store"}, "error": "ServiceQuotaExceededException", "status": 402},
   {"op": "tag_resource", "args": {"resourceArn": "${seq_arn}", "tags": {"stage": "dev"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${seq_arn}", "tagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${seq_arn}"}, "expect": {"tags": {"team": "a"}}},
@@ -33,14 +50,21 @@
  ],
  "after_restart": [
   {"op": "get_sequence_store", "args": {"id": "${seq}"}, "expect": {"arn": "${seq_arn}", "description": "changed"}},
-  {"op": "get_run_group", "args": {"id": "${group}"}, "expect": {"name": "fixture-group-2", "maxRuns": 8}}
+  {"op": "get_run_group", "args": {"id": "${group}"}, "expect": {"name": "fixture-group-2", "maxRuns": 8}},
+  {"op": "get_reference", "args": {"referenceStoreId": "${ref}", "id": "${reference}", "partNumber": 1}, "expect_utf8_bytes": {"payload": ">chr1 fixture\nACGTACGT\nACGTAC\n>chr2\nNNNN\n"}}
  ],
  "cleanup": [
   {"op": "delete_run_group", "args": {"id": "${group}"}},
   {"op": "delete_run_cache", "args": {"id": "${cache}"}},
   {"op": "delete_sequence_store", "args": {"id": "${seq}"}},
+  {"op": "delete_reference", "args": {"referenceStoreId": "${ref}", "id": "${reference}"}},
+  {"op": "list_references", "args": {"referenceStoreId": "${ref}"}, "expect": {"references#count": 0}},
   {"op": "delete_reference_store", "args": {"id": "${ref}"}},
   {"op": "list_run_groups", "args": {}, "expect": {"items#count": 0}},
-  {"op": "list_sequence_stores", "args": {}, "expect": {"sequenceStores#count": 0}}
+  {"op": "list_sequence_stores", "args": {}, "expect": {"sequenceStores#count": 0}},
+  {"client": "iam", "op": "delete_role_policy", "args": {"RoleName": "fixture-omics-import", "PolicyName": "read-genomes"}},
+  {"client": "iam", "op": "delete_role", "args": {"RoleName": "fixture-omics-import"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-omics-genomes", "Key": "ref/fixture.fa"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-omics-genomes"}}
  ]
 }
