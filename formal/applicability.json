@@ -3555,7 +3555,7 @@
     },
     {
       "path": "internal/aws/catalog/sitewise_values.go",
-      "sha256": "580b82c8f19ec36ac5d385fd28353d0a38715e7746e08492e626450d65bc4e6c",
+      "sha256": "ec3c6dd0d67cec5f13613e42665c1fad238b8c80ffa3b204f7e243db83fa8f2e",
       "disposition": "modeled",
       "reason": "#158 AWS IoT SiteWise: implements per-entry authorized ingestion with the timestamp window, value types and quotas, and the current and historical value queries checked by SiteWiseAssets",
       "models": [
