@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "c675d6f82d3f333952bf9500a2b565236a542f79",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "aceb35a9fc2c96f854e56ce0ecf7ee3c4e349630370ca52191b2a400551a0917",
+      "sha256": "86886f3a7474a7c0eb298503a34fb4534582be94265d37609f4112b1f2ec9767",
       "disposition": "formal-infrastructure",
       "reason": "Appends the DMS console helper test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "4c4dfe27ed0412c31d28c166914881dc300955656691fda50edfd4594f19cb22",
+      "sha256": "49fd6af0a7970727092eb19631ac91ba4c2add657ec970bf4901c9e2f6f22695",
       "disposition": "documentation",
       "reason": "Adds one line linking the AWS Database Migration Service document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "47c0901be80bfa2672e505989008af8bffc4807cfdf155f49ea26f31101fa627",
+      "sha256": "9b97a71b53ecc80c01000f6ea0367e05c66fb811914ef1890f31d1dc680bcf24",
       "disposition": "documentation",
       "reason": "Regenerated service table for the edited AWS Database Migration Service bound and operations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "496cc8ac663350871c180750f745c053b4df1a699505aa317b9efab9b87143ab",
+      "sha256": "74cd7c6df9ba82fd0e9511b15f373ef0e721b5a65679470d15a32cc5e1685c07",
       "disposition": "documentation",
       "reason": "Adds the Japanese design paragraph for the AWS Database Migration Service full load.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "378174081f249af674596eff5340bd21df6a906c737e7f818826b0b67ecd0dd3",
+      "sha256": "d840abe1f1f1199388d2b415de38c53806a9fabe113284ec3508900810037c19",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DMSFullLoadCheckpoint model with its properties, limits, source scope and nine mutants.",
       "models": []
@@ -238,7 +238,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "8ca7110db29e2ff2a024b9a16e667bd129e3833d4aee13086179de1105cbcf99",
+      "sha256": "c3494955a05f34c080d52d0f84159588d54def35f27a53a7fdbb63052b3f9f61",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -1379,7 +1379,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "aa86aa46710bfe99943f79ff2a4a117559f28ca8fa84ea90f0a2e71c40b4cc26",
+      "sha256": "b1b499a468c46245927b34187f0129df41f35af9f38b422428e939c32eccee34",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -2287,7 +2287,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops2.go",
-      "sha256": "38150d2916188e4d3fd435a9d5b1711f4221609c483cde03ee9cc531da290c65",
+      "sha256": "7d76e83961da5dff5d022a46133ad6be0313a454ca1cc4a0076ea7715e4b5e5c",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -2345,7 +2345,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops2_test.go",
-      "sha256": "6652bf148e2bbd1211ba28a010c882b03004153c80e92017b4fc18b281e748fb",
+      "sha256": "24d9e68c7125b0b11ca8482d1b28b71a75cdf7e0ac4d266ba23be1276c0441c8",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -2424,7 +2424,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "3f00551a206e43e4cf9018ea84f8f56cef539d3d0fd57cedab05450930bbb2ea",
+      "sha256": "adceda6da401e5eb3a2a28befaf74e17b7f0213a06d15c5e80a1093e94219e8a",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -2685,7 +2685,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "05c5808caef72e90d33612533bd346bea1422b38aa1810cee69ed686615be759",
+      "sha256": "6c5609e676fb6b43caaad2d46b55e4b330f7ef468bb8a7c1cf550dfa384f25d9",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -4143,7 +4143,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "00bd4625954e04ce799c6e4f6896db07ba3d3eae36abfacf2d6800492964dff4",
+      "sha256": "134f552eb5de8384a03117db81c22f1e0980d17e2fe3d059ed6e94cb1efbca36",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -5611,14 +5611,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "33ac45c84f526927f0f208fa19d278ef4a667ef1d0fbea1e964dd2aabdcafd19",
+      "sha256": "2b0ce2e73a371d5b47d9360523485f44f2487145dac6642d38f638fbf7b2673a",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DMSFullLoadCheckpoint base invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "02b6693e531e0bc80b8c8d1325519006ab9fcfa1809db99d883f39483cd36f58",
+      "sha256": "88e3a6c1afc3a721c24af3d2a1b732b3daa4709a773f2e6339769541d2c8eb87",
       "disposition": "formal-infrastructure",
       "reason": "Adds DMSFullLoadCheckpoint to the expected registry ids.",
       "models": []
@@ -5673,7 +5673,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b49749cd5f37542130d95ac0d07011421a69d43d2dd7a1994cb9abc76031a7c2",
+      "sha256": "47114dd8f8932a6009d5b41f6e76fb557311903f358361f94cd39ab9bef33d6b",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -6412,7 +6412,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ae0b35008a0e243080defa73d7b71f9139f48a2513848b76a5207d0bc289b233",
+      "sha256": "e89cceba59063b309753d570bdaf3a416273a91c8d1fa796e59ee423f746da11",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [
@@ -7151,7 +7151,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "01a42e620805334957b1256b8dfdf2879311a23925e10da5fe5dcc65e1ed4c0d",
+      "sha256": "04a74457ebe4513ffcd43052b491dd29caa10ea4f5342ee1a0742b2b905e3f5d",
       "disposition": "modeled",
       "reason": "#228: Implements, binds, tests, generates or presents the AWS DMS replication instances, S3 endpoints, full-load replication tasks and DMS Serverless replication configurations whose checkpointed full load DMSFullLoadCheckpoint checks; the wire, SQLite, CSV validation, selection rules, IAM and S3 role evaluation, Region isolation and console are covered by native, bridge, fixture, e2e and console tests.",
       "models": [

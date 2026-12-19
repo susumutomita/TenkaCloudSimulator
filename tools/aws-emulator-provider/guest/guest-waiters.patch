@@ -1,0 +1,33 @@
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/aws_sdk_guest/waiter.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/aws_sdk_guest/waiter.rs
+index 5610e6b25e6bd659c00f895cc708337cb653fa7d..fb84d190fbac3a781957274b075b34c9441541c3 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/aws_sdk_guest/waiter.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/aws_sdk_guest/waiter.rs
+@@ -182,0 +183,28 @@ WAITERS = {
++    "cloudfront": {
++        "DistributionDeployed": {
++            "operation": "GetDistribution",
++            "delay": 60,
++            "maxAttempts": 35,
++            "acceptors": [
++                {
++                    "state": "success",
++                    "matcher": "path",
++                    "argument": "Distribution.Status",
++                    "expected": "Deployed",
++                },
++            ],
++        },
++        "InvalidationCompleted": {
++            "operation": "GetInvalidation",
++            "delay": 20,
++            "maxAttempts": 30,
++            "acceptors": [
++                {
++                    "state": "success",
++                    "matcher": "path",
++                    "argument": "Invalidation.Status",
++                    "expected": "Completed",
++                },
++            ],
++        },
++    },

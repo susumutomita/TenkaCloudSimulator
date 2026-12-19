@@ -19,8 +19,10 @@ import (
 // Application versions of the Serverless Application Repository. A version is
 // the semantic version, the creation time, an optional source code URL and the
 // ParameterDefinitions and RequiredCapabilities the simulator derives from the
-// submitted template. The template body is validated and reduced to those two
-// members; it is not kept, and nothing deploys it.
+// submitted template, and the nested applications the template names
+// (dependencies, see serverlessrepo_sharing.go). The template body is
+// validated and reduced to those members; it is not kept, and nothing deploys
+// it.
 const sarSchema = `
 CREATE TABLE IF NOT EXISTS aws_sar_versions(
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,6 +69,7 @@ var (
 type sarTemplate struct {
 	parameters   []any
 	capabilities []any
+	dependencies []any
 }
 
 // sarPackaged checks the members that submit a version and parses its
@@ -149,7 +152,11 @@ func sarParseTemplate(body string) (*sarTemplate, error) {
 		}
 		types[id] = kind.Value
 	}
-	out := &sarTemplate{parameters: []any{}, capabilities: sarCapabilities(types, resources)}
+	dependencies, err := sarDependencies(types, resources)
+	if err != nil {
+		return nil, err
+	}
+	out := &sarTemplate{parameters: []any{}, capabilities: sarCapabilities(types, resources), dependencies: dependencies}
 	declared := []string{}
 	definitions := map[string]map[string]any{}
 	if node, sent := sections["Parameters"]; sent {
@@ -464,12 +471,13 @@ func (q *request) sarInsert(tx *sql.Tx, application string, t *sarTemplate) (sar
 	}
 	parameters, _ := json.Marshal(v.parameters)
 	capabilities, _ := json.Marshal(v.capabilities)
+	dependencies, _ := json.Marshal(t.dependencies)
 	var source any
 	if v.sourceURL != "" {
 		source = v.sourceURL
 	}
-	if _, err := tx.ExecContext(q.ctx, "INSERT INTO aws_sar_versions(application, semver, created, source_code_url, parameters, capabilities) VALUES(?,?,?,?,?,?)",
-		application, v.semver, v.created, source, string(parameters), string(capabilities)); err != nil {
+	if _, err := tx.ExecContext(q.ctx, "INSERT INTO aws_sar_versions(application, semver, created, source_code_url, parameters, capabilities, dependencies) VALUES(?,?,?,?,?,?,?)",
+		application, v.semver, v.created, source, string(parameters), string(capabilities), string(dependencies)); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return v, &fault{kind: "conflict", message: "Version " + v.semver + " of this application already exists."}
 		}

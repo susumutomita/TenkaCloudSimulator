@@ -1,10 +1,21 @@
 {
  "client": "grafana",
  "steps": [
-  {"op": "create_workspace", "args": {"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": ["AWS_SSO", "SAML"], "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": "arn:aws:iam::000000000000:role/fixture-grafana", "workspaceName": "fixture-ops", "workspaceDescription": "fixture dashboards", "workspaceDataSources": ["CLOUDWATCH"], "workspaceNotificationDestinations": ["SNS"], "tags": {"team": "a"}, "vpcConfiguration": {"subnetIds": ["subnet-0a1b2c3d", "subnet-4e5f6a7b"], "securityGroupIds": ["sg-0a1b2c3d"]}, "networkAccessControl": {"prefixListIds": ["pl-1a2b3c4d"], "vpceIds": ["vpce-0a1b2c3d"]}}, "save": {"ws": "workspace.id"}, "expect": {"workspace.status": "ACTIVE", "workspace.name": "fixture-ops", "workspace.authentication.samlConfigurationStatus": "NOT_CONFIGURED", "workspace.tags": {"team": "a"}}},
+  {"op": "create_workspace", "args": {"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": ["AWS_SSO", "SAML"], "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": "arn:aws:iam::000000000000:role/fixture-grafana", "workspaceName": "fixture-ops", "workspaceDescription": "fixture dashboards", "workspaceDataSources": ["CLOUDWATCH"], "workspaceNotificationDestinations": ["SNS"], "grafanaVersion": "10.4", "configuration": "{\"unifiedAlerting\":{\"enabled\":true}}", "tags": {"team": "a"}, "vpcConfiguration": {"subnetIds": ["subnet-0a1b2c3d", "subnet-4e5f6a7b"], "securityGroupIds": ["sg-0a1b2c3d"]}, "networkAccessControl": {"prefixListIds": ["pl-1a2b3c4d"], "vpceIds": ["vpce-0a1b2c3d"]}}, "save": {"ws": "workspace.id"}, "expect": {"workspace.status": "ACTIVE", "workspace.name": "fixture-ops", "workspace.authentication.samlConfigurationStatus": "NOT_CONFIGURED", "workspace.tags": {"team": "a"}}},
   {"op": "describe_workspace", "args": {"workspaceId": "${ws}"}, "expect": {"workspace.id": "${ws}", "workspace.description": "fixture dashboards", "workspace.grafanaVersion": "10.4", "workspace.vpcConfiguration.securityGroupIds[0]": "sg-0a1b2c3d"}},
   {"op": "list_workspaces", "args": {}, "expect": {"workspaces#count": 1, "workspaces[0].id": "${ws}"}},
   {"op": "update_workspace", "args": {"workspaceId": "${ws}", "workspaceName": "fixture-ops-2", "removeVpcConfiguration": true}, "expect": {"workspace.name": "fixture-ops-2"}},
+  {"op": "list_versions", "args": {}, "expect": {"grafanaVersions": ["9.4", "10.4", "12.4"]}},
+  {"op": "list_versions", "args": {"workspaceId": "${ws}"}, "expect": {"grafanaVersions": ["12.4"]}},
+  {"op": "describe_workspace_configuration", "args": {"workspaceId": "${ws}"}, "expect": {"configuration": "{\"unifiedAlerting\":{\"enabled\":true}}", "grafanaVersion": "10.4"}},
+  {"op": "update_workspace_configuration", "args": {"workspaceId": "${ws}", "configuration": "{\"plugins\":{\"pluginAdminEnabled\":true}}", "grafanaVersion": "12.4"}},
+  {"op": "update_workspace_configuration", "args": {"workspaceId": "${ws}", "configuration": "{}", "grafanaVersion": "10.4"}, "error": "ValidationException", "status": 400},
+  {"op": "update_workspace_configuration", "args": {"workspaceId": "${ws}", "configuration": "{\"auth\":{}}"}, "error": "ValidationException", "status": 400},
+  {"op": "update_permissions", "args": {"workspaceId": "${ws}", "updateInstructionBatch": [{"action": "ADD", "role": "ADMIN", "users": [{"id": "0a1b2c3d4e-11112222-3333-4444-5555-666677778888", "type": "SSO_USER"}]}, {"action": "ADD", "role": "EDITOR", "users": [{"id": "99990000-aaaa-bbbb-cccc-ddddeeeeffff", "type": "SSO_GROUP"}]}]}, "expect": {"errors": []}},
+  {"op": "update_permissions", "args": {"workspaceId": "${ws}", "updateInstructionBatch": [{"action": "ADD", "role": "VIEWER", "users": [{"id": "0a1b2c3d4e-11112222-3333-4444-5555-666677778888", "type": "SSO_USER"}]}]}, "expect": {"errors#count": 1, "errors[0].code": 409}},
+  {"op": "update_permissions", "args": {"workspaceId": "${ws}", "updateInstructionBatch": [{"action": "ADD", "role": "VIEWER", "users": [{"id": "not-an-id", "type": "SSO_USER"}]}]}, "error": "ValidationException", "status": 400},
+  {"op": "list_permissions", "args": {"workspaceId": "${ws}"}, "expect": {"permissions#count": 2, "permissions[0].role": "ADMIN", "permissions[0].user.type": "SSO_USER", "permissions[1].user.id": "99990000-aaaa-bbbb-cccc-ddddeeeeffff"}},
+  {"op": "list_permissions", "args": {"workspaceId": "${ws}", "userType": "SSO_GROUP"}, "expect": {"permissions#count": 1, "permissions[0].role": "EDITOR"}},
   {"op": "tag_resource", "args": {"resourceArn": "arn:aws:grafana:us-east-1:000000000000:/workspaces/${ws}", "tags": {"stage": "dev"}}},
   {"op": "untag_resource", "args": {"resourceArn": "arn:aws:grafana:us-east-1:000000000000:/workspaces/${ws}", "tagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "arn:aws:grafana:us-east-1:000000000000:/workspaces/${ws}"}, "expect": {"tags": {"team": "a"}}},
@@ -13,13 +24,17 @@
   {"op": "create_workspace_api_key", "args": {"workspaceId": "${ws}", "keyName": "fixture", "keyRole": "VIEWER", "secondsToLive": 60}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
-  {"op": "list_workspaces", "args": {}, "expect": {"workspaces#count": 0}}
+  {"op": "list_workspaces", "args": {}, "expect": {"workspaces#count": 0}},
+  {"op": "list_versions", "args": {}, "expect": {"grafanaVersions": ["9.4", "10.4", "12.4"]}}
  ],
  "after_restart": [
-  {"op": "describe_workspace", "args": {"workspaceId": "${ws}"}, "expect": {"workspace.name": "fixture-ops-2", "workspace.status": "ACTIVE"}}
+  {"op": "describe_workspace", "args": {"workspaceId": "${ws}"}, "expect": {"workspace.name": "fixture-ops-2", "workspace.status": "ACTIVE", "workspace.grafanaVersion": "12.4"}},
+  {"op": "describe_workspace_configuration", "args": {"workspaceId": "${ws}"}, "expect": {"configuration": "{\"plugins\":{\"pluginAdminEnabled\":true}}", "grafanaVersion": "12.4"}},
+  {"op": "list_permissions", "args": {"workspaceId": "${ws}"}, "expect": {"permissions#count": 2}}
  ],
  "cleanup": [
   {"op": "delete_workspace", "args": {"workspaceId": "${ws}"}, "expect": {"workspace.status": "DELETING"}},
-  {"op": "list_workspaces", "args": {}, "expect": {"workspaces#count": 0}}
+  {"op": "list_workspaces", "args": {}, "expect": {"workspaces#count": 0}},
+  {"op": "list_permissions", "args": {"workspaceId": "${ws}"}, "error": "ResourceNotFoundException", "status": 404}
  ]
 }

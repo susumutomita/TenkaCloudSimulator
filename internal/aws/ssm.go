@@ -181,6 +181,7 @@ type ssmRequest struct {
 	Description    string
 	Overwrite      bool
 	WithDecryption bool
+	KeyID          string `json:"KeyId"`
 	Tier           string
 	DataType       string
 	Path           string
@@ -238,7 +239,7 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	allowed := map[string][]string{
-		"PutParameter": {"Name", "Value", "Type", "Description", "Overwrite", "Tier", "DataType"},
+		"PutParameter": {"Name", "Value", "Type", "Description", "Overwrite", "Tier", "DataType", "KeyId"},
 		"GetParameter": {"Name", "WithDecryption"}, "GetParameters": {"Names", "WithDecryption"}, "DeleteParameter": {"Name"},
 		"DeleteParameters":   {"Names"},
 		"DescribeParameters": {"MaxResults", "NextToken"}, "GetParametersByPath": {"Path", "Recursive", "MaxResults", "NextToken", "WithDecryption"},
@@ -361,6 +362,40 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 	if op != "GetParameters" && op != "DeleteParameters" && !authorize(resource) {
 		return
 	}
+	// The service-managed default key grants local principals usage, subject
+	// to explicit KMS denies. SSM authorization above remains mandatory.
+	keyAllowed := func(action string) bool {
+		policy, ok := SDKPolicyFromContext(r.Context())
+		if !ok {
+			if principal == core.Administrator {
+				return true
+			}
+			var err error
+			policy, ok, err = g.Identities.PolicyContext(r.Context(), principal)
+			if err != nil {
+				ssmError(w, err)
+				return false
+			}
+		}
+		if !ok || core.Evaluate(policy, action, kmsARN(region, "aws-ssm")) == "explicitDeny" || core.Evaluate(policy, action, kmsAliasARN(region, "alias/aws/ssm")) == "explicitDeny" {
+			w.Header().Set("X-Simulator-IAM-Decision", "explicitDeny")
+			ssmError(w, ssmFailure{"AccessDeniedException", "Access to the default SSM key is denied."})
+			return false
+		}
+		return true
+	}
+	reveal := func(p *Parameter) bool {
+		if input.WithDecryption && p.Type == "SecureString" {
+			if !keyAllowed("kms:Decrypt") {
+				return false
+			}
+			if err := g.Parameters.reveal(region, p); err != nil {
+				ssmError(w, err)
+				return false
+			}
+		}
+		return true
+	}
 	switch op {
 	case "PutParameter":
 		if input.Type == "" && input.Overwrite {
@@ -371,8 +406,15 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 			}
 			input.Type = existing.Type
 		}
-		if input.Type != "String" && input.Type != "StringList" {
-			invalid("Only String and StringList are supported; KMS/SecureString are not simulated.")
+		if input.Type != "String" && input.Type != "StringList" && !(input.Type == "SecureString" && g.Parameters.secure != nil) {
+			invalid("Use String, StringList, or SecureString with a configured SSM key.")
+			return
+		}
+		if _, present := raw["KeyId"]; present && (input.Type != "SecureString" || (input.KeyID != "alias/aws/ssm" && input.KeyID != kmsAliasARN(region, "alias/aws/ssm"))) {
+			invalid("Only the default alias/aws/ssm key is supported.")
+			return
+		}
+		if input.Type == "SecureString" && !keyAllowed("kms:Encrypt") {
 			return
 		}
 		if input.Tier != "" && input.Tier != "Standard" || input.DataType != "" && input.DataType != "text" {
@@ -407,6 +449,9 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 			ssmError(w, err)
 			return
 		}
+		if !reveal(&p) {
+			return
+		}
 		ssmJSON(w, 200, map[string]any{"Parameter": p})
 	case "GetParameters":
 		if len(input.Names) == 0 || len(input.Names) > 10 {
@@ -433,6 +478,9 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				ssmError(w, err)
+				return
+			}
+			if !reveal(&p) {
 				return
 			}
 			values = append(values, p)
@@ -513,10 +561,19 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 		if op == "DescribeParameters" {
 			metadata := []map[string]any{}
 			for _, p := range filtered {
-				metadata = append(metadata, map[string]any{"Name": p.Name, "Type": p.Type, "Description": p.Description, "Version": p.Version, "LastModifiedDate": p.LastModifiedDate, "DataType": "text", "Tier": "Standard"})
+				item := map[string]any{"Name": p.Name, "Type": p.Type, "Description": p.Description, "Version": p.Version, "LastModifiedDate": p.LastModifiedDate, "DataType": "text", "Tier": "Standard"}
+				if p.Type == "SecureString" {
+					item["KeyId"] = "alias/aws/ssm"
+				}
+				metadata = append(metadata, item)
 			}
 			out["Parameters"] = metadata
 		} else {
+			for i := range filtered {
+				if !reveal(&filtered[i]) {
+					return
+				}
+			}
 			out["Parameters"] = filtered
 		}
 		if token != "" {
