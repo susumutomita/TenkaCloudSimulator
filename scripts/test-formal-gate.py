@@ -3041,6 +3041,10 @@ class FormalGateTests(unittest.TestCase):
             'DocDBClusterLifecycle',
             'CleanRoomsProtectedQuery',
             'NeptuneGraphLifecycle',
+            'LocationGeofenceEvents',
+            'BraketQuantumTasks',
+            'IoTJobExecutions',
+            'AppConfigDeployments',
             'DeadlineTaskLifecycle',
         })
 

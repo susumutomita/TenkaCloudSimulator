@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "6e9d862a852b377054968d532b711a80c4934899",
+  "base_sha": "d9e172d9c92edee551f728402f2d35d1684dc71f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "e2e4762f1562f04eaa938f04ccf8a952ad55b7ac69f8adba7a93b69546a41b21",
+      "sha256": "9ec0d4fdc3ef235b51418a83de938c6e31a37b2b0b2a2a675fdc7c0f1165b72d",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Deadline Cloud console test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "7e47162339a14e87344d932a10a941dacc0b5dfae6c4d4cb71a1bdc52ffccc06",
+      "sha256": "716e7ae8020a636adac07ab210d62bcc09ad35427aa63491e7e521970f1ae1d0",
       "disposition": "documentation",
       "reason": "Adds one line linking the AWS Deadline Cloud document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0048dd503f28abc6a0528d1c132c2e51efabb0a3c2d4448f98282e6a318f1654",
+      "sha256": "724b917d9df63b3cdd9057fe7c94a846098b18aedfdcf179357464bad22bcbf7",
       "disposition": "documentation",
       "reason": "Regenerated service table for the edited AWS Deadline Cloud bound and operations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9ebdae38e020a3281300b5f8ea433cd7f43c0430b0b8e620baa18b177def1ab3",
+      "sha256": "75f8e08bacc11693997748ce95dee274e45784d651eac101fda057652b27a811",
       "disposition": "documentation",
       "reason": "Adds the Japanese design paragraph for AWS Deadline Cloud jobs.",
       "models": []
@@ -89,7 +89,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b5f2a9c51ce61b203c3a1b8e08ed52dd062d8c1e7a09b31b43c4023ad78b7f90",
+      "sha256": "79416f5dc59f7ef32273494f991cadea5578f8ed1cd62128ea58e8be838adc56",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DeadlineTaskLifecycle model with its properties, limits, source scope and eleven mutants.",
       "models": []
@@ -121,7 +121,7 @@
     },
     {
       "path": "internal/aws/catalog/deadline_jobs_test.go",
-      "sha256": "1cb5fe403c63fdfee9cfc8686fc5ba1245cefd640c88c17a171c9fbd6c4f5e76",
+      "sha256": "acfbd76c8d8333cad246938134aed447d54b284681ceecca79b04df7ae007e5b",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -196,7 +196,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "61bbeee99cc95154eda7f561f414871b73f602d852acd9249d93120e76255b92",
+      "sha256": "cf4c7d7521bec3c2ffc469d8788130c34cab04888d2a722a6fb3e76f3cd3bc7f",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -1449,7 +1449,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "24997d0a84f5065bdaa1ce8bcebcfdba32c98b6582ae7b2903d891e5b40bf9e7",
+      "sha256": "51834188c4012de5dc75aae167fe9ce56f9f29fa3540288a9ff593010eb98c60",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -1775,7 +1775,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "7a6a00fec980df69134016679ef15210788a4d7b60c42b8f11ea6f02020360d9",
+      "sha256": "40dff843df4bec8e9f290ce42a5744f0c925875828d409c738418341b222122d",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -2807,7 +2807,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "877d97a2ea88d20f8694793e6656e1c81d988750a7f7e47dfb699aa20021ac68",
+      "sha256": "7e1948a765be28c5dadbac81ca5330ed6de49a99185365bf6337a7c8cb5eafc0",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -3733,7 +3733,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops2.go",
-      "sha256": "082c5a133ea4abd951315956e529c0061784418a492a999c4b1c3f6129ee81a0",
+      "sha256": "c29049d8a442446c10fb0778bd0ef34ed436b8f08baee0a967af498ef94e3ee1",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -3812,7 +3812,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "6afee60eb1fe00fd1b7daaff0ef17bc110e704c04a7259680f0343c62cb40ac6",
+      "sha256": "43ffc07891d1aa2d63fdfa69b1c539e77f821622bc0a8328a31cc9bb18f29d3c",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -4086,7 +4086,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "9ee729f652dad7e33d0b587f8544841cb81641859ab43a77421d317bc04cf716",
+      "sha256": "5dee32ee0f3c94aaecc2221827350295f45785f27f0b9fc3c09e9de8bf83459d",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -5622,14 +5622,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "7fbc5c1eee017a06454dc6c32e6ddff1c0ff8584f05be5aadd3d99d87b8650e5",
+      "sha256": "b1a5ebdd68bbb98a05e28f90a1397cf6701b7c9fc85ff3f11becf147d9b9d7ea",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DeadlineTaskLifecycle base invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "c1bdd5c64c989726bfd3f470ed556689e1a389707490e74ff704a3d673c178ea",
+      "sha256": "4f5c23f7c0bada42ad2243c367470f04831ca38bf935b080add2952f9e1eda8d",
       "disposition": "formal-infrastructure",
       "reason": "Adds DeadlineTaskLifecycle to the expected registry ids.",
       "models": []
@@ -5686,7 +5686,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "7e0d9f8acc2f9fb7b939dc8c2fc0864abe4bbc2ae76701fb8d8eaff7e0533c3a",
+      "sha256": "ea51b8ec3afaca375b80b26fc70e8c388509fe0e67a9a7aa549623775bd822bd",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -6493,7 +6493,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e4fa7fa2a09ebeecf3b2bb04e2d47db4efd19051ec22f5dc9d081855ea3c08a1",
+      "sha256": "3726cf23ed665db1544b6854e39441524a81afee2aff29a074883cb52d3e1560",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -7300,7 +7300,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "eb19285490ecfd2719c324a2d7f9838a2d4088b3784beab88b5a036214a3e21c",
+      "sha256": "d9627930716af0fe1a19ba6b264c4eb091e8dea6fc0839fe9702ea0fd85a7894",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [

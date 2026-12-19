@@ -902,7 +902,7 @@ func TestDeadlineJobsSurviveARestart(t *testing.T) {
 	job := h.dlSubmit(s, nil)
 	render := str(h.dlSteps(s, job)["Render"]["stepId"])
 	expect(t, h.dl("PATCH", s.jobs+"/"+job+"/steps/"+render, map[string]any{"targetTaskRunStatus": "SUCCEEDED"}), 200, "")
-	restarted := newHarnessOnServices(t, h.db, deadlineCloud)
+	restarted := dlHarnessOnServices(t, h.db, deadlineCloud)
 	restarted.now = h.now
 	got := restarted.dlJob(s, job)
 	if got["taskRunStatusCounts"].(map[string]any)["SUCCEEDED"] != json.Number("4") || got["taskRunStatusCounts"].(map[string]any)["READY"] != json.Number("1") {
@@ -912,7 +912,7 @@ func TestDeadlineJobsSurviveARestart(t *testing.T) {
 
 // newHarnessOnServices opens a second engine on the same database, as a
 // restarted process does.
-func newHarnessOnServices(t *testing.T, db *sql.DB, services ...*Service) *harness {
+func dlHarnessOnServices(t *testing.T, db *sql.DB, services ...*Service) *harness {
 	t.Helper()
 	h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
 	engine, err := New(db, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",

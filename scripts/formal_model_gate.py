@@ -9252,6 +9252,9 @@ BASE_INVARIANTS['OutpostsSiteInventory'] = {
     'ReadMatchesStored',
     'PagesCoverOnce',
     'RegionFrame',
+    'InventoryAfterAuthorization',
+    'InventoryMatchesOutpost',
+    'InventoryHoldsStoredAssets',
 }
 REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'DeleteSiteWithOutpost',
@@ -9264,6 +9267,10 @@ REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'SkipOnNextPage',
     'RepeatPage',
     'WriteBothRegions',
+    'InventoryBeforeAuthorization',
+    'InventoryImplicitDenyAllowed',
+    'InventoryFromOtherRegion',
+    'InventoryFabricatesAsset',
 }
 REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/outposts_sites.go',
@@ -9290,6 +9297,11 @@ REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/securityir.go',
     'tools/console/tests/outposts-list.test.mjs',
     'tools/console/tests/fixtures/catalog-descriptors.json',
+    'tools/console/src/outposts-assets.jsx',
+    'tools/console/src/outposts-assets.mjs',
+    'tools/console/test/outposts-assets.test.mjs',
+    'test/e2e/outposts_inventory_console.py',
+    'internal/aws/catalog/openapi.go',
 }
 
 
@@ -13087,6 +13099,197 @@ REQUIRED_SOURCE_SCOPES['NeptuneGraphLifecycle'] = {
     'tools/console/src/neptune-graphs.jsx',
     'tools/console/src/neptune-graphs.mjs',
     'tools/console/test/neptune-graphs.test.mjs',
+}
+
+
+# Amazon Location geofence evaluation: documented ENTER/EXIT transitions, retention, budgets and Region isolation.
+BASE_MODELS.add('LocationGeofenceEvents')
+BASE_INVARIANTS['LocationGeofenceEvents'] = {
+    'TypeOK',
+    'TransitionEvents',
+    'MembershipCurrent',
+    'RefusedFrame',
+    'AuthorizedEvaluation',
+    'EventBound',
+    'PositionBudget',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['LocationGeofenceEvents'] = {
+    'UnknownResult',
+    'NeverExpireMembership',
+    'ExitDeletedGeofence',
+    'SkipEnterEvents',
+    'KeepStaleMembership',
+    'StoreRefusedPosition',
+    'IgnoreDeny',
+    'CommitInvalidInput',
+    'UnboundedEventLog',
+    'SkipPositionBudget',
+    'WritePeerRegionLog',
+}
+REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
+    'internal/aws/catalog/location_geofence.go',
+    'internal/aws/catalog/location_geometry.go',
+    'internal/aws/catalog/location_tracker.go',
+    'internal/aws/catalog/location_test.go',
+    'internal/aws/catalog/location_boundaries_test.go',
+    'internal/aws/catalog/models/location.json',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/location_events.go',
+    'internal/server/location_events_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/location.json',
+    'test/e2e/location_tracking.py',
+    'tools/console/src/location-tracking.jsx',
+    'tools/console/src/location-tracking.mjs',
+    'tools/console/test/location-tracking.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+# Amazon Braket quantum tasks on the local SV1 backend: authorization, device and Region, result file and cap.
+BASE_MODELS.add('BraketQuantumTasks')
+BASE_INVARIANTS['BraketQuantumTasks'] = {
+    'TypeOK',
+    'DeniedCreateFrame',
+    'RefusedCreateFrame',
+    'CreatedWritesOneResult',
+    'EveryTaskHasResult',
+    'TasksOnServedSV1',
+    'TasksAuthorized',
+    'CancelChangesNothing',
+    'TaskCap',
+}
+REQUIRED_MUTANTS['BraketQuantumTasks'] = {
+    'SimulateBeforeAuthorization',
+    'CreateWithoutPermission',
+    'RunOtherDevices',
+    'RunInUnservedRegion',
+    'IgnoreTaskCap',
+    'StoreTaskWhenResultRefused',
+    'SkipResultFile',
+    'CancelRemovesTask',
+    'WriteTwoResults',
+}
+REQUIRED_SOURCE_SCOPES['BraketQuantumTasks'] = {
+    'internal/aws/catalog/braket_tasks.go',
+    'internal/aws/catalog/braket_tasks_test.go',
+    'internal/aws/catalog/braket_circuit.go',
+    'internal/aws/catalog/braket_circuit_test.go',
+    'internal/aws/catalog/testdata/braket_reference.json',
+    'internal/aws/catalog/braket_device_contract_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/braket.json',
+    'internal/aws/braket_s3.go',
+    'internal/aws/braket_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/braket.json',
+    'test/e2e/braket_quantum_tasks.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/braket-tasks.jsx',
+    'tools/console/src/braket-tasks.mjs',
+    'tools/console/test/braket-tasks.test.mjs',
+    'formal/BraketQuantumTasks.tla',
+    'formal/BraketQuantumTasks.cfg',
+}
+BASE_MODELS.add('IoTJobExecutions')
+BASE_INVARIANTS['IoTJobExecutions'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedOnly',
+    'MembersLive',
+    'TargetedOnly',
+    'GroupLimit',
+    'DeviceMovesOnly',
+    'TerminalStable',
+    'ForceToCancelInProgress',
+    'VersionStep',
+}
+REQUIRED_MUTANTS['IoTJobExecutions'] = {
+    'IgnoreMemberDeny',
+    'IgnoreCreateDeny',
+    'IgnoreDeviceDeny',
+    'RefusalWritesMembers',
+    'KeepMembersOfDeletedThing',
+    'ExecutionForUntargetedThing',
+    'NoGroupLimit',
+    'UndocumentedDeviceMove',
+    'StaleIncarnationUpdate',
+    'CancelTerminalExecution',
+    'CancelInProgressWithoutForce',
+    'JobCancelIgnoresForce',
+    'NoVersionBump',
+}
+REQUIRED_SOURCE_SCOPES['IoTJobExecutions'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/iot_jobs.go',
+    'internal/aws/catalog/iot_jobs_test.go',
+    'internal/aws/catalog/models/iot-jobs-data.json',
+    'internal/aws/catalog/models/iot.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/iot-jobs-data.json',
+    'test/e2e/catalog_fixtures/iot.json',
+    'test/e2e/iot_device_jobs.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/iot-jobs.jsx',
+    'tools/console/src/iot-jobs.mjs',
+    'tools/console/test/iot-jobs.test.mjs',
+}
+
+BASE_MODELS.add('AppConfigDeployments')
+BASE_INVARIANTS['AppConfigDeployments'] = {
+    'TypeOK',
+    'OneInProgress',
+    'RefusedFrame',
+    'NumbersStrict',
+    'NoReuse',
+    'StopRules',
+    'RevertRules',
+    'PctMonotonic',
+    'StoppedFrozen',
+    'StoppedTerminal',
+    'InUseIntact',
+}
+REQUIRED_MUTANTS['AppConfigDeployments'] = {
+    'AllowSecondInProgress',
+    'BurnNumberOnRefusedStart',
+    'ReuseDeploymentNumber',
+    'ReuseVersionNumber',
+    'StopBakingWithoutRevert',
+    'RevertOutsideWindow',
+    'RevertNonLatest',
+    'RollbackPercentageDrops',
+    'StoppedPercentageKeepsGrowing',
+    'StoppedDeploymentResumes',
+    'DeleteInUseVersion',
+    'DeleteInUseResource',
+}
+REQUIRED_SOURCE_SCOPES['AppConfigDeployments'] = {
+    'internal/aws/catalog/appconfig.go',
+    'internal/aws/catalog/appconfig_schema.go',
+    'internal/aws/catalog/appconfig_test.go',
+    'internal/aws/catalog/appconfig_schema_test.go',
+    'test/e2e/appconfig_rollout.py',
+    'test/e2e/catalog_fixtures/appconfig.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/appconfig.json',
+    'internal/server/apidocs/catalog/appconfig.json',
 }
 BASE_MODELS.add('DeadlineTaskLifecycle')
 BASE_INVARIANTS['DeadlineTaskLifecycle'] = {
