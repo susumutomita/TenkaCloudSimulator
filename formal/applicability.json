@@ -1,98 +1,234 @@
 {
   "version": 1,
-  "base_sha": "020b5287168ee9775f16ec2ab932253fa834b9f0",
+  "base_sha": "43cc92863e941ff90b2fd4b10c4ac6fd6783b75d",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "e3f981fb8e0bf194ab918fa069e076c58399e1ea20feb38d3327022e669cbc4c",
+      "sha256": "5de55ddc7e77704c9cc8be4fea6abcbaec1bf80cb035f512621986874f249c6c",
       "disposition": "formal-infrastructure",
-      "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
+      "reason": "#113: Appends tools/console/test/eks-clusters.test.mjs to the existing step that runs the native catalog service panel tests; no other change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "d2ae126f214a46b0a3f6599e3113b9fd4652857f1a13cd057b01783e70d591e8",
+      "sha256": "365d5bba12ee44ed1051f4aff6c1ae69b24aa685797adbdb2fec791de4dea555",
       "disposition": "documentation",
-      "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
+      "reason": "#113: One line that summarizes the Amazon EKS cluster, node group and access entry workflow and links its limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "41a7d21dc2460eae79f78cd56fd9f53449b545296ae6cf9f41b1bbbb40814781",
+      "sha256": "a06b0b0291d85eda9124f44327cdd614b025f74ecd2d64be44ce48979905f5e7",
       "disposition": "documentation",
-      "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
+      "reason": "#113: Regenerated catalog table row for Amazon EKS with its new operations and Bounds.",
       "models": []
     },
     {
-      "path": "docs/aws-redshift-data.md",
-      "sha256": "a3c874a624c809be08507714a4cac52e2bc650c8a58477733163bfbbf22782a5",
+      "path": "docs/aws-eks.md",
+      "sha256": "a02d070999271b032aa7f21e2f960af78761a70008ef827417247e1a6d430b76",
       "disposition": "documentation",
-      "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
+      "reason": "#113: Documents the EKS operations, the official sources read, quotas, refusals, authorization, upgrade behaviour, console panel and tests.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "55b0b68d5a48a6c519bb2d3ce7a46c0b1a96810d4e6ce95a0db490b822c5df9e",
+      "sha256": "b18bf7c85eb46db9040aaefc4fe3899e89d876ceaa4d4e4900426263bce3430d",
       "disposition": "documentation",
-      "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
+      "reason": "#113: One Japanese paragraph on the EKS storage, lifecycle, limits and authorization.",
       "models": []
     },
     {
-      "path": "formal/RedshiftDataStatements.cfg",
-      "sha256": "e2f46d144894e972a00e307040f43a3788de42fa373382a1738c8b1a79e2a5ab",
+      "path": "formal/EKSClusterLifecycle.cfg",
+      "sha256": "dfa9247b442549cd938a484d0b91d5d884bb314905a7406964bdcdd174b254e9",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: The configuration of the EKS finite model.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "formal/RedshiftDataStatements.tla",
-      "sha256": "5645547712366c7d53baffdb7295a5829e243c0ef62874d9e2c187646d1016d8",
+      "path": "formal/EKSClusterLifecycle.tla",
+      "sha256": "d6ffaa8f5d145f566119bc229a8a2633e73dd6f00bd68c45f02c9bdcddef53ed",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: The finite model of the EKS lifecycle.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e59e11411428c96bad450bd8e8fb54ff15eaf6cb142c68f9bad98e392faf4a22",
+      "sha256": "1e32b037f16b1fc1a701abd39b08ecab0ee905e3223cb8fc1390feab2f98b53f",
       "disposition": "formal-infrastructure",
-      "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
+      "reason": "#113: Registers EKSClusterLifecycle with its properties, limits, source scope and ten mutants; no other model changes.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "65ba99e68280909865b331fcfa2dd6ae5d2c0f8ce8e667a9645763fd45161c8d",
+      "path": "internal/aws/catalog/eks.go",
+      "sha256": "fa7feb869fb6d19eef150419d1f1d58a869f9e8c777a3d09a4cbb96afca630be",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, CodeStarBranchNotificationDelivery, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, PCSQueueAssociations, StandaloneAccountProfile, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, MQBrokerLifecycle, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, LightsailRecords, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Shared EKS lifecycle evaluation on the engine clock, purge of finished deletions, client tokens, paging, reserved tag prefixes and error members.",
+      "models": [
+        {
+          "id": "EKSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/eks_access.go",
+      "sha256": "393a53acda9e45d9246fd0a32a71d45f002b7c0172a31bdfad3d60d1122ff24b",
+      "disposition": "modeled",
+      "reason": "#113: Access entries only on API-mode ACTIVE clusters, access policy associations removed with their entry, and authorization before disclosure.",
+      "models": [
+        {
+          "id": "EKSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/eks_access_test.go",
+      "sha256": "865cfd3b83308d9f6a8254fda29ef31964d8498baec2893f5ee8b3009d6887bf",
+      "disposition": "modeled",
+      "reason": "#113: Access entry lifecycle, CONFIG_MAP refusal, policy associations and their cascade, paging, reserved tag prefixes, storage faults, IAM decisions and the replaced-row check.",
+      "models": [
+        {
+          "id": "EKSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/eks_cluster.go",
+      "sha256": "f67a938e6157574cb0153d0d8e34edf68a0e8c4dc2a9a478eed2f69364ca4fa7",
+      "disposition": "modeled",
+      "reason": "#113: CreateCluster validation and refusals, DescribeCluster, ListClusters and DeleteCluster with the node group guard and the access entry cascade.",
+      "models": [
+        {
+          "id": "EKSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/eks_nodegroup.go",
+      "sha256": "735cf45b56b604b30a6fdc75fb1a45d7e8c27eaee932031cb6971b5e7ab8c56c",
+      "disposition": "modeled",
+      "reason": "#113: Managed node group create on ACTIVE clusters only, describe, list and delete with the replaced-row check.",
+      "models": [
+        {
+          "id": "EKSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/eks_nodegroup_test.go",
+      "sha256": "127e94b73f94a697f7a3daaf15ed8a1953cca9f14a8baf66da046076d097a184",
+      "disposition": "modeled",
+      "reason": "#113: Node group lifecycle, refusals, quota, paging, IAM decisions and the replaced-row check.",
+      "models": [
+        {
+          "id": "EKSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/eks_test.go",
+      "sha256": "80ccd73ee729b51e8c53b0b29130a88526bb8498effffc8090ae47c5c2833de9",
+      "disposition": "modeled",
+      "reason": "#113: Cluster lifecycle, refusals without side effects, quotas, tokens, IAM decisions, Region isolation, restart and legacy rows.",
+      "models": [
+        {
+          "id": "EKSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "cedc47529767e43439713e9b7544cf65e37c6985f3f84d8ef465215490a67ca3",
+      "disposition": "modeled",
+      "reason": "#113: Creates the EKS access policy association table when EKS is served.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1169,92 +1305,63 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/redshift-data.json",
-      "sha256": "5eaa0b1fc837a81f4dd2860c27c0a62f25f6b713e14bd7e950941e6ead22d486",
+      "path": "internal/aws/catalog/models/eks.json",
+      "sha256": "0c2345de94f57ff02e3ed0d7a2ae3b2dff7e402d93fd82e5fa86996b0e0e0f7b",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: Regenerated official shapes of the bound EKS operations.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "CatalogResourceLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/redshift_data.go",
-      "sha256": "aeeeb7ffd6d01ff273c141e6a100ee90410a1f18584db7c2bee73e70b08aceeb",
-      "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
-      "models": [
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/redshift_data_test.go",
-      "sha256": "dbb34720122ecb098b1dfc2631b347caf243217cadb486da6d5117dcf870039e",
-      "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
-      "models": [
-        {
-          "id": "RedshiftDataStatements",
-          "properties": [
-            "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
-          ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "4f466498179524c8b943583ebc9788f23f58f39a250d3299653eb387985cfbb7",
+      "sha256": "e2c049f00147ec546c42e7c8096a61088cc78f0fcbb15d86728e13437555c218",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of SecurityIRCases, OutpostsSiteInventory, EntityResolutionMatching, DataExchangeAssets; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Adds EKS to the services whose error bodies carry the modeled clusterName and nodegroupName members.",
       "models": [
         {
           "id": "SecurityIRCases",
@@ -1313,26 +1420,24 @@
           "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "ce1755f381483cc225257b63464ba98fb4112e7280445b43cefa64e5ed413144",
+      "sha256": "674c2874e43868c73726a6af796707f50cc8677a3c970b7dcaf1d2b864d21805",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, SESLocalDomainProof, Cloud9Memberships, BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, RePostAccessBoundary, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, AppRunnerServiceLifecycle, SageMakerStudio, ImageBuilderLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Regenerated list of bound EKS operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2219,26 +2324,24 @@
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
         },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/semantics.go",
-      "sha256": "808d80d8443f34c567904981ebc93d0184ed2bd2015d39542692bc15b6fb674d",
+      "path": "internal/aws/catalog/services_compute.go",
+      "sha256": "d1ae48c1aa3b176792707d2acf65497807607bae0888710ebdc0b6c59cd48d25",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, ECSTaskRevisionLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, PCSQueueAssociations, StandaloneAccountProfile, FirehoseS3Delivery, KinesisStreamRecords, ConductorPricingMembership, ConductorGroupBilling, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, VerifiedPermissionsDecision, ACMCertificates, ResourceExplorerSearch, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, MWAAEnvironmentRules, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, MarketplaceChangeSets, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Binds the EKS operations to native handlers and states their Bounds.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2271,71 +2374,6 @@
           "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
         },
         {
-          "id": "SARPolicyAuthorizationTarget",
-          "properties": [
-            "TypeOK",
-            "ResolvedParentTarget",
-            "NoUnpermittedEffects",
-            "PermittedBehavior",
-            "ReadPreservesStoredPolicy"
-          ],
-          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
-        },
-        {
-          "id": "RDSPrivatePostgresTopology",
-          "properties": [
-            "TypeOK",
-            "LocalStartupRequired",
-            "AuthorityBeforeNative",
-            "LegacyConfigurationPreserved",
-            "OwnedTopologyBeforeWrite",
-            "AtomicRefusal",
-            "ConfigurationOnly"
-          ],
-          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
-        },
-        {
-          "id": "RDSOwnedGenerationFence",
-          "properties": [
-            "TypeOK",
-            "LaunchNeedsCommittedAuthority",
-            "AttachNeedsCurrent",
-            "FencedGenerationCannotChange",
-            "UncertainCleanupRemainsFenced",
-            "NoPublishedEndpoint",
-            "InvalidModifyKeepsOwner"
-          ],
-          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
-        },
-        {
-          "id": "ServiceQuotaDiscovery",
-          "properties": [
-            "TypeOK",
-            "ReadPreservesFrame",
-            "ReadProjectionCorrect",
-            "PeerPreserved",
-            "RestartPreservesFrame"
-          ],
-          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
-        },
-        {
-          "id": "ServiceQuotaRequests",
-          "properties": [
-            "TypeOK",
-            "Admissions",
-            "CommitFrame",
-            "StoredFields",
-            "Capacity",
-            "Visibility",
-            "Lookup",
-            "PageScope",
-            "PrivateStage",
-            "ContenderFrame",
-            "RestartFrame"
-          ],
-          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
-        },
-        {
           "id": "CodeCommitGitReferences",
           "properties": [
             "TypeOK",
@@ -2353,483 +2391,18 @@
           "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
         },
         {
-          "id": "SESLocalDomainProof",
+          "id": "CodeArtifactPackages",
           "properties": [
             "TypeOK",
-            "ReadCurrentProof",
-            "Rights",
-            "RefusalFrame",
-            "ReadRestartFrame",
-            "PeerIdentityFrame",
-            "FreshGeneration",
-            "DeleteFrame",
-            "AbortVisible",
-            "PhysicalZoneCapture",
-            "DNSWriteFrame"
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
           ],
-          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
-        },
-        {
-          "id": "SESLocalMailbox",
-          "properties": [
-            "TypeOK",
-            "Publication",
-            "ContentBinding",
-            "UnpublishedFrame",
-            "Admission",
-            "NoFalseAck",
-            "Capacity",
-            "Deletion",
-            "ReadProjection"
-          ],
-          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
-        },
-        {
-          "id": "KinesisVideoRetention",
-          "properties": [
-            "TypeOK",
-            "ReplyKind",
-            "FragmentNumber",
-            "FragmentTimecode",
-            "RefusedFrame",
-            "RetentionVersion",
-            "ReturnedMedia",
-            "RetainedRows",
-            "PeerRows"
-          ],
-          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
-        },
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "TypeOK",
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
-        },
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
-          ],
-          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
-        },
-        {
-          "id": "CURReportDelivery",
-          "properties": [
-            "TypeOK",
-            "AuthorizedDelivery",
-            "RefusalPreservesFrame",
-            "NoForeignAdoption",
-            "PublishedFilesAgree",
-            "Reproducible",
-            "DeleteRetainsFiles",
-            "PeerAndWorkloadPreserved",
-            "RestartKeepsDelivery",
-            "ReadLatestDefinition"
-          ],
-          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
-        },
-        {
-          "id": "BudgetUsageThreshold",
-          "properties": [
-            "Admitted",
-            "ActualSpend",
-            "StrictBoundary",
-            "DeliveryOnce",
-            "SentUntilRollover",
-            "PendingOnly",
-            "NoIAMChange",
-            "MonthReset",
-            "OnlyObservedRead",
-            "AtomicRefusal",
-            "DeleteCleanup",
-            "NewGeneration",
-            "PeerIsolated",
-            "RestartPreserves",
-            "TypeOK"
-          ],
-          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
-        },
-        {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
-          ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
-          "id": "TimestreamRecordLifecycle",
-          "properties": [
-            "TypeOK",
-            "VersionAgreement",
-            "CommittedCount",
-            "PeerFrame",
-            "ScopedSnapshot",
-            "RetiredSnapshot"
-          ],
-          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "TypeOK",
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        },
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "TypeOK",
-            "DeletionGuard",
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "RejectedUnchanged"
-          ],
-          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
-        },
-        {
-          "id": "StandaloneAccountProfile",
-          "properties": [
-            "TypeOK",
-            "CreationHistory",
-            "FailedWriteFrame",
-            "NameOnly",
-            "CompleteReplacement",
-            "OneAlternate",
-            "LocalRead",
-            "PrivateRead",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
-        },
-        {
-          "id": "FirehoseS3Delivery",
-          "properties": [
-            "TypeOK",
-            "Admission",
-            "BufferedOrder",
-            "PeerIsolation",
-            "FirstVisible",
-            "FailureFrame",
-            "ExactInternalRetry",
-            "GenerationBound",
-            "ProducerReplay",
-            "Retirement",
-            "MixedRetention"
-          ],
-          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
-        },
-        {
-          "id": "KinesisStreamRecords",
-          "properties": [
-            "TypeOK",
-            "BatchAgreement",
-            "IteratorAgreement",
-            "RestartKeepsPosition",
-            "RetentionAgreement",
-            "ScopedRecordView"
-          ],
-          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
-        },
-        {
-          "id": "ConductorPricingMembership",
-          "properties": [
-            "TypeOK",
-            "StagedInvisible",
-            "PeerOwned",
-            "Admission",
-            "ReverseCoherent",
-            "CountsCoherent",
-            "CreateReceipt",
-            "ReplayReply"
-          ],
-          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
-        },
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "TypeOK",
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        },
-        {
-          "id": "WellArchitectedMilestones",
-          "properties": [
-            "TypeOK",
-            "DeniedAtomic",
-            "PeerFrame",
-            "NoForeignRead",
-            "PublishedBeforeAttach",
-            "LiveSelection",
-            "FirstSnapshot",
-            "DistinctMilestones",
-            "CleanReassociation",
-            "Cleanup",
-            "PositiveOperations"
-          ],
-          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
-        },
-        {
-          "id": "XRayTraceStore",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "FullFrame",
-            "StoredDocument",
-            "RegionFrame",
-            "SegmentCap",
-            "TraceCap",
-            "NoExpiredRead",
-            "PrivateRead",
-            "RegionRead",
-            "DefaultRule",
-            "RuleCap"
-          ],
-          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
-        },
-        {
-          "id": "GlacierArchiveJobs",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "OutputOnlyFromHeldJob",
-            "PopulatedVaultKept",
-            "RetrievalNeedsArchive",
-            "JobsKeepTheirCopy",
-            "IdempotentCreate",
-            "InventoryCurrent",
-            "DeletedVaultIsEmpty",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
-        },
-        {
-          "id": "PrivateCALifecycle",
-          "properties": [
-            "TypeOK",
-            "ActiveIssuer",
-            "RootSelfIssue",
-            "ProvenRequester",
-            "UniqueSerials",
-            "ActiveOwnsCertificate",
-            "RevokedStays",
-            "RevokedWereIssued",
-            "RevokeFrame",
-            "DeleteRemovesKey",
-            "DeleteOnlyInactive",
-            "LegacyNeverSigns",
-            "RefusalFrame"
-          ],
-          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
-        },
-        {
-          "id": "DSQLClusterPeering",
-          "properties": [
-            "TypeOK",
-            "ProtectedNeverDeleted",
-            "MutualActive",
-            "RefusedFrame",
-            "StaleFrame",
-            "VersionMonotonic",
-            "PolicyNeedsCluster"
-          ],
-          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
-        },
-        {
-          "id": "SecurityIRCases",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "QuotaBound",
-            "CreateNeedsActiveMembership",
-            "ClosedIsFinal",
-            "DocumentedTransitions",
-            "CloseIsClosed",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        },
-        {
-          "id": "VerifiedPermissionsDecision",
-          "properties": [
-            "TypeOK",
-            "RefusedStoresNothing",
-            "ForbidOverridesPermit",
-            "AllowNeedsSatisfiedPermit",
-            "DefaultDeny",
-            "DeterminingPoliciesSatisfied",
-            "ErrorsNeverDetermine",
-            "ErrorsReported",
-            "ForbidsDetermine"
-          ],
-          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
-        },
-        {
-          "id": "ACMCertificates",
-          "properties": [
-            "TypeOK",
-            "KeyIffIssued",
-            "PrivateNeedsActiveAuthority",
-            "PublicNeverIssued",
-            "ImportChecked",
-            "GetOnlyIssued",
-            "ExportOnlyPrivate",
-            "DeleteRemovesKey",
-            "RefusalFrame"
-          ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
-        },
-        {
-          "id": "ResourceExplorerSearch",
-          "properties": [
-            "TypeOK",
-            "Stored",
-            "RegionIsolation",
-            "IndexedRegionsOnly",
-            "FilterHonoured",
-            "Complete",
-            "NoIndexNoAnswer",
-            "NoDisclosure",
-            "UnsupportedRefused",
-            "DefaultNeedsView",
-            "SingleAggregator"
-          ],
-          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
-        },
-        {
-          "id": "ServerlessRepoVersions",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "AtomicCreate",
-            "NoDuplicates",
-            "BoundedVersions",
-            "NoOrphans",
-            "LatestIsNewest"
-          ],
-          "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "EventBridgeRouting",
-          "properties": [
-            "TypeOK",
-            "TargetCap",
-            "NoOrphanTargets",
-            "QueueHoldsDelivered",
-            "RecordsCoverAttempts",
-            "FailedNeverDelivered",
-            "OnlyEnabledRoutes",
-            "OnlyMatchingRoutes"
-          ],
-          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
-        },
-        {
-          "id": "PCSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "OneCreating",
-            "ChildNeedsCluster",
-            "CapRespected",
-            "AdmittedIntoActive",
-            "UpdatedSettled",
-            "RefusedFrame"
-          ],
-          "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
-        },
-        {
-          "id": "OutpostsSiteInventory",
-          "properties": [
-            "TypeOK",
-            "OutpostNeedsSite",
-            "FailedWriteFrame",
-            "ReadMatchesStored",
-            "PagesCoverOnce",
-            "RegionFrame"
-          ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
-        },
-        {
-          "id": "MQBrokerLifecycle",
-          "properties": [
-            "TypeOK",
-            "WriteOnlyWhenRunning",
-            "RefusedWriteFrame",
-            "PendingAppliedAtReboot",
-            "NameReuseAfterDeletion",
-            "ReadMatchesClock",
-            "ConfigurationInUse"
-          ],
-          "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
-        },
-        {
-          "id": "MWAAEnvironmentRules",
-          "properties": [
-            "TypeOK",
-            "CapacityOrdered",
-            "ClassSchedulers",
-            "FailedWriteFrame",
-            "RegionIsolation",
-            "RegionLimit",
-            "StatusStaysCreating",
-            "DeleteRemoves",
-            "VersionFamilyStable"
-          ],
-          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
         },
         {
           "id": "AppRunnerServiceLifecycle",
@@ -2845,620 +2418,64 @@
           "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         },
         {
-          "id": "CloudSearchIndex",
+          "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
-            "DeployOnlyByIndex",
-            "RefusedUploadChangesNothing",
-            "AdmittedUpload",
-            "SearchSeesDeployedOnly",
-            "StaleEndpointRefused",
-            "RecreatedDomainEmpty"
-          ],
-          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
-        },
-        {
-          "id": "EntityResolutionMatching",
-          "properties": [
-            "TypeOK",
-            "SameKeySameGroup",
-            "IsolatedStaysAlone",
-            "GroupIsEarliest",
-            "RefusalFrame",
-            "ResubmitFrame",
-            "RecordCap",
-            "NoDanglingSchema",
-            "DeleteClears",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients."
-        },
-        {
-          "id": "AppFabricResources",
-          "properties": [
-            "TypeOK",
-            "ParentsExist",
-            "DestinationsHaveIngestion",
-            "NoDanglingAuthorizationDelete",
-            "AuthorizationNeverConnected",
-            "IngestionStaysDisabled",
-            "DestinationQuota",
-            "CredentialsNotStored"
-          ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
-        },
-        {
-          "id": "DataExchangeAssets",
-          "properties": [
-            "TypeOK",
-            "FailedJobStoresNothing",
-            "CompletedAddsOne",
-            "SnapshotKeepsBytes",
-            "FinalizedReadOnly",
-            "ExportAtomic",
-            "ExportCopiesAsset",
-            "DeniedExportWritesNothing"
-          ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
-        },
-        {
-          "id": "B2BITransformerJob",
-          "properties": [
-            "TypeOK",
-            "AcceptedOnlyIfPermitted",
-            "RefusedStartFrame",
-            "FailedJobNoOutput",
-            "OutputFromInput",
-            "ReadScope",
-            "Retention"
-          ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
-        },
-        {
-          "id": "SavingsPlanPurchase",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogOfferings",
-            "TokenOnce",
-            "DeletedBeforeStart",
-            "ReturnWindow",
-            "ReturnLimit",
-            "StoredStateOnlyByRequests"
-          ],
-          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ManagedFlinkApplications",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
             "PeerFrame",
-            "StaleNeverCommits",
-            "CreateStartsAtOne",
-            "UpdateAdvancesByOne",
-            "DeleteNeedsMatchingStamp",
-            "DeleteRemovesVersions",
-            "VersionsContiguous"
+            "StatusMonotone",
+            "CancelledIsFinal",
+            "AvailableIsFinal",
+            "DeleteNeedsTerminal",
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         },
         {
-          "id": "BeanstalkEnvironmentDeployments",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "NeverHealthy",
-            "FailedUpdateKeepsVersion",
-            "RefusedFrame",
-            "OnlyReadyChanges",
-            "OnlyLegitimateChanges",
-            "FailureNotEarly",
-            "TerminatedUnlisted",
-            "FailureAtWindowEnd",
-            "RegionIsolation",
-            "StatusChangesAtWindowEnd",
-            "OnlyStartAndOutcomeEvents"
-          ],
-          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request and that an accepted request records only its start event and that one outcome event, that the status leaves Launching, Updating or Terminating exactly when that outcome event becomes due, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
-        },
-        {
-          "id": "ManagedBlockchainFabric",
-          "properties": [
-            "TypeOK",
-            "NodeLimit",
-            "NoOrphans",
-            "FailedWriteFrame",
-            "CascadeDelete",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
-        },
-        {
-          "id": "LightsailRecords",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "NameExclusive",
-            "DiskLimitHolds",
-            "StaticLimitHolds",
-            "AddressUnique",
-            "RegionFrame",
-            "KindFrame"
-          ],
-          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
-        },
-        {
-          "id": "DataPipelineCopyRun",
-          "properties": [
-            "TypeOK",
-            "InvalidNeverActivates",
-            "PassRoleRequired",
-            "NoEarlyCopy",
-            "UnsuccessfulLeavesOutput",
-            "CanceledNeverCopies",
-            "FinishedCopiesOnce",
-            "RoleGate",
-            "ExecutedOnlyWhenDue"
-          ],
-          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
-        },
-        {
-          "id": "ResourceShareInvitations",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "InvitationMatchesAssociation",
-            "ForeignInvitationUnanswered",
-            "AnswerOnce",
-            "PendingQuota"
-          ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
-        },
-        {
-          "id": "AWSLicenseManagerAssociations",
-          "properties": [
-            "TypeOK",
-            "FailedUpdateFrame",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
             "NoOrphanAssociation",
-            "SameRegion",
-            "CountableInstances",
-            "PerResourceQuota",
-            "HardLimitAdmission",
-            "DisabledServesNoInstance",
-            "DurableRestart"
-          ],
-          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
-        },
-        {
-          "id": "UserNotificationsDelivery",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "MatchOnly",
-            "RegionalRead",
-            "RetainedRead",
-            "CompleteRead",
-            "Cascade",
-            "RuleQuota"
-          ],
-          "limits": "The finite model checks that a CodeCommit change notifies exactly the live non-aggregating configurations with a matching CodeCommit rule in the Region of the change, that reads return exactly the retained notifications of the requested Region, that deletion removes rules and notifications, the per-configuration rule quota and that refused writes change nothing. It abstracts the HTTP wire, SQLite, IAM, event patterns, channels, paging, the per-Region notification cap and other quotas, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "BackupRecoveryPoints",
-          "properties": [
-            "TypeOK",
-            "SnapshotCopy",
-            "RestoreFromCopy",
-            "FailedRestoreFrame",
-            "DeleteKeepsTables",
-            "RetentionOnRead",
-            "VaultGuard",
-            "DeniedFrame",
-            "RefusedFrame",
-            "RegionFrame"
-          ],
-          "limits": "The finite model checks that a recovery point keeps the copy taken at backup time, that a restore writes that copy into a new table or changes nothing, that deleting a recovery point never touches a table, that a read at or after DeleteAt reports nothing, that a vault with a retained recovery point is never deleted, that denied and refused requests change nothing, and that a request in one Region leaves the other Region unchanged. It abstracts the HTTP wire, SQLite, plans, selections, jobs, paging, idempotency, tags, record limits and cold storage, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "LaunchWizardDeployments",
-          "properties": [
-            "TypeOK",
-            "ActiveQuotaPerRegion",
-            "OnlyValidSpecifications",
-            "OnlyAuthorizedWrites",
-            "DryRunStoresNothing",
-            "NeverProvisioned",
-            "CleanupRemovesEvents",
+            "AuthorizedWrites",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "MarketplaceChangeSets",
-          "properties": [
-            "TypeOK",
-            "LockExclusive",
-            "OpenQuota",
-            "OnlySucceededApplied",
-            "CancelledBeforeDue",
-            "SettledAtDue",
-            "TerminalStable"
-          ],
-          "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code."
-        },
-        {
-          "id": "DataSyncExecutions",
-          "properties": [
-            "TypeOK",
-            "OneLaunching",
-            "WritesOnlyFromSuccess",
-            "SuccessWrote",
-            "RunsAfterDelay",
-            "QueueBounded",
-            "FifoLaunch",
-            "QueueingDisabledNeverQueued"
-          ],
-          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "RedshiftDataStatements",
-          "properties": [
-            "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
-          ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services.go",
-      "sha256": "440ae13e01bb42e052dc59a5a61fa742685a158120609d34b556fcdf8ec45e88",
+      "path": "internal/aws/catalog/services_compute_test.go",
+      "sha256": "d0618bfc6067a12f6074adc6ea50021d3921dcf51212e0db3646b68c333160c0",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, MigrationHubTracking, TimestreamRecordLifecycle, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, ApplicationScalingWorker, ARCSafetyRules, SavingsPlanPurchase, ManagedFlinkApplications, SimpleWorkflowExecution, DataPipelineCopyRun, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Removes the cases of the retired generic EKS create hook.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
-          ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
-          "id": "TimestreamRecordLifecycle",
-          "properties": [
-            "TypeOK",
-            "VersionAgreement",
-            "CommittedCount",
-            "PeerFrame",
-            "ScopedSnapshot",
-            "RetiredSnapshot"
-          ],
-          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
-        },
-        {
-          "id": "CloudControlParameterRequest",
-          "properties": [
-            "TypeOK",
-            "Admission",
-            "DurableToken",
-            "PendingInvisible",
-            "RecoveryFrame",
-            "PeerIsolation",
-            "NativeEffect",
-            "TerminalResult",
-            "IdempotentReply",
-            "ReadBoundary",
-            "ProgressBoundary",
-            "WriteOnlyDescription"
-          ],
-          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "TypeOK",
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "TypeOK",
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "ApplicationScalingWorker",
-          "properties": [
-            "TypeOK",
-            "Authority",
-            "ExclusiveOwner",
-            "ClockDoesNotExecute",
-            "ReadKeepsWork",
-            "RestartKeepsWork",
-            "RefusalPreservesStore",
-            "ExpiredScheduleRecorded",
-            "ExactWorkerTarget",
-            "OnlyWorkerAtDue",
-            "SelectedWorkIsDue",
-            "PendingOnly",
-            "ScheduledPublication",
-            "MetricPublication",
-            "ActivityMatches",
-            "PeerAndDimension",
-            "DeregisterKeepsTable"
-          ],
-          "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        },
-        {
-          "id": "SavingsPlanPurchase",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogOfferings",
-            "TokenOnce",
-            "DeletedBeforeStart",
-            "ReturnWindow",
-            "ReturnLimit",
-            "StoredStateOnlyByRequests"
-          ],
-          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ManagedFlinkApplications",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "PeerFrame",
-            "StaleNeverCommits",
-            "CreateStartsAtOne",
-            "UpdateAdvancesByOne",
-            "DeleteNeedsMatchingStamp",
-            "DeleteRemovesVersions",
-            "VersionsContiguous"
-          ],
-          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
-        },
-        {
-          "id": "SimpleWorkflowExecution",
-          "properties": [
-            "TypeOK",
-            "OneOpenPerWorkflowId",
-            "ClosedHasNoOpenTasks",
-            "HeldEventNeedsOpenDecision",
-            "NoEventLostToClose",
-            "ActivityTokenSingleUse"
-          ],
-          "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        },
-        {
-          "id": "DataPipelineCopyRun",
-          "properties": [
-            "TypeOK",
-            "InvalidNeverActivates",
-            "PassRoleRequired",
-            "NoEarlyCopy",
-            "UnsuccessfulLeavesOutput",
-            "CanceledNeverCopies",
-            "FinishedCopiesOnce",
-            "RoleGate",
-            "ExecutedOnlyWhenDue"
-          ],
-          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
-        },
-        {
-          "id": "LaunchWizardDeployments",
-          "properties": [
-            "TypeOK",
-            "ActiveQuotaPerRegion",
-            "OnlyValidSpecifications",
-            "OnlyAuthorizedWrites",
-            "DryRunStoresNothing",
-            "NeverProvisioned",
-            "CleanupRemovesEvents",
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "ControlTowerEnabledControls",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogControls",
-            "OnlyLiveUnits",
-            "OnePerPair",
-            "RegionIsolation",
-            "EnabledLimit",
-            "OperationRetention"
-          ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "HealthEventVisibility",
-          "properties": [
-            "TypeOK",
-            "VisibleOnlyToAffected",
-            "EntitiesOfOwnAccount",
-            "StatusFollowsClock",
-            "RetentionBound",
-            "DeniedDisclosesNothing"
-          ],
-          "limits": "The finite model checks that a read discloses an ACCOUNT_SPECIFIC event only to an affected account, an entity only to its own account and only under a disclosed event, a status derived from the clock at the time of the read, no closed event after its retention period, and nothing at all when the read is denied. It abstracts the HTTP wire, the file format and its validation, filters, sorting, pagination tokens, IAM resource names, locales and Regions, which native Go tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "MarketplaceChangeSets",
-          "properties": [
-            "TypeOK",
-            "LockExclusive",
-            "OpenQuota",
-            "OnlySucceededApplied",
-            "CancelledBeforeDue",
-            "SettledAtDue",
-            "TerminalStable"
-          ],
-          "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code."
-        },
-        {
-          "id": "TrustedAdvisorAuthoredState",
-          "properties": [
-            "TypeOK",
-            "DocumentedTransitions",
-            "PriorityOnlyLifecycle",
-            "StandardOnlyExclusion",
-            "BatchLimit",
-            "RefusalFrame",
-            "StatusFromIncluded",
-            "StaleStageHidden",
-            "NoPruneWithoutFile"
-          ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "DataSyncExecutions",
-          "properties": [
-            "TypeOK",
-            "OneLaunching",
-            "WritesOnlyFromSuccess",
-            "SuccessWrote",
-            "RunsAfterDelay",
-            "QueueBounded",
-            "FifoLaunch",
-            "QueueingDisabledNeverQueued"
-          ],
-          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "ComprehendMedicalJobs",
-          "properties": [
-            "TypeOK",
-            "OnlyFailedJobs",
-            "RefusedStartFrame",
-            "AuthorizedStart",
-            "OfferedRegionsOnly",
-            "TokenUnique",
-            "JobLimit",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
-        },
-        {
-          "id": "RedshiftDataStatements",
-          "properties": [
-            "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
-          ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_data2.go",
-      "sha256": "4973832069489725c45a7163dd7b8d55b11fa709246eff5aa98679372d091d68",
-      "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
-      "models": [
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "TypeOK",
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "RedshiftDataStatements",
-          "properties": [
-            "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
-          ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
-        }
-      ]
+      "path": "internal/server/apidocs/catalog/eks.json",
+      "sha256": "92b85cb93d80db10d891acddb3d8812dd982ba4adb2f86171d3e993a1393ae84",
+      "disposition": "presentation",
+      "reason": "#113: Regenerated served API reference for the bound EKS operations.",
+      "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "f6982c7ec8746bb9f240f37d84ee90d49ef834493e6e18895056f1a4d0215340",
+      "sha256": "e9eb8b164c3cf04405b164801580373f95a983ce3f63974f4df64930c2106da2",
       "disposition": "modeled",
-      "reason": "#77: Adds only the Redshift Data API entry to this shared generated or registration file (descriptor fixture, API reference index or console bundle); the behaviour checked by the bound models is unchanged.",
+      "reason": "#113: Regenerated API reference index digest.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -3716,24 +2733,10 @@
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/redshift-data.json",
-      "sha256": "fef729db07d36d678ba15ccaf06f060019a2e632cd5745ce0e68f56d50613ce6",
-      "disposition": "presentation",
-      "reason": "#77: Console navigation mapping, generated API reference or console descriptor fixture for the Redshift Data API; it presents the native API and holds no state.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/redshift.json",
-      "sha256": "9badeb6a069d1e253f4e17f874259cdfe484721f04912bbecfbf5a226c0f6bc2",
-      "disposition": "presentation",
-      "reason": "#77: Console navigation mapping, generated API reference or console descriptor fixture for the Redshift Data API; it presents the native API and holds no state.",
-      "models": []
-    },
-    {
       "path": "internal/server/web/app.js",
-      "sha256": "21117b925ab2a32108ae4dd721fba37e07bd282dbcdd236430d6fb56f8cca64f",
+      "sha256": "b923304868fd5041b94f3eec0858659ac7d30d41d3ad998c6a77a831f1bdf844",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Rebuilt console bundle with the EKS panel.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -5180,106 +4183,78 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "a2b080b602182c28d84c7628f5414e44b0dd7650e45256a64afe212331e9ab97",
+      "sha256": "0a4d484004ad31c610dfcd85fde40f33bab409f27f3fb2a21b0cd3d24152739e",
       "disposition": "formal-infrastructure",
-      "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
+      "reason": "#113: Adds the base invariants, required mutants and source scope of EKSClusterLifecycle.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "6160d7c8f84da24f2e149462924c8cc816f79f10a62d4469b41c6e20c7f9c03e",
+      "sha256": "b9ee9e5a0321eb878846d9979d80d22c43a21aa2c58cd9b82e52ef5da3939480",
       "disposition": "formal-infrastructure",
-      "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
+      "reason": "#113: Adds EKSClusterLifecycle to the expected set of registry ids.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/redshift-data.json",
-      "sha256": "764e7317d5c71fd19400bb1def2e9273f99724fed0ec0a9577218162c4de864d",
+      "path": "test/e2e/catalog_fixtures/eks.json",
+      "sha256": "6f5ce800b4190196a1036484c4de5bae9a68ca93d75178c15eb803093bd77d12",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: boto3 fixture of the cluster, node group and access entry lifecycle, isolation, restart and cleanup.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/redshift.json",
-      "sha256": "04868208d7e2cd276d0c7d138b9e383bee1eaa9e3b153cbaf8e19d5c888c3a9a",
+      "path": "test/e2e/eks_lifecycle.py",
+      "sha256": "a3c6e00038a82329b29c04a6a84d1403c30a0eb2f5532b0bd2fb796612b50e6b",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: boto3 run of the lifecycle across a restart with Region and team isolation; run by hand.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/redshift_data_statements.py",
-      "sha256": "e84b07085fc37ccd8059ed9d1051306cf8f2813bd4e9721912667d7322e1a902",
-      "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
-      "models": [
-        {
-          "id": "RedshiftDataStatements",
-          "properties": [
-            "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
-          ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "cdf2d3e55cd09a20eb84c46c00ddab68a92aad720df2c70f96248c21d4cc7457",
+      "sha256": "132ff0a60be038a3603407fbeca1b1d1338255a9493d6eb433c0fceaef0a90f3",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Rebuilt console bundle digest.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5997,26 +4972,24 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5685c71a1150eb7bf28cb85c5f566a276fefd1698292ebcf48e4ea118b8a54c6",
+      "sha256": "5c22563673c9be09f702c9305789677c2a6d448681c47742d999436e2c61cb3f",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Rebuilt console bundle inputs.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -6734,74 +5707,24 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "2fc4f4e6d6cda95abf8e8ab9f664d144f7eba25b7a1ff87d337e2460a960fcfa",
-      "disposition": "modeled",
-      "reason": "#77: Adds only the Redshift Data API entry to this shared generated or registration file (descriptor fixture, API reference index or console bundle); the behaviour checked by the bound models is unchanged.",
-      "models": [
-        {
-          "id": "ControlTowerEnabledControls",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogControls",
-            "OnlyLiveUnits",
-            "OnePerPair",
-            "RegionIsolation",
-            "EnabledLimit",
-            "OperationRetention"
-          ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "HealthEventVisibility",
-          "properties": [
-            "TypeOK",
-            "VisibleOnlyToAffected",
-            "EntitiesOfOwnAccount",
-            "StatusFollowsClock",
-            "RetentionBound",
-            "DeniedDisclosesNothing"
-          ],
-          "limits": "The finite model checks that a read discloses an ACCOUNT_SPECIFIC event only to an affected account, an entity only to its own account and only under a disclosed event, a status derived from the clock at the time of the read, no closed event after its retention period, and nothing at all when the read is denied. It abstracts the HTTP wire, the file format and its validation, filters, sorting, pagination tokens, IAM resource names, locales and Regions, which native Go tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        },
-        {
-          "id": "TrustedAdvisorAuthoredState",
-          "properties": [
-            "TypeOK",
-            "DocumentedTransitions",
-            "PriorityOnlyLifecycle",
-            "StandardOnlyExclusion",
-            "BatchLimit",
-            "RefusalFrame",
-            "StatusFromIncluded",
-            "StaleStageHidden",
-            "NoPruneWithoutFile"
-          ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "77259d34f41a8d92903a8f75ea1b041036ab9b28533c00bd167598f7f1302699",
+      "sha256": "ad1a09d891a2335ff7d8e85c8fe2fe5b8cc95ecbea5f3fd228a9488f93e61286",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogConsoleEpoch, ServiceQuotaRequestConsole, CodeCommitConsoleIntent, KinesisVideoConsole, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, WellArchitectedReviewView, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
+      "reason": "#113: Registers the EKS panel and keeps the generic resource view off for EKS.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -7605,104 +6528,76 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "tools/console/src/redshift-data.jsx",
-      "sha256": "9917c6dd790977941d683b9ebb120dc7527df2b4ef0ce6c5966219f133a85978",
+      "path": "tools/console/src/eks-clusters.jsx",
+      "sha256": "2818318f8a1cd194557adb639f099ba5481507cc1b165ce1356363fc89a6715a",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: Console panel that lists clusters, node groups, access entries and associated policies.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "tools/console/src/redshift-data.mjs",
-      "sha256": "045fdc7c5ee7613605905c176a30497d449e1eec9dc04e8f47fbb9ab2eb4bd54",
+      "path": "tools/console/src/eks-clusters.mjs",
+      "sha256": "2645eb0076f3d7574bfe868b01a28eff6e51bf8180a4a4f4482b1e1820fe8931",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: Panel requests, paging and the latest-selection loader.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "tools/console/test/redshift-data.test.mjs",
-      "sha256": "50840832825924c7a8c0854c40e780e773355eda3498a5900c5552327b70ca9e",
+      "path": "tools/console/test/eks-clusters.test.mjs",
+      "sha256": "2e5ee58f1e897843ec429b79b6e49461d11b339af757f89bbd6994e48180a0f4",
       "disposition": "modeled",
-      "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
+      "reason": "#113: Unit tests of the panel requests, paging and stale-selection handling.",
       "models": [
         {
-          "id": "RedshiftDataStatements",
+          "id": "EKSClusterLifecycle",
           "properties": [
             "TypeOK",
-            "AvailableOnly",
-            "AuthorizedOnly",
-            "SupportedOnly",
-            "RefusedFrame",
-            "ResultFaithful",
-            "OwnerScopedRead",
-            "TokenOnce"
+            "NodegroupNeedsActiveCluster",
+            "EntriesNeedAPIModeCluster",
+            "NoOrphanAssociation",
+            "AuthorizedWrites",
+            "RegionIsolation"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/tests/fixtures/catalog-descriptors.json",
-      "sha256": "66178300fea47dad6b32b00240038dec3ad07c382b24b08848ad14c48769e725",
-      "disposition": "modeled",
-      "reason": "#77: Adds only the Redshift Data API entry to this shared generated or registration file (descriptor fixture, API reference index or console bundle); the behaviour checked by the bound models is unchanged.",
-      "models": [
-        {
-          "id": "OutpostsSiteInventory",
-          "properties": [
-            "TypeOK",
-            "OutpostNeedsSite",
-            "FailedWriteFrame",
-            "ReadMatchesStored",
-            "PagesCoverOnce",
-            "RegionFrame"
-          ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     }

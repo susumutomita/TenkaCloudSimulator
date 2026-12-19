@@ -3055,6 +3055,7 @@ class FormalGateTests(unittest.TestCase):
             'DeviceFarmDevicePools',
             'A2IHumanLoops',
             'RedshiftDataStatements',
+            'EKSClusterLifecycle',
         })
 
         for model in registry['models']:

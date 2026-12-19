@@ -69515,6 +69515,159 @@
           "expect_invariant": "TokenOnce"
         }
       ]
+    },
+    {
+      "id": "EKSClusterLifecycle",
+      "model": "formal/EKSClusterLifecycle.tla",
+      "config": "formal/EKSClusterLifecycle.cfg",
+      "bounds": "Two Regions, one cluster name, one node group and one access entry with one policy association per Region, two authentication modes, three authorization decisions per request, and clock ticks that finish creation and deletion.",
+      "properties": [
+        "TypeOK",
+        "NodegroupNeedsActiveCluster",
+        "EntriesNeedAPIModeCluster",
+        "NoOrphanAssociation",
+        "AuthorizedWrites",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise.",
+      "source_scope": [
+        "internal/aws/catalog/eks.go",
+        "internal/aws/catalog/eks_cluster.go",
+        "internal/aws/catalog/eks_nodegroup.go",
+        "internal/aws/catalog/eks_access.go",
+        "internal/aws/catalog/eks_test.go",
+        "internal/aws/catalog/eks_nodegroup_test.go",
+        "internal/aws/catalog/eks_access_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/services_compute_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/models/eks.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/eks.json",
+        "test/e2e/eks_lifecycle.py",
+        "tools/console/src/eks-clusters.jsx",
+        "tools/console/src/eks-clusters.mjs",
+        "tools/console/test/eks-clusters.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/EKSClusterLifecycle.tla",
+        "formal/EKSClusterLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "SkipCreateClusterAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"none\"",
+              "new": "IF cluster[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "SkipCreateNodegroupAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "new": "IF cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "SkipCreateAccessEntryAuthorization",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ mode[r]",
+              "new": "IF cluster[r] = \"ACTIVE\" /\\ mode[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "NodegroupOnCreatingCluster",
+          "edits": [
+            {
+              "old": "d = \"allow\" /\\ cluster[r] = \"ACTIVE\" /\\ ng[r] = \"none\"",
+              "new": "d = \"allow\" /\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"} /\\ ng[r] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodegroupNeedsActiveCluster"
+        },
+        {
+          "id": "DeleteClusterWithNodegroups",
+          "edits": [
+            {
+              "old": "/\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"} /\\ ng[r] = \"none\"",
+              "new": "/\\ cluster[r] \\in {\"CREATING\",\"ACTIVE\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodegroupNeedsActiveCluster"
+        },
+        {
+          "id": "AccessEntryInConfigMapMode",
+          "edits": [
+            {
+              "old": "/\\ mode[r] = \"API\" /\\ ~entry[r]",
+              "new": "/\\ ~entry[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntriesNeedAPIModeCluster"
+        },
+        {
+          "id": "KeepAccessEntriesOfDeletedCluster",
+          "edits": [
+            {
+              "old": "/\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ assoc' = [assoc EXCEPT ![r] = FALSE]\n       /\\ UNCHANGED <<mode, ng>>",
+              "new": "/\\ UNCHANGED <<mode, ng, entry, assoc>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntriesNeedAPIModeCluster"
+        },
+        {
+          "id": "KeepAssociationsOfDeletedEntry",
+          "edits": [
+            {
+              "old": "THEN /\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ assoc' = [assoc EXCEPT ![r] = FALSE]\n       /\\ UNCHANGED <<cluster, mode, ng>>",
+              "new": "THEN /\\ entry' = [entry EXCEPT ![r] = FALSE] /\\ UNCHANGED <<assoc, cluster, mode, ng>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "AssociateWithoutEntry",
+          "edits": [
+            {
+              "old": "IF d = \"allow\" /\\ entry[r]\n  THEN /\\ assoc'",
+              "new": "IF d = \"allow\"\n  THEN /\\ assoc'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "CreateClusterInEveryRegion",
+          "edits": [
+            {
+              "old": "cluster' = [cluster EXCEPT ![r] = \"CREATING\"]",
+              "new": "cluster' = [x \\in Regions |-> IF cluster[x] = \"none\" THEN \"CREATING\" ELSE cluster[x]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

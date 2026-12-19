@@ -1296,13 +1296,26 @@
     "UpdateFileSystemProtection"
   ],
   "eks": [
+    "AssociateAccessPolicy",
+    "CreateAccessEntry",
     "CreateCluster",
+    "CreateNodegroup",
+    "DeleteAccessEntry",
     "DeleteCluster",
+    "DeleteNodegroup",
+    "DescribeAccessEntry",
     "DescribeCluster",
+    "DescribeNodegroup",
+    "DisassociateAccessPolicy",
+    "ListAccessEntries",
+    "ListAccessPolicies",
+    "ListAssociatedAccessPolicies",
     "ListClusters",
+    "ListNodegroups",
     "ListTagsForResource",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateAccessEntry"
   ],
   "elasticache": [
     "AddTagsToResource",

@@ -37785,6 +37785,77 @@
       ],
       "format": "esm"
     },
+    "src/eks-clusters.mjs": {
+      "bytes": 5311,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/eks-clusters.jsx": {
+      "bytes": 9625,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/eks-clusters.mjs",
+          "kind": "import-statement",
+          "original": "./eks-clusters.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/ram-sharing.mjs": {
       "bytes": 2763,
       "imports": [],
@@ -48011,7 +48082,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 114697,
+      "bytes": 114986,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48062,6 +48133,16 @@
           "path": "src/account-profile.jsx",
           "kind": "import-statement",
           "original": "./account-profile.jsx"
+        },
+        {
+          "path": "src/eks-clusters.jsx",
+          "kind": "import-statement",
+          "original": "./eks-clusters.jsx"
+        },
+        {
+          "path": "src/eks-clusters.mjs",
+          "kind": "import-statement",
+          "original": "./eks-clusters.mjs"
         },
         {
           "path": "src/ram-sharing.jsx",
@@ -53679,7 +53760,7 @@
           "bytesInOutput": 7178
         },
         "src/ec2-vpc-resource-view.jsx": {
-          "bytesInOutput": 1787
+          "bytesInOutput": 1789
         },
         "src/ec2-subnets-console.jsx": {
           "bytesInOutput": 17836
@@ -53697,13 +53778,13 @@
           "bytesInOutput": 18537
         },
         "src/ec2-network-acl-inventory.jsx": {
-          "bytesInOutput": 20986
+          "bytesInOutput": 20987
         },
         "src/ec2-security-groups-console.jsx": {
-          "bytesInOutput": 4285
+          "bytesInOutput": 4286
         },
         "src/ec2-internet-gateway-page.jsx": {
-          "bytesInOutput": 20096
+          "bytesInOutput": 20100
         },
         "src/session-manager.jsx": {
           "bytesInOutput": 4911
@@ -54168,7 +54249,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 74564
+          "bytesInOutput": 74704
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -54193,6 +54274,12 @@
         },
         "src/account-profile.jsx": {
           "bytesInOutput": 5435
+        },
+        "src/eks-clusters.jsx": {
+          "bytesInOutput": 7509
+        },
+        "src/eks-clusters.mjs": {
+          "bytesInOutput": 2802
         },
         "src/ram-sharing.jsx": {
           "bytesInOutput": 5428
@@ -55128,7 +55215,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4630918
+      "bytes": 4641377
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
