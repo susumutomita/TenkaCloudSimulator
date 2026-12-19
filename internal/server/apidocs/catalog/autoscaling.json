@@ -1,6 +1,367 @@
 {
  "components": {
   "schemas": {
+   "AcceleratorCountRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "AcceleratorTotalMemoryMiBRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Alarm": {
+    "additionalProperties": false,
+    "properties": {
+     "AlarmARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AlarmName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AutoScalingGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoScalingGroupARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AvailabilityZoneDistribution": {
+      "$ref": "#/components/schemas/AvailabilityZoneDistribution"
+     },
+     "AvailabilityZoneImpairmentPolicy": {
+      "$ref": "#/components/schemas/AvailabilityZoneImpairmentPolicy"
+     },
+     "AvailabilityZones": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "CapacityRebalance": {
+      "type": "boolean"
+     },
+     "CapacityReservationSpecification": {
+      "$ref": "#/components/schemas/CapacityReservationSpecification"
+     },
+     "Context": {
+      "type": "string"
+     },
+     "CreatedTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "DefaultCooldown": {
+      "type": "integer"
+     },
+     "DefaultInstanceWarmup": {
+      "type": "integer"
+     },
+     "DesiredCapacity": {
+      "type": "integer"
+     },
+     "DesiredCapacityType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EnabledMetrics": {
+      "items": {
+       "$ref": "#/components/schemas/EnabledMetric",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "HealthCheckGracePeriod": {
+      "type": "integer"
+     },
+     "HealthCheckType": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceLifecyclePolicy": {
+      "$ref": "#/components/schemas/InstanceLifecyclePolicy"
+     },
+     "InstanceMaintenancePolicy": {
+      "$ref": "#/components/schemas/InstanceMaintenancePolicy"
+     },
+     "Instances": {
+      "items": {
+       "$ref": "#/components/schemas/Instance",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "LaunchConfigurationName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplate": {
+      "$ref": "#/components/schemas/LaunchTemplateSpecification"
+     },
+     "LoadBalancerNames": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "MaxInstanceLifetime": {
+      "type": "integer"
+     },
+     "MaxSize": {
+      "type": "integer"
+     },
+     "MinSize": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy": {
+      "$ref": "#/components/schemas/MixedInstancesPolicy"
+     },
+     "NewInstancesProtectedFromScaleIn": {
+      "type": "boolean"
+     },
+     "PlacementGroup": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PredictedCapacity": {
+      "type": "integer"
+     },
+     "ServiceLinkedRoleARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SuspendedProcesses": {
+      "items": {
+       "$ref": "#/components/schemas/SuspendedProcess",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagDescription",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "TargetGroupARNs": {
+      "items": {
+       "maxLength": 511,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "TerminationPolicies": {
+      "items": {
+       "maxLength": 1600,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "TrafficSources": {
+      "items": {
+       "$ref": "#/components/schemas/TrafficSourceIdentifier",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "VPCZoneIdentifier": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WarmPoolConfiguration": {
+      "$ref": "#/components/schemas/WarmPoolConfiguration"
+     },
+     "WarmPoolSize": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "AutoScalingGroupName",
+     "MinSize",
+     "MaxSize",
+     "DesiredCapacity",
+     "DefaultCooldown",
+     "AvailabilityZones",
+     "HealthCheckType",
+     "CreatedTime"
+    ],
+    "type": "object"
+   },
+   "AutoScalingGroupsType": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoScalingGroups": {
+      "items": {
+       "$ref": "#/components/schemas/AutoScalingGroup",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AutoScalingGroups"
+    ],
+    "type": "object"
+   },
+   "AvailabilityZoneDistribution": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityDistributionStrategy": {
+      "enum": [
+       "balanced-only",
+       "balanced-best-effort"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AvailabilityZoneImpairmentPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "ImpairedZoneHealthCheckBehavior": {
+      "enum": [
+       "ReplaceUnhealthy",
+       "IgnoreUnhealthy"
+      ],
+      "type": "string"
+     },
+     "ZonalShiftEnabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "BaselineEbsBandwidthMbpsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "BaselinePerformanceFactorsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Cpu": {
+      "$ref": "#/components/schemas/CpuPerformanceFactorRequest"
+     }
+    },
+    "type": "object"
+   },
    "BlockDeviceMapping": {
     "additionalProperties": false,
     "properties": {
@@ -25,6 +386,665 @@
      "DeviceName"
     ],
     "type": "object"
+   },
+   "CapacityReservationSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityReservationPreference": {
+      "enum": [
+       "capacity-reservations-only",
+       "capacity-reservations-first",
+       "none",
+       "default"
+      ],
+      "type": "string"
+     },
+     "CapacityReservationTarget": {
+      "$ref": "#/components/schemas/CapacityReservationTarget"
+     }
+    },
+    "type": "object"
+   },
+   "CapacityReservationTarget": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityReservationIds": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "CapacityReservationResourceGroupArns": {
+      "items": {
+       "maxLength": 1600,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "type": "object"
+   },
+   "CpuPerformanceFactorRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Reference": {
+      "items": {
+       "$ref": "#/components/schemas/PerformanceFactorReferenceRequest",
+       "xml": {
+        "name": "item"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "type": "object"
+   },
+   "CreateAutoScalingGroupRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^AvailabilityZones\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^CapacityReservationSpecification\\.CapacityReservationTarget\\.CapacityReservationIds\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^CapacityReservationSpecification\\.CapacityReservationTarget\\.CapacityReservationResourceGroupArns\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^LifecycleHookSpecificationList\\.member\\.[1-9][0-9]*\\.DefaultResult$": {
+      "type": "string"
+     },
+     "^LifecycleHookSpecificationList\\.member\\.[1-9][0-9]*\\.HeartbeatTimeout$": {
+      "type": "integer"
+     },
+     "^LifecycleHookSpecificationList\\.member\\.[1-9][0-9]*\\.LifecycleHookName$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^LifecycleHookSpecificationList\\.member\\.[1-9][0-9]*\\.LifecycleTransition$": {
+      "type": "string"
+     },
+     "^LifecycleHookSpecificationList\\.member\\.[1-9][0-9]*\\.NotificationMetadata$": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^LifecycleHookSpecificationList\\.member\\.[1-9][0-9]*\\.NotificationTargetARN$": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     },
+     "^LifecycleHookSpecificationList\\.member\\.[1-9][0-9]*\\.RoleARN$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^LoadBalancerNames\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.ImageId$": {
+      "maxLength": 21,
+      "minLength": 5,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorCount\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorCount\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorManufacturers$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorManufacturers\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "nvidia",
+       "amd",
+       "amazon-web-services",
+       "xilinx"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorNames$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorNames\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "a100",
+       "v100",
+       "k80",
+       "t4",
+       "m60",
+       "radeon-pro-v520",
+       "vu9p"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTotalMemoryMiB\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTotalMemoryMiB\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTypes\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "gpu",
+       "fpga",
+       "inference"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AllowedInstanceTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AllowedInstanceTypes\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 30,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BareMetal$": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BaselineEbsBandwidthMbps\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BaselineEbsBandwidthMbps\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BaselinePerformanceFactors\\.Cpu\\.Reference$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BurstablePerformance$": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.CpuManufacturers$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.CpuManufacturers\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "intel",
+       "amd",
+       "amazon-web-services",
+       "apple"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.ExcludedInstanceTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.ExcludedInstanceTypes\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 30,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.InstanceGenerations$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.InstanceGenerations\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "current",
+       "previous"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.LocalStorage$": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.LocalStorageTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.LocalStorageTypes\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "hdd",
+       "ssd"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MaxSpotPriceAsPercentageOfOptimalOnDemandPrice$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryGiBPerVCpu\\.Max$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryGiBPerVCpu\\.Min$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryMiB\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryMiB\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkBandwidthGbps\\.Max$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkBandwidthGbps\\.Min$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkInterfaceCount\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkInterfaceCount\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.OnDemandMaxPricePercentageOverLowestPrice$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.RequireHibernateSupport$": {
+      "type": "boolean"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.SpotMaxPricePercentageOverLowestPrice$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.TotalLocalStorageGB\\.Max$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.TotalLocalStorageGB\\.Min$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.VCpuCount\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.VCpuCount\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceType$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.LaunchTemplateSpecification\\.LaunchTemplateId$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.LaunchTemplateSpecification\\.LaunchTemplateName$": {
+      "maxLength": 128,
+      "minLength": 3,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.LaunchTemplateSpecification\\.Version$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.WeightedCapacity$": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^Tags\\.member\\.[1-9][0-9]*\\.Key$": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^Tags\\.member\\.[1-9][0-9]*\\.PropagateAtLaunch$": {
+      "type": "boolean"
+     },
+     "^Tags\\.member\\.[1-9][0-9]*\\.ResourceId$": {
+      "type": "string"
+     },
+     "^Tags\\.member\\.[1-9][0-9]*\\.ResourceType$": {
+      "type": "string"
+     },
+     "^Tags\\.member\\.[1-9][0-9]*\\.Value$": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "^TargetGroupARNs\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 511,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^TerminationPolicies\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^TrafficSources\\.member\\.[1-9][0-9]*\\.Identifier$": {
+      "maxLength": 511,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^TrafficSources\\.member\\.[1-9][0-9]*\\.Type$": {
+      "maxLength": 511,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "CreateAutoScalingGroup",
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AvailabilityZoneDistribution.CapacityDistributionStrategy": {
+      "enum": [
+       "balanced-only",
+       "balanced-best-effort"
+      ],
+      "type": "string"
+     },
+     "AvailabilityZoneImpairmentPolicy.ImpairedZoneHealthCheckBehavior": {
+      "enum": [
+       "ReplaceUnhealthy",
+       "IgnoreUnhealthy"
+      ],
+      "type": "string"
+     },
+     "AvailabilityZoneImpairmentPolicy.ZonalShiftEnabled": {
+      "type": "boolean"
+     },
+     "AvailabilityZones": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "CapacityRebalance": {
+      "type": "boolean"
+     },
+     "CapacityReservationSpecification.CapacityReservationPreference": {
+      "enum": [
+       "capacity-reservations-only",
+       "capacity-reservations-first",
+       "none",
+       "default"
+      ],
+      "type": "string"
+     },
+     "CapacityReservationSpecification.CapacityReservationTarget.CapacityReservationIds": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "CapacityReservationSpecification.CapacityReservationTarget.CapacityReservationResourceGroupArns": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "Context": {
+      "type": "string"
+     },
+     "DefaultCooldown": {
+      "type": "integer"
+     },
+     "DefaultInstanceWarmup": {
+      "type": "integer"
+     },
+     "DesiredCapacity": {
+      "type": "integer"
+     },
+     "DesiredCapacityType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HealthCheckGracePeriod": {
+      "type": "integer"
+     },
+     "HealthCheckType": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceId": {
+      "maxLength": 19,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceLifecyclePolicy.RetentionTriggers.TerminateHookAbandon": {
+      "enum": [
+       "retain",
+       "terminate"
+      ],
+      "type": "string"
+     },
+     "InstanceMaintenancePolicy.MaxHealthyPercentage": {
+      "maximum": 200,
+      "minimum": -1,
+      "type": "integer"
+     },
+     "InstanceMaintenancePolicy.MinHealthyPercentage": {
+      "maximum": 100,
+      "minimum": -1,
+      "type": "integer"
+     },
+     "LaunchConfigurationName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplate.LaunchTemplateId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplate.LaunchTemplateName": {
+      "maxLength": 128,
+      "minLength": 3,
+      "type": "string"
+     },
+     "LaunchTemplate.Version": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LifecycleHookSpecificationList": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "LoadBalancerNames": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "MaxInstanceLifetime": {
+      "type": "integer"
+     },
+     "MaxSize": {
+      "type": "integer"
+     },
+     "MinSize": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.OnDemandAllocationStrategy": {
+      "type": "string"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.OnDemandBaseCapacity": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.OnDemandPercentageAboveBaseCapacity": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.SpotAllocationStrategy": {
+      "type": "string"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.SpotInstancePools": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.SpotMaxPrice": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateName": {
+      "maxLength": 128,
+      "minLength": 3,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.Version": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.Overrides": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "NewInstancesProtectedFromScaleIn": {
+      "type": "boolean"
+     },
+     "PlacementGroup": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceLinkedRoleARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SkipZonalShiftValidation": {
+      "type": "boolean"
+     },
+     "Tags": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "TargetGroupARNs": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "TerminationPolicies": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "TrafficSources": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "VPCZoneIdentifier": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "AutoScalingGroupName",
+     "MaxSize",
+     "MinSize"
+    ],
+    "title": "CreateAutoScalingGroup",
+    "type": "object"
+   },
+   "CreateAutoScalingGroupResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "CreateAutoScalingGroupResponse",
+    "type": "object",
+    "xml": {
+     "name": "CreateAutoScalingGroupResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
    },
    "CreateLaunchConfigurationRequest": {
     "additionalProperties": false,
@@ -215,6 +1235,100 @@
      "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
     }
    },
+   "CustomizedMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "Dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/MetricDimension",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "MetricName": {
+      "type": "string"
+     },
+     "Metrics": {
+      "items": {
+       "$ref": "#/components/schemas/TargetTrackingMetricDataQuery",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "Namespace": {
+      "type": "string"
+     },
+     "Period": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Statistic": {
+      "enum": [
+       "Average",
+       "Minimum",
+       "Maximum",
+       "SampleCount",
+       "Sum"
+      ],
+      "type": "string"
+     },
+     "Unit": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteAutoScalingGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "DeleteAutoScalingGroup",
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ForceDelete": {
+      "type": "boolean"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "AutoScalingGroupName"
+    ],
+    "title": "DeleteAutoScalingGroup",
+    "type": "object"
+   },
+   "DeleteAutoScalingGroupResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DeleteAutoScalingGroupResponse",
+    "type": "object",
+    "xml": {
+     "name": "DeleteAutoScalingGroupResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
    "DeleteLaunchConfigurationRequest": {
     "additionalProperties": false,
     "properties": {
@@ -250,6 +1364,124 @@
     "type": "object",
     "xml": {
      "name": "DeleteLaunchConfigurationResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
+   "DeletePolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "DeletePolicy",
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "PolicyName"
+    ],
+    "title": "DeletePolicy",
+    "type": "object"
+   },
+   "DeletePolicyResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DeletePolicyResponse",
+    "type": "object",
+    "xml": {
+     "name": "DeletePolicyResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
+   "DescribeAutoScalingGroupsRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^AutoScalingGroupNames\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^Filters\\.member\\.[1-9][0-9]*\\.Name$": {
+      "type": "string"
+     },
+     "^Filters\\.member\\.[1-9][0-9]*\\.Values$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^Filters\\.member\\.[1-9][0-9]*\\.Values\\.member\\.[1-9][0-9]*$": {
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "DescribeAutoScalingGroups",
+      "type": "string"
+     },
+     "AutoScalingGroupNames": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "Filters": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "IncludeInstances": {
+      "type": "boolean"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version"
+    ],
+    "title": "DescribeAutoScalingGroups",
+    "type": "object"
+   },
+   "DescribeAutoScalingGroupsResponse": {
+    "properties": {
+     "DescribeAutoScalingGroupsResult": {
+      "$ref": "#/components/schemas/AutoScalingGroupsType",
+      "xml": {
+       "name": "DescribeAutoScalingGroupsResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DescribeAutoScalingGroupsResponse",
+    "type": "object",
+    "xml": {
+     "name": "DescribeAutoScalingGroupsResponse",
      "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
     }
    },
@@ -309,6 +1541,77 @@
      "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
     }
    },
+   "DescribePoliciesRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^PolicyNames\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PolicyTypes\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "DescribePolicies",
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "PolicyNames": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "PolicyTypes": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version"
+    ],
+    "title": "DescribePolicies",
+    "type": "object"
+   },
+   "DescribePoliciesResponse": {
+    "properties": {
+     "DescribePoliciesResult": {
+      "$ref": "#/components/schemas/PoliciesType",
+      "xml": {
+       "name": "DescribePoliciesResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DescribePoliciesResponse",
+    "type": "object",
+    "xml": {
+     "name": "DescribePoliciesResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
    "Ebs": {
     "additionalProperties": false,
     "properties": {
@@ -346,6 +1649,22 @@
     },
     "type": "object"
    },
+   "EnabledMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "Granularity": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Metric": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ErrorResponse": {
     "properties": {
      "Error": {
@@ -375,6 +1694,165 @@
      "name": "ErrorResponse",
      "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
     }
+   },
+   "ExecutePolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "ExecutePolicy",
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "BreachThreshold": {
+      "type": "number"
+     },
+     "HonorCooldown": {
+      "type": "boolean"
+     },
+     "MetricValue": {
+      "type": "number"
+     },
+     "PolicyName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "PolicyName"
+    ],
+    "title": "ExecutePolicy",
+    "type": "object"
+   },
+   "ExecutePolicyResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "ExecutePolicyResponse",
+    "type": "object",
+    "xml": {
+     "name": "ExecutePolicyResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
+   "Instance": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZone": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HealthStatus": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ImageId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceId": {
+      "maxLength": 19,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchConfigurationName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplate": {
+      "$ref": "#/components/schemas/LaunchTemplateSpecification"
+     },
+     "LifecycleState": {
+      "enum": [
+       "Pending",
+       "Pending:Wait",
+       "Pending:Proceed",
+       "Quarantined",
+       "InService",
+       "Terminating",
+       "Terminating:Wait",
+       "Terminating:Proceed",
+       "Terminated",
+       "Detaching",
+       "Detached",
+       "EnteringStandby",
+       "Standby",
+       "Warmed:Pending",
+       "Warmed:Pending:Wait",
+       "Warmed:Pending:Proceed",
+       "Warmed:Terminating",
+       "Warmed:Terminating:Wait",
+       "Warmed:Terminating:Proceed",
+       "Warmed:Terminated",
+       "Warmed:Stopped",
+       "Warmed:Running",
+       "Warmed:Hibernated"
+      ],
+      "type": "string"
+     },
+     "ProtectedFromScaleIn": {
+      "type": "boolean"
+     },
+     "WeightedCapacity": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "InstanceId",
+     "AvailabilityZone",
+     "LifecycleState",
+     "HealthStatus",
+     "ProtectedFromScaleIn"
+    ],
+    "type": "object"
+   },
+   "InstanceLifecyclePolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "RetentionTriggers": {
+      "$ref": "#/components/schemas/RetentionTriggers"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceMaintenancePolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxHealthyPercentage": {
+      "maximum": 200,
+      "minimum": -1,
+      "type": "integer"
+     },
+     "MinHealthyPercentage": {
+      "maximum": 100,
+      "minimum": -1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
    },
    "InstanceMetadataOptions": {
     "additionalProperties": false,
@@ -406,6 +1884,256 @@
     "properties": {
      "Enabled": {
       "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceRequirements": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceleratorCount": {
+      "$ref": "#/components/schemas/AcceleratorCountRequest"
+     },
+     "AcceleratorManufacturers": {
+      "items": {
+       "enum": [
+        "nvidia",
+        "amd",
+        "amazon-web-services",
+        "xilinx"
+       ],
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "AcceleratorNames": {
+      "items": {
+       "enum": [
+        "a100",
+        "v100",
+        "k80",
+        "t4",
+        "m60",
+        "radeon-pro-v520",
+        "vu9p"
+       ],
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "AcceleratorTotalMemoryMiB": {
+      "$ref": "#/components/schemas/AcceleratorTotalMemoryMiBRequest"
+     },
+     "AcceleratorTypes": {
+      "items": {
+       "enum": [
+        "gpu",
+        "fpga",
+        "inference"
+       ],
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "AllowedInstanceTypes": {
+      "items": {
+       "maxLength": 30,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "maxItems": 400,
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "BareMetal": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "BaselineEbsBandwidthMbps": {
+      "$ref": "#/components/schemas/BaselineEbsBandwidthMbpsRequest"
+     },
+     "BaselinePerformanceFactors": {
+      "$ref": "#/components/schemas/BaselinePerformanceFactorsRequest"
+     },
+     "BurstablePerformance": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "CpuManufacturers": {
+      "items": {
+       "enum": [
+        "intel",
+        "amd",
+        "amazon-web-services",
+        "apple"
+       ],
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "ExcludedInstanceTypes": {
+      "items": {
+       "maxLength": 30,
+       "minLength": 1,
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "maxItems": 400,
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "InstanceGenerations": {
+      "items": {
+       "enum": [
+        "current",
+        "previous"
+       ],
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "LocalStorage": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "LocalStorageTypes": {
+      "items": {
+       "enum": [
+        "hdd",
+        "ssd"
+       ],
+       "type": "string",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "MaxSpotPriceAsPercentageOfOptimalOnDemandPrice": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "MemoryGiBPerVCpu": {
+      "$ref": "#/components/schemas/MemoryGiBPerVCpuRequest"
+     },
+     "MemoryMiB": {
+      "$ref": "#/components/schemas/MemoryMiBRequest"
+     },
+     "NetworkBandwidthGbps": {
+      "$ref": "#/components/schemas/NetworkBandwidthGbpsRequest"
+     },
+     "NetworkInterfaceCount": {
+      "$ref": "#/components/schemas/NetworkInterfaceCountRequest"
+     },
+     "OnDemandMaxPricePercentageOverLowestPrice": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "RequireHibernateSupport": {
+      "type": "boolean"
+     },
+     "SpotMaxPricePercentageOverLowestPrice": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "TotalLocalStorageGB": {
+      "$ref": "#/components/schemas/TotalLocalStorageGBRequest"
+     },
+     "VCpuCount": {
+      "$ref": "#/components/schemas/VCpuCountRequest"
+     }
+    },
+    "required": [
+     "VCpuCount",
+     "MemoryMiB"
+    ],
+    "type": "object"
+   },
+   "InstanceReusePolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "ReuseOnScaleIn": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "InstancesDistribution": {
+    "additionalProperties": false,
+    "properties": {
+     "OnDemandAllocationStrategy": {
+      "type": "string"
+     },
+     "OnDemandBaseCapacity": {
+      "type": "integer"
+     },
+     "OnDemandPercentageAboveBaseCapacity": {
+      "type": "integer"
+     },
+     "SpotAllocationStrategy": {
+      "type": "string"
+     },
+     "SpotInstancePools": {
+      "type": "integer"
+     },
+     "SpotMaxPrice": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
      }
     },
     "type": "object"
@@ -559,9 +2287,1779 @@
     ],
     "type": "object"
    },
+   "LaunchTemplate": {
+    "additionalProperties": false,
+    "properties": {
+     "LaunchTemplateSpecification": {
+      "$ref": "#/components/schemas/LaunchTemplateSpecification"
+     },
+     "Overrides": {
+      "items": {
+       "$ref": "#/components/schemas/LaunchTemplateOverrides",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "type": "object"
+   },
+   "LaunchTemplateOverrides": {
+    "additionalProperties": false,
+    "properties": {
+     "ImageId": {
+      "maxLength": 21,
+      "minLength": 5,
+      "type": "string"
+     },
+     "InstanceRequirements": {
+      "$ref": "#/components/schemas/InstanceRequirements"
+     },
+     "InstanceType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplateSpecification": {
+      "$ref": "#/components/schemas/LaunchTemplateSpecification"
+     },
+     "WeightedCapacity": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LaunchTemplateSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "LaunchTemplateId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplateName": {
+      "maxLength": 128,
+      "minLength": 3,
+      "type": "string"
+     },
+     "Version": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MemoryGiBPerVCpuRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "MemoryMiBRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Min"
+    ],
+    "type": "object"
+   },
+   "Metric": {
+    "additionalProperties": false,
+    "properties": {
+     "Dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/MetricDimension",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "MetricName": {
+      "type": "string"
+     },
+     "Namespace": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Namespace",
+     "MetricName"
+    ],
+    "type": "object"
+   },
+   "MetricDataQuery": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Label": {
+      "maxLength": 2047,
+      "type": "string"
+     },
+     "MetricStat": {
+      "$ref": "#/components/schemas/MetricStat"
+     },
+     "ReturnData": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "MetricDimension": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "MetricStat": {
+    "additionalProperties": false,
+    "properties": {
+     "Metric": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "Stat": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Unit": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Metric",
+     "Stat"
+    ],
+    "type": "object"
+   },
+   "MixedInstancesPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "InstancesDistribution": {
+      "$ref": "#/components/schemas/InstancesDistribution"
+     },
+     "LaunchTemplate": {
+      "$ref": "#/components/schemas/LaunchTemplate"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkBandwidthGbpsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkInterfaceCountRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "PerformanceFactorReferenceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceFamily": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PoliciesType": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "type": "string"
+     },
+     "ScalingPolicies": {
+      "items": {
+       "$ref": "#/components/schemas/ScalingPolicy",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "type": "object"
+   },
+   "PolicyARNType": {
+    "additionalProperties": false,
+    "properties": {
+     "Alarms": {
+      "items": {
+       "$ref": "#/components/schemas/Alarm",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "PolicyARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PredefinedMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "enum": [
+       "ASGAverageCPUUtilization",
+       "ASGAverageNetworkIn",
+       "ASGAverageNetworkOut",
+       "ALBRequestCountPerTarget"
+      ],
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxCapacityBreachBehavior": {
+      "enum": [
+       "HonorMaxCapacity",
+       "IncreaseMaxCapacity"
+      ],
+      "type": "string"
+     },
+     "MaxCapacityBuffer": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "MetricSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/PredictiveScalingMetricSpecification",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "Mode": {
+      "enum": [
+       "ForecastAndScale",
+       "ForecastOnly"
+      ],
+      "type": "string"
+     },
+     "SchedulingBufferTime": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "MetricSpecifications"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingCustomizedCapacityMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "MetricDataQueries": {
+      "items": {
+       "$ref": "#/components/schemas/MetricDataQuery",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "required": [
+     "MetricDataQueries"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingCustomizedLoadMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "MetricDataQueries": {
+      "items": {
+       "$ref": "#/components/schemas/MetricDataQuery",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "required": [
+     "MetricDataQueries"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingCustomizedScalingMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "MetricDataQueries": {
+      "items": {
+       "$ref": "#/components/schemas/MetricDataQuery",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "required": [
+     "MetricDataQueries"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomizedCapacityMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingCustomizedCapacityMetric"
+     },
+     "CustomizedLoadMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingCustomizedLoadMetric"
+     },
+     "CustomizedScalingMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingCustomizedScalingMetric"
+     },
+     "PredefinedLoadMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingPredefinedLoadMetric"
+     },
+     "PredefinedMetricPairSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingPredefinedMetricPair"
+     },
+     "PredefinedScalingMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingPredefinedScalingMetric"
+     },
+     "TargetValue": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "TargetValue"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingPredefinedLoadMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "enum": [
+       "ASGTotalCPUUtilization",
+       "ASGTotalNetworkIn",
+       "ASGTotalNetworkOut",
+       "ALBTargetGroupRequestCount"
+      ],
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingPredefinedMetricPair": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "enum": [
+       "ASGCPUUtilization",
+       "ASGNetworkIn",
+       "ASGNetworkOut",
+       "ALBRequestCount"
+      ],
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingPredefinedScalingMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "enum": [
+       "ASGAverageCPUUtilization",
+       "ASGAverageNetworkIn",
+       "ASGAverageNetworkOut",
+       "ALBRequestCountPerTarget"
+      ],
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PutScalingPolicyRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Expression$": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Id$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Label$": {
+      "maxLength": 2047,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Dimensions$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.MetricName$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Namespace$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Stat$": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Unit$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedCapacityMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.ReturnData$": {
+      "type": "boolean"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Expression$": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Id$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Label$": {
+      "maxLength": 2047,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Dimensions$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.MetricName$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Namespace$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Stat$": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Unit$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedLoadMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.ReturnData$": {
+      "type": "boolean"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Expression$": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Id$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.Label$": {
+      "maxLength": 2047,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Dimensions$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.MetricName$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Namespace$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Stat$": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.MetricStat\\.Unit$": {
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.CustomizedScalingMetricSpecification\\.MetricDataQueries\\.member\\.[1-9][0-9]*\\.ReturnData$": {
+      "type": "boolean"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.PredefinedLoadMetricSpecification\\.PredefinedMetricType$": {
+      "enum": [
+       "ASGTotalCPUUtilization",
+       "ASGTotalNetworkIn",
+       "ASGTotalNetworkOut",
+       "ALBTargetGroupRequestCount"
+      ],
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.PredefinedLoadMetricSpecification\\.ResourceLabel$": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.PredefinedMetricPairSpecification\\.PredefinedMetricType$": {
+      "enum": [
+       "ASGCPUUtilization",
+       "ASGNetworkIn",
+       "ASGNetworkOut",
+       "ALBRequestCount"
+      ],
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.PredefinedMetricPairSpecification\\.ResourceLabel$": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.PredefinedScalingMetricSpecification\\.PredefinedMetricType$": {
+      "enum": [
+       "ASGAverageCPUUtilization",
+       "ASGAverageNetworkIn",
+       "ASGAverageNetworkOut",
+       "ALBRequestCountPerTarget"
+      ],
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.PredefinedScalingMetricSpecification\\.ResourceLabel$": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^PredictiveScalingConfiguration\\.MetricSpecifications\\.member\\.[1-9][0-9]*\\.TargetValue$": {
+      "type": "number"
+     },
+     "^StepAdjustments\\.member\\.[1-9][0-9]*\\.MetricIntervalLowerBound$": {
+      "type": "number"
+     },
+     "^StepAdjustments\\.member\\.[1-9][0-9]*\\.MetricIntervalUpperBound$": {
+      "type": "number"
+     },
+     "^StepAdjustments\\.member\\.[1-9][0-9]*\\.ScalingAdjustment$": {
+      "type": "integer"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Dimensions\\.member\\.[1-9][0-9]*\\.Name$": {
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Dimensions\\.member\\.[1-9][0-9]*\\.Value$": {
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.Expression$": {
+      "maxLength": 2047,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.Id$": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.Label$": {
+      "maxLength": 2047,
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Dimensions$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Dimensions\\.member\\.[1-9][0-9]*\\.Name$": {
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Dimensions\\.member\\.[1-9][0-9]*\\.Value$": {
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.MetricName$": {
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Metric\\.Namespace$": {
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Period$": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Stat$": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.MetricStat\\.Unit$": {
+      "type": "string"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.Period$": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "^TargetTrackingConfiguration\\.CustomizedMetricSpecification\\.Metrics\\.member\\.[1-9][0-9]*\\.ReturnData$": {
+      "type": "boolean"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "PutScalingPolicy",
+      "type": "string"
+     },
+     "AdjustmentType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Cooldown": {
+      "type": "integer"
+     },
+     "Enabled": {
+      "type": "boolean"
+     },
+     "EstimatedInstanceWarmup": {
+      "type": "integer"
+     },
+     "MetricAggregationType": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MinAdjustmentMagnitude": {
+      "type": "integer"
+     },
+     "MinAdjustmentStep": {
+      "type": "integer"
+     },
+     "PolicyName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyType": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PredictiveScalingConfiguration.MaxCapacityBreachBehavior": {
+      "enum": [
+       "HonorMaxCapacity",
+       "IncreaseMaxCapacity"
+      ],
+      "type": "string"
+     },
+     "PredictiveScalingConfiguration.MaxCapacityBuffer": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PredictiveScalingConfiguration.MetricSpecifications": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "PredictiveScalingConfiguration.Mode": {
+      "enum": [
+       "ForecastAndScale",
+       "ForecastOnly"
+      ],
+      "type": "string"
+     },
+     "PredictiveScalingConfiguration.SchedulingBufferTime": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "ScalingAdjustment": {
+      "type": "integer"
+     },
+     "StepAdjustments": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.CustomizedMetricSpecification.Dimensions": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.CustomizedMetricSpecification.MetricName": {
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.CustomizedMetricSpecification.Metrics": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.CustomizedMetricSpecification.Namespace": {
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.CustomizedMetricSpecification.Period": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "TargetTrackingConfiguration.CustomizedMetricSpecification.Statistic": {
+      "enum": [
+       "Average",
+       "Minimum",
+       "Maximum",
+       "SampleCount",
+       "Sum"
+      ],
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.CustomizedMetricSpecification.Unit": {
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.DisableScaleIn": {
+      "type": "boolean"
+     },
+     "TargetTrackingConfiguration.PredefinedMetricSpecification.PredefinedMetricType": {
+      "enum": [
+       "ASGAverageCPUUtilization",
+       "ASGAverageNetworkIn",
+       "ASGAverageNetworkOut",
+       "ALBRequestCountPerTarget"
+      ],
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.PredefinedMetricSpecification.ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TargetTrackingConfiguration.TargetValue": {
+      "type": "number"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "AutoScalingGroupName",
+     "PolicyName"
+    ],
+    "title": "PutScalingPolicy",
+    "type": "object"
+   },
+   "PutScalingPolicyResponse": {
+    "properties": {
+     "PutScalingPolicyResult": {
+      "$ref": "#/components/schemas/PolicyARNType",
+      "xml": {
+       "name": "PutScalingPolicyResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "PutScalingPolicyResponse",
+    "type": "object",
+    "xml": {
+     "name": "PutScalingPolicyResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
    "ResponseMetadata": {
     "properties": {
      "RequestId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RetentionTriggers": {
+    "additionalProperties": false,
+    "properties": {
+     "TerminateHookAbandon": {
+      "enum": [
+       "retain",
+       "terminate"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScalingPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "AdjustmentType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Alarms": {
+      "items": {
+       "$ref": "#/components/schemas/Alarm",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Cooldown": {
+      "type": "integer"
+     },
+     "Enabled": {
+      "type": "boolean"
+     },
+     "EstimatedInstanceWarmup": {
+      "type": "integer"
+     },
+     "MetricAggregationType": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MinAdjustmentMagnitude": {
+      "type": "integer"
+     },
+     "MinAdjustmentStep": {
+      "type": "integer"
+     },
+     "PolicyARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyType": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PredictiveScalingConfiguration": {
+      "$ref": "#/components/schemas/PredictiveScalingConfiguration"
+     },
+     "ScalingAdjustment": {
+      "type": "integer"
+     },
+     "StepAdjustments": {
+      "items": {
+       "$ref": "#/components/schemas/StepAdjustment",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "TargetTrackingConfiguration": {
+      "$ref": "#/components/schemas/TargetTrackingConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "SetDesiredCapacityRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "SetDesiredCapacity",
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DesiredCapacity": {
+      "type": "integer"
+     },
+     "HonorCooldown": {
+      "type": "boolean"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "AutoScalingGroupName",
+     "DesiredCapacity"
+    ],
+    "title": "SetDesiredCapacity",
+    "type": "object"
+   },
+   "SetDesiredCapacityResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "SetDesiredCapacityResponse",
+    "type": "object",
+    "xml": {
+     "name": "SetDesiredCapacityResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
+   "StepAdjustment": {
+    "additionalProperties": false,
+    "properties": {
+     "MetricIntervalLowerBound": {
+      "type": "number"
+     },
+     "MetricIntervalUpperBound": {
+      "type": "number"
+     },
+     "ScalingAdjustment": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ScalingAdjustment"
+    ],
+    "type": "object"
+   },
+   "SuspendedProcess": {
+    "additionalProperties": false,
+    "properties": {
+     "ProcessName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SuspensionReason": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TagDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PropagateAtLaunch": {
+      "type": "boolean"
+     },
+     "ResourceId": {
+      "type": "string"
+     },
+     "ResourceType": {
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TargetTrackingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomizedMetricSpecification": {
+      "$ref": "#/components/schemas/CustomizedMetricSpecification"
+     },
+     "DisableScaleIn": {
+      "type": "boolean"
+     },
+     "PredefinedMetricSpecification": {
+      "$ref": "#/components/schemas/PredefinedMetricSpecification"
+     },
+     "TargetValue": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "TargetValue"
+    ],
+    "type": "object"
+   },
+   "TargetTrackingMetricDataQuery": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "maxLength": 2047,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Label": {
+      "maxLength": 2047,
+      "type": "string"
+     },
+     "MetricStat": {
+      "$ref": "#/components/schemas/TargetTrackingMetricStat"
+     },
+     "Period": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ReturnData": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "TargetTrackingMetricStat": {
+    "additionalProperties": false,
+    "properties": {
+     "Metric": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "Period": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Stat": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Unit": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Metric",
+     "Stat"
+    ],
+    "type": "object"
+   },
+   "TotalLocalStorageGBRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "TrafficSourceIdentifier": {
+    "additionalProperties": false,
+    "properties": {
+     "Identifier": {
+      "maxLength": 511,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "maxLength": 511,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Identifier"
+    ],
+    "type": "object"
+   },
+   "UpdateAutoScalingGroupRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^AvailabilityZones\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^CapacityReservationSpecification\\.CapacityReservationTarget\\.CapacityReservationIds\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^CapacityReservationSpecification\\.CapacityReservationTarget\\.CapacityReservationResourceGroupArns\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.ImageId$": {
+      "maxLength": 21,
+      "minLength": 5,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorCount\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorCount\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorManufacturers$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorManufacturers\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "nvidia",
+       "amd",
+       "amazon-web-services",
+       "xilinx"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorNames$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorNames\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "a100",
+       "v100",
+       "k80",
+       "t4",
+       "m60",
+       "radeon-pro-v520",
+       "vu9p"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTotalMemoryMiB\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTotalMemoryMiB\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AcceleratorTypes\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "gpu",
+       "fpga",
+       "inference"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AllowedInstanceTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.AllowedInstanceTypes\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 30,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BareMetal$": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BaselineEbsBandwidthMbps\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BaselineEbsBandwidthMbps\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BaselinePerformanceFactors\\.Cpu\\.Reference$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.BurstablePerformance$": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.CpuManufacturers$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.CpuManufacturers\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "intel",
+       "amd",
+       "amazon-web-services",
+       "apple"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.ExcludedInstanceTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.ExcludedInstanceTypes\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 30,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.InstanceGenerations$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.InstanceGenerations\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "current",
+       "previous"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.LocalStorage$": {
+      "enum": [
+       "included",
+       "excluded",
+       "required"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.LocalStorageTypes$": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.LocalStorageTypes\\.member\\.[1-9][0-9]*$": {
+      "enum": [
+       "hdd",
+       "ssd"
+      ],
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MaxSpotPriceAsPercentageOfOptimalOnDemandPrice$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryGiBPerVCpu\\.Max$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryGiBPerVCpu\\.Min$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryMiB\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.MemoryMiB\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkBandwidthGbps\\.Max$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkBandwidthGbps\\.Min$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkInterfaceCount\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.NetworkInterfaceCount\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.OnDemandMaxPricePercentageOverLowestPrice$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.RequireHibernateSupport$": {
+      "type": "boolean"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.SpotMaxPricePercentageOverLowestPrice$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.TotalLocalStorageGB\\.Max$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.TotalLocalStorageGB\\.Min$": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.VCpuCount\\.Max$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceRequirements\\.VCpuCount\\.Min$": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.InstanceType$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.LaunchTemplateSpecification\\.LaunchTemplateId$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.LaunchTemplateSpecification\\.LaunchTemplateName$": {
+      "maxLength": 128,
+      "minLength": 3,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.LaunchTemplateSpecification\\.Version$": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^MixedInstancesPolicy\\.LaunchTemplate\\.Overrides\\.member\\.[1-9][0-9]*\\.WeightedCapacity$": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^TerminationPolicies\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "UpdateAutoScalingGroup",
+      "type": "string"
+     },
+     "AutoScalingGroupName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AvailabilityZoneDistribution.CapacityDistributionStrategy": {
+      "enum": [
+       "balanced-only",
+       "balanced-best-effort"
+      ],
+      "type": "string"
+     },
+     "AvailabilityZoneImpairmentPolicy.ImpairedZoneHealthCheckBehavior": {
+      "enum": [
+       "ReplaceUnhealthy",
+       "IgnoreUnhealthy"
+      ],
+      "type": "string"
+     },
+     "AvailabilityZoneImpairmentPolicy.ZonalShiftEnabled": {
+      "type": "boolean"
+     },
+     "AvailabilityZones": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "CapacityRebalance": {
+      "type": "boolean"
+     },
+     "CapacityReservationSpecification.CapacityReservationPreference": {
+      "enum": [
+       "capacity-reservations-only",
+       "capacity-reservations-first",
+       "none",
+       "default"
+      ],
+      "type": "string"
+     },
+     "CapacityReservationSpecification.CapacityReservationTarget.CapacityReservationIds": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "CapacityReservationSpecification.CapacityReservationTarget.CapacityReservationResourceGroupArns": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "Context": {
+      "type": "string"
+     },
+     "DefaultCooldown": {
+      "type": "integer"
+     },
+     "DefaultInstanceWarmup": {
+      "type": "integer"
+     },
+     "DesiredCapacity": {
+      "type": "integer"
+     },
+     "DesiredCapacityType": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HealthCheckGracePeriod": {
+      "type": "integer"
+     },
+     "HealthCheckType": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceLifecyclePolicy.RetentionTriggers.TerminateHookAbandon": {
+      "enum": [
+       "retain",
+       "terminate"
+      ],
+      "type": "string"
+     },
+     "InstanceMaintenancePolicy.MaxHealthyPercentage": {
+      "maximum": 200,
+      "minimum": -1,
+      "type": "integer"
+     },
+     "InstanceMaintenancePolicy.MinHealthyPercentage": {
+      "maximum": 100,
+      "minimum": -1,
+      "type": "integer"
+     },
+     "LaunchConfigurationName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplate.LaunchTemplateId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchTemplate.LaunchTemplateName": {
+      "maxLength": 128,
+      "minLength": 3,
+      "type": "string"
+     },
+     "LaunchTemplate.Version": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxInstanceLifetime": {
+      "type": "integer"
+     },
+     "MaxSize": {
+      "type": "integer"
+     },
+     "MinSize": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.OnDemandAllocationStrategy": {
+      "type": "string"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.OnDemandBaseCapacity": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.OnDemandPercentageAboveBaseCapacity": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.SpotAllocationStrategy": {
+      "type": "string"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.SpotInstancePools": {
+      "type": "integer"
+     },
+     "MixedInstancesPolicy.InstancesDistribution.SpotMaxPrice": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateId": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateName": {
+      "maxLength": 128,
+      "minLength": 3,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.Version": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MixedInstancesPolicy.LaunchTemplate.Overrides": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "NewInstancesProtectedFromScaleIn": {
+      "type": "boolean"
+     },
+     "PlacementGroup": {
+      "maxLength": 255,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ServiceLinkedRoleARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SkipZonalShiftValidation": {
+      "type": "boolean"
+     },
+     "TerminationPolicies": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "VPCZoneIdentifier": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2011-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "AutoScalingGroupName"
+    ],
+    "title": "UpdateAutoScalingGroup",
+    "type": "object"
+   },
+   "UpdateAutoScalingGroupResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "UpdateAutoScalingGroupResponse",
+    "type": "object",
+    "xml": {
+     "name": "UpdateAutoScalingGroupResponse",
+     "namespace": "http://autoscaling.amazonaws.com/doc/2011-01-01/"
+    }
+   },
+   "VCpuCountRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Min": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Min"
+    ],
+    "type": "object"
+   },
+   "WarmPoolConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceReusePolicy": {
+      "$ref": "#/components/schemas/InstanceReusePolicy"
+     },
+     "MaxGroupPreparedCapacity": {
+      "minimum": -1,
+      "type": "integer"
+     },
+     "MinSize": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PoolState": {
+      "enum": [
+       "Stopped",
+       "Running",
+       "Hibernated"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PendingDelete"
+      ],
       "type": "string"
      }
     },
@@ -570,12 +4068,107 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Auto Scaling API (2011-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Launch configurations are stored configuration served over the Query protocol: image IDs, instance types, key pairs, security groups, instance profiles, kernel and RAM disk IDs and block device mappings are stored as given and never resolved against EC2, EBS or IAM, and no instance is ever launched. No Auto Scaling group exists, so CreateAutoScalingGroup, scaling policies, scheduled actions, lifecycle hooks, notification configurations, warm pools, instance refreshes, traffic sources, tags (which apply to groups), metrics collection and every other official operation return UnknownOperationException with HTTP 501. A launch configuration must name ImageId and InstanceType: InstanceId, which derives them from a running instance, is refused. PlacementTenancy must be default or dedicated, SpotPrice at least 0.001, and UserData valid base64 of at most 16 KB, as documented. Block device mappings must set the device name and exactly one of Ebs, NoDevice or VirtualName (ephemeralN), an Ebs volume needs SnapshotId or VolumeSize, the volume type one of standard, io1, gp2, st1, sc1 or gp3 with the documented size and Iops ranges (Iops required for io1, accepted only for io1 and gp3), and Throughput only for gp3. Whether a snapshot, key pair, security group or instance profile exists is not checked, and an unset InstanceMonitoring reports detailed monitoring enabled as documented. Launch configuration names are 1 to 255 characters and unique per Region; at most 200 may exist, a local limit that fails with LimitExceeded. Describe returns 50 launch configurations per page by default and accepts MaxRecords from 1 to 100 and at most 50 names. The official operation silently skips a name that does not exist; the simulator instead fails the request, with InvalidParameterValue because the model has no not-found fault, and DeleteLaunchConfiguration of an unknown name fails the same way. ResourceInUse cannot occur because no group can use a launch configuration. Failures the official model does not define (invalid input, unknown name) use the common Query code InvalidParameterValue with HTTP 400; the real service reports ValidationError for these. The launch configuration ARN has the documented form arn:aws:autoscaling:region:account:launchConfiguration:uuid:launchConfigurationName/name, and ClassicLink members are stored without any EC2-Classic behavior.",
+  "description": "Bounded simulator subset of the official Auto Scaling API (2011-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Launch configurations, Auto Scaling groups and simple and step scaling policies are stored records served over the Query protocol. No instance is ever launched, terminated or replaced: a group reports DesiredCapacity but always an empty Instances list, and no scaling activity, load balancer, target group, traffic source, lifecycle hook, warm pool, scheduled action, notification, metric collection, instance refresh or service-linked role exists. Image IDs, instance types, key pairs, security groups, instance profiles, Availability Zones, subnets and placement groups are stored as given and never resolved against EC2, EBS or IAM. Bound operations: CreateLaunchConfiguration, DescribeLaunchConfigurations, DeleteLaunchConfiguration, CreateAutoScalingGroup, DescribeAutoScalingGroups, UpdateAutoScalingGroup, DeleteAutoScalingGroup, SetDesiredCapacity, PutScalingPolicy, DescribePolicies, DeletePolicy and ExecutePolicy. The other 54 operations of the pinned model, among them CreateOrUpdateTags, DeleteTags, DescribeTags, DescribeScalingActivities, DescribeAccountLimits, DescribeAdjustmentTypes, PutScheduledUpdateGroupAction, PutLifecycleHook, PutWarmPool, AttachInstances, SuspendProcesses and StartInstanceRefresh, return UnknownOperationException with HTTP 501. The one capacity transition is a change of DesiredCapacity inside MinSize and MaxSize, made by SetDesiredCapacity, by UpdateAutoScalingGroup or by ExecutePolicy. SetDesiredCapacity and an UpdateAutoScalingGroup that names DesiredCapacity fail with ValidationError outside the limits; an update that changes MinSize or MaxSize without DesiredCapacity moves DesiredCapacity to the new bound as the API reference states; a policy is held at MinSize and MaxSize as the user guide states. Because no instance launches or terminates, the simulator starts the cooldown when DesiredCapacity changes (the real service starts it when the last instance finishes launching or terminating): it lasts the Cooldown of the simple scaling policy that made the change, or else the group's DefaultCooldown (default 300 seconds) at that time, and is evaluated on read against the engine clock with no background task. During it SetDesiredCapacity and ExecutePolicy of a simple policy fail with ScalingActivityInProgress (HTTP 400) only when HonorCooldown is true; a request that leaves DesiredCapacity as it is changes nothing and starts no cooldown. A group must name LaunchConfigurationName, which must exist in the Region; LaunchTemplate, MixedInstancesPolicy and InstanceId are refused, and DeleteLaunchConfiguration fails with ResourceInUse while a group of the Region references the launch configuration. LoadBalancerNames, TargetGroupARNs, TrafficSources, LifecycleHookSpecificationList, ServiceLinkedRoleARN, InstanceMaintenancePolicy, AvailabilityZoneDistribution, AvailabilityZoneImpairmentPolicy, SkipZonalShiftValidation, CapacityReservationSpecification and InstanceLifecyclePolicy are refused because nothing would apply them, and groups report no ServiceLinkedRoleARN because the simulator creates no role. Group names follow the documented rule (ASCII 33 to 126, no colon) and are unique per Region; at most 500 groups exist per Region (the documented quota, LimitExceeded). MinSize, MaxSize, DesiredCapacity, DefaultCooldown and HealthCheckGracePeriod are 0 to 2147483647 with MinSize \u003c= DesiredCapacity \u003c= MaxSize (DesiredCapacity defaults to MinSize, HealthCheckGracePeriod to 0); MaxInstanceLifetime is 0 or at least 86400 and 0 clears it; DefaultInstanceWarmup -1 and an empty PlacementGroup clear those values; HealthCheckType is a comma-separated list of EC2, EBS, ELB and VPC_LATTICE (default EC2); DesiredCapacityType is units, vcpu or memory-mib; TerminationPolicies are the documented names or a Lambda function alias ARN (reported as Default when not set). The real service's rule about Availability Zones and subnets was not verified and is not enforced: AvailabilityZones is reported as given, empty when it was not given. DeleteAutoScalingGroup always succeeds for an existing group, with or without ForceDelete, because a group never has instances or activities, and deletes the group's policies. Tags are accepted at CreateAutoScalingGroup only and reported by DescribeAutoScalingGroups with ResourceId and ResourceType auto-scaling-group; PropagateAtLaunch is stored and reported only when it was given and never applied. A group has at most 50 tags (LimitExceeded), keys and values must not start with aws: in any combination of upper and lower case (the tagging page reserves the prefix for names and values; refusing every case follows the wording of other AWS tag references and was not verified for this service), keys must be unique in the request, and a ResourceId or ResourceType that does not name the group is refused. Tags cannot change afterwards because CreateOrUpdateTags and DeleteTags are not implemented. DescribeAutoScalingGroups skips names that do not exist, accepts as many names as MaxRecords (50 by default, at most 100), filters by tag-key, tag-value and tag:\u003ckey\u003e (the values of one filter are alternatives, several filters must all match) and honours IncludeInstances by omitting the empty Instances list. PutScalingPolicy stores SimpleScaling (the default) and StepScaling policies; TargetTrackingScaling and PredictiveScaling are refused because the simulator has no CloudWatch metric, alarm or forecast, and nothing but ExecutePolicy ever runs a policy (Alarms is always empty). AdjustmentType is required (ChangeInCapacity, ExactCapacity or PercentChangeInCapacity); a simple policy needs ScalingAdjustment and a step policy 1 to 20 StepAdjustments (the documented quota, LimitExceeded) that satisfy the documented rules: no overlap or gap, at most one null lower and one null upper bound, a null lower bound when any lower bound is negative, a null upper bound when any upper bound is positive, never both null, upper above lower. Members the reference calls valid only for the other type (StepAdjustments, MetricAggregationType and EstimatedInstanceWarmup on a simple policy; ScalingAdjustment and Cooldown on a step policy), the deprecated MinAdjustmentStep, a negative ExactCapacity adjustment, a negative Cooldown, EstimatedInstanceWarmup or MinAdjustmentMagnitude and a PolicyName starting with arn: are refused; whether the real service refuses or ignores the first group was not verified. Putting an existing name replaces the whole configuration and keeps the policy ARN; a group has at most 50 policies (the documented quota, LimitExceeded). DescribePolicies filters by AutoScalingGroupName (an unknown group lists nothing), PolicyNames (names only, at most 50, unknown names ignored as documented) and PolicyTypes. ExecutePolicy and DeletePolicy take the policy name or ARN; a name without AutoScalingGroupName that several groups use fails with ValidationError. ExecutePolicy of a simple policy applies ScalingAdjustment to the current DesiredCapacity, the only capacity the simulator has, and refuses MetricValue and BreachThreshold; of a step policy it requires both, refuses HonorCooldown and selects the step that holds MetricValue minus BreachThreshold, with the lower bound inclusive and the upper bound exclusive above the threshold and the reverse below it (at the threshold itself the first reading is tried first, a simulator choice), and fails when no step matches. PercentChangeInCapacity rounds as documented (above 1 down, between 0 and 1 to 1, between 0 and -1 to -1, below -1 up) and MinAdjustmentMagnitude raises a smaller change to its value. A disabled policy (Enabled false) is refused with ValidationError; the error code is the simulator's choice. Launch configurations are unchanged from the previous release: a launch configuration must name ImageId and InstanceType (InstanceId is refused), PlacementTenancy must be default or dedicated, SpotPrice at least 0.001, and UserData valid base64 of at most 16 KB; block device mappings set the device name and exactly one of Ebs, NoDevice or VirtualName (ephemeralN), an Ebs volume needs SnapshotId or VolumeSize, the volume type one of standard, io1, gp2, st1, sc1 or gp3 with the documented size and Iops ranges (Iops required for io1, accepted only for io1 and gp3), and Throughput only for gp3. Names are 1 to 255 characters and unique per Region; at most 200 exist per Region (the documented quota, LimitExceeded). DescribeLaunchConfigurations returns 50 per page by default, accepts MaxRecords from 1 to 100 and at most 50 names, and fails on a name that does not exist where the official operation skips it. AWS no longer supports new instance types in launch configurations (since January 1, 2023) and does not let accounts created on or after October 1, 2024 create them; the simulator still creates them because a group here can reference nothing else. Errors: the group and policy operations answer semantic failures (unknown group, launch configuration or policy, sizes outside the limits, refused members and values) with the documented common error ValidationError and HTTP 400, and an invalid NextToken with InvalidNextToken. Failures the engine finds against the official shapes (missing required member, unknown member, length, type) and every failure of the launch configuration operations other than AlreadyExists, LimitExceeded, ResourceInUse and InvalidNextToken use the common Query code InvalidParameterValue with HTTP 400. A denied caller receives AccessDenied with HTTP 403 before anything about the named resource is disclosed; every group and policy write is authorized on the group ARN arn:aws:autoscaling:region:account:autoScalingGroup:uuid:autoScalingGroupName/name (with * for the uuid of a group that does not exist) and the Describe operations on *. CreateAutoScalingGroup with tags also evaluates autoscaling:CreateOrUpdateTags on that ARN, as the service authorization reference lists. iam:PassRole, which the reference lists for CreateAutoScalingGroup, UpdateAutoScalingGroup and CreateLaunchConfiguration, is never evaluated: the group members that pass a role (LaunchTemplate, MixedInstancesPolicy, ServiceLinkedRoleARN) are refused, and IamInstanceProfile of a launch configuration is stored without resolving its role. Pagination tokens are bound to the operation, the Region and the request's filters. ClassicLink members of launch configurations are stored without any EC2-Classic behavior.",
   "title": "Amazon EC2 Auto Scaling (simulator catalog)",
   "version": "2011-01-01"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/#Action=CreateAutoScalingGroup": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML CreateAutoScalingGroupResponse holding ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingCreateAutoScalingGroup",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "CreateAutoScalingGroup",
+        "AutoScalingGroupName": "example",
+        "MaxSize": "1",
+        "MinSize": "1",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/CreateAutoScalingGroupRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateAutoScalingGroupResponse"
+        }
+       }
+      },
+      "description": "XML CreateAutoScalingGroupResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "CreateAutoScalingGroup",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
   "/#Action=CreateLaunchConfiguration": {
    "post": {
     "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML CreateLaunchConfigurationResponse holding ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
@@ -630,7 +4223,7 @@
         }
        }
       },
-      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
      },
      "403": {
       "content": {
@@ -664,6 +4257,99 @@
      }
     },
     "summary": "CreateLaunchConfiguration",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
+  "/#Action=DeleteAutoScalingGroup": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DeleteAutoScalingGroupResponse holding ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingDeleteAutoScalingGroup",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DeleteAutoScalingGroup",
+        "AutoScalingGroupName": "example",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DeleteAutoScalingGroupRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DeleteAutoScalingGroupResponse"
+        }
+       }
+      },
+      "description": "XML DeleteAutoScalingGroupResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DeleteAutoScalingGroup",
     "tags": [
      "Amazon EC2 Auto Scaling"
     ]
@@ -723,7 +4409,7 @@
         }
        }
       },
-      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
      },
      "403": {
       "content": {
@@ -757,6 +4443,191 @@
      }
     },
     "summary": "DeleteLaunchConfiguration",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
+  "/#Action=DeletePolicy": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DeletePolicyResponse holding ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingDeletePolicy",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DeletePolicy",
+        "PolicyName": "example",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DeletePolicyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DeletePolicyResponse"
+        }
+       }
+      },
+      "description": "XML DeletePolicyResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DeletePolicy",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
+  "/#Action=DescribeAutoScalingGroups": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DescribeAutoScalingGroupsResponse holding the DescribeAutoScalingGroupsResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingDescribeAutoScalingGroups",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DescribeAutoScalingGroups",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DescribeAutoScalingGroupsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DescribeAutoScalingGroupsResponse"
+        }
+       }
+      },
+      "description": "XML DescribeAutoScalingGroupsResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DescribeAutoScalingGroups",
     "tags": [
      "Amazon EC2 Auto Scaling"
     ]
@@ -815,7 +4686,7 @@
         }
        }
       },
-      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
      },
      "403": {
       "content": {
@@ -853,6 +4724,472 @@
      "Amazon EC2 Auto Scaling"
     ]
    }
+  },
+  "/#Action=DescribePolicies": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DescribePoliciesResponse holding the DescribePoliciesResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingDescribePolicies",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DescribePolicies",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DescribePoliciesRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DescribePoliciesResponse"
+        }
+       }
+      },
+      "description": "XML DescribePoliciesResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DescribePolicies",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
+  "/#Action=ExecutePolicy": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML ExecutePolicyResponse holding ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingExecutePolicy",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "ExecutePolicy",
+        "PolicyName": "example",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/ExecutePolicyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ExecutePolicyResponse"
+        }
+       }
+      },
+      "description": "XML ExecutePolicyResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "ExecutePolicy",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
+  "/#Action=PutScalingPolicy": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML PutScalingPolicyResponse holding the PutScalingPolicyResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingPutScalingPolicy",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "PutScalingPolicy",
+        "AutoScalingGroupName": "example",
+        "PolicyName": "example",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/PutScalingPolicyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/PutScalingPolicyResponse"
+        }
+       }
+      },
+      "description": "XML PutScalingPolicyResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "PutScalingPolicy",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
+  "/#Action=SetDesiredCapacity": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML SetDesiredCapacityResponse holding ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingSetDesiredCapacity",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "SetDesiredCapacity",
+        "AutoScalingGroupName": "example",
+        "DesiredCapacity": "1",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/SetDesiredCapacityRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/SetDesiredCapacityResponse"
+        }
+       }
+      },
+      "description": "XML SetDesiredCapacityResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "SetDesiredCapacity",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
+  },
+  "/#Action=UpdateAutoScalingGroup": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML UpdateAutoScalingGroupResponse holding ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "autoscalingUpdateAutoScalingGroup",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon EC2 Auto Scaling; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "autoscaling",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "autoscaling",
+       "enum": [
+        "autoscaling"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "UpdateAutoScalingGroup",
+        "AutoScalingGroupName": "example",
+        "Version": "2011-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/UpdateAutoScalingGroupRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdateAutoScalingGroupResponse"
+        }
+       }
+      },
+      "description": "XML UpdateAutoScalingGroupResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (ValidationError, InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "UpdateAutoScalingGroup",
+    "tags": [
+     "Amazon EC2 Auto Scaling"
+    ]
+   }
   }
  },
  "servers": [
@@ -863,7 +5200,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Auto Scaling API (2011-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Launch configurations are stored configuration served over the Query protocol: image IDs, instance types, key pairs, security groups, instance profiles, kernel and RAM disk IDs and block device mappings are stored as given and never resolved against EC2, EBS or IAM, and no instance is ever launched. No Auto Scaling group exists, so CreateAutoScalingGroup, scaling policies, scheduled actions, lifecycle hooks, notification configurations, warm pools, instance refreshes, traffic sources, tags (which apply to groups), metrics collection and every other official operation return UnknownOperationException with HTTP 501. A launch configuration must name ImageId and InstanceType: InstanceId, which derives them from a running instance, is refused. PlacementTenancy must be default or dedicated, SpotPrice at least 0.001, and UserData valid base64 of at most 16 KB, as documented. Block device mappings must set the device name and exactly one of Ebs, NoDevice or VirtualName (ephemeralN), an Ebs volume needs SnapshotId or VolumeSize, the volume type one of standard, io1, gp2, st1, sc1 or gp3 with the documented size and Iops ranges (Iops required for io1, accepted only for io1 and gp3), and Throughput only for gp3. Whether a snapshot, key pair, security group or instance profile exists is not checked, and an unset InstanceMonitoring reports detailed monitoring enabled as documented. Launch configuration names are 1 to 255 characters and unique per Region; at most 200 may exist, a local limit that fails with LimitExceeded. Describe returns 50 launch configurations per page by default and accepts MaxRecords from 1 to 100 and at most 50 names. The official operation silently skips a name that does not exist; the simulator instead fails the request, with InvalidParameterValue because the model has no not-found fault, and DeleteLaunchConfiguration of an unknown name fails the same way. ResourceInUse cannot occur because no group can use a launch configuration. Failures the official model does not define (invalid input, unknown name) use the common Query code InvalidParameterValue with HTTP 400; the real service reports ValidationError for these. The launch configuration ARN has the documented form arn:aws:autoscaling:region:account:launchConfiguration:uuid:launchConfigurationName/name, and ClassicLink members are stored without any EC2-Classic behavior.",
+   "description": "Bounded simulator subset of the official Auto Scaling API (2011-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Launch configurations, Auto Scaling groups and simple and step scaling policies are stored records served over the Query protocol. No instance is ever launched, terminated or replaced: a group reports DesiredCapacity but always an empty Instances list, and no scaling activity, load balancer, target group, traffic source, lifecycle hook, warm pool, scheduled action, notification, metric collection, instance refresh or service-linked role exists. Image IDs, instance types, key pairs, security groups, instance profiles, Availability Zones, subnets and placement groups are stored as given and never resolved against EC2, EBS or IAM. Bound operations: CreateLaunchConfiguration, DescribeLaunchConfigurations, DeleteLaunchConfiguration, CreateAutoScalingGroup, DescribeAutoScalingGroups, UpdateAutoScalingGroup, DeleteAutoScalingGroup, SetDesiredCapacity, PutScalingPolicy, DescribePolicies, DeletePolicy and ExecutePolicy. The other 54 operations of the pinned model, among them CreateOrUpdateTags, DeleteTags, DescribeTags, DescribeScalingActivities, DescribeAccountLimits, DescribeAdjustmentTypes, PutScheduledUpdateGroupAction, PutLifecycleHook, PutWarmPool, AttachInstances, SuspendProcesses and StartInstanceRefresh, return UnknownOperationException with HTTP 501. The one capacity transition is a change of DesiredCapacity inside MinSize and MaxSize, made by SetDesiredCapacity, by UpdateAutoScalingGroup or by ExecutePolicy. SetDesiredCapacity and an UpdateAutoScalingGroup that names DesiredCapacity fail with ValidationError outside the limits; an update that changes MinSize or MaxSize without DesiredCapacity moves DesiredCapacity to the new bound as the API reference states; a policy is held at MinSize and MaxSize as the user guide states. Because no instance launches or terminates, the simulator starts the cooldown when DesiredCapacity changes (the real service starts it when the last instance finishes launching or terminating): it lasts the Cooldown of the simple scaling policy that made the change, or else the group's DefaultCooldown (default 300 seconds) at that time, and is evaluated on read against the engine clock with no background task. During it SetDesiredCapacity and ExecutePolicy of a simple policy fail with ScalingActivityInProgress (HTTP 400) only when HonorCooldown is true; a request that leaves DesiredCapacity as it is changes nothing and starts no cooldown. A group must name LaunchConfigurationName, which must exist in the Region; LaunchTemplate, MixedInstancesPolicy and InstanceId are refused, and DeleteLaunchConfiguration fails with ResourceInUse while a group of the Region references the launch configuration. LoadBalancerNames, TargetGroupARNs, TrafficSources, LifecycleHookSpecificationList, ServiceLinkedRoleARN, InstanceMaintenancePolicy, AvailabilityZoneDistribution, AvailabilityZoneImpairmentPolicy, SkipZonalShiftValidation, CapacityReservationSpecification and InstanceLifecyclePolicy are refused because nothing would apply them, and groups report no ServiceLinkedRoleARN because the simulator creates no role. Group names follow the documented rule (ASCII 33 to 126, no colon) and are unique per Region; at most 500 groups exist per Region (the documented quota, LimitExceeded). MinSize, MaxSize, DesiredCapacity, DefaultCooldown and HealthCheckGracePeriod are 0 to 2147483647 with MinSize \u003c= DesiredCapacity \u003c= MaxSize (DesiredCapacity defaults to MinSize, HealthCheckGracePeriod to 0); MaxInstanceLifetime is 0 or at least 86400 and 0 clears it; DefaultInstanceWarmup -1 and an empty PlacementGroup clear those values; HealthCheckType is a comma-separated list of EC2, EBS, ELB and VPC_LATTICE (default EC2); DesiredCapacityType is units, vcpu or memory-mib; TerminationPolicies are the documented names or a Lambda function alias ARN (reported as Default when not set). The real service's rule about Availability Zones and subnets was not verified and is not enforced: AvailabilityZones is reported as given, empty when it was not given. DeleteAutoScalingGroup always succeeds for an existing group, with or without ForceDelete, because a group never has instances or activities, and deletes the group's policies. Tags are accepted at CreateAutoScalingGroup only and reported by DescribeAutoScalingGroups with ResourceId and ResourceType auto-scaling-group; PropagateAtLaunch is stored and reported only when it was given and never applied. A group has at most 50 tags (LimitExceeded), keys and values must not start with aws: in any combination of upper and lower case (the tagging page reserves the prefix for names and values; refusing every case follows the wording of other AWS tag references and was not verified for this service), keys must be unique in the request, and a ResourceId or ResourceType that does not name the group is refused. Tags cannot change afterwards because CreateOrUpdateTags and DeleteTags are not implemented. DescribeAutoScalingGroups skips names that do not exist, accepts as many names as MaxRecords (50 by default, at most 100), filters by tag-key, tag-value and tag:\u003ckey\u003e (the values of one filter are alternatives, several filters must all match) and honours IncludeInstances by omitting the empty Instances list. PutScalingPolicy stores SimpleScaling (the default) and StepScaling policies; TargetTrackingScaling and PredictiveScaling are refused because the simulator has no CloudWatch metric, alarm or forecast, and nothing but ExecutePolicy ever runs a policy (Alarms is always empty). AdjustmentType is required (ChangeInCapacity, ExactCapacity or PercentChangeInCapacity); a simple policy needs ScalingAdjustment and a step policy 1 to 20 StepAdjustments (the documented quota, LimitExceeded) that satisfy the documented rules: no overlap or gap, at most one null lower and one null upper bound, a null lower bound when any lower bound is negative, a null upper bound when any upper bound is positive, never both null, upper above lower. Members the reference calls valid only for the other type (StepAdjustments, MetricAggregationType and EstimatedInstanceWarmup on a simple policy; ScalingAdjustment and Cooldown on a step policy), the deprecated MinAdjustmentStep, a negative ExactCapacity adjustment, a negative Cooldown, EstimatedInstanceWarmup or MinAdjustmentMagnitude and a PolicyName starting with arn: are refused; whether the real service refuses or ignores the first group was not verified. Putting an existing name replaces the whole configuration and keeps the policy ARN; a group has at most 50 policies (the documented quota, LimitExceeded). DescribePolicies filters by AutoScalingGroupName (an unknown group lists nothing), PolicyNames (names only, at most 50, unknown names ignored as documented) and PolicyTypes. ExecutePolicy and DeletePolicy take the policy name or ARN; a name without AutoScalingGroupName that several groups use fails with ValidationError. ExecutePolicy of a simple policy applies ScalingAdjustment to the current DesiredCapacity, the only capacity the simulator has, and refuses MetricValue and BreachThreshold; of a step policy it requires both, refuses HonorCooldown and selects the step that holds MetricValue minus BreachThreshold, with the lower bound inclusive and the upper bound exclusive above the threshold and the reverse below it (at the threshold itself the first reading is tried first, a simulator choice), and fails when no step matches. PercentChangeInCapacity rounds as documented (above 1 down, between 0 and 1 to 1, between 0 and -1 to -1, below -1 up) and MinAdjustmentMagnitude raises a smaller change to its value. A disabled policy (Enabled false) is refused with ValidationError; the error code is the simulator's choice. Launch configurations are unchanged from the previous release: a launch configuration must name ImageId and InstanceType (InstanceId is refused), PlacementTenancy must be default or dedicated, SpotPrice at least 0.001, and UserData valid base64 of at most 16 KB; block device mappings set the device name and exactly one of Ebs, NoDevice or VirtualName (ephemeralN), an Ebs volume needs SnapshotId or VolumeSize, the volume type one of standard, io1, gp2, st1, sc1 or gp3 with the documented size and Iops ranges (Iops required for io1, accepted only for io1 and gp3), and Throughput only for gp3. Names are 1 to 255 characters and unique per Region; at most 200 exist per Region (the documented quota, LimitExceeded). DescribeLaunchConfigurations returns 50 per page by default, accepts MaxRecords from 1 to 100 and at most 50 names, and fails on a name that does not exist where the official operation skips it. AWS no longer supports new instance types in launch configurations (since January 1, 2023) and does not let accounts created on or after October 1, 2024 create them; the simulator still creates them because a group here can reference nothing else. Errors: the group and policy operations answer semantic failures (unknown group, launch configuration or policy, sizes outside the limits, refused members and values) with the documented common error ValidationError and HTTP 400, and an invalid NextToken with InvalidNextToken. Failures the engine finds against the official shapes (missing required member, unknown member, length, type) and every failure of the launch configuration operations other than AlreadyExists, LimitExceeded, ResourceInUse and InvalidNextToken use the common Query code InvalidParameterValue with HTTP 400. A denied caller receives AccessDenied with HTTP 403 before anything about the named resource is disclosed; every group and policy write is authorized on the group ARN arn:aws:autoscaling:region:account:autoScalingGroup:uuid:autoScalingGroupName/name (with * for the uuid of a group that does not exist) and the Describe operations on *. CreateAutoScalingGroup with tags also evaluates autoscaling:CreateOrUpdateTags on that ARN, as the service authorization reference lists. iam:PassRole, which the reference lists for CreateAutoScalingGroup, UpdateAutoScalingGroup and CreateLaunchConfiguration, is never evaluated: the group members that pass a role (LaunchTemplate, MixedInstancesPolicy, ServiceLinkedRoleARN) are refused, and IamInstanceProfile of a launch configuration is stored without resolving its role. Pagination tokens are bound to the operation, the Region and the request's filters. ClassicLink members of launch configurations are stored without any EC2-Classic behavior.",
    "name": "Amazon EC2 Auto Scaling"
   }
  ],

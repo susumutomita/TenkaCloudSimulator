@@ -23,23 +23,43 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${network_arn}", "Tags": {"stage": "prod"}}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${network_arn}"}, "expect": {"Tags": {"team": "a", "stage": "prod"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "${network_arn}", "TagKeys": ["stage"]}},
-  {"op": "list_proposals", "args": {"NetworkId": "n-MISSING"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_proposal", "args": {"NetworkId": "${network}", "MemberId": "${member}", "Actions": {"Invitations": [{"Principal": "000000000000"}]}}, "save": {"proposal": "ProposalId"}},
+  {"op": "get_proposal", "args": {"NetworkId": "${network}", "ProposalId": "${proposal}"}, "expect": {"Proposal.Status": "IN_PROGRESS", "Proposal.OutstandingVoteCount": 1}},
+  {"op": "vote_on_proposal", "args": {"NetworkId": "${network}", "ProposalId": "${proposal}", "VoterMemberId": "${member}", "Vote": "YES"}},
+  {"op": "vote_on_proposal", "args": {"NetworkId": "${network}", "ProposalId": "${proposal}", "VoterMemberId": "${member}", "Vote": "NO"}, "error": "IllegalActionException", "status": 400},
+  {"op": "list_proposals", "args": {"NetworkId": "${network}"}, "expect": {"Proposals#count": 1, "Proposals[0].Status": "APPROVED"}},
+  {"op": "list_proposal_votes", "args": {"NetworkId": "${network}", "ProposalId": "${proposal}"}, "expect": {"ProposalVotes#count": 1, "ProposalVotes[0].Vote": "YES"}},
+  {"op": "list_invitations", "args": {}, "save": {"invitation": "Invitations[0].InvitationId"}, "expect": {"Invitations#count": 1, "Invitations[0].Status": "PENDING"}},
+  {"op": "reject_invitation", "args": {"InvitationId": "${invitation}"}},
+  {"op": "list_invitations", "args": {}, "expect": {"Invitations[0].Status": "REJECTED"}},
+  {"op": "create_member", "args": {"NetworkId": "${network}", "InvitationId": "${invitation}", "MemberConfiguration": {"Name": "org2", "FrameworkConfiguration": {"Fabric": {"AdminUsername": "admin", "AdminPassword": "${admin_password}"}}}}, "error": "InvalidRequestException", "status": 400},
+  {"op": "create_proposal", "args": {"NetworkId": "${network}", "MemberId": "${member}", "Actions": {"Invitations": [{"Principal": "000000000000"}]}}, "save": {"proposal2": "ProposalId"}},
+  {"op": "vote_on_proposal", "args": {"NetworkId": "${network}", "ProposalId": "${proposal2}", "VoterMemberId": "${member}", "Vote": "YES"}},
+  {"op": "list_invitations", "args": {}, "save": {"invitation2": "Invitations[1].InvitationId"}, "expect": {"Invitations#count": 2, "Invitations[1].Status": "PENDING"}},
+  {"op": "create_member", "args": {"NetworkId": "${network}", "InvitationId": "${invitation2}", "MemberConfiguration": {"Name": "org2", "FrameworkConfiguration": {"Fabric": {"AdminUsername": "admin", "AdminPassword": "${admin_password}"}}}}, "save": {"member2": "MemberId"}},
+  {"op": "list_members", "args": {"NetworkId": "${network}"}, "expect": {"Members#count": 2, "Members[1].Name": "org2"}},
+  {"op": "delete_member", "args": {"NetworkId": "${network}", "MemberId": "${member2}"}},
+  {"op": "get_network", "args": {"NetworkId": "${network}"}, "expect": {"Network.Status": "AVAILABLE"}},
+  {"op": "list_proposals", "args": {"NetworkId": "n-MISSING"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_network", "args": {"NetworkId": "n-MISSING"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "list_networks", "args": {"Name": "other"}, "expect": {"Networks#count": 0}},
   {"op": "get_accessor", "args": {"AccessorId": "ac-missing"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
   {"op": "list_accessors", "args": {}, "expect": {"Accessors#count": 0}},
-  {"op": "list_networks", "args": {}, "expect": {"Networks#count": 0}}
+  {"op": "list_networks", "args": {}, "expect": {"Networks#count": 0}},
+  {"op": "list_invitations", "args": {}, "expect": {"Invitations#count": 0}}
  ],
  "after_restart": [
   {"op": "get_node", "args": {"NetworkId": "${network}", "MemberId": "${member}", "NodeId": "${node}"}, "expect": {"Node.LogPublishingConfiguration.Fabric.PeerLogs.Cloudwatch.Enabled": true}},
-  {"op": "get_accessor", "args": {"AccessorId": "${accessor}"}, "expect": {"Accessor.BillingToken": "${token}"}}
+  {"op": "get_accessor", "args": {"AccessorId": "${accessor}"}, "expect": {"Accessor.BillingToken": "${token}"}},
+  {"op": "get_proposal", "args": {"NetworkId": "${network}", "ProposalId": "${proposal}"}, "expect": {"Proposal.Status": "APPROVED", "Proposal.YesVoteCount": 1}}
  ],
  "cleanup": [
   {"op": "delete_node", "args": {"NetworkId": "${network}", "MemberId": "${member}", "NodeId": "${node}"}},
   {"op": "delete_member", "args": {"NetworkId": "${network}", "MemberId": "${member}"}},
   {"op": "get_network", "args": {"NetworkId": "${network}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_invitations", "args": {}, "expect": {"Invitations#count": 0}},
   {"op": "delete_accessor", "args": {"AccessorId": "${accessor}"}},
   {"op": "list_accessors", "args": {}, "expect": {"Accessors#count": 0}}
  ]

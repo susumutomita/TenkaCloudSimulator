@@ -11,8 +11,8 @@ export default function CodePipelineStages({stages}) {
   const title=t('Saved stages and actions','保存済みのステージとアクション');
   return <section aria-label={title}>
     <Container header={<Header variant="h2" description={t(
-      'From GetPipeline. No execution or transition status is available.',
-      'GetPipeline の保存内容です。実行結果やステージ間の遷移状態は表示しません。',
+      'From GetPipeline. Execution state is listed separately, from GetPipelineState.',
+      'GetPipeline の保存内容です。実行の状態は GetPipelineState の結果として別に表示します。',
     )}>{title}</Header>}>
       {stages?<SpaceBetween size="m">{stages.map(stage=>
         <Table key={stage.name} variant="embedded" trackBy="name" items={stage.actions}

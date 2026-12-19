@@ -496,11 +496,6 @@ func forecastDatasetInUse(tx querier, dataset row) error {
 	return nil
 }
 
-func anyList(value any) []any {
-	items, _ := value.([]any)
-	return items
-}
-
 // forecastJobRow resolves an import job of this Region by its ARN only.
 func (q *request) forecastJobRow(db querier, arn string) (row, error) {
 	r, err := findARN(db, "forecast", arn)

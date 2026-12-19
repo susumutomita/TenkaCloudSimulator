@@ -1,0 +1,202 @@
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/service/custom_resource_plane.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/service/custom_resource_plane.rs
+index 79770855470415b94c41cb35b2e10c4331fa33fa..a8f1eb5318f9344dfef3444bff09ea55b8d04534 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/service/custom_resource_plane.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/service/custom_resource_plane.rs
+@@ -128 +128,2 @@ pub fn serve<Eng: Send + Sync + 'static>(
+-    if let Some(published) = state.lock().awaited_response_url(region, target) {
++    let expected = state.lock().awaited_response_url(region, target);
++    if let Some(published) = expected.as_ref() {
+@@ -163 +164,6 @@ pub fn serve<Eng: Send + Sync + 'static>(
+-    let outcome = state.lock().record_provider_response(region, target, answered);
++    // A request published only after the signature check cannot receive this write.
++    let outcome = if expected.is_some() {
++        state.lock().record_provider_response(region, target, answered)
++    } else {
++        ResponseOutcome::NoSuchRequest
++    };
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provider_responses.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provider_responses.rs
+index 9d4396ad80c185688c305bb4dcc9ed675d832dec..e6acb359c558588b4e75285c1da4f4ef63d013e3 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provider_responses.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provider_responses.rs
+@@ -43,0 +44,58 @@ pub enum ResponseOutcome {
++/// A provider can answer before the provisioning walk has finished registering
++/// its barriers. Share only this operation's published requests with that walk.
++/// Only dispatch creates entries, at most one per provider request. A PUT never
++/// allocates an entry. Transfer into the barrier happens under the stack lock.
++#[derive(Clone, Default)]
++pub struct Dispatches(::std::sync::Arc<::std::sync::Mutex<Vec<Dispatch>>>);
++
++struct Dispatch {
++    target: ResponseTarget,
++    url: String,
++    answer: Option<ProviderResponse>,
++}
++
++impl ::std::fmt::Debug for Dispatches {
++    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
++        f.debug_struct("Dispatches").finish_non_exhaustive()
++    }
++}
++
++impl Dispatches {
++    fn entries(&self) -> ::std::sync::MutexGuard<'_, Vec<Dispatch>> {
++        self.0.lock().unwrap_or_else(|error| error.into_inner())
++    }
++
++    pub(super) fn publish(&self, target: ResponseTarget, url: &str) {
++        self.entries().push(Dispatch {
++            target,
++            url: url.to_string(),
++            answer: None,
++        });
++    }
++
++    fn url(&self, target: &ResponseTarget) -> Option<String> {
++        self.entries()
++            .iter()
++            .find(|item| item.target == *target)
++            .map(|item| item.url.clone())
++    }
++
++    fn record(&self, target: &ResponseTarget, response: ProviderResponse) -> ResponseOutcome {
++        let mut entries = self.entries();
++        let Some(item) = entries.iter_mut().find(|item| item.target == *target) else {
++            return ResponseOutcome::NoSuchRequest;
++        };
++        if item.answer.is_some() {
++            return ResponseOutcome::NoSuchRequest;
++        }
++        item.answer = Some(response);
++        ResponseOutcome::Recorded
++    }
++
++    pub(super) fn take(&self, request_id: &str) -> Option<ProviderResponse> {
++        let mut entries = self.entries();
++        let index = entries.iter().position(|item| item.target.request_id == request_id)?;
++        entries.swap_remove(index).answer
++    }
++}
++
+@@ -61 +119 @@ impl ComAmazonawsCloudformationCloudformationState {
+-        })
++        }).or_else(|| stack.dispatches.url(target))
+@@ -91 +149 @@ impl ComAmazonawsCloudformationCloudformationState {
+-            return ResponseOutcome::NoSuchRequest;
++            return stack.dispatches.record(target, response);
+@@ -96,0 +155,37 @@ impl ComAmazonawsCloudformationCloudformationState {
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_the_first_answer_for_a_published_request_survives_the_handoff() {
++        let dispatches = Dispatches::default();
++        let walk = dispatches.clone();
++        let target = ResponseTarget {
++            stack_id: "library".into(),
++            logical_resource_id: "record".into(),
++            request_id: "one".into(),
++        };
++        let mut other = target.clone();
++        other.logical_resource_id = "different".into();
++        let answer = ProviderResponse::too_long();
++        let unknown = ResponseOutcome::NoSuchRequest;
++        assert_eq!(dispatches.record(&target, answer.clone()), unknown);
++        walk.publish(target.clone(), "test-url");
++        assert_eq!(dispatches.url(&target).as_deref(), Some("test-url"));
++        assert!(Dispatches::default().url(&target).is_none());
++        assert!(dispatches.url(&other).is_none());
++        assert_eq!(dispatches.record(&other, answer.clone()), unknown);
++        assert_eq!(
++            dispatches.record(&target, answer.clone()),
++            ResponseOutcome::Recorded
++        );
++        let mut later = answer.clone();
++        later.reason = Some("second".into());
++        assert_eq!(dispatches.record(&target, later), unknown);
++        assert_eq!(walk.take("one"), Some(answer.clone()));
++        assert!(dispatches.url(&target).is_none());
++        assert!(walk.take("one").is_none());
++        assert_eq!(dispatches.record(&target, answer), unknown);
++    }
++}
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning.rs
+index ac3274bd946df063c6a18491ccedb5a701d22558..04e806d524c6a4ef507a71a4aa7b5b566c9a6a41 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning.rs
+@@ -879,0 +880,2 @@ pub struct StackProvenance {
++    /// Capture a provider's answer while other resources are still being deployed.
++    pub(crate) dispatches: super::provider_responses::Dispatches,
+@@ -2627 +2629 @@ pub async fn reconcile(
+-                    let sent = custom_resource::send(ctx, region, &call).await;
++                    let sent = custom_resource::send_tracked(ctx, region, &call, &stack.dispatches).await;
+@@ -3397 +3399 @@ pub async fn reconcile(
+-            match custom_resource::send(ctx, region, &call).await {
++            match custom_resource::send_tracked(ctx, region, &call, &stack.dispatches).await {
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs
+index 69e2fe8a0a359532facb580c8337ba8370cc7a80..fded78b3a02afe1211358feb559b66e900259bf4 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs
+@@ -808,0 +809,32 @@ pub async fn send(
++) -> Result<String, Refusal> {
++    let url = response_url(ctx, call.stack_id, call.logical_resource_id, call.request_id);
++    send_to(ctx, region, call, url).await
++}
++
++/// Register the exact URL before handing it to the provider. The service can
++/// deliver a response even before the asynchronous Invoke or Publish returns.
++pub(super) async fn send_tracked(
++    ctx: &smithy_server_runtime::OperationContext<'_>,
++    region: &str,
++    call: &ProviderCall<'_>,
++    dispatches: &crate::state::provider_responses::Dispatches,
++) -> Result<String, Refusal> {
++    let url = response_url(ctx, call.stack_id, call.logical_resource_id, call.request_id);
++    let target = ResponseTarget {
++        stack_id: call.stack_id.to_string(),
++        logical_resource_id: call.logical_resource_id.to_string(),
++        request_id: call.request_id.to_string(),
++    };
++    dispatches.publish(target, &url);
++    let result = send_to(ctx, region, call, url).await;
++    if result.is_err() {
++        dispatches.take(call.request_id);
++    }
++    result
++}
++
++async fn send_to(
++    ctx: &smithy_server_runtime::OperationContext<'_>,
++    region: &str,
++    call: &ProviderCall<'_>,
++    response_url: String,
+@@ -830,6 +861,0 @@ pub async fn send(
+-    let response_url = response_url(
+-        ctx,
+-        call.stack_id,
+-        call.logical_resource_id,
+-        call.request_id,
+-    );
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stack.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stack.rs
+index 0dca38e0b23dcf8f84a124ecb3d1e1a32b62231d..587dcee822dbd385e35b34c60584b5cb4bb2981c 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stack.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stack.rs
+@@ -196,0 +197,2 @@ pub struct StoredStack {
++    /// Custom resource requests already published by the current provisioning walk.
++    pub(super) dispatches: super::provider_responses::Dispatches,
+@@ -449,0 +452 @@ impl StoredStack {
++            dispatches: Default::default(),
+@@ -2587,0 +2591 @@ impl StoredStack {
++        self.dispatches = Default::default();
+@@ -2930,0 +2935 @@ impl StoredStack {
++        self.dispatches = Default::default();
+@@ -3150,0 +3156,4 @@ impl StoredStack {
++            let mut barrier = barrier;
++            if let Some(request) = &barrier.provider_request {
++                barrier.provider_response = self.dispatches.take(&request.request_id);
++            }
+@@ -3711,0 +3721 @@ impl StoredStack {
++        self.dispatches = Default::default();
+@@ -4295,0 +4306 @@ impl StoredStack {
++            dispatches: self.dispatches.clone(),
