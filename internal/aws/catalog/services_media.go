@@ -79,22 +79,29 @@ var mediaPackage = &Service{
 	Model: "mediapackage", Title: "AWS Elemental MediaPackage", IAMPrefix: "mediapackage", Issues: []int{223},
 	Resources: []*Resource{
 		{Kind: "channel", Shape: "Channel", ID: "name", ARN: "arn:{partition}:mediapackage:{region}:{account}:channels/{id}",
-			ARNMember: "Arn", NameMember: "Id", Unique: true, Limit: 100,
+			ARNMember: "Arn", NameMember: "Id", Unique: true, Limit: mpChannelLimit, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedAt": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateChannel", Kind: Create, Resource: "channel"},
+		{Name: "CreateChannel", Kind: Create, Resource: "channel", Check: mpTagCheck},
 		{Name: "DescribeChannel", Kind: Read, Resource: "channel", Lookup: "Id"},
 		{Name: "ListChannels", Kind: List, Resource: "channel"},
 		{Name: "UpdateChannel", Kind: Update, Resource: "channel", Lookup: "Id", Fields: []string{"Description"}},
-		{Name: "DeleteChannel", Kind: Delete, Resource: "channel", Lookup: "Id"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "DeleteChannel", Kind: Delete, Resource: "channel", Lookup: "Id", CheckInUse: mpChannelInUse},
+		{Name: "CreateOriginEndpoint", Kind: Native, Handle: mediaPackageCreateOriginEndpoint},
+		{Name: "DescribeOriginEndpoint", Kind: Native, Handle: mediaPackageDescribeOriginEndpoint},
+		{Name: "ListOriginEndpoints", Kind: Native, Handle: mediaPackageListOriginEndpoints},
+		{Name: "UpdateOriginEndpoint", Kind: Native, Handle: mediaPackageUpdateOriginEndpoint},
+		{Name: "DeleteOriginEndpoint", Kind: Native, Handle: mediaPackageDeleteOriginEndpoint},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: mpTagCheck},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Channels are stored records: nothing is ingested, packaged or delivered, no HLS ingest endpoint, ingest URL, username or password is issued, so HlsIngest is never returned, and no access log is written. Origin endpoints are not served because DescribeOriginEndpoint, UpdateOriginEndpoint and DeleteOriginEndpoint identify an endpoint without naming its channel, which the catalog cannot check against a live channel; CreateOriginEndpoint, DescribeOriginEndpoint, ListOriginEndpoints, UpdateOriginEndpoint and DeleteOriginEndpoint return UnknownOperationException with HTTP 501, as do ConfigureLogs, RotateChannelCredentials, RotateIngestEndpointCredentials and the harvest job operations (which would copy content to Amazon S3).",
-		"Channel IDs are unique per Region and cannot change; Description is the only editable member. The official model gives no ID pattern, so none is enforced. A duplicate ID answers ConflictException (HTTP 409) and invalid input answers ValidationException (HTTP 400), neither of which the official operations model; AWS answers UnprocessableEntityException (HTTP 422). CreatedAt is an RFC 3339 time. The simulator allows 100 channels per Region, which is not an AWS quota.",
+		"Channels and origin endpoints are stored records: nothing is ingested, packaged, encrypted or delivered. No HLS ingest endpoint, ingest URL, username or password is issued, so HlsIngest is never returned; no playback URL is served, so Url (and HlsManifests Url) is never returned; and no access log is written. ConfigureLogs, RotateChannelCredentials, RotateIngestEndpointCredentials and the harvest job operations (which copy content to Amazon S3) return UnknownOperationException with HTTP 501.",
+		"Origin endpoints: CreateOriginEndpoint, DescribeOriginEndpoint, ListOriginEndpoints (ChannelId filter, MaxResults, NextToken; 100 per page when MaxResults is omitted, a simulator choice), UpdateOriginEndpoint and DeleteOriginEndpoint (HTTP 202). The channel must exist in the Region and IDs are unique per Region (UnprocessableEntityException, HTTP 422). Every Encryption member (SPEKE DRM for HLS, DASH, MSS and CMAF) is refused with UnprocessableEntityException because no key server is contacted and nothing is encrypted. The packaging members are stored as given; the API reference states no rule that exactly one is present and no ranges for their durations, so none is enforced. ManifestName defaults to index, Origination to ALLOW, StartoverWindowSeconds and TimeDelaySeconds to 0 and Whitelist to empty; as the API reference says, an update resets every modifiable member it leaves out to its default. Authorization stores a Secrets Manager secret ARN and an IAM role ARN without reading the secret or assuming the role. ARNs end in the endpoint ID (AWS uses a generated identifier) and CreatedAt is an RFC 3339 time with second precision.",
+		"IAM: CreateOriginEndpoint is authorized on *, and the service authorization reference's dependent actions are checked: mediapackage:TagResource on the new endpoint ARN when Tags are given and iam:PassRole on Authorization.SecretsRoleArn when it is given; UpdateOriginEndpoint checks iam:PassRole the same way. CreateChannel checks mediapackage:TagResource on the new channel when Tags are given. Denials answer ForbiddenException (HTTP 403), which every channel and endpoint operation models. Tag keys starting with aws: in any letter case are refused. TagResource, UntagResource and ListTagsForResource model no errors, so they answer the catalog defaults (ValidationException 400, ResourceNotFoundException 404, AccessDeniedException 403).",
+		"Quotas from the AWS General Reference: 30 channels per Region and 10 origin endpoints per channel, answered with TooManyRequestsException (HTTP 429), the status the API reference gives for an exceeded resource quota. A channel with origin endpoints cannot be deleted (UnprocessableEntityException), as the user guide requires. Channel IDs are unique per Region and cannot change; Description is the only editable member. The official model gives no ID pattern; an ID must not be empty or contain a slash, because it is used in request paths. Invalid generic channel input answers ValidationException (HTTP 400), which the channel operations do not model; AWS answers UnprocessableEntityException (HTTP 422). Channel CreatedAt is an RFC 3339 time.",
 	},
 }
 
@@ -151,22 +158,33 @@ var mediaPackageVOD = &Service{
 	Model: "mediapackage-vod", Title: "AWS Elemental MediaPackage VOD", IAMPrefix: "mediapackage-vod", Issues: []int{223},
 	Resources: []*Resource{
 		{Kind: "packagingGroup", Shape: "PackagingGroup", ID: "name", ARN: "arn:{partition}:mediapackage-vod:{region}:{account}:packaging-groups/{id}",
-			ARNMember: "Arn", NameMember: "Id", Unique: true, Limit: 100,
+			ARNMember: "Arn", NameMember: "Id", Unique: true, Limit: mpGroupLimit, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedAt": "$now", "ApproximateAssetCount": 0}},
 	},
 	Ops: []Op{
-		{Name: "CreatePackagingGroup", Kind: Create, Resource: "packagingGroup", Check: mediaPackageVODAuthorization},
+		{Name: "CreatePackagingGroup", Kind: Create, Resource: "packagingGroup", Check: func(input map[string]any) error {
+			if err := mpTagCheck(input); err != nil {
+				return err
+			}
+			return mediaPackageVODAuthorization(input)
+		}},
 		{Name: "DescribePackagingGroup", Kind: Read, Resource: "packagingGroup", Lookup: "Id"},
 		{Name: "ListPackagingGroups", Kind: List, Resource: "packagingGroup"},
 		{Name: "UpdatePackagingGroup", Kind: Update, Resource: "packagingGroup", Lookup: "Id", Fields: []string{"Authorization"}, Check: mediaPackageVODAuthorization},
-		{Name: "DeletePackagingGroup", Kind: Delete, Resource: "packagingGroup", Lookup: "Id"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "DeletePackagingGroup", Kind: Delete, Resource: "packagingGroup", Lookup: "Id", CheckInUse: mpGroupInUse},
+		{Name: "CreatePackagingConfiguration", Kind: Native, Handle: mediaPackageCreatePackagingConfiguration},
+		{Name: "DescribePackagingConfiguration", Kind: Native, Handle: mediaPackageDescribePackagingConfiguration},
+		{Name: "ListPackagingConfigurations", Kind: Native, Handle: mediaPackageListPackagingConfigurations},
+		{Name: "DeletePackagingConfiguration", Kind: Native, Handle: mediaPackageDeletePackagingConfiguration},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: mpTagCheck},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Packaging groups are stored records: no asset is ingested or packaged and no domain name is issued, so DomainName is never returned and ApproximateAssetCount stays 0. Packaging configurations are not served because DescribePackagingConfiguration and DeletePackagingConfiguration identify one without naming its group, which the catalog cannot check against a live group; CreatePackagingConfiguration, DescribePackagingConfiguration, ListPackagingConfigurations and DeletePackagingConfiguration return UnknownOperationException with HTTP 501, as do the asset operations (CreateAsset ingests content from Amazon S3, and an asset needs a packaging group and configuration) and ConfigureLogs.",
-		"Authorization is stored without reading the secret or assuming the role: CdnIdentifierSecret must be a Secrets Manager secret ARN and SecretsRoleArn an IAM role ARN. Only Authorization can change after creation. Group IDs are unique per Region; a duplicate ID answers ConflictException (HTTP 409) and invalid input ValidationException (HTTP 400), neither of which the official operations model. EgressAccessLogs names a log group that is never written. The simulator allows 100 packaging groups per Region, which is not an AWS quota.",
+		"Packaging groups and packaging configurations are stored records: no asset is ingested or packaged, no manifest is generated and no domain name or egress URL is issued, so DomainName is never returned and ApproximateAssetCount stays 0. The asset operations (CreateAsset ingests an HLS, DASH or CMAF source from Amazon S3 and returns egress endpoints whose manifests the simulator cannot serve) and ConfigureLogs return UnknownOperationException with HTTP 501.",
+		"Packaging configurations: CreatePackagingConfiguration, DescribePackagingConfiguration, ListPackagingConfigurations (PackagingGroupId filter, MaxResults, NextToken; 100 per page by default, a simulator choice) and DeletePackagingConfiguration (HTTP 202). The packaging group must exist in the Region and IDs are unique per Region (UnprocessableEntityException). Every Encryption member (SPEKE DRM) is refused with UnprocessableEntityException, so no SPEKE role is ever passed; the packaging members are stored as given. ARNs end in the configuration ID and CreatedAt is an RFC 3339 time.",
+		"IAM: creates are authorized on *; CreatePackagingGroup and CreatePackagingConfiguration check mediapackage-vod:TagResource on the new ARN when Tags are given, and CreatePackagingGroup and UpdatePackagingGroup check iam:PassRole on Authorization.SecretsRoleArn when it is given. Denials answer ForbiddenException (HTTP 403). Tag keys starting with aws: in any letter case are refused; the tag operations model no errors and answer the catalog defaults.",
+		"Authorization is stored without reading the secret or assuming the role: CdnIdentifierSecret must be a Secrets Manager secret ARN and SecretsRoleArn an IAM role ARN. Only Authorization can change after creation. Quotas from the AWS General Reference: 10 packaging groups per Region and 10 packaging configurations per group, answered with TooManyRequestsException (HTTP 429). A packaging group with packaging configurations cannot be deleted (UnprocessableEntityException), as the user guide requires. Group IDs are unique per Region; a duplicate group ID answers ConflictException (HTTP 409) and invalid group input ValidationException (HTTP 400), neither of which the official operations model. EgressAccessLogs names a log group that is never written.",
 	},
 }
 

@@ -72369,6 +72369,436 @@
       ]
     },
     {
+      "id": "MediaConnectFlows",
+      "model": "formal/MediaConnectFlows.tla",
+      "config": "formal/MediaConnectFlows.cfg",
+      "bounds": "Two flow slots in the request Region and one peer-Region flow, four sources, two outputs, a flow quota of one (the documented default is 20), two sources per flow (documented), one output per flow (the documented quota is 50), three authorization decisions for the main action and for the dependent actions, StartFlow, failover primary selection and flow deletion with children.",
+      "properties": [
+        "TypeOK",
+        "RefusedChangesNothing",
+        "NeverStarted",
+        "ChildrenHaveLiveFlow",
+        "SourceBounds",
+        "OutputLimit",
+        "FlowQuota",
+        "PrimaryIsSource",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it.",
+      "source_scope": [
+        "internal/aws/catalog/mediaconnect_flows.go",
+        "internal/aws/catalog/mediaconnect_flows_test.go",
+        "internal/aws/catalog/services_media2.go",
+        "internal/aws/catalog/services_media2_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/mediaconnect.json",
+        "test/e2e/catalog_fixtures/mediaconnect.json",
+        "tools/console/src/mediaconnect-flows.jsx",
+        "tools/console/src/mediaconnect-flows.mjs",
+        "tools/console/test/mediaconnect-flows.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "RemoveOutputLosesOwner",
+          "edits": [
+            {
+              "old": "out' = [out EXCEPT ![o] = \"none\"]",
+              "new": "out' = [out EXCEPT ![o] = \"lost\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "GrantImplicitDeny",
+          "edits": [
+            {
+              "old": "Granted(d) == d = \"allow\"",
+              "new": "Granted(d) == d # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "GrantExplicitDeny",
+          "edits": [
+            {
+              "old": "Granted(d) == d = \"allow\"",
+              "new": "Granted(d) == d # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "CreateFlowSkipsDependentActions",
+          "edits": [
+            {
+              "old": "Commit(d, TRUE, dd, TRUE,",
+              "new": "Commit(d, TRUE, dd, FALSE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "DeleteFlowSkipsDependentActions",
+          "edits": [
+            {
+              "old": "Commit(d, Kids(f), dd, Kids(f),",
+              "new": "Commit(d, Kids(f), dd, FALSE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "StartFlowServed",
+          "edits": [
+            {
+              "old": "Commit(d, FALSE, d, FALSE, FALSE,",
+              "new": "Commit(d, FALSE, d, FALSE, Local(f) /\\ Live(f),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverStarted"
+        },
+        {
+          "id": "DeleteFlowKeepsChildren",
+          "edits": [
+            {
+              "old": "/\\ src' = [s \\in Sources |-> IF src[s] = f THEN \"none\" ELSE src[s]]",
+              "new": "/\\ src' = src",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChildrenHaveLiveFlow"
+        },
+        {
+          "id": "RemoveLastSource",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(SourcesOf(f)) > 1",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceBounds"
+        },
+        {
+          "id": "SkipSourceQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(SourcesOf(f)) < MaxSources",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceBounds"
+        },
+        {
+          "id": "SkipOutputQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(OutputsOf(f)) < MaxOutputs",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputLimit"
+        },
+        {
+          "id": "SkipFlowQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(LocalFlows) < MaxFlows",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FlowQuota"
+        },
+        {
+          "id": "RemovePrimarySource",
+          "edits": [
+            {
+              "old": " /\\ primary[f] # s",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrimaryIsSource"
+        },
+        {
+          "id": "PrimaryFromAnotherFlow",
+          "edits": [
+            {
+              "old": "Local(f) /\\ Live(f) /\\ src[s] = f,",
+              "new": "Local(f) /\\ Live(f),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrimaryIsSource"
+        },
+        {
+          "id": "DeleteFlowKeepsPrimary",
+          "edits": [
+            {
+              "old": "/\\ primary' = [primary EXCEPT ![f] = \"none\"])",
+              "new": "/\\ UNCHANGED primary)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrimaryIsSource"
+        },
+        {
+          "id": "AddOutputToPeerFlow",
+          "edits": [
+            {
+              "old": "Local(f) /\\ Live(f) /\\ out[o] = \"none\"",
+              "new": "Live(f) /\\ out[o] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
+      "id": "MediaPackageOrigins",
+      "model": "formal/MediaPackageOrigins.tla",
+      "config": "formal/MediaPackageOrigins.cfg",
+      "bounds": "Two Regions, one channel and one packaging group ID, two origin endpoint and two packaging configuration IDs, one endpoint per channel and one configuration per group, an optional Encryption (DRM) request and an allow or deny decision on every request.",
+      "properties": [
+        "TypeOK",
+        "NoOrphanEndpoints",
+        "NoOrphanConfigurations",
+        "EndpointQuota",
+        "ConfigQuota",
+        "NoDRMStored",
+        "DeniedChangesNothing",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py.",
+      "source_scope": [
+        "internal/aws/catalog/mediapackage_endpoints.go",
+        "internal/aws/catalog/mediapackage_endpoints_test.go",
+        "internal/aws/catalog/services_media.go",
+        "internal/aws/catalog/services_media_test.go",
+        "internal/aws/catalog/models/mediapackage.json",
+        "internal/aws/catalog/models/mediapackage-vod.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/mediapackage.json",
+        "test/e2e/catalog_fixtures/mediapackage-vod.json",
+        "test/e2e/mediapackage_origins.py",
+        "tools/console/src/mediapackage-origins.jsx",
+        "tools/console/src/mediapackage-origins.mjs",
+        "tools/console/test/mediapackage-origins.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteChannelWithEndpoints",
+          "edits": [
+            {
+              "old": "IF a /\\ EndpointsOf(r, c) = {} THEN",
+              "new": "IF a THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanEndpoints"
+        },
+        {
+          "id": "EndpointWithoutChannel",
+          "edits": [
+            {
+              "old": " /\\ c \\in channels[r]",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanEndpoints"
+        },
+        {
+          "id": "DeleteGroupWithConfigs",
+          "edits": [
+            {
+              "old": "IF a /\\ ConfigsOf(r, g) = {} THEN",
+              "new": "IF a THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanConfigurations"
+        },
+        {
+          "id": "ConfigWithoutGroup",
+          "edits": [
+            {
+              "old": " /\\ g \\in groups[r]",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanConfigurations"
+        },
+        {
+          "id": "SkipEndpointQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(EndpointsOf(r, c)) < EndpointMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndpointQuota"
+        },
+        {
+          "id": "SkipConfigQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(ConfigsOf(r, g)) < ConfigMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigQuota"
+        },
+        {
+          "id": "StoreEndpointDRM",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ c",
+              "new": "IF a /\\ TRUE /\\ c",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDRMStored"
+        },
+        {
+          "id": "StoreConfigDRM",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ g",
+              "new": "IF a /\\ TRUE /\\ g",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDRMStored"
+        },
+        {
+          "id": "SkipCreateChannelAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN channels'",
+              "new": "IF TRUE THEN channels'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteChannelAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ EndpointsOf",
+              "new": "IF TRUE /\\ EndpointsOf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateEndpointAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ c",
+              "new": "IF TRUE /\\ ~drm /\\ c",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteEndpointAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN endpoints'",
+              "new": "IF TRUE THEN endpoints'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateGroupAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN groups'",
+              "new": "IF TRUE THEN groups'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteGroupAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ ConfigsOf",
+              "new": "IF TRUE /\\ ConfigsOf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateConfigAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ g",
+              "new": "IF TRUE /\\ ~drm /\\ g",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteConfigAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN configs'",
+              "new": "IF TRUE THEN configs'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "CreateChannelInEveryRegion",
+          "edits": [
+            {
+              "old": "channels' = [channels EXCEPT ![r] = @ \\cup {c}]",
+              "new": "channels' = [o \\in Regions |-> channels[o] \\cup {c}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
       "id": "WorkspacesInstancesLifecycle",
       "model": "formal/WorkspacesInstancesLifecycle.tla",
       "config": "formal/WorkspacesInstancesLifecycle.cfg",

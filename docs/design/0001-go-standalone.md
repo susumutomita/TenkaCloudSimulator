@@ -242,6 +242,8 @@ Amazon GameLift Servers は、ビルド、Anywhere フリート、登録済み�
 
 [Oracle Database@AWS](../aws-oracle-database.md) は、ODB ネットワーク、Exadata インフラストラクチャ、Exadata VM クラスター、Autonomous VM クラスターをチームの SQLite にリージョン別のカタログ行として保存する。Oracle Cloud Infrastructure を持たないため、すべてのリソースは理由を statusReason に記録した FAILED として保存し、AVAILABLE にはならず、OCID や容量も返さない。VM クラスターは同じアベイラビリティーゾーンの既存のインフラストラクチャとネットワークを必要とし、ホスト名はネットワーク内で大文字小文字を区別せず一意、clientToken は24時間同じ結果を返す。使用中のネットワークとインフラストラクチャの削除は拒否する。各操作はサービス認可リファレンスの依存アクション（CreateDbNode、DeleteDbNode、タグ付き作成の TagResource）を含めて状態を読む前に評価し、拒否は API リファレンスどおり HTTP 400 で返す。データベースサーバー、ノード、ピアリング、オンボーディングは HTTP 501 のままにする。
 
+AWS Elemental MediaPackage は、ライブのチャネルとオリジンエンドポイント、VOD のパッケージンググループとパッケージング設定をチームごとの SQLite にリージョン別に保存する。オリジンエンドポイントは既存のチャネルの下に、パッケージング設定は既存のパッケージンググループの下にだけ作成でき、子を持つチャネルとグループの削除は拒否する。HLS、DASH、MSS、CMAF のどのパッケージでも Encryption（SPEKE による DRM）は UnprocessableEntityException で拒否し、鍵サーバーへの接続も暗号化も行わない。UpdateOriginEndpoint は API リファレンスどおり省略した変更可能な属性を既定値に戻す。作成時のタグには TagResource、Authorization の SecretsRoleArn には iam:PassRole を評価し、拒否は ForbiddenException（HTTP 403）で返す。チャネル 30、チャネルあたりエンドポイント 10、パッケージンググループ 10、グループあたり設定 10 の公式クォータを書き込みトランザクション内で数え、超過は TooManyRequestsException（HTTP 429）で返す。コンテンツの取り込み、パッケージ化、配信は行わず再生 URL も返さない。署名なしのプレイヤーが取得するエグレス経路にはゲートウェイの新しいデータプレーン経路が必要なため、アセット操作は HTTP 501 のままにし、Issue #223 の一部にとどまる。[仕様](../aws-mediapackage.md)
+
 Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
 
 [AWS Security Hub](../aws-security-hub.md) は、Security Hub CSPM のハブ、3 つの標準とそのコントロールの有効・無効、メンバー記録、既定 product ARN のカスタム finding を Region ごとにチームの SQLite に保存する。BatchImportFindings は公式の ASFF 形状と文書化された規則で検証し、UpdatedAt が新しい場合だけ更新し、顧客が BatchUpdateFindings で変更した属性を上書きしない。finding は ACTIVE で 90 日、ARCHIVED で 30 日後に読み取り時の時計で失効する。セキュリティチェックの実行、他アカウントへの招待、EventBridge への送信、V2 操作は行わず、未対応の操作は 501 を返す。
@@ -666,3 +668,7 @@ AWS IoT Greengrass V2 のコンポーネントバージョン、デプロイ、�
 ### GameLift Streams のストリームグループ
 
 Amazon GameLift Streams のアプリケーションとストリームグループは、カタログ行として保存する。アプリケーションの作成時には、同じトランザクションでローカル S3 を確認する。同じリージョンのバケットに実行ファイルがあれば READY、なければ ERROR（StatusReason は accessDenied）にする。内容のコピー、キャッシュ、レプリケーションは行わない。ストリームグループは、プライマリロケーション（リクエストのリージョン）と指定したロケーションを持ち、キャパシティはストリームクラスのテナンシーの倍数に制限する。アプリケーションとの関連付けはグループとアプリケーションの両方の行に、1 つのトランザクションで記録する。デフォルトアプリケーションは常に関連付けられたアプリケーションの中から選ぶ。関連付けのあるアプリケーションは削除できない。作成から 180 日以降の新しい関連付けと 365 日後の失効は、読み取り時にエンジンの時計で判定する。コンピュートは確保しない。ストリームセッションは WebRTC のシグナリングとメディア配信を必要とするため実装せず、501 を返す。[仕様と制限](../aws-gameliftstreams.md)
+
+### MediaConnect のフローとソースと出力
+
+AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタログの共有テーブルの行として保存する。ソースと出力はフローの ID を親に持ち、DeleteFlow はフローと子をひとつのトランザクションで削除する。フローは STANDBY で作られ、そのままである。メディアを運ぶ実装はなく、StartFlow と StopFlow は束縛せず HTTP 501 を返す。受信アドレス、送信アドレス、リスナーアドレスは割り当てない。暗号化、エンタイトルメント、メディアストリーム、VPC インターフェイス、NDI、ルーター連携の値は BadRequestException で拒否する。認可はサービス認可リファレンスの依存アクション（CreateFlow の AddFlowSources、AddFlowOutputs、TagResource、DeleteFlow の RemoveFlowSource、RemoveFlowOutput）を含めて書き込みの前に評価する。
