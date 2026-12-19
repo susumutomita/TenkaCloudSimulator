@@ -9,11 +9,36 @@
   {"op": "describe_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "expect": {"botLocaleStatus": "NotBuilt", "nluIntentConfidenceThreshold": 0.4}},
   {"op": "list_bot_locales", "args": {"botId": "${bot}", "botVersion": "DRAFT"}, "expect": {"botLocaleSummaries#count": 1, "botLocaleSummaries[0].localeId": "en_US"}},
   {"op": "update_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "nluIntentConfidenceThreshold": 0.5, "description": "US English"}, "expect": {"description": "US English"}},
+  {"op": "create_slot_type", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "slotTypeName": "FlowerTypes", "slotTypeValues": [{"sampleValue": {"value": "roses"}, "synonyms": [{"value": "red roses"}]}, {"sampleValue": {"value": "tulips"}}], "valueSelectionSetting": {"resolutionStrategy": "TopResolution"}}, "save": {"slottype": "slotTypeId"}, "expect": {"slotTypeName": "FlowerTypes"}},
+  {"op": "describe_slot_type", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "slotTypeId": "${slottype}"}, "expect": {"slotTypeValues#count": 2}},
+  {"op": "list_slot_types", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "expect": {"slotTypeSummaries#count": 1}},
+  {"op": "update_slot_type", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "slotTypeId": "${slottype}", "slotTypeName": "FlowerTypes", "slotTypeValues": [{"sampleValue": {"value": "roses"}, "synonyms": [{"value": "red roses"}]}, {"sampleValue": {"value": "tulips"}}, {"sampleValue": {"value": "lilies"}}], "valueSelectionSetting": {"resolutionStrategy": "TopResolution"}}, "expect": {"slotTypeValues#count": 3}},
+  {"op": "create_intent", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentName": "OrderFlowers", "sampleUtterances": [{"utterance": "I want flowers"}, {"utterance": "I want {FlowerType}"}]}, "save": {"intent": "intentId"}, "expect": {"intentName": "OrderFlowers"}},
+  {"op": "describe_intent", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}"}, "expect": {"sampleUtterances#count": 2}},
+  {"op": "list_intents", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "expect": {"intentSummaries#count": 2, "intentSummaries[0].intentName": "FallbackIntent"}},
+  {"op": "create_slot", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}", "slotName": "FlowerType", "slotTypeId": "${slottype}", "valueElicitationSetting": {"slotConstraint": "Required", "promptSpecification": {"messageGroups": [{"message": {"plainTextMessage": {"value": "Which flowers?"}}}], "maxRetries": 1}}}, "save": {"slot": "slotId"}, "expect": {"slotName": "FlowerType"}},
+  {"op": "describe_slot", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}", "slotId": "${slot}"}, "expect": {"valueElicitationSetting.slotConstraint": "Required"}},
+  {"op": "list_slots", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}"}, "expect": {"slotSummaries#count": 1}},
+  {"op": "update_slot", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}", "slotId": "${slot}", "slotName": "FlowerType", "slotTypeId": "${slottype}", "description": "kind", "valueElicitationSetting": {"slotConstraint": "Required", "promptSpecification": {"messageGroups": [{"message": {"plainTextMessage": {"value": "Which flowers?"}}}], "maxRetries": 1}}}, "expect": {"description": "kind"}},
+  {"op": "update_intent", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}", "intentName": "OrderFlowers", "sampleUtterances": [{"utterance": "I want flowers"}, {"utterance": "I want {FlowerType}"}], "slotPriorities": [{"priority": 1, "slotId": "${slot}"}]}, "expect": {"slotPriorities#count": 1}},
+  {"op": "create_slot", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}", "slotName": "Bad", "slotTypeId": "AMAZON.Date", "valueElicitationSetting": {"slotConstraint": "Optional"}}, "error": "ValidationException", "status": 400},
+  {"op": "build_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "expect": {"botLocaleStatus": "Building"}},
+  {"op": "describe_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "until": {"botLocaleStatus": "Built"}},
+  {"op": "create_bot_version", "args": {"botId": "${bot}", "description": "first", "botVersionLocaleSpecification": {"en_US": {"sourceBotVersion": "DRAFT"}}}, "expect": {"botVersion": "1", "botStatus": "Creating"}},
+  {"op": "describe_bot_version", "args": {"botId": "${bot}", "botVersion": "1"}, "until": {"botStatus": "Available"}, "expect": {"botName": "FixtureBot", "idleSessionTTLInSeconds": 600}},
+  {"op": "list_bot_versions", "args": {"botId": "${bot}"}, "expect": {"botVersionSummaries#count": 1, "botVersionSummaries[0].botVersion": "1"}},
+  {"op": "create_bot_alias", "args": {"botId": "${bot}", "botAliasName": "live", "botVersion": "1", "botAliasLocaleSettings": {"en_US": {"enabled": true}}, "tags": {"stage": "a"}}, "save": {"alias": "botAliasId"}, "expect": {"botAliasStatus": "Available", "botVersion": "1"}},
+  {"op": "describe_bot_alias", "args": {"botId": "${bot}", "botAliasId": "${alias}"}, "expect": {"botAliasName": "live"}},
+  {"op": "list_bot_aliases", "args": {"botId": "${bot}"}, "expect": {"botAliasSummaries#count": 1}},
+  {"op": "update_bot_alias", "args": {"botId": "${bot}", "botAliasId": "${alias}", "botAliasName": "live", "description": "production", "botVersion": "1", "botAliasLocaleSettings": {"en_US": {"enabled": true}}}, "expect": {"description": "production"}},
+  {"op": "create_bot_alias", "args": {"botId": "${bot}", "botAliasName": "broken", "botVersion": "9"}, "error": "PreconditionFailedException", "status": 412},
   {"op": "tag_resource", "args": {"resourceARN": "arn:aws:lex:us-east-1:000000000000:bot/${bot}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceARN": "arn:aws:lex:us-east-1:000000000000:bot/${bot}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceARN": "arn:aws:lex:us-east-1:000000000000:bot/${bot}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "list_tags_for_resource", "args": {"resourceARN": "arn:aws:lex:us-east-1:000000000000:bot-alias/${bot}/${alias}"}, "expect": {"tags": {"stage": "a"}}},
   {"op": "describe_bot_locale", "args": {"botId": "${bot}", "botVersion": "1", "localeId": "en_US"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "build_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "delete_bot_version", "args": {"botId": "${bot}", "botVersion": "1"}, "error": "PreconditionFailedException", "status": 412},
+  {"op": "create_export", "args": {"resourceSpecification": {"botExportSpecification": {"botId": "${bot}", "botVersion": "1"}}, "fileFormat": "LexJson"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_bot", "args": {"botId": "MISSING123"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
@@ -21,11 +46,18 @@
  ],
  "after_restart": [
   {"op": "describe_bot", "args": {"botId": "${bot}"}, "expect": {"idleSessionTTLInSeconds": 600}},
-  {"op": "describe_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "expect": {"nluIntentConfidenceThreshold": 0.5}}
+  {"op": "describe_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "expect": {"nluIntentConfidenceThreshold": 0.5, "botLocaleStatus": "Built"}},
+  {"op": "describe_bot_version", "args": {"botId": "${bot}", "botVersion": "1"}, "expect": {"botStatus": "Available"}},
+  {"op": "describe_bot_alias", "args": {"botId": "${bot}", "botAliasId": "${alias}"}, "expect": {"description": "production"}}
  ],
  "cleanup": [
+  {"op": "delete_bot_alias", "args": {"botId": "${bot}", "botAliasId": "${alias}"}, "expect": {"botAliasStatus": "Deleting"}},
+  {"op": "delete_bot_version", "args": {"botId": "${bot}", "botVersion": "1"}, "expect": {"botStatus": "Deleting"}},
+  {"op": "delete_slot", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}", "slotId": "${slot}"}},
+  {"op": "delete_intent", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "intentId": "${intent}"}},
+  {"op": "delete_slot_type", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US", "slotTypeId": "${slottype}"}},
   {"op": "delete_bot_locale", "args": {"botId": "${bot}", "botVersion": "DRAFT", "localeId": "en_US"}, "expect": {"botLocaleStatus": "Deleting"}},
   {"op": "delete_bot", "args": {"botId": "${bot}"}, "expect": {"botStatus": "Deleting"}},
-  {"op": "list_bots", "args": {}, "expect": {"botSummaries#count": 0}}
+  {"op": "describe_bot", "args": {"botId": "${bot}"}, "error": "ResourceNotFoundException", "status": 404}
  ]
 }

@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "d2594d6982fba2150ffffe7ed0a89e15a66c6318",
+  "base_sha": "10d56e3fe7fc50adf8d7ede468fe89cdc060cae6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "adbb91ffad991dc37111657f699c2ca4fce121ac6ed0df682138c811b8821cef",
+      "sha256": "35dbe6887f75a087a073c373b5941c14cbc7e41542e13a059a2e840bcbab3fff",
       "disposition": "formal-infrastructure",
       "reason": "#189: Adds the chatbot notification panel test to the existing console panel test step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "d6bb1885256bfb880adef3cca7f3ac3a4f74d69156db63778ff9f207b22ced50",
+      "sha256": "20deea8721eb58b83554a843b04dd06205f7bc731d8645ad7f4a47b4edf3f5cc",
       "disposition": "documentation",
       "reason": "#189: One line on Amazon Q Developer in chat applications and its local sink.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "8bce77cfb337cb8a555449e4c57b5c575e1dbfc3c39ac0d75cfbc8de61b3162f",
+      "sha256": "e251892df20792e3ee0f5815d6ef51f52d75aa275428ea0991bb21baf867c37e",
       "disposition": "documentation",
       "reason": "#189: Regenerated service table with the new Chatbot Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "001f75cf3ba9ba2b5ee05eab17787abf740086cd09612ea504054f2caca63968",
+      "sha256": "eb604787ad846e857ae00b3d68fb07c2bcc014040624005312e306d83b4840bf",
       "disposition": "documentation",
       "reason": "#189: One Japanese paragraph on the local chat notification sink.",
       "models": []
@@ -77,7 +77,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b7720ff536ac602cb207ba5c3255603c1c9355263e9588cf9e3e4cb5b25c446f",
+      "sha256": "e84dba4fe0e24c0f69265e2cd53fb6d64afce33b1e7cc389091a696e1ad9d092",
       "disposition": "formal-infrastructure",
       "reason": "#189: Registers ChatbotNotificationSink with its properties, limits, scope and mutants; no other model changes.",
       "models": []
@@ -122,7 +122,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "f25abe12b326e62f15ba4cf383c723656aa91293343324dcd3c4a5eba6aaa259",
+      "sha256": "00158ef97c01f2ae2cf5f11c767c3e0680177991efeceba293fe3479128e1a9a",
       "disposition": "modeled",
       "reason": "#189: Creates the chatbot sink schema when Chatbot is served; one block.",
       "models": [
@@ -1796,7 +1796,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "f7a6d325b34598080c8aeb974776e874ba64c6cd63e88a42dd89be8ebbd13e0a",
+      "sha256": "e2137155254bece4a193c7bdf58afb956046c42f047a5cc1723c75788dab39ad",
       "disposition": "modeled",
       "reason": "#189: Makes X-Simulator-Service required with a default for chatbot and gives two list operations an accepted example; other services unchanged.",
       "models": [
@@ -2032,7 +2032,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "7365b0f9f87de8b3a3930cb6414898c0e772fedaaf5aa028676ebcfb55099fdf",
+      "sha256": "6b6d7d576c9bfc90b5d71d17d76ed1bd96088beeb4d94200dd198c6459302604",
       "disposition": "modeled",
       "reason": "#189: Checks iam:PassRole on IamRoleArn for Chime webhook configuration create and update; two blocks.",
       "models": [
@@ -3067,7 +3067,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "521023eb5d694c0785e8d3f56857f436b0c951e7aede370ddbff89add4f330ce",
+      "sha256": "cd5eb0da3ca9769b84f84a6f085558028efcc71774600e08e2f885481c8ea932",
       "disposition": "modeled",
       "reason": "#189: Sets TagOnCreate TagResource on the Chatbot resources and rewrites the Chatbot Bounds.",
       "models": [
@@ -3467,7 +3467,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "6949914d2d49bf0281b8244fca6c47b44a3e2059b1b87be9cb877b84e45d9e9b",
+      "sha256": "bf677bdbce7c26f866de2d0312eeb50d5eb77552ec04ce874951fbeb4655eb6f",
       "disposition": "modeled",
       "reason": "#189: Registers the chatbot sink endpoint and exempts it like the SES sink; two lines.",
       "models": [
@@ -5217,7 +5217,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "43c83d37e04f43df352218b39e00b97eed6ece65306eaafc2eafc6f014bca5fd",
+      "sha256": "2e5934bbad7ef3624d615c2d998d434707323c22a8dc6071574266db3c4a00b9",
       "disposition": "modeled",
       "reason": "#189: Rebuilt console bundle with the chatbot notification panel.",
       "models": [
@@ -7083,14 +7083,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c82df74503959b699f58c05fdfe998ab8840a53dc210c8929714d827db39cfaf",
+      "sha256": "9f256ebc68759d289b754ca9d0fd2dbeca6268187f28273be044cc554426b68b",
       "disposition": "formal-infrastructure",
       "reason": "#189: Adds the base invariants, required mutants and source scope of ChatbotNotificationSink; no other model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "737883a166830228c489eccde8bcfa6c9244afbf31da307cf7f8ee4a9217279d",
+      "sha256": "d483e9d257e31319c79025d60fa88886045c62b259c79a98eda293149bc1b5d5",
       "disposition": "formal-infrastructure",
       "reason": "#189: Adds ChatbotNotificationSink to the expected registry ids.",
       "models": []
@@ -7116,7 +7116,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d4214964c49fdac00897064b75e2bd942f9d08c19e7d98794ea1906dc01ba273",
+      "sha256": "079ff322249e3411cfbac18513a65c8a175ef747542c5dff16797f9c05fca902",
       "disposition": "modeled",
       "reason": "#189: Rebuilt bundle digests.",
       "models": [
@@ -8239,7 +8239,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5ea6a3dfc1baf756ffecf58b3e2d3007839f81038568c5a882071d3c2d296209",
+      "sha256": "4cb7bb0724a39ca9e7be3377c99508cfd677203311860e6d8a9ca71ada08283d",
       "disposition": "modeled",
       "reason": "#189: Rebuilt bundle inputs.",
       "models": [
@@ -9362,7 +9362,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d606e152155a96247eb968df3c4c840b29e23cd8f5c73ed506a56094b2423596",
+      "sha256": "7765b1c4d7130f053fbd7ebd801f2a8bae22c681acb5078c5e3d6dc04dc87c65",
       "disposition": "modeled",
       "reason": "#189: Registers the chatbot notification panel; two lines.",
       "models": [

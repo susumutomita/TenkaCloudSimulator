@@ -180,11 +180,194 @@
   {
    "op": "create_fleet",
    "args": {
-    "Name": "fleet",
-    "InstanceType": "stream.standard.small"
+    "Name": "kiosk-fleet",
+    "FleetType": "ELASTIC",
+    "InstanceType": "stream.standard.small",
+    "Platform": "AMAZON_LINUX2",
+    "MaxConcurrentSessions": 2,
+    "VpcConfig": {
+     "SubnetIds": [
+      "subnet-0a",
+      "subnet-0b"
+     ]
+    },
+    "Tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "fleet": "Fleet.Arn"
+   },
+   "expect": {
+    "Fleet.State": "STOPPED",
+    "Fleet.FleetType": "ELASTIC",
+    "Fleet.StreamView": "APP"
+   }
+  },
+  {
+   "op": "create_fleet",
+   "args": {
+    "Name": "image-fleet",
+    "FleetType": "ON_DEMAND",
+    "InstanceType": "stream.standard.small",
+    "Platform": "AMAZON_LINUX2",
+    "MaxConcurrentSessions": 2,
+    "VpcConfig": {
+     "SubnetIds": [
+      "subnet-0a",
+      "subnet-0b"
+     ]
+    },
+    "Tags": {
+     "team": "a"
+    },
+    "ImageName": "base"
+   },
+   "error": "ResourceNotFoundException"
+  },
+  {
+   "op": "update_fleet",
+   "args": {
+    "Name": "kiosk-fleet",
+    "MaxConcurrentSessions": 3
+   },
+   "expect": {
+    "Fleet.MaxConcurrentSessions": 3
+   }
+  },
+  {
+   "op": "describe_fleets",
+   "args": {
+    "Names": [
+     "kiosk-fleet"
+    ]
+   },
+   "expect": {
+    "Fleets[0].Arn": "${fleet}"
+   }
+  },
+  {
+   "op": "associate_fleet",
+   "args": {
+    "FleetName": "kiosk-fleet",
+    "StackName": "kiosk"
+   }
+  },
+  {
+   "op": "list_associated_stacks",
+   "args": {
+    "FleetName": "kiosk-fleet"
+   },
+   "expect": {
+    "Names[0]": "kiosk"
+   }
+  },
+  {
+   "op": "list_associated_fleets",
+   "args": {
+    "StackName": "kiosk"
+   },
+   "expect": {
+    "Names[0]": "kiosk-fleet"
+   }
+  },
+  {
+   "op": "describe_sessions",
+   "args": {
+    "StackName": "kiosk",
+    "FleetName": "kiosk-fleet"
+   },
+   "expect": {
+    "Sessions": []
+   }
+  },
+  {
+   "op": "start_fleet",
+   "args": {
+    "Name": "kiosk-fleet"
    },
    "error": "UnknownOperationException",
    "status": 501
+  },
+  {
+   "op": "create_streaming_url",
+   "args": {
+    "StackName": "kiosk",
+    "FleetName": "kiosk-fleet",
+    "UserId": "user1"
+   },
+   "error": "UnknownOperationException",
+   "status": 501
+  },
+  {
+   "op": "create_user",
+   "args": {
+    "UserName": "ana@example.com",
+    "AuthenticationType": "USERPOOL"
+   },
+   "error": "OperationNotPermittedException"
+  },
+  {
+   "op": "create_user",
+   "args": {
+    "UserName": "ana@example.com",
+    "AuthenticationType": "USERPOOL",
+    "MessageAction": "SUPPRESS",
+    "FirstName": "Ana"
+   }
+  },
+  {
+   "op": "describe_users",
+   "args": {
+    "AuthenticationType": "USERPOOL"
+   },
+   "expect": {
+    "Users[0].UserName": "ana@example.com",
+    "Users[0].Enabled": true
+   }
+  },
+  {
+   "op": "batch_associate_user_stack",
+   "args": {
+    "UserStackAssociations": [
+     {
+      "StackName": "kiosk",
+      "UserName": "ana@example.com",
+      "AuthenticationType": "USERPOOL"
+     },
+     {
+      "StackName": "absent",
+      "UserName": "ana@example.com",
+      "AuthenticationType": "USERPOOL"
+     }
+    ]
+   },
+   "expect": {
+    "errors[0].ErrorCode": "STACK_NOT_FOUND"
+   }
+  },
+  {
+   "op": "describe_user_stack_associations",
+   "args": {
+    "StackName": "kiosk"
+   },
+   "expect": {
+    "UserStackAssociations[0].UserName": "ana@example.com"
+   }
+  },
+  {
+   "op": "disable_user",
+   "args": {
+    "UserName": "ana@example.com",
+    "AuthenticationType": "USERPOOL"
+   }
+  },
+  {
+   "op": "delete_fleet",
+   "args": {
+    "Name": "kiosk-fleet"
+   },
+   "error": "ResourceInUseException"
   },
   {
    "op": "describe_stacks",
@@ -210,6 +393,22 @@
    "expect": {
     "AppBlocks#count": 0
    }
+  },
+  {
+   "op": "describe_fleets",
+   "args": {},
+   "expect": {
+    "Fleets": []
+   }
+  },
+  {
+   "op": "describe_users",
+   "args": {
+    "AuthenticationType": "USERPOOL"
+   },
+   "expect": {
+    "Users": []
+   }
   }
  ],
  "after_restart": [
@@ -224,6 +423,24 @@
     "Applications[0].AppBlockArn": "${block}",
     "Applications[0].DisplayName": "Notepad"
    }
+  },
+  {
+   "op": "list_associated_stacks",
+   "args": {
+    "FleetName": "kiosk-fleet"
+   },
+   "expect": {
+    "Names[0]": "kiosk"
+   }
+  },
+  {
+   "op": "describe_users",
+   "args": {
+    "AuthenticationType": "USERPOOL"
+   },
+   "expect": {
+    "Users[0].Enabled": false
+   }
   }
  ],
  "cleanup": [
@@ -237,6 +454,48 @@
    "op": "delete_app_block",
    "args": {
     "Name": "office-vhd"
+   }
+  },
+  {
+   "op": "enable_user",
+   "args": {
+    "UserName": "ana@example.com",
+    "AuthenticationType": "USERPOOL"
+   }
+  },
+  {
+   "op": "batch_disassociate_user_stack",
+   "args": {
+    "UserStackAssociations": [
+     {
+      "StackName": "kiosk",
+      "UserName": "ana@example.com",
+      "AuthenticationType": "USERPOOL"
+     }
+    ]
+   },
+   "expect": {
+    "errors": []
+   }
+  },
+  {
+   "op": "disassociate_fleet",
+   "args": {
+    "FleetName": "kiosk-fleet",
+    "StackName": "kiosk"
+   }
+  },
+  {
+   "op": "delete_fleet",
+   "args": {
+    "Name": "kiosk-fleet"
+   }
+  },
+  {
+   "op": "delete_user",
+   "args": {
+    "UserName": "ana@example.com",
+    "AuthenticationType": "USERPOOL"
    }
   },
   {
