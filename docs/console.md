@@ -41,8 +41,8 @@ In the selected stream, **Stream records** lists fixed local shards, pages retai
 | S3 bucket一覧 | General purpose buckets→Create bucket | 同じナビ名、一覧、検索/選択/pagination、独立Create bucket pageのGeneral configuration | directory buckets、access points、AWS全サービスglobal navigation |
 | S3 upload | bucket→Objects tab→Upload→Files and folders→Add files→Upload | 同じ操作順・名称の独立page、SDKで正確なbytesを読戻し | 複数ファイル/フォルダ、storage classes、暗号化、multipart |
 | S3 object/delete | objectsから名前/選択して操作 | exact keyでdownload、確認入力delete、BucketNotEmpty可視化 | object Properties page全体、AWS固有error presentation完全一致 |
-| SSM create | Systems Manager→Parameter Store→Create parameter→Name/Description/tier/Type/data type/Value | 公式順の独立page。Standard/String/StringList/textのみ有効、未対応SecureString/Advancedはdisabled | Tags/KMS/AMI validation、実AWSの30秒再作成待機 |
-| SSM read | 一覧の名前→Overviewで詳細 | GetParameterによる同じSQLite値、Overview tab、Version/Type/region、edit | History/Tags操作、AWSの全metadata、native session/federation |
+| SSM create | Systems Manager→Parameter Store→Create parameter→Name/Description/tier/Type/data type/Value | 公式順の独立page。StandardのStringとStringListに対応。`--ssm-key-file` で[SecureString](ssm-parameters.md#console)も有効になる | Advanced、Tags、カスタマー管理キー、AMI validation、実AWSの30秒再作成待機 |
+| SSM read | 一覧の名前→Overviewで詳細 | GetParameterによる同じSQLite値、Overview tab、Version/Type/region、編集。SecureStringは初期表示をマスクし、表示と編集で復号 | History/Tags操作、AWSの全metadata、native session/federation |
 
 実AWSログイン済みコンソールはアクセスしていない。公式ガイドの画像URL取得は環境のHTTP403、Cloudscape live demoはtunnel failureだった。したがって現行実AWSのpixel比較、全配置/余白/レスポンシブ一致は**未検証**。ガイド手順との一致と、Simulatorの実ブラウザ検証を区別する。単にCloudscapeを使ったから本物と同一とは主張しない。
 
@@ -297,6 +297,6 @@ scoring is involved. This is not the AWS session-manager-plugin protocol.
 
 The Systems Manager menu adds AppConfig only for an authenticated local operator. Its dedicated view lists regional applications and the selected application's environments and configuration profiles. If a saved application name contains only whitespace, its visible link and details title use the application ID without changing the saved name. The view does not run deployments or retrieve configuration payloads. Other console sessions keep their existing scoped surfaces.
 
-CloudTrail is listed once for an authenticated local operator. Its dedicated Trails view lists only the chosen home Region and shows saved details for the selected trail. It does not start logging, query events or deliver logs. The generic service catalog remains available independently.
+CloudTrail is listed once for an authenticated local operator. Its dedicated Trails view lists only the chosen home Region and shows saved details for the selected trail. For a selected trail it shows the saved logging state and can start or stop it. Below the list it shows the local event history with one optional lookup attribute. No log file is delivered. The generic service catalog remains available independently.
 
 EC2 Image Builder is a separate Compute product for an authenticated local operator. Its dedicated regional view lists saved distribution settings and lifecycle policies and reads the selected ARN's settings. It does not build or distribute images, run lifecycle policies, or replace the generic service catalog.

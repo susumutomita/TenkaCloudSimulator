@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "31d445f26ed46d219b7e3bcd3295ee9769b32434",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "8767ba3fc7c8ed612eed9d26b5a7e8bae9141da8b38c73a8cadcdc69e8576a75",
+      "sha256": "f1ddb1a57fcc6115f7ec8d7e5a2a4a5ee8878e880021f5c34489f112316e77b8",
       "disposition": "formal-infrastructure",
       "reason": "Appends the AWS Config panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "e4b8c08766781f905ee4897e3c26e532032abf7353e4a4c9c4b369e0ec71713e",
+      "sha256": "253882de211169d26865ea8681d47de2e788f973801e1ee488b8c7b43ab4bf3e",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the AWS Config operations and limits page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d3c7dceca9398e22667f027a28f9b720ae45276de0cdbad8c77d1c4a1beefde5",
+      "sha256": "134a1775fb0dcdf1d0df81df92b351f8ee4a858c0be27f9973949d37be91254f",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new AWS Config operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "870cc364895f7767ddeb068f02fa47de5e9065f0505a78df750b6003185224bd",
+      "sha256": "2cf04b4ade4369cd1b3316053c2633fe55b65783206d130c6f17df35c5706611",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph describing the AWS Config recorder, recording passes, REQUIRED_TAGS evaluation and their limits.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "741430ea8a74566ff0f69acdfe52d7bb188fea7d5d6b4af684caedcde3a65401",
+      "sha256": "14f5d4e63f83b5eeef94dd6db647f8b01047653079a23e5ee7fa3e82fed478a2",
       "disposition": "formal-infrastructure",
       "reason": "Registers ConfigRecording with its seven properties, limits, source scope and twelve mutants; no existing model changes.",
       "models": []
@@ -193,7 +193,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "2eeefcc1a4d728174808ec9f98f15df3974c5fc15ad9e70404d45e170aa2d499",
+      "sha256": "445488b0379e3345bbbcfbe02c73ed85ccf2ba21d065d55fc1d77b4cb95e1213",
       "disposition": "modeled",
       "reason": "AWS Config (#194) adds its lines to this shared file: creates the AWS Config tables at start-up; no other service changes. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -1328,7 +1328,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "75c60e565f7a20e63269aefe04ea8e0d33aa45c6cf8d9c0ba2795945f4e6d0d1",
+      "sha256": "4c284ae31753c9c297d4252314ed5b9486c18873ed17afc07ae970288848cd59",
       "disposition": "modeled",
       "reason": "AWS Config (#194) adds its lines to this shared file: lists the twenty newly bound AWS Config operations; no other service changes. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -2233,7 +2233,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "58a695e2ce10f813314ef5283019415128701e8533ed01867d46afe1219c5032",
+      "sha256": "e42b6e07fd7edc99549057f53f40e0124535a357b342865d9a9c581ad2fbbcea",
       "disposition": "modeled",
       "reason": "AWS Config recorder, delivery channel, recording passes, configuration items, REQUIRED_TAGS rules and evaluations (#194): native handlers over their own tables, tests, fixture, SDK script, console panel model and generated files. ConfigRecording checks that only a running recorder writes items, that a refused request changes nothing, that a pass records the current state, that evaluations follow the last recorded state, the item order and the history bound; Regions, scopes, pagination, the wire and SQLite are covered by the Go tests, the console unit test and the SDK fixture.",
       "models": [
@@ -2286,7 +2286,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management_test.go",
-      "sha256": "ba9d2e6de95c55cb8c187d8ba2b4345e5d0db9754fd8f8759eadde47f082f1c5",
+      "sha256": "c1d9bc2b15302eec90f59016233e50bff1c003609e5f62024e2906cedcb04aed",
       "disposition": "modeled",
       "reason": "AWS Config recorder, delivery channel, recording passes, configuration items, REQUIRED_TAGS rules and evaluations (#194): native handlers over their own tables, tests, fixture, SDK script, console panel model and generated files. ConfigRecording checks that only a running recorder writes items, that a refused request changes nothing, that a pass records the current state, that evaluations follow the last recorded state, the item order and the history bound; Regions, scopes, pagination, the wire and SQLite are covered by the Go tests, the console unit test and the SDK fixture.",
       "models": [
@@ -2314,7 +2314,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "409ef06fae9e472b187a9f7ebad73a31bb2f4a78ccf95a4686f07ecf4f815c56",
+      "sha256": "4f07878bed3258fef3427ed3e311c342503629eb26e4c2e9f787976a4d3f1137",
       "disposition": "modeled",
       "reason": "AWS Config (#194) adds its lines to this shared file: the regenerated API reference index reflects the AWS Config operation count. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -2575,7 +2575,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "d7f3f9606d09de888cc9512fc99c10d32726c26aa86e3d4c7959438764c483bd",
+      "sha256": "aa246c4ef891b44b0b743042434e2d17cd76e7a1cdd00c8a9eaada56be4c3978",
       "disposition": "modeled",
       "reason": "AWS Config (#194) adds its lines to this shared file: the rebuilt console bundle contains the AWS Config panel. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -4040,14 +4040,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5961afa325de7df3157d956ed4b27b470fb28f7f0e41eae8b64511050a23a4a0",
+      "sha256": "66bd0a2d381dd5a7ebda67f1cda5f7a91cb48f6523ae7691f8ad1e9cb44bd7ba",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ConfigRecording base invariants, required mutants and source scope; no existing model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "ba9ff10cf02af426151ff14ecaa26cf8d98279d82eabc2e0da8cf67c6dc7fc18",
+      "sha256": "8b176d7ae806bd3a3e43faf6082a925070defc218a58a70efb81668a93b2d607",
       "disposition": "formal-infrastructure",
       "reason": "Adds ConfigRecording to the expected set of registry ids.",
       "models": []
@@ -4096,7 +4096,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b675e8e3c38905404107fdd08d4c41bb04c24a18fdaf1c6d425d0132c695653a",
+      "sha256": "4f0ff29d6613522d13e821969a44c3c123212f90ea9ef906f4ed6f066d87ced0",
       "disposition": "modeled",
       "reason": "AWS Config (#194) adds its lines to this shared file: digests of the rebuilt console bundle. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -4832,7 +4832,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "aa2adb22e9433bc8336eb12eff15d6fe73e2d285d19509d961d3f6da951eb966",
+      "sha256": "7be20f02556a1b3dfea9cd80783ec8c6fe862bca3907a80ba38adfd5e30d9d52",
       "disposition": "modeled",
       "reason": "AWS Config (#194) adds its lines to this shared file: inputs of the rebuilt console bundle, with the two AWS Config panel sources. The other bound models keep the properties and limits they declare for this file.",
       "models": [
@@ -5568,7 +5568,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "9c819a591c5e779b3105d561f5946523fb25f19f3cb5e7f32098b7fd4011649d",
+      "sha256": "cb5352dd09430838e94d3f3bf669a284db5972e59a19f945ed4c76ed23dd790f",
       "disposition": "modeled",
       "reason": "AWS Config (#194) adds its lines to this shared file: imports and renders the AWS Config panel above the generic tabs; nothing else changes. The other bound models keep the properties and limits they declare for this file.",
       "models": [

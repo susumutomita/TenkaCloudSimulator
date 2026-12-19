@@ -351,6 +351,8 @@ func TestEFSThroughputUpdatesValidateTheMergedFileSystem(t *testing.T) {
 	expect(t, h.rest("efs", "PUT", path, map[string]any{"ProvisionedThroughputInMibps": 10.0}), 400, "BadRequest")
 	expect(t, h.rest("efs", "PUT", path, map[string]any{"ThroughputMode": "provisioned", "ProvisionedThroughputInMibps": 10.0}), 202, "")
 	expect(t, h.rest("efs", "PUT", path, map[string]any{"ProvisionedThroughputInMibps": 20.0}), 202, "")
+	// A throughput mode change waits 24 hours after the previous one.
+	h.now = h.now.Add(efsThroughputWaitMillis * 1_000_000)
 	updated := h.rest("efs", "PUT", path, map[string]any{"ThroughputMode": "elastic"})
 	expect(t, updated, 202, "")
 	if _, ok := updated.body["ProvisionedThroughputInMibps"]; ok || updated.body["ThroughputMode"] != "elastic" {

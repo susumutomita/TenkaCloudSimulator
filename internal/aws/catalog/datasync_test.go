@@ -39,7 +39,8 @@ const (
 
 // dsFake keeps objects in the same SQLite database, so writes share the
 // execution transaction exactly like the real bridge. A key ending in "/full"
-// is refused as a quota and one ending in "/broken" fails as a fault.
+// is refused as a quota, one longer than 1024 bytes as an invalid key, and one
+// ending in "/broken" fails as a fault.
 func (e *dsEnv) fake() *DataSyncObjects {
 	return &DataSyncObjects{
 		Role: func(_ context.Context, _ *sql.Tx, arn string) (func(string, string) bool, error) {
@@ -65,7 +66,7 @@ func (e *dsEnv) fake() *DataSyncObjects {
 			if !e.hasBucket(ctx, tx, bucket) {
 				return nil, ErrDataSyncBucketMissing
 			}
-			rows, err := tx.QueryContext(ctx, "SELECT key,ct,data FROM dstest_objects WHERE bucket=? AND substr(key,1,?)=? ORDER BY key LIMIT ?", bucket, len(prefix), prefix, limit+1)
+			rows, err := tx.QueryContext(ctx, "SELECT key,ct,data FROM dstest_objects WHERE bucket=? AND substr(CAST(key AS BLOB),1,?)=CAST(? AS BLOB) ORDER BY key LIMIT ?", bucket, len(prefix), prefix, limit+1)
 			if err != nil {
 				return nil, err
 			}
@@ -95,6 +96,8 @@ func (e *dsEnv) fake() *DataSyncObjects {
 			switch {
 			case !e.hasBucket(ctx, tx, bucket):
 				return ErrDataSyncBucketMissing
+			case len(key) > 1024:
+				return ErrDataSyncKeyInvalid
 			case strings.HasSuffix(key, "/full"):
 				return ErrDataSyncStorageFull
 			case strings.HasSuffix(key, "/broken"):
@@ -506,6 +509,27 @@ func TestDataSyncOverwriteNeverFailsPointInTimeVerificationAndLeavesDestination(
 	ok := e.runDue(e.start(task, map[string]any{"OverrideOptions": map[string]any{"VerifyMode": "ONLY_FILES_TRANSFERRED"}}))
 	if ok["Status"] != "SUCCESS" || dsNum(t, ok["FilesSkipped"]) != 1 || dsNum(t, ok["FilesVerified"]) != 1 || e.objects("dst")["copy/b"] != "text/plain|STANDARD|fresh" {
 		t.Fatalf("transferred-only %v %v", ok, e.objects("dst"))
+	}
+}
+
+func TestDataSyncRefusesDestinationKeysTheS3APICannotHold(t *testing.T) {
+	e := newDS(t)
+	e.object("src", "data/a", "text/plain", "alpha")
+	e.object("src", "data/"+strings.Repeat("b", 30), "text/plain", "bravo")
+	e.object("dst", "keep", "text/plain", "previous")
+	// A destination prefix of 1000 bytes: the first key fits in 1024 bytes and
+	// is written, the second needs 1030 and fails the execution.
+	destination := e.location("dst", "copy/"+strings.Repeat("d", 994), dsDstRole)
+	task := e.ok("CreateTask", map[string]any{"SourceLocationArn": e.location("src", "/data", dsSrcRole), "DestinationLocationArn": destination})["TaskArn"].(string)
+	before := e.objects("dst")
+	got := e.runDue(e.start(task, nil))
+	result := got["Result"].(map[string]any)
+	if got["Status"] != "ERROR" || result["ErrorCode"] != "SimulatorInvalidKey" || result["PrepareStatus"] != "SUCCESS" || result["TransferStatus"] != "ERROR" ||
+		result["VerifyStatus"] != "PENDING" || dsNum(t, got["BytesWritten"]) != 0 || !strings.Contains(fmt.Sprint(result["ErrorDetail"]), "key of 1030 bytes in bucket dst") {
+		t.Fatalf("%v", got)
+	}
+	if after := e.objects("dst"); mustJSON(t, after) != mustJSON(t, before) {
+		t.Fatalf("destination changed: %v -> %v", before, after)
 	}
 }
 

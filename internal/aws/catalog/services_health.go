@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Health and life-science data stores and workspaces served as stored
@@ -273,46 +274,47 @@ func omicsStoreFilter(withStatus bool) func(map[string]any) error {
 var keyspaces = &Service{
 	Model: "keyspaces", Title: "Amazon Keyspaces (for Apache Cassandra)", IAMPrefix: "cassandra", Issues: []int{126},
 	Resources: []*Resource{
-		{Kind: "keyspace", Shape: "GetKeyspaceResponse", Summary: "KeyspaceSummary", ID: "name", Unique: true, Limit: 50, Cascade: true,
+		{Kind: "keyspace", Shape: "GetKeyspaceResponse", Summary: "KeyspaceSummary", ID: "name", Unique: true, Limit: keyspacesRegionLimit, Cascade: true,
 			ARN:       "arn:{partition}:cassandra:{region}:{account}:/keyspace/{name}/",
-			ARNMember: "resourceArn", NameMember: "keyspaceName", Generate: map[string]any{"replicationStrategy": "SINGLE_REGION"}},
-		{Kind: "table", Shape: "GetTableResponse", Summary: "TableSummary", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: 50,
+			ARNMember: "resourceArn", NameMember: "keyspaceName", TagOnCreate: "TagResource", Generate: map[string]any{"replicationStrategy": "SINGLE_REGION"}},
+		{Kind: "table", Shape: "GetTableResponse", Summary: "TableSummary", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: keyspacesRegionLimit,
 			ARN:       "arn:{partition}:cassandra:{region}:{account}:/keyspace/{parentName}/table/{name}",
-			ARNMember: "resourceArn", NameMember: "tableName",
+			ARNMember: "resourceArn", NameMember: "tableName", TagOnCreate: "TagResource", CheckCreate: keyspacesNewTable,
 			Generate: map[string]any{"keyspaceName": "$parentName", "status": "ACTIVE", "creationTimestamp": "$now",
 				"capacitySpecification":   map[string]any{"throughputMode": "PAY_PER_REQUEST"},
 				"encryptionSpecification": map[string]any{"type": "AWS_OWNED_KMS_KEY"},
 				"pointInTimeRecovery":     map[string]any{"status": "DISABLED"}}},
-		{Kind: "type", Shape: "GetTypeResponse", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: 50,
+		// A type has no ARN in AWS: this one is only the key of the stored row.
+		{Kind: "type", Shape: "GetTypeResponse", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: keyspacesRegionLimit,
 			ARN:        "arn:{partition}:cassandra:{region}:{account}:/keyspace/{parentName}/type/{name}",
-			NameMember: "typeName",
+			NameMember: "typeName", CheckCreate: keyspacesNewType,
 			Generate: map[string]any{"keyspaceName": "$parentName", "keyspaceArn": "$parentArn", "status": "ACTIVE", "lastModifiedTimestamp": "$now",
 				"directReferringTables": []any{}, "directParentTypes": []any{}}},
 	},
 	Ops: []Op{
 		{Name: "CreateKeyspace", Kind: Create, Resource: "keyspace", Action: "Create", From: "replicationSpecification", Check: keyspacesCreateKeyspace},
-		{Name: "GetKeyspace", Kind: Read, Resource: "keyspace", Action: "Select", Lookup: "keyspaceName"},
-		{Name: "ListKeyspaces", Kind: List, Resource: "keyspace", Action: "Select"},
-		{Name: "DeleteKeyspace", Kind: Delete, Resource: "keyspace", Action: "Drop", Lookup: "keyspaceName"},
+		{Name: "GetKeyspace", Kind: Read, Resource: "keyspace", Action: "Select", Lookup: "keyspaceName", By: "name", AuthorizeResource: keyspacesSystemTable("keyspaces")},
+		{Name: "ListKeyspaces", Kind: List, Resource: "keyspace", Action: "Select", AuthorizeResource: keyspacesSystemTable("keyspaces")},
+		{Name: "DeleteKeyspace", Kind: Delete, Resource: "keyspace", Action: "Drop", Lookup: "keyspaceName", By: "name"},
 		{Name: "CreateTable", Kind: Create, Resource: "table", Action: "Create", Parent: "keyspaceName", Check: keyspacesCreateTable},
-		{Name: "GetTable", Kind: Read, Resource: "table", Action: "Select", Parent: "keyspaceName", Lookup: "tableName"},
-		{Name: "ListTables", Kind: List, Resource: "table", Action: "Select", Parent: "keyspaceName"},
-		{Name: "UpdateTable", Kind: Update, Resource: "table", Action: "Alter", Parent: "keyspaceName", Lookup: "tableName", Check: keyspacesUpdateTable,
-			Fields: []string{"capacitySpecification", "encryptionSpecification", "pointInTimeRecovery", "ttl", "defaultTimeToLive", "clientSideTimestamps"}},
-		{Name: "DeleteTable", Kind: Delete, Resource: "table", Action: "Drop", Parent: "keyspaceName", Lookup: "tableName"},
-		{Name: "CreateType", Kind: Create, Resource: "type", Action: "Create", Parent: "keyspaceName", Check: keyspacesCreateType},
-		{Name: "GetType", Kind: Read, Resource: "type", Action: "Select", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName},
-		{Name: "ListTypes", Kind: List, Resource: "type", Action: "Select", Parent: "keyspaceName", ListValue: "typeName"},
-		{Name: "DeleteType", Kind: Delete, Resource: "type", Action: "Drop", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Action: "Select", Lookup: "resourceArn"},
+		{Name: "GetTable", Kind: Read, Resource: "table", Action: "Select", Parent: "keyspaceName", Lookup: "tableName", Handle: keyspacesGetTable},
+		{Name: "ListTables", Kind: List, Resource: "table", Action: "Select", Parent: "keyspaceName", AuthorizeResource: keyspacesSystemTable("tables")},
+		{Name: "UpdateTable", Kind: Update, Resource: "table", Action: "Alter", Parent: "keyspaceName", Lookup: "tableName", Check: keyspacesUpdateTable, Handle: keyspacesAlterTable},
+		{Name: "DeleteTable", Kind: Delete, Resource: "table", Action: "Drop", Parent: "keyspaceName", Lookup: "tableName", By: "name"},
+		{Name: "CreateType", Kind: Create, Resource: "type", Action: "Create", Parent: "keyspaceName", AuthorizeResource: keyspacesOwningKeyspace, Check: keyspacesCreateType},
+		{Name: "GetType", Kind: Read, Resource: "type", Action: "Select", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName, Handle: keyspacesGetType},
+		{Name: "ListTypes", Kind: List, Resource: "type", Action: "Select", Parent: "keyspaceName", ListValue: "typeName", AuthorizeResource: keyspacesSystemTable("types")},
+		{Name: "DeleteType", Kind: Delete, Resource: "type", Action: "Drop", Parent: "keyspaceName", Lookup: "typeName", By: "name", AuthorizeResource: keyspacesOwningKeyspace, Check: keyspacesTypeName, CheckInUse: keyspacesTypeInUse},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: keyspacesTagInput, Handle: keyspacesTag},
+		{Name: "UntagResource", Kind: Native, Check: keyspacesTagTarget, Handle: keyspacesUntag},
+		{Name: "ListTagsForResource", Kind: Native, Action: "Select", Check: keyspacesTagTarget, Handle: keyspacesListTags},
 	},
 	Bounds: []string{
-		"Keyspaces, tables and user-defined types are stored configuration records: no Cassandra data plane, CQL endpoint, row, partition or capacity exists, tables are ACTIVE at once, and RestoreTable, GetTableAutoScalingSettings, UpdateKeyspace and UntagResource return UnknownOperationException with HTTP 501. The AWS-owned system keyspaces are not listed, and creating a keyspace with one of their names (system, system_schema, system_schema_mcs, system_multiregion_info) fails with ConflictException.",
-		"Only single-Region keyspaces exist: replicationSpecification must be SINGLE_REGION (the default) without a regionList, so UpdateKeyspace, which can only add a Region, is not implemented, replicaSpecifications are refused and no replication status is reported. CreateTable and UpdateTable refuse cdcSpecification and replicaSpecifications; autoScalingSpecification and addColumns are refused because their effects cannot be stored, so a table schema cannot change after creation. UntagResource is not implemented because it takes key and value pairs and the catalog removes tags by key.",
-		"Table schemas must name at least one partition key, define every column once (names compare case-insensitively), list partition, clustering and static columns among the columns without reusing a column as both a key and a static column, and use CQL types: the scalar types of the Keyspaces data type list, or list, set, map, tuple and frozen collections of them with user-defined types only inside frozen; user-defined type names are not resolved. Capacity defaults to PAY_PER_REQUEST and PROVISIONED needs readCapacityUnits and writeCapacityUnits, a customer managed key needs kmsKeyIdentifier (stored without contacting KMS), and encryption defaults to AWS_OWNED_KMS_KEY and point-in-time recovery to DISABLED; no earliest restorable time, streams or table size are reported.",
-		"User-defined type names are 1 to 48 letters, digits and underscores starting with a letter and are stored in lowercase as documented (double-quoted names are refused); fields need distinct names and CQL types, references between types are not resolved, so directReferringTables and directParentTypes stay empty and maxNestingDepth is not reported. Keyspace and table names are stored as given, are unique per Region and keyspace, and a keyspace deletes its tables and types with it. Resource counts (50 keyspaces per Region, 50 tables and 50 types per keyspace) are local limits.",
-		"Operations are authorized as the Keyspaces IAM actions cassandra:Create, Select, Alter, Drop and TagResource on the keyspace, table or type ARN (arn:aws:cassandra:region:account:/keyspace/name/table/name), without the additional Select on the system keyspace that AWS requires for the read operations. ListTagsForResource refuses nextToken and maxResults and returns all tags.",
+		"Keyspaces, tables and user-defined types (UDTs) are stored configuration records served by the control-plane operations of the pinned model. No Cassandra data plane exists: the simulator has no CQL endpoint, no native-protocol listener on port 9142, and no row, partition, capacity or stream, so no CQL statement can be read or written and the bounded CQL read/write chain of the issue is not implemented. The pinned model has no operation that carries a CQL statement. The four AWS-owned system keyspaces are not listed or queryable, and creating a keyspace with one of their names (system, system_schema, system_schema_mcs, system_multiregion_info) fails with ConflictException. Creation, update and deletion complete at once: a table is ACTIVE when CreateTable returns and no CREATING, UPDATING or DELETING status is ever reported. RestoreTable (no backups exist), GetTableAutoScalingSettings and UpdateKeyspace return UnknownOperationException with HTTP 501.",
+		"Only single-Region keyspaces exist: replicationSpecification must be SINGLE_REGION (the default) without a regionList, so UpdateKeyspace, which only adds a Region, is not implemented and no replication status is reported. CreateTable and UpdateTable refuse replicaSpecifications, cdcSpecification and autoScalingSpecification with ValidationException. UpdateTable changes exactly one of capacitySpecification, encryptionSpecification, pointInTimeRecovery, ttl, defaultTimeToLive and clientSideTimestamps, or adds columns; a request with two of them fails with ValidationException, as the model documents one setting per operation, and a request with none is accepted and changes nothing. addColumns appends columns in request order; a name that the table already has (compared without case) fails with ValidationException. Columns cannot be removed, renamed or made static afterwards, as in the official API. Capacity defaults to PAY_PER_REQUEST and PROVISIONED needs readCapacityUnits and writeCapacityUnits; lastUpdateToPayPerRequestTimestamp is set when a PROVISIONED table changes to PAY_PER_REQUEST. A customer managed key needs kmsKeyIdentifier, stored without contacting KMS. The documented limits on how often capacity may decrease and encryption may change per day, the 40,000 unit throughput quotas, and the 350 KB table and 25 KB UDT schema size quotas are not enforced; no earliestRestorableTimestamp, stream ARN or table size is reported.",
+		"Table schemas must name at least one partition key, define every column once (names compare without case), list partition, clustering and static columns among the columns without reusing a column as both a key and a static column, and use the data types of the Keyspaces data type list: the scalar types, or list, set, map, tuple and frozen collections of them. A UDT is named by its unquoted name directly inside frozen<>, or as the whole type of a table column (the form of the developer guide's ALTER TABLE example); a UDT directly inside an unfrozen collection, and an unfrozen UDT in a UDT field, are refused with ValidationException although Cassandra's rules for them are not restated in the Keyspaces documentation. Every named UDT must already exist in the same keyspace (ValidationException otherwise; the exception AWS uses is not documented). Words are separated by <, >, commas and white space, tabs and line breaks included; a word is a collection keyword only where < follows it, after any white space, so a UDT called list, set, map, tuple or frozen is resolved like any other. Column names must be non-empty, and column and UDT field names may not contain control characters (ValidationException); field names keep the model's length of 1 to 128 characters, and no other identifier rule or length is applied to either. More than 8 nested frozen keywords in one type fail with ServiceQuotaExceededException (the documented quota of 8 nested frozen collections; how AWS counts levels is not documented). Whether a data type is allowed in a key is not checked.",
+		"UDT names are 1 to 48 letters, digits and underscores starting with a letter and are stored in lowercase as documented; double-quoted names are refused. Fields need distinct names. GetTable reports a member the table was created without as the get-table example of the developer guide does: comment with an empty message, defaultTimeToLive 0, no staticColumns and, for a table that was always PAY_PER_REQUEST, its creation time as lastUpdateToPayPerRequestTimestamp; these defaults are not stored. Earlier versions did not record a change from PROVISIONED to PAY_PER_REQUEST, so a table they changed that way also reports its creation time there. GetType computes directReferringTables and directParentTypes from the tables and UDTs of the keyspace on every read; maxNestingDepth is not reported because the documentation does not define how it is counted. DeleteType is refused with ConflictException while a table or another UDT uses the type (the API reference says only that such a type cannot be deleted; the exception is the simulator's choice). A UDT cannot be altered, as in the official API. Documented quotas are enforced with ServiceQuotaExceededException, counted in the write transaction: 256 keyspaces, 256 tables and 256 UDTs per Region across all keyspaces, 50 UDTs per table, 100 tables per UDT, 10 direct child and 10 direct parent UDTs per UDT, and 8 levels of nested UDTs (counted as the number of UDTs on the longest chain, the simulator's reading). Keyspace and table names are stored as given and are unique per Region and keyspace by exact spelling; a keyspace deletes its tables and UDTs with it. Rows stored by earlier versions stay readable: a table or UDT that names a UDT which was never created is served as stored, and the missing UDT is reported with ValidationException when columns are next added to that table. Earlier versions could store a UDT that names itself or UDTs that name each other: a UDT that names only itself can be deleted, UDTs that name each other refuse DeleteType with ConflictException until DeleteKeyspace removes them, and a new UDT that names one of them fails with ServiceQuotaExceededException because a cycle counts as deeper than 8 levels. A stored UDT may also name a UDT that did not exist yet: creating that UDT counts the stored one as a direct parent and fails with ServiceQuotaExceededException when it would close a cycle, make a chain deeper than 8 levels or give the new UDT more than 10 direct parents.",
+		"Authorization follows the service authorization reference and the API reference: Create on the keyspace ARN for CreateKeyspace and CreateType, Create on the table ARN for CreateTable, plus TagResource on the new resource when the request carries tags; Drop on the keyspace for DeleteKeyspace and DeleteType and on the table for DeleteTable; Alter on the table for UpdateTable; Alter and TagResource for TagResource, and Alter and UntagResource for UntagResource, on the tagged resource. A UDT has no ARN and is authorized on its keyspace. Reads need Select on the system keyspace, which AWS documents as the policy resource /keyspace/system*: the simulator evaluates Select on arn:aws:cassandra:region:account:/keyspace/system_schema_mcs/table/keyspaces for GetKeyspace and ListKeyspaces, .../table/tables for GetTable and ListTables, .../table/types for GetType and ListTypes and .../table/tags for ListTagsForResource (the exact resource AWS evaluates is not documented); GetTable and ListTagsForResource also need Select on the table or keyspace they name. The multi-Region actions are never evaluated. AccessDeniedException and every other modeled client error is HTTP 400, as the API reference documents. Only keyspace and table ARNs can be tagged; any other ARN fails with ValidationException. Tag keys and values take letters, white space, numbers and + - = . _ : /, a key cannot start with aws:, and a resource holds at most 50 tags (ValidationException beyond that; AWS does not document the exception). UntagResource removes the given key and value pairs and fails with ValidationException, removing nothing, when a pair is not a tag of the resource (AWS does not document this case). ListTagsForResource returns tags in key order, all of them without maxResults, with a nextToken bound to the resource and Region.",
 	},
 }
 
@@ -332,8 +334,40 @@ var (
 	keyspacesCollections = []string{"list", "set", "map", "tuple", "frozen"}
 )
 
+// keyspacesFrozenDepth is the deepest nesting of frozen keywords in a CQL type.
+func keyspacesFrozenDepth(text string) int {
+	text = strings.ToLower(text)
+	deepest, depth := 0, 0
+	var open []bool
+	word := 0
+	for i, c := range text {
+		switch c {
+		case '<':
+			frozen := strings.TrimSpace(text[word:i]) == "frozen"
+			open = append(open, frozen)
+			if frozen {
+				depth++
+				deepest = max(deepest, depth)
+			}
+			word = i + 1
+		case '>':
+			if len(open) > 0 {
+				if open[len(open)-1] {
+					depth--
+				}
+				open = open[:len(open)-1]
+			}
+			word = i + 1
+		case ',':
+			word = i + 1
+		}
+	}
+	return deepest
+}
+
 // keyspacesCQLType checks a CQL type: a scalar type, or a collection of
-// them where user-defined types are allowed only inside frozen.
+// them. A user-defined type name is accepted where frozen is set: directly
+// inside frozen, and as the whole type of a table column.
 func keyspacesCQLType(text string, frozen bool) bool {
 	text = strings.ToLower(strings.TrimSpace(text))
 	head, rest, generic := strings.Cut(text, "<")
@@ -381,6 +415,20 @@ func keyspacesCreateKeyspace(input map[string]any) error {
 			return Failure("ValidationException", "Only single-Region keyspaces are supported: use SINGLE_REGION without regionList.")
 		}
 	}
+	return keyspacesTags(input["tags"])
+}
+
+// keyspacesColumnType checks the name and the CQL type of a table column.
+func keyspacesColumnType(name, text string) error {
+	if name == "" || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return Failure("ValidationException", "A column name must be non-empty and free of control characters.")
+	}
+	if !keyspacesCQLType(text, true) {
+		return Failure("ValidationException", "The type of column "+name+" is not a supported CQL data type.")
+	}
+	if keyspacesFrozenDepth(text) > keyspacesFrozenNesting {
+		return Failure("ServiceQuotaExceededException", "The type of column "+name+" nests more than 8 frozen collections.")
+	}
 	return nil
 }
 
@@ -395,8 +443,8 @@ func keyspacesSchema(schema map[string]any) error {
 			return Failure("ValidationException", "The column "+name+" is defined twice.")
 		}
 		columns[name] = true
-		if !keyspacesCQLType(column["type"].(string), false) {
-			return Failure("ValidationException", "The type of column "+name+" is not a supported CQL data type.")
+		if err := keyspacesColumnType(name, column["type"].(string)); err != nil {
+			return err
 		}
 	}
 	keys := map[string]bool{}
@@ -428,9 +476,9 @@ func keyspacesSchema(schema map[string]any) error {
 // table operations accept, and refuses the settings that need a second Region
 // or a change stream.
 func keyspacesTableOptions(input map[string]any) error {
-	for _, member := range []string{"replicaSpecifications", "cdcSpecification"} {
+	for _, member := range []string{"replicaSpecifications", "cdcSpecification", "autoScalingSpecification"} {
 		if _, ok := input[member]; ok {
-			return Failure("ValidationException", member+" is not supported: the simulator has one Region and no change streams.")
+			return Failure("ValidationException", member+" is not supported: the simulator has one Region, no change streams and no auto scaling.")
 		}
 	}
 	if spec, ok := input["capacitySpecification"].(map[string]any); ok {
@@ -459,15 +507,40 @@ func keyspacesCreateTable(input map[string]any) error {
 	if err := keyspacesTableOptions(input); err != nil {
 		return err
 	}
+	if err := keyspacesTags(input["tags"]); err != nil {
+		return err
+	}
 	schema, _ := input["schemaDefinition"].(map[string]any)
 	return keyspacesSchema(schema)
 }
 
 func keyspacesUpdateTable(input map[string]any) error {
-	if _, ok := input["addColumns"]; ok {
-		return Failure("ValidationException", "addColumns is not supported: a table schema cannot change after creation.")
+	if err := keyspacesTableOptions(input); err != nil {
+		return err
 	}
-	return keyspacesTableOptions(input)
+	settings := 0
+	for _, member := range []string{"addColumns", "capacitySpecification", "encryptionSpecification", "pointInTimeRecovery", "ttl", "defaultTimeToLive", "clientSideTimestamps"} {
+		if _, ok := input[member]; ok {
+			settings++
+		}
+	}
+	if settings > 1 {
+		return Failure("ValidationException", "Only one table setting can be updated per UpdateTable operation.")
+	}
+	seen := map[string]bool{}
+	added, _ := input["addColumns"].([]any)
+	for _, item := range added {
+		column := item.(map[string]any)
+		name := strings.ToLower(column["name"].(string))
+		if seen[name] {
+			return Failure("ValidationException", "The column "+name+" is added twice.")
+		}
+		seen[name] = true
+		if err := keyspacesColumnType(name, column["type"].(string)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // keyspacesTypeName lowercases a type name, as Keyspaces does for unquoted names.
@@ -493,8 +566,14 @@ func keyspacesCreateType(input map[string]any) error {
 			return Failure("ValidationException", "The field "+name+" is defined twice.")
 		}
 		seen[name] = true
+		if strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			return Failure("ValidationException", "A field name must be free of control characters.")
+		}
 		if !keyspacesCQLType(field["type"].(string), false) {
-			return Failure("ValidationException", "The type of field "+name+" is not a supported CQL data type.")
+			return Failure("ValidationException", "The type of field "+name+" is not a supported CQL data type; a nested user-defined type must be frozen.")
+		}
+		if keyspacesFrozenDepth(field["type"].(string)) > keyspacesFrozenNesting {
+			return Failure("ServiceQuotaExceededException", "The type of field "+name+" nests more than 8 frozen collections.")
 		}
 	}
 	return nil
@@ -504,7 +583,8 @@ func keyspacesCreateType(input map[string]any) error {
 var grafana = &Service{
 	Model: "grafana", Title: "Amazon Managed Grafana", IAMPrefix: "grafana", Issues: []int{201},
 	Resources: []*Resource{
-		{Kind: "workspace", Shape: "WorkspaceDescription", Summary: "WorkspaceSummary", ID: "hex:10:g-", IDMember: "id", Limit: 10,
+		{Kind: "workspace", Shape: "WorkspaceDescription", Summary: "WorkspaceSummary", ID: "hex:10:g-", IDMember: "id", Limit: 5,
+			TagOnCreate: "TagResource", Beside: []string{"configuration"},
 			ARN: "arn:{partition}:grafana:{region}:{account}:/workspaces/{id}", ARNMember: "",
 			Aliases: map[string]string{"workspaceName": "name", "workspaceDescription": "description", "workspaceDataSources": "dataSources",
 				"workspaceNotificationDestinations": "notificationDestinations", "workspaceOrganizationalUnits": "organizationalUnits",
@@ -512,7 +592,7 @@ var grafana = &Service{
 			Generate: map[string]any{"status": "ACTIVE", "created": "$now", "modified": "$now", "grafanaVersion": grafanaDefaultVersion, "dataSources": []any{}}},
 	},
 	Ops: []Op{
-		{Name: "CreateWorkspace", Kind: Create, Resource: "workspace", Check: grafanaCreate},
+		{Name: "CreateWorkspace", Kind: Create, Resource: "workspace", Check: grafanaCreate, AuthorizeResource: grafanaAnyWorkspace},
 		{Name: "DescribeWorkspace", Kind: Read, Resource: "workspace", Lookup: "workspaceId"},
 		{Name: "ListWorkspaces", Kind: List, Resource: "workspace"},
 		{Name: "UpdateWorkspace", Kind: Update, Resource: "workspace", Lookup: "workspaceId", Touch: []string{"modified"}, Check: grafanaUpdate, Merged: grafanaMerged,
@@ -520,21 +600,34 @@ var grafana = &Service{
 				"removeVpcConfiguration", "stackSetName", "vpcConfiguration", "workspaceDataSources", "workspaceDescription", "workspaceName",
 				"workspaceNotificationDestinations", "workspaceOrganizationalUnits", "workspaceRoleArn"}},
 		{Name: "DeleteWorkspace", Kind: Delete, Resource: "workspace", Lookup: "workspaceId", Set: map[string]any{"status": "DELETING"}},
+		{Name: "DescribeWorkspaceConfiguration", Kind: Native, Handle: grafanaDescribeConfiguration},
+		{Name: "UpdateWorkspaceConfiguration", Kind: Native, Handle: grafanaUpdateConfiguration},
+		{Name: "ListVersions", Kind: Native, Handle: grafanaListVersions},
+		{Name: "ListPermissions", Kind: Native, Handle: grafanaListPermissions},
+		{Name: "UpdatePermissions", Kind: Native, Handle: grafanaUpdatePermissions},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Workspaces are stored configuration records that are ACTIVE at once: no Grafana server, workspace URL, dashboard, data source connection, notification channel or license exists, endpoint is never returned, and the Grafana API, console and every other official operation return UnknownOperationException with HTTP 501. No VPC endpoint, network interface or IAM role is created or checked.",
-		"Workspace authentication, configuration and permissions are not implemented: DescribeWorkspaceAuthentication, UpdateWorkspaceAuthentication, DescribeWorkspaceConfiguration, UpdateWorkspaceConfiguration, ListPermissions, UpdatePermissions, ListVersions and the license operations return HTTP 501, and the configuration member of CreateWorkspace is refused. API keys, service accounts and their tokens are secrets that Amazon Managed Grafana generates, so CreateWorkspaceApiKey, DeleteWorkspaceApiKey and the service account and token operations return HTTP 501 and no key or token is ever stored or returned.",
-		"CreateWorkspace stores authenticationProviders as the authentication summary, with samlConfigurationStatus NOT_CONFIGURED when SAML is listed because SAML cannot be configured. Only CUSTOMER_MANAGED permissions are accepted, as the documentation prescribes for the API, and they need a workspaceRoleArn (an IAM role ARN stored without checking that the role exists); ORGANIZATION account access needs workspaceOrganizationalUnits. grafanaVersion is stored as given when it looks like 10.4 and defaults to 10.4, the example the documentation gives for the latest version; it is never upgraded and no version list is served.",
-		"networkAccessControl prefix list IDs must look like pl-1a2b3c4d and VPC configurations need 2 to 6 distinct subnet IDs and 1 to 5 distinct security group IDs, none of which are resolved. UpdateWorkspace keeps omitted settings, removeVpcConfiguration and removeNetworkAccessConfiguration clear a stored setting and are refused together with a replacement, and the merged workspace must still satisfy the rules above. Workspace names need not be unique, ARNs are arn:aws:grafana:region:account:/workspaces/id, and 10 workspaces per Region is a local limit. Deleting a workspace removes the record and returns it with status DELETING.",
+		"Workspaces are stored configuration records that are ACTIVE at once: no Grafana server, workspace URL, dashboard, panel, query, data source connection, notification channel or license exists, endpoint is never returned, and nothing is visualized. The Grafana HTTP API of a workspace is not an operation of the Amazon Managed Grafana model and is not served. No VPC endpoint, network interface or IAM role is created or checked.",
+		"Not implemented, HTTP 501 UnknownOperationException: DescribeWorkspaceAuthentication, UpdateWorkspaceAuthentication, AssociateLicense, DisassociateLicense, CreateWorkspaceApiKey, DeleteWorkspaceApiKey, CreateWorkspaceServiceAccount, DeleteWorkspaceServiceAccount, ListWorkspaceServiceAccounts, CreateWorkspaceServiceAccountToken, DeleteWorkspaceServiceAccountToken and ListWorkspaceServiceAccountTokens. API keys and service account tokens are secrets that only a Grafana server accepts, so none is generated, stored or returned.",
+		"CreateWorkspace stores authenticationProviders as the authentication summary, with samlConfigurationStatus NOT_CONFIGURED when SAML is listed because SAML cannot be configured. Only CUSTOMER_MANAGED permissions are accepted, as the documentation prescribes for the API, and they need a workspaceRoleArn (an IAM role ARN stored without checking that the role exists); ORGANIZATION account access needs workspaceOrganizationalUnits. A workspace is found by its ID only. 5 workspaces per Region is the documented default quota (ServiceQuotaExceededException, HTTP 402); workspaces stored by an earlier release beyond it stay usable.",
+		"IAM follows the service authorization reference: CreateWorkspace is evaluated on *, with iam:PassRole on workspaceRoleArn and, when the request carries tags, grafana:TagResource on the new workspace; UpdateWorkspace evaluates iam:PassRole on a workspaceRoleArn it supplies; ListVersions with a workspace evaluates grafana:DescribeWorkspace and grafana:ListVersions on that workspace, and grafana:ListVersions on * without one; every other operation evaluates its own action on the workspace ARN before the workspace is looked up. The iam:PassedToService condition and tag condition keys are not evaluated.",
+		"Grafana versions: ListVersions serves 9.4, 10.4 and 12.4, the version strings the official pages state. Version 8.4 is refused because AWS no longer supports Grafana version 8 (documentation removed 2026-10-01), and version 13, which AWS supports, is refused because no page that was read states its version string. CreateWorkspace accepts a listed version and defaults to 12.4, the latest listed. UpdateWorkspaceConfiguration upgrades to any later listed version at once, never downgrades (ValidationException), and accepts the stored version unchanged; ListVersions with workspace-id lists the later versions. The status never passes through UPGRADING or VERSION_UPDATING. A version stored by an earlier release is returned as stored and compared numerically.",
+		"DescribeWorkspaceConfiguration returns the configuration string exactly as it was last sent, or {} (a simulator choice) when none was. The string must be one JSON object without duplicate keys that holds only the documented options plugins.pluginAdminEnabled and unifiedAlerting.enabled with boolean values; anything else is refused with ValidationException, a simulator choice because AWS's handling of other keys was not verified. The options are stored and have no effect, since no Grafana server exists; the documented removal of the alerting toggle in version 12 is not enforced.",
+		"UpdatePermissions keeps one role per IAM Identity Center user or group ID in a workspace; IDs must match the documented pattern and are not resolved against IAM Identity Center, and the workspace's authentication providers are not consulted. Instructions run in order in one transaction and each applies to all of its users or to none. AWS does not document the error codes of the errors list, so these are simulator choices: 409 for ADD when the user or group has another role (revoke it first; adding the role already held is a no-op), 404 for REVOKE of a role that is not held (a user named twice in one instruction is revoked once), and 400 when the workspace would exceed 10000 entries, the number of the documented quota of provisioned users per workspace. ListPermissions filters by userId, groupId and userType, refuses userId together with groupId, and returns 100 entries per page (the model's maximum, a simulator choice) with a nextToken when maxResults is omitted. Deleting a workspace deletes its permissions.",
+		"networkAccessControl prefix list IDs must look like pl-1a2b3c4d and at most 5 prefix lists and 5 VPC endpoints are accepted (documented quotas); VPC configurations need 2 to 6 distinct subnet IDs and 1 to 5 distinct security group IDs, none of which are resolved. A description holds letters, numbers, punctuation and spaces, as the model documents for CreateWorkspace; UpdateWorkspace applies the same rule, a simulator choice because the model documents no pattern for its description. UpdateWorkspace keeps omitted settings, removeVpcConfiguration and removeNetworkAccessConfiguration clear a stored setting and are refused together with a replacement, and the merged workspace must still satisfy the rules above. Workspace names need not be unique and ARNs are arn:aws:grafana:region:account:/workspaces/id. Deleting a workspace removes the record and returns it with status DELETING.",
 	},
 }
 
-// grafanaDefaultVersion is the example the documentation gives for the
-// latest Grafana version, used when CreateWorkspace names none.
-const grafanaDefaultVersion = "10.4"
+// grafanaDefaultVersion is the latest version the simulator serves, used
+// when CreateWorkspace names none.
+const grafanaDefaultVersion = "12.4"
+
+// grafanaAnyWorkspace authorizes CreateWorkspace on "*": the service
+// authorization reference lists no resource type for it.
+func grafanaAnyWorkspace(*request, string) string { return "*" }
 
 var (
 	grafanaVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?$`)
@@ -559,6 +652,9 @@ func grafanaDistinct(config map[string]any, member string) error {
 func grafanaSettings(input map[string]any) error {
 	if access, ok := input["networkAccessControl"].(map[string]any); ok {
 		ids, _ := access["prefixListIds"].([]any)
+		if endpoints, _ := access["vpceIds"].([]any); len(ids) > 5 || len(endpoints) > 5 {
+			return Failure("ValidationException", "Network access control holds at most 5 prefix lists and 5 VPC endpoints per workspace.")
+		}
 		for _, id := range ids {
 			if text, _ := id.(string); !grafanaPrefix.MatchString(text) {
 				return Failure("ValidationException", "Prefix list IDs look like pl-1a2b3c4d.")
@@ -571,6 +667,9 @@ func grafanaSettings(input map[string]any) error {
 				return err
 			}
 		}
+	}
+	if text, ok := input["workspaceDescription"].(string); ok && !grafanaDescription.MatchString(text) {
+		return Failure("ValidationException", "workspaceDescription holds letters, numbers, punctuation and spaces only.")
 	}
 	if arn, ok := input["workspaceRoleArn"].(string); ok && !iamRoleARN.MatchString(arn) {
 		return Failure("ValidationException", "workspaceRoleArn must be an IAM role ARN.")
@@ -585,8 +684,13 @@ func grafanaCreate(input map[string]any) error {
 	if err := grafanaSettings(input); err != nil {
 		return err
 	}
-	if version, ok := input["grafanaVersion"].(string); ok && !grafanaVersion.MatchString(version) {
-		return Failure("ValidationException", "grafanaVersion looks like 10.4.")
+	if version, ok := input["grafanaVersion"].(string); ok && !containsString(grafanaVersions, version) {
+		return Failure("ValidationException", "grafanaVersion must be one of "+strings.Join(grafanaVersions, ", ")+".")
+	}
+	if text, ok := input["configuration"].(string); ok {
+		if err := grafanaConfiguration(text); err != nil {
+			return err
+		}
 	}
 	if _, ok := input["workspaceRoleArn"]; !ok {
 		return Failure("ValidationException", "CUSTOMER_MANAGED permissions require workspaceRoleArn.")

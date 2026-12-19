@@ -420,7 +420,7 @@ func (q *request) cloudSearchDecorate(status map[string]any, name string) error 
 	if err != nil {
 		return err
 	}
-	endpoint, err := cloudSearchEndpoint(q.ctx)
+	endpoint, err := cloudSearchEndpoint(q.ctx, q.tls)
 	if err != nil {
 		return err
 	}
@@ -431,12 +431,15 @@ func (q *request) cloudSearchDecorate(status map[string]any, name string) error 
 }
 
 // cloudSearchEndpoint is the address of the accepted numeric loopback socket.
-// The client Host header never selects it, and the simulator listens on plain
-// HTTP only.
-func cloudSearchEndpoint(ctx context.Context) (string, error) {
+// The accepted connection determines the scheme, never a forwarded header.
+func cloudSearchEndpoint(ctx context.Context, secure bool) (string, error) {
 	addr, ok := ctx.Value(http.LocalAddrContextKey).(*net.TCPAddr)
 	if !ok || !addr.IP.IsLoopback() || addr.Port <= 0 || addr.Zone != "" {
 		return "", Failure("ValidationException", "A numeric loopback listener is required for local CloudSearch endpoints.")
 	}
-	return "http://" + net.JoinHostPort(addr.IP.String(), strconv.Itoa(addr.Port)), nil
+	scheme := "http"
+	if secure {
+		scheme = "https"
+	}
+	return scheme + "://" + net.JoinHostPort(addr.IP.String(), strconv.Itoa(addr.Port)), nil
 }
