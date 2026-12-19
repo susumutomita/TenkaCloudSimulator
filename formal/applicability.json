@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "8dd76c90754ab5dfb36d178fda1ff444759f4633",
+  "base_sha": "24cbd080f51b3170f3e92e0e282ecd4d0e0cfbeb",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "356a085acf00d939bc805a6ed54cff3178b2163a7c7c45f39c10be3a704f86d8",
+      "sha256": "e060371a3d66c203867b14f5d7e14c7cc71004aacda949af1b18b06833479fc4",
       "disposition": "formal-infrastructure",
       "reason": "#222: Adds tools/console/test/medialive-schedule.test.mjs to the native catalog panel test step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "09fed0a52c9d8a4c10cba4a83c105f6ee54e765f077cd1d700092c12fb6d755f",
+      "sha256": "a41b93c40d9c3d5af38c631933e2a67e410c5159b3f5ec69091850de8e1931de",
       "disposition": "documentation",
       "reason": "#222: Adds one bullet that points to the MediaLive page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f7640f1e3395b2e068fdb31646f3d667695e2ef5d146877cef4605b3008c0b6d",
+      "sha256": "e07434287aa85ebe6624bd43aa626a08aef15a3eb4200e4184303093876483c3",
       "disposition": "documentation",
       "reason": "#222: Regenerated service table with the new MediaLive Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1737d2cc73554992e649b1c7819aab7a65bd28ae15b78a0831e5a90af185decc",
+      "sha256": "2f20a641dfd1ea855865c65cb8be5389808f09446b223a2490127bb375eb5a3f",
       "disposition": "documentation",
       "reason": "#222: Adds one Japanese paragraph on MediaLive.",
       "models": []
@@ -89,14 +89,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c9baba30f5a486cc41b5a46b3a47422b48663350cbba52c8217c09d2791f5d7a",
+      "sha256": "57e2f531ae54010cb8f59bf1936b174b861a95836d626942b469ca723748ab61",
       "disposition": "formal-infrastructure",
       "reason": "#222: Registers MediaLiveSchedule; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "7f35fabae9ab3fa9520f4b0430141db153de86fab8e1d3a3bb17ac37d34ad224",
+      "sha256": "5e0a15ef989b1b594b10ebcf145ef70764202c040874ad09783c3f659788c91e",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: creates the schedule table and answers MediaLive denials with ForbiddenException.",
       "models": [
@@ -1424,7 +1424,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "102c9ac1031530e6c379858a9278189ea8f8c4e1942d5e200501bfe30fdbe5a3",
+      "sha256": "5dea61b2ca1462f4a80e08654574e326a4d78dc66ec1475e0d0e5edda194078a",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: marks the routing header required for MediaLive and adds its 409 and 422 responses.",
       "models": [
@@ -1618,7 +1618,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "84dca44efe2591cb4edc1c548b643866896bc76b389e16f74961bf83f759551a",
+      "sha256": "12c18a3dcbbc951deff3718b537a4d21ecff05f878aa2ccbefabf8e4d415396c",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: returns ValidationErrors of MediaLive faults with their wire names.",
       "models": [
@@ -1699,7 +1699,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "e15bae30b01ca9ef74806fccfeb20cca8ddd9007f52a0d850f42d59c561c4063",
+      "sha256": "241421f1fe08fa507425f62ee2f330babec8715c6124bcdf8f7f66d04d3487ca",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: regenerated selection with the input and schedule operations.",
       "models": [
@@ -2731,7 +2731,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "188b05f69110bf4372e18c6c661d339f72c583d9e761e550ca91ed66687c8bd9",
+      "sha256": "7e6adedeedf4454fd7a57ed992c018a8234342688e063193043ce400149fdb8b",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: adds the MediaLive iam:PassRole check to request execution.",
       "models": [
@@ -3657,7 +3657,7 @@
     },
     {
       "path": "internal/aws/catalog/services_media2.go",
-      "sha256": "efaf93f33855ff386b846d74faf5b2d54efe1edb8d6ce37e8a6cca06ab3a628d",
+      "sha256": "76994531e51b29cc4bc98e4a64c6b9e7d27feff96d381fce96401a5abf7940ec",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: binds inputs and schedules, the attachment hooks, TagOnCreate and the new Bounds.",
       "models": [
@@ -3701,7 +3701,7 @@
     },
     {
       "path": "internal/aws/catalog/services_media2_test.go",
-      "sha256": "75d2044de4a3c0be7edd6db8c4278a8d6a7e0d98a0f2d643b60bffe69e5de001",
+      "sha256": "4329e7785b0dc49d1d2140a962f04d42f22533a7dcb962f7b99b09e2b43413f2",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: updates two tests that pinned the refused input attachments and the unbound CreateInput.",
       "models": [
@@ -3726,7 +3726,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "f335149f71e3fa83bc0afdfc1403ab12dd315065cf3b1c1445645dd36a43fbbb",
+      "sha256": "b10c461c99aaf4cd86347753a7305f27b32bca3082f8e36c376cbb972dfc5045",
       "disposition": "modeled",
       "reason": "#222: Regenerated with the MediaLive change; bound to every model whose source_scope contains it.",
       "models": [
@@ -4007,7 +4007,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "7047b831c868a46fe5594bfd811679086792a6c9f96c79b2996fdc55c568ba45",
+      "sha256": "b79ab881629e2c4ca584660a295ad4accd3f00000ee95715498b6b5c355ca8f4",
       "disposition": "modeled",
       "reason": "#222: Regenerated with the MediaLive change; bound to every model whose source_scope contains it.",
       "models": [
@@ -5526,14 +5526,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d60504a327eaebe564a80826176c429251eeef31f6fc1c17c77c9bdc86f8783d",
+      "sha256": "39d208685608091b3106b96586fa21cf82c7f0f8cda0499e35b3e1ba25ef6b4b",
       "disposition": "formal-infrastructure",
       "reason": "#222: Adds the MediaLiveSchedule base model, invariants, mutants and scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "ca6a6934ca28892259109d616809735244deec957fcf86d521b344c83d93d56f",
+      "sha256": "fabefce26db07bedfb05196faac44b9bcaac4078cc11d8a6b8c378b1e33e926f",
       "disposition": "formal-infrastructure",
       "reason": "#222: Adds MediaLiveSchedule to the expected registry ids.",
       "models": []
@@ -5590,7 +5590,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b2070a23f1e4bf03976283c5ba1c2e9b61b9cc0e18839bc9cf6188ab4363b650",
+      "sha256": "33796db3dc120e3f65cf1966f86f50010dcf799d95abeb821949c7a74df8ddfc",
       "disposition": "modeled",
       "reason": "#222: Regenerated with the MediaLive change; bound to every model whose source_scope contains it.",
       "models": [
@@ -6380,7 +6380,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b98fff642dbdf8ace4ce6bed29e0b4ad87eee0a1747cf03d4bfab394070d87eb",
+      "sha256": "eb1d73e3703389ceb4d331fc2271e3f88f19f9bc0be73ea4698b5658f5a70991",
       "disposition": "modeled",
       "reason": "#222: Regenerated with the MediaLive change; bound to every model whose source_scope contains it.",
       "models": [
@@ -7170,7 +7170,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "203bc0d86ab22b23bea6e5437b6347f27a01bca14c3427f754a05564c5db7137",
+      "sha256": "0daeb874d8c16b067e7197433385f841d3a88ed0bc4420276033e90f5489545e",
       "disposition": "modeled",
       "reason": "#222: Shared file changed for MediaLive: shows the schedule panel on the MediaLive page.",
       "models": [

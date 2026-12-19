@@ -158,6 +158,9 @@ func checkSecurityIRCaseCreate(tx querier, r row) error {
 // failure cannot truthfully fill are left out.
 func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	shape := b.model.Shapes[code]
+	if b.spec.Model == wsiModel && shape != nil {
+		return wsiErrorMembers(code, shape, f)
+	}
 	if b.spec.Model == latticeModel && shape != nil {
 		return latticeErrorMembers(shape, f)
 	}
