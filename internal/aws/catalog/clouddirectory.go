@@ -743,13 +743,11 @@ func (q *request) cdListFacetAttributes() (map[string]any, error) {
 	attrs := cdAttributes(facet.Facet)
 	list := []any{}
 	out := map[string]any{}
-	start := len(attrs)
-	if after >= 0 && after < int64(len(attrs)) {
-		start = int(after)
-	}
-	for i := start; i < len(attrs); i++ {
+	// The position stays an int64: a slice is indexed with it directly, so
+	// no token value is narrowed.
+	for i := max(after, 0); i < int64(len(attrs)); i++ {
 		if len(list) == limit {
-			out["NextToken"] = q.cdToken(scope, int64(i))
+			out["NextToken"] = q.cdToken(scope, i)
 			break
 		}
 		list = append(list, cdOutputAttribute(attrs[i]))
