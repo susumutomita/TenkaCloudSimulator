@@ -3031,6 +3031,8 @@ class FormalGateTests(unittest.TestCase):
             'ManagedBlockchainProposals',
             'ConfigRecording',
             'FISExperimentFault',
+            'ComprehendClassification',
+            'SecurityLakeSubscribers',
             'ThinClientEnvironments',
         })
 
