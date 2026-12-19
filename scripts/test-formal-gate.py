@@ -3035,6 +3035,7 @@ class FormalGateTests(unittest.TestCase):
             'SecurityLakeSubscribers',
             'DMSFullLoadCheckpoint',
             'OpenSearchDocumentStore',
+            'PersonalizePopularity',
         })
 
         for model in registry['models']:

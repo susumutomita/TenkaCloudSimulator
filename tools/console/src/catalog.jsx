@@ -86,6 +86,7 @@ import GlueJobRuns from './glue-job-runs.jsx';
 import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
 import EntityResolution from './entity-resolution.jsx';
+import PersonalizeWorkflow from './personalize.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
 import GuardDutyFindings from './guardduty-findings.jsx';
 import OutpostsSites from './outposts-sites.jsx';
@@ -1051,6 +1052,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {imageBuilderService(service) && <ImageBuilderBuilds key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='entityresolution' && service.operations.includes('GenerateMatchId') && <EntityResolution key={region} region={region} request={request}/>}
    {service.model==='comprehend' && ['ListDocumentClassifiers','ListDocumentClassificationJobs'].every(op=>service.operations.includes(op)) && <ComprehendClassification key={region} region={region} request={request}/>}
+   {service.model==='personalize' && ['CreateDatasetImportJob','CreateSolutionVersion','CreateCampaign','ListCampaigns'].every(op=>service.operations.includes(op)) && <PersonalizeWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='pinpoint-sms-voice-v2' && ['DescribeSenderIds','DescribePools','ListPoolOriginationIdentities','SendTextMessage','PutMessageFeedback'].every(op=>service.operations.includes(op)) && <SMSMessaging key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
