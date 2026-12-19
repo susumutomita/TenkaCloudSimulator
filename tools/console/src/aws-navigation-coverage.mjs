@@ -23,6 +23,7 @@ export const AWS_REVIEWED_NAVIGATION_CATEGORIES = Object.freeze({
   'developer-tools': 'Developer Tools',
   'end-user-computing': 'End User Computing',
   frontend: 'Frontend Web and Mobile',
+  iot: 'Internet of Things (IoT)',
   'machine-learning': 'Machine Learning',
   management: 'Management and Governance',
   migration: 'Migration and Transfer',
@@ -56,7 +57,10 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
-  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters')),
+  // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
+  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements')),
+  // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
+  product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
   product('eventbridge', 'Amazon EventBridge', 'integration', model('events', 'ListEventBuses')),
   product('sns', 'Amazon SNS', 'integration', route('sns')),
@@ -64,9 +68,12 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
   product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
   product('comprehend-medical', 'Amazon Comprehend Medical', 'machine-learning', model('comprehendmedical', 'ListEntitiesDetectionV2Jobs', 'catalog-panel')),
+  product('lex', 'Amazon Lex', 'machine-learning', model('lexv2-models', 'ListBots'), model('lexv2-runtime', 'RecognizeText', 'catalog-panel')),
+  product('augmented-ai', 'Amazon Augmented AI', 'machine-learning', model('sagemaker-a2i-runtime', 'ListHumanLoops', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
+  product('chime-sdk', 'Amazon Chime SDK', 'business-applications', model('chime-sdk-meetings', 'GetMeeting', 'catalog-panel'), model('chime-sdk-messaging', 'ListChannels', 'catalog-panel')),
   product('end-user-messaging-social', 'AWS End User Messaging Social', 'business-applications', model('socialmessaging', 'ListLinkedWhatsAppBusinessAccounts', 'catalog-panel')),
 
   product('budgets', 'AWS Budgets', 'cloud-financial-management', model('budgets', 'DescribeBudgets')),
@@ -94,7 +101,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('dynamodb', 'Amazon DynamoDB', 'database', route('dynamodb')),
   product('elasticache', 'Amazon ElastiCache', 'database', model('elasticache', 'DescribeCacheClusters')),
-  product('rds', 'Amazon RDS', 'database', model('rds', 'DescribeDBInstances')),
+  product('rds', 'Amazon RDS', 'database', model('rds', 'DescribeDBInstances'),
+    model('rds-data', 'ExecuteStatement', 'catalog-bridge')),
+  product('neptune-analytics', 'Amazon Neptune Analytics', 'database', model('neptune-graph', 'ListGraphs', 'catalog-panel')),
   // https://docs.aws.amazon.com/timestream/latest/developerguide/console_timestream.html
   product('timestream-liveanalytics', 'Amazon Timestream for LiveAnalytics', 'database', model('timestream-write', 'ListDatabases', 'named-catalog-landing'),
     model('timestream-query', 'Query', 'catalog-bridge')),
@@ -105,6 +114,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('workspaces-applications', 'Amazon WorkSpaces Applications', 'end-user-computing', model('appstream', 'DescribeAppBlocks')),
   product('workspaces-secure-browser', 'Amazon WorkSpaces Secure Browser', 'end-user-computing', model('workspaces-web', 'ListPortals')),
+  // WorkSpaces Core Managed Instances use the Amazon WorkSpaces Instances API
+  // (https://docs.aws.amazon.com/workspaces-core/).
+  product('workspaces-core', 'Amazon WorkSpaces Core', 'end-user-computing', model('workspaces-instances', 'ListWorkspaceInstances', 'catalog-panel')),
 
   product('amplify', 'AWS Amplify', 'frontend', route('amplify', amplifyAppsRead), model('amplify', 'ListApps')),
 
@@ -125,6 +137,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('controltower', 'AWS Control Tower', 'management', model('controltower', 'ListEnabledControls', 'catalog-panel'),
     model('controlcatalog', 'ListControls')),
   product('health', 'AWS Health', 'management', model('health', 'DescribeEvents', 'catalog-panel')),
+  // https://docs.aws.amazon.com/devops-guru/latest/userguide/working-with-insights.html
+  product('devops-guru', 'Amazon DevOps Guru', 'management', model('devops-guru', 'ListInsights', 'catalog-panel')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),
@@ -184,12 +198,11 @@ const limitation = (model, operation, disposition) => Object.freeze({model, oper
 export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('timestream-write', 'DescribeEndpoints', 'reference-only'),
   limitation('timestream-query', 'DescribeEndpoints', 'reference-only'),
-  limitation('athena', 'StartQueryExecution', 'not-selected'),
-  limitation('cloudtrail', 'StartLogging', 'not-selected'),
+  limitation('athena', 'StartCalculationExecution', 'not-selected'),
+  limitation('cloudtrail', 'PutEventSelectors', 'not-selected'),
   limitation('ecr', 'InitiateLayerUpload', 'not-selected'),
   limitation('emr', 'AddInstanceFleet', 'not-selected'),
   limitation('emr-serverless', 'StartJobRun', 'not-selected'),
-  limitation('appconfig', 'StartDeployment', 'not-selected'),
   limitation('kinesis', 'SplitShard', 'not-selected'),
   limitation('kinesis', 'MergeShards', 'not-selected'),
   limitation('amplify', 'StartJob', 'not-selected'),

@@ -107,7 +107,310 @@
   {
    "op": "create_asset_model",
    "args": {
-    "assetModelName": "pump"
+    "assetModelName": "turbine",
+    "assetModelProperties": [
+     {
+      "name": "temperature",
+      "dataType": "DOUBLE",
+      "unit": "C",
+      "type": {
+       "measurement": {}
+      }
+     },
+     {
+      "name": "serial",
+      "dataType": "STRING",
+      "type": {
+       "attribute": {
+        "defaultValue": "T-0"
+       }
+      }
+     }
+    ],
+    "tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "turbineModel": "assetModelId",
+    "turbineModelArn": "assetModelArn"
+   },
+   "expect": {
+    "assetModelStatus.state": "CREATING"
+   }
+  },
+  {
+   "op": "create_asset_model",
+   "args": {
+    "assetModelName": "turbine"
+   },
+   "error": "ResourceAlreadyExistsException"
+  },
+  {
+   "op": "create_asset_model",
+   "args": {
+    "assetModelName": "farm",
+    "assetModelHierarchies": [
+     {
+      "name": "turbines",
+      "childAssetModelId": "${turbineModel}"
+     }
+    ]
+   },
+   "save": {
+    "farmModel": "assetModelId"
+   }
+  },
+  {
+   "op": "create_asset_model",
+   "args": {
+    "assetModelName": "derived",
+    "assetModelProperties": [
+     {
+      "name": "f",
+      "dataType": "DOUBLE",
+      "type": {
+       "transform": {
+        "expression": "x",
+        "variables": []
+       }
+      }
+     }
+    ]
+   },
+   "error": "InvalidRequestException"
+  },
+  {
+   "op": "describe_asset_model",
+   "args": {
+    "assetModelId": "${turbineModel}"
+   },
+   "until": {
+    "assetModelStatus.state": "ACTIVE"
+   },
+   "save": {
+    "temperature": "assetModelProperties[0].id"
+   },
+   "expect": {
+    "assetModelProperties#count": 2
+   }
+  },
+  {
+   "op": "describe_asset_model",
+   "args": {
+    "assetModelId": "${farmModel}"
+   },
+   "until": {
+    "assetModelStatus.state": "ACTIVE"
+   },
+   "save": {
+    "hierarchy": "assetModelHierarchies[0].id"
+   }
+  },
+  {
+   "op": "list_asset_models",
+   "args": {},
+   "expect": {
+    "assetModelSummaries#count": 2
+   }
+  },
+  {
+   "op": "create_asset",
+   "args": {
+    "assetName": "turbine-7",
+    "assetModelId": "${turbineModel}",
+    "tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "turbine": "assetId",
+    "turbineArn": "assetArn"
+   }
+  },
+  {
+   "op": "create_asset",
+   "args": {
+    "assetName": "farm-1",
+    "assetModelId": "${farmModel}"
+   },
+   "save": {
+    "farm": "assetId"
+   }
+  },
+  {
+   "op": "describe_asset",
+   "args": {
+    "assetId": "${turbine}"
+   },
+   "until": {
+    "assetStatus.state": "ACTIVE"
+   },
+   "expect": {
+    "assetProperties#count": 2
+   }
+  },
+  {
+   "op": "describe_asset",
+   "args": {
+    "assetId": "${farm}"
+   },
+   "until": {
+    "assetStatus.state": "ACTIVE"
+   },
+   "expect": {
+    "assetHierarchies#count": 1
+   }
+  },
+  {
+   "op": "associate_assets",
+   "args": {
+    "assetId": "${farm}",
+    "hierarchyId": "${hierarchy}",
+    "childAssetId": "${turbine}"
+   }
+  },
+  {
+   "op": "list_associated_assets",
+   "args": {
+    "assetId": "${farm}",
+    "hierarchyId": "${hierarchy}"
+   },
+   "expect": {
+    "assetSummaries#count": 1,
+    "assetSummaries[0].id": "${turbine}"
+   }
+  },
+  {
+   "op": "list_assets",
+   "args": {
+    "filter": "TOP_LEVEL"
+   },
+   "expect": {
+    "assetSummaries#count": 1,
+    "assetSummaries[0].id": "${farm}"
+   }
+  },
+  {
+   "op": "delete_asset",
+   "args": {
+    "assetId": "${turbine}"
+   },
+   "error": "ConflictingOperationException"
+  },
+  {
+   "op": "batch_put_asset_property_value",
+   "args": {
+    "entries": [
+     {
+      "entryId": "t1",
+      "assetId": "${turbine}",
+      "propertyId": "${temperature}",
+      "propertyValues": [
+       {
+        "value": {
+         "doubleValue": 21.5
+        },
+        "timestamp": {
+         "timeInSeconds": "${now_seconds}"
+        }
+       },
+       {
+        "value": {
+         "doubleValue": 22.75
+        },
+        "timestamp": {
+         "timeInSeconds": "${next_seconds}"
+        },
+        "quality": "UNCERTAIN"
+       }
+      ]
+     },
+     {
+      "entryId": "old",
+      "assetId": "${turbine}",
+      "propertyId": "${temperature}",
+      "propertyValues": [
+       {
+        "value": {
+         "doubleValue": 1.0
+        },
+        "timestamp": {
+         "timeInSeconds": "${stale_seconds}"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "errorEntries#count": 1,
+    "errorEntries[0].entryId": "old",
+    "errorEntries[0].errors[0].errorCode": "TimestampOutOfRangeException"
+   }
+  },
+  {
+   "op": "get_asset_property_value",
+   "args": {
+    "assetId": "${turbine}",
+    "propertyId": "${temperature}"
+   },
+   "expect": {
+    "propertyValue.value.doubleValue": 22.75,
+    "propertyValue.quality": "UNCERTAIN"
+   }
+  },
+  {
+   "op": "get_asset_property_value_history",
+   "args": {
+    "assetId": "${turbine}",
+    "propertyId": "${temperature}",
+    "maxResults": 1
+   },
+   "save": {
+    "historyToken": "nextToken"
+   },
+   "expect": {
+    "assetPropertyValueHistory#count": 1,
+    "assetPropertyValueHistory[0].value.doubleValue": 21.5
+   }
+  },
+  {
+   "op": "get_asset_property_value_history",
+   "args": {
+    "assetId": "${turbine}",
+    "propertyId": "${temperature}",
+    "maxResults": 1,
+    "nextToken": "${historyToken}"
+   },
+   "expect": {
+    "assetPropertyValueHistory[0].value.doubleValue": 22.75
+   }
+  },
+  {
+   "op": "disassociate_assets",
+   "args": {
+    "assetId": "${farm}",
+    "hierarchyId": "${hierarchy}",
+    "childAssetId": "${turbine}"
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "resourceArn": "${turbineArn}"
+   },
+   "expect": {
+    "tags": {
+     "team": "a"
+    }
+   }
+  },
+  {
+   "op": "update_asset_model",
+   "args": {
+    "assetModelId": "${turbineModel}",
+    "assetModelName": "x"
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -134,6 +437,13 @@
    "expect": {
     "loggingOptions.level": "OFF"
    }
+  },
+  {
+   "op": "list_asset_models",
+   "args": {},
+   "expect": {
+    "assetModelSummaries#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -152,9 +462,72 @@
    "expect": {
     "loggingOptions.level": "ERROR"
    }
+  },
+  {
+   "op": "get_asset_property_value",
+   "args": {
+    "assetId": "${turbine}",
+    "propertyId": "${temperature}"
+   },
+   "expect": {
+    "propertyValue.value.doubleValue": 22.75
+   }
+  },
+  {
+   "op": "list_assets",
+   "args": {
+    "assetModelId": "${turbineModel}"
+   },
+   "expect": {
+    "assetSummaries#count": 1
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_asset",
+   "args": {
+    "assetId": "${turbine}"
+   },
+   "expect": {
+    "assetStatus.state": "DELETING"
+   }
+  },
+  {
+   "op": "delete_asset",
+   "args": {
+    "assetId": "${farm}"
+   }
+  },
+  {
+   "op": "delete_asset_model",
+   "args": {
+    "assetModelId": "${turbineModel}"
+   },
+   "error": "ConflictingOperationException"
+  },
+  {
+   "op": "delete_asset_model",
+   "args": {
+    "assetModelId": "${farmModel}"
+   },
+   "expect": {
+    "assetModelStatus.state": "DELETING"
+   }
+  },
+  {
+   "op": "delete_asset_model",
+   "args": {
+    "assetModelId": "${turbineModel}"
+   }
+  },
+  {
+   "op": "list_asset_models",
+   "args": {},
+   "expect": {
+    "assetModelSummaries#count": 0
+   }
+  },
   {
    "op": "delete_gateway",
    "args": {

@@ -144,6 +144,10 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         for path, text in step.get('expect_utf8_bytes', {}).items():
             streamed = lookup(response, path)
             assert (streamed.read() if hasattr(streamed, 'read') else streamed) == text.encode('utf-8'), (step['op'], path)
+        # Binary payloads built at run time are compared with the saved bytes.
+        for path, name in step.get('expect_saved_bytes', {}).items():
+            streamed = lookup(response, path)
+            assert (streamed.read() if hasattr(streamed, 'read') else streamed) == saved[name], (step['op'], path)
 
 
 def main(selected=None):
@@ -154,6 +158,7 @@ def main(selected=None):
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
     savings = [f for f in fixtures if f.stem == 'savingsplans']
+    guru = [f for f in fixtures if f.stem == 'devops-guru']
     wizard = [f for f in fixtures if f.stem == 'launch-wizard']
     controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
     health = [f for f in fixtures if f.stem == 'health']
@@ -166,7 +171,10 @@ def main(selected=None):
     # A Bytes usage budget measures every visible S3 object of the team, so the
     # objects other fixtures keep until their cleanup would change its spend.
     budgets = [f for f in fixtures if f.stem == 'budgets']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets]
+    # ACM creates its own Private CA in the shared team before the Private CA
+    # fixture verifies its cleanup. Isolate ACM when both fixtures are selected.
+    acm = [f for f in fixtures if f.stem == 'acm' and any(p.stem == 'acm-pca' for p in fixtures)]
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets and f not in guru and f not in acm]
     if firewall:
         run_group(firewall)
     if budgets:
@@ -179,6 +187,10 @@ def main(selected=None):
         from savings_plans import offerings_flags
         with offerings_flags() as flags:
             run_group(savings, flags)
+    if guru:
+        from devops_guru import insights_flags
+        with insights_flags() as flags:
+            run_group(guru, flags)
     if wizard:
         from launch_wizard import workloads_flags
         with workloads_flags() as flags:
@@ -207,7 +219,7 @@ def main(selected=None):
         with documents_flags() as flags:
             run_group(artifact, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
-    for group in ([p for p in own if p not in bedrock], borrowed):
+    for group in ([p for p in own if p not in bedrock], borrowed, acm):
         if group:
             run_group(group)
     if bedrock:
@@ -235,6 +247,10 @@ def run_group(fixtures, owner_flags=()):
                 saved, called = {}, set()
                 if model in ("timestream-write", "timestream-query", "backup"):
                     saved["sample_millis"] = str(time.time_ns() // 1_000_000)
+                if model == "iotsitewise":
+                    # Timestamps inside the documented ingestion window, and one outside it.
+                    now = int(time.time())
+                    saved.update(now_seconds=now - 120, next_seconds=now - 60, stale_seconds=now - 8 * 24 * 3600)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".
@@ -267,6 +283,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'acm':
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
+                if model == 'gamelift':
+                    from gamelift_hosting import fixture_values
+                    saved.update(fixture_values(a))
                 if model == 'evs':
                     # Licence keys of the documented form, generated per run.
                     from evs_environment import licence_key
@@ -275,12 +294,53 @@ def run_group(fixtures, owner_flags=()):
                     # Meta's embedded signup is replaced by the local fixture token.
                     from social_messaging import fixture_values as social_values
                     saved.update(social_values(a))
+                if model == 'efs':
+                    from efs_mount_targets import native_network
+                    saved.update(native_network(a))
+                if model == 'comprehend':
+                    from comprehend_classification import fixture_values
+                    saved.update(fixture_values(a))
+                if model in ('personalize', 'personalize-runtime'):
+                    from personalize_popularity import fixture_values
+                    saved.update(fixture_values())
+                if model == 'storagegateway':
+                    from storagegateway_appliance import fixture_values
+                    saved.update(fixture_values(a))
+                if model == 'braket':
+                    from braket_quantum_tasks import fixture_values
+                    saved.update(fixture_values(a))
+                if model == 'lexv2-runtime':
+                    # The runtime client cannot build a bot: the hook builds one with the models client.
+                    from lex_conversation import fixture_values
+                    saved.update(fixture_values(a))
+                if model == 'rds-data':
+                    # The Data API secret is generated per run; no password sits in the fixture.
+                    saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})
+                if model == 'tnb':
+                    # CSAR archives built per run; see tnb_packages.py.
+                    from tnb_packages import fixture_values
+                    saved.update(fixture_values())
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
+                if model == 'servicecatalog':
+                    from servicecatalog_provision import stage_template
+                    saved.update(stage_template(a))
+                if model == 'medical-imaging':
+                    # Buckets, role and synthetic DICOM objects built per run.
+                    from healthimaging_import import fixture_values as imaging_values
+                    saved.update(imaging_values(a))
+                if model == 'm2':
+                    # Runtime environments need a VPC, subnets and a security group in native EC2.
+                    from m2_environments import network
+                    net = network(a)
+                    saved.update(m2_vpc=net['vpc'], m2_subnet_a=net['subnets'][0], m2_subnet_b=net['subnets'][1], m2_group=net['group'])
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
+                if model == 'datazone':
+                    from datazone_subscriptions import fixture_decisions
+                    called.update(fixture_decisions(a, saved))
                 if model == 'billingconductor':
                     from cost_explorer import capture_twice
                     capture_twice(a)
@@ -297,6 +357,9 @@ def run_group(fixtures, owner_flags=()):
                 if name == 'cloud9':
                     from cloud9_session_fixture import cleanup_cloud9_role
                     cleanup_cloud9_role(a)
+                if name == 'lexv2-runtime':
+                    from lex_conversation import cleanup_bot
+                    cleanup_bot(a, saved['bot'])
                 if name in ('ce', 'billingconductor'):
                     from cost_explorer import cleanup
                     cleanup(a)

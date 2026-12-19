@@ -336,7 +336,10 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				// A modeled Content-Type member describes a raw payload. Only
 				// the two inert media types a service handler returns are sent.
 				if strings.EqualFold(wire, "Content-Type") {
-					if value == "application/octet-stream" || value == "application/json" {
+					// TNB documents application/zip for a package and text/plain
+					// for a descriptor; neither is executed by a browser.
+					tnbMedia := model.Metadata.EndpointPrefix == "tnb" && (value == "application/zip" || value == "text/plain")
+					if value == "application/octet-stream" || value == "application/json" || tnbMedia {
 						media, typed = value.(string), true
 					}
 					continue
@@ -390,6 +393,9 @@ func writeErrorFields(w http.ResponseWriter, model *Model, code string, status i
 	if model != nil && model.Metadata.Protocol == "query" {
 		writeQueryError(w, model, code, status, message)
 		return
+	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
 	}
 	body := map[string]any{"message": message}
 	if model != nil {
@@ -977,6 +983,9 @@ func xmlElement(buffer *bytes.Buffer, model *Model, tag, shapeName string, value
 func writeQueryError(w http.ResponseWriter, model *Model, code string, status int, message string) {
 	if shape := model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.Code != "" {
 		code = shape.Error.Code
+	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
 	}
 	party := "Sender"
 	if status >= 500 {

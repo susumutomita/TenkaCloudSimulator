@@ -1,0 +1,33 @@
+{
+ "client": "sagemaker-a2i-runtime",
+ "steps": [
+  {"op": "list_human_loops", "args": {"FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow"}, "expect": {"HumanLoopSummaries#count": 0}},
+  {"client": "sagemaker", "op": "create_human_task_ui", "args": {"HumanTaskUiName": "fixture-a2i-ui", "UiTemplate": {"Content": "<crowd-form></crowd-form>"}}, "save": {"ui": "HumanTaskUiArn"}},
+  {"client": "sagemaker", "op": "create_flow_definition", "args": {"FlowDefinitionName": "fixture-a2i-flow", "RoleArn": "arn:aws:iam::000000000000:role/fixture-a2i", "OutputConfig": {"S3OutputPath": "s3://fixture-a2i/out/"}, "HumanLoopConfig": {"WorkteamArn": "arn:aws:sagemaker:us-east-1:000000000000:workteam/private-crowd/team", "HumanTaskUiArn": "${ui}", "TaskTitle": "Review", "TaskDescription": "Review the value.", "TaskCount": 1}}, "expect": {"FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow"}},
+  {"op": "start_human_loop", "args": {"HumanLoopName": "fixture-loop", "FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow", "HumanLoopInput": {"InputContent": "{\"value\":\"42\"}"}}, "expect": {"HumanLoopArn": "arn:aws:sagemaker:us-east-1:000000000000:human-loop/fixture-loop"}},
+  {"op": "start_human_loop", "args": {"HumanLoopName": "fixture-loop", "FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow", "HumanLoopInput": {"InputContent": "{}"}}, "error": "ConflictException"},
+  {"op": "describe_human_loop", "args": {"HumanLoopName": "fixture-loop"}, "expect": {"HumanLoopStatus": "InProgress", "FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow"}},
+  {"op": "list_human_loops", "args": {"FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow", "SortOrder": "Descending"}, "expect": {"HumanLoopSummaries#count": 1, "HumanLoopSummaries[0].HumanLoopName": "fixture-loop"}},
+  {"op": "delete_human_loop", "args": {"HumanLoopName": "fixture-loop"}, "error": "ValidationException"},
+  {"op": "stop_human_loop", "args": {"HumanLoopName": "fixture-loop"}},
+  {"op": "describe_human_loop", "args": {"HumanLoopName": "fixture-loop"}, "expect": {"HumanLoopStatus": "Stopped"}},
+  {"op": "delete_human_loop", "args": {"HumanLoopName": "fixture-loop"}},
+  {"op": "describe_human_loop", "args": {"HumanLoopName": "fixture-loop"}, "error": "ResourceNotFoundException"},
+  {"op": "start_human_loop", "args": {"HumanLoopName": "fixture-kept", "FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow", "HumanLoopInput": {"InputContent": "[1]"}}},
+  {"op": "start_human_loop", "args": {"HumanLoopName": "fixture-missing", "FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/absent-flow", "HumanLoopInput": {"InputContent": "{}"}}, "error": "ValidationException"},
+  {"client": "sagemaker", "op": "delete_flow_definition", "args": {"FlowDefinitionName": "fixture-a2i-flow"}},
+  {"client": "sagemaker", "op": "delete_human_task_ui", "args": {"HumanTaskUiName": "fixture-a2i-ui"}},
+  {"op": "describe_human_loop", "args": {"HumanLoopName": "fixture-kept"}, "expect": {"HumanLoopStatus": "InProgress", "FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow"}}
+ ],
+ "isolation": [
+  {"op": "list_human_loops", "args": {"FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow"}, "expect": {"HumanLoopSummaries#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_human_loop", "args": {"HumanLoopName": "fixture-kept"}, "expect": {"HumanLoopStatus": "InProgress"}}
+ ],
+ "cleanup": [
+  {"op": "stop_human_loop", "args": {"HumanLoopName": "fixture-kept"}},
+  {"op": "delete_human_loop", "args": {"HumanLoopName": "fixture-kept"}},
+  {"op": "list_human_loops", "args": {"FlowDefinitionArn": "arn:aws:sagemaker:us-east-1:000000000000:flow-definition/fixture-a2i-flow"}, "expect": {"HumanLoopSummaries#count": 0}}
+ ]
+}

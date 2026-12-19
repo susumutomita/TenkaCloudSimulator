@@ -97,41 +97,60 @@ var memoryDB = &Service{
 	Model: "memorydb", Title: "Amazon MemoryDB", IAMPrefix: "memorydb", Issues: []int{127},
 	Resources: []*Resource{
 		{Kind: "parameterGroup", Shape: "ParameterGroup", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:parametergroup/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 50, Aliases: map[string]string{"ParameterGroupName": "Name"}},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 150, TagOnCreate: "TagResource", Aliases: map[string]string{"ParameterGroupName": "Name"}},
 		{Kind: "subnetGroup", Shape: "SubnetGroup", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:subnetgroup/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 50, Aliases: map[string]string{"SubnetGroupName": "Name"}},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 150, TagOnCreate: "TagResource", Aliases: map[string]string{"SubnetGroupName": "Name"}},
 		{Kind: "user", Shape: "User", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:user/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 100, Aliases: map[string]string{"UserName": "Name"},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 100, TagOnCreate: "TagResource", Aliases: map[string]string{"UserName": "Name"},
 			Generate: map[string]any{"Status": "active", "ACLNames": []any{}}},
 	},
 	Ops: []Op{
-		{Name: "CreateParameterGroup", Kind: Create, Resource: "parameterGroup"},
+		{Name: "CreateParameterGroup", Kind: Create, Resource: "parameterGroup", Check: memDBTagRule},
 		{Name: "DescribeParameterGroups", Kind: List, Resource: "parameterGroup", Filters: map[string]string{"ParameterGroupName": "Name"}},
-		{Name: "DeleteParameterGroup", Kind: Delete, Resource: "parameterGroup", Lookup: "ParameterGroupName"},
+		{Name: "DeleteParameterGroup", Kind: Delete, Resource: "parameterGroup", Lookup: "ParameterGroupName",
+			CheckInUse: memDBGroupInUse("ParameterGroupName", "InvalidParameterGroupStateFault")},
 		{Name: "CreateSubnetGroup", Kind: Create, Resource: "subnetGroup", Check: memoryDBSubnets},
 		{Name: "DescribeSubnetGroups", Kind: List, Resource: "subnetGroup", Filters: map[string]string{"SubnetGroupName": "Name"}},
 		{Name: "UpdateSubnetGroup", Kind: Update, Resource: "subnetGroup", Lookup: "SubnetGroupName", Fields: []string{"Description", "Subnets"}, Check: memoryDBSubnets},
-		{Name: "DeleteSubnetGroup", Kind: Delete, Resource: "subnetGroup", Lookup: "SubnetGroupName"},
+		{Name: "DeleteSubnetGroup", Kind: Delete, Resource: "subnetGroup", Lookup: "SubnetGroupName",
+			CheckInUse: memDBGroupInUse("SubnetGroupName", "SubnetGroupInUseFault")},
 		{Name: "CreateUser", Kind: Create, Resource: "user", Check: memoryDBCreateUser},
-		{Name: "DescribeUsers", Kind: List, Resource: "user", Filters: map[string]string{"UserName": "Name"}},
-		{Name: "UpdateUser", Kind: Update, Resource: "user", Lookup: "UserName", Fields: []string{"AccessString", "Authentication"}, Check: memoryDBAuthentication},
-		{Name: "DeleteUser", Kind: Delete, Resource: "user", Lookup: "UserName"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "DescribeUsers", Kind: List, Resource: "user", Handle: memDBDescribeUsers, Described: true},
+		{Name: "UpdateUser", Kind: Update, Resource: "user", Lookup: "UserName", Fields: []string{"AccessString", "Authentication"}, Check: memDBUpdateUser},
+		{Name: "DeleteUser", Kind: Delete, Resource: "user", Lookup: "UserName", Handle: memDBDeleteUser, Described: true},
+		{Name: "CreateACL", Kind: Native, Action: "CreateAcl", Handle: memDBCreateACL},
+		{Name: "DescribeACLs", Kind: Native, Action: "DescribeAcls", Handle: memDBDescribeACLs},
+		{Name: "UpdateACL", Kind: Native, Action: "UpdateAcl", Handle: memDBUpdateACL},
+		{Name: "DeleteACL", Kind: Native, Action: "DeleteAcl", Handle: memDBDeleteACL},
+		{Name: "CreateCluster", Kind: Native, Handle: memDBCreateCluster},
+		{Name: "DescribeClusters", Kind: Native, Handle: memDBDescribeClusters},
+		{Name: "UpdateCluster", Kind: Native, Handle: memDBUpdateCluster},
+		{Name: "DeleteCluster", Kind: Native, Handle: memDBDeleteCluster},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: memDBBuiltinTags},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Check: memDBBuiltinTags},
+		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn", Handle: memDBListTags},
 	},
 	Bounds: []string{
-		"Parameter groups, subnet groups and IAM-authenticated users are stored configuration: no cluster, shard, node, snapshot, ACL or multi-Region cluster exists, and CreateCluster, CreateACL, CreateSnapshot and the other data-plane APIs return UnknownOperationException with HTTP 501.",
-		"Users must use iam authentication; password authentication is refused so no password is stored. The default user, default parameter groups and the open-access ACL are not pre-created, and parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) are not implemented.",
-		"Parameter group families, subnet IDs and access strings are stored without validation; subnet groups report no VPC or Availability Zone. Describe filters by name return an empty list for an unknown name instead of a not-found fault, and the Filters member is refused. TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
+		"Clusters, ACLs, users, subnet groups and parameter groups are a control-plane record only: no shard, node, endpoint, TLS certificate or Redis OSS or Valkey engine runs and no data plane (RESP listener, AUTH with IAM tokens, keys) exists, so ClusterEndpoint, Shards, EnginePatchVersion and AvailabilityMode are never reported and ShowShardDetails true, Port, SnapshotName, SnapshotArns, SnapshotWindow, a SnapshotRetentionLimit other than 0, SnsTopicArn, SnsTopicStatus, KmsKeyId, MultiRegionClusterName and FinalSnapshotName are refused with InvalidParameterValueException. Snapshots, multi-Region clusters, reserved nodes, service updates, events, engine version and node type listings, parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) and FailoverShard return UnknownOperationException with HTTP 501.",
+		"A cluster is creating for 2 seconds after CreateCluster and updating for 2 seconds after an UpdateCluster that changes it (a simulator choice), then available, evaluated against the engine clock; UpdateCluster outside available answers InvalidClusterStateFault, an UpdateCluster that changes nothing answers available and never NoOperationFault, DeleteCluster is accepted in any state and never answers InvalidClusterStateFault (both simulator choices, though the model lists those errors), removes the cluster at once and answers with its last description and status deleting. ClusterName is stored in lowercase. Names of clusters, ACLs and users are 1 to 40 letters, digits or hyphens that begin with a letter and neither contain two consecutive hyphens nor end with a hyphen. NodeType is one of the documented node types; DataTiering must be true for r6gd node types and is refused for others, and UpdateCluster cannot move a cluster between r6gd and other types. Engine is redis (EngineVersion 6.2, 7.0 or 7.1) or valkey (7.2); 7.3 is refused because it is documented for Multi-Region clusters. An omitted EngineVersion takes the getting-started default (6.2 for redis, 7.2 for valkey), an omitted Engine is inferred from EngineVersion, and with neither the simulator chooses valkey 7.2 (the API reference states no default). Upgrades go to a newer version or from redis to valkey; downgrades and valkey to redis are refused.",
+		"NumShards and NumReplicasPerShard default to 1; replicas are 0 to 5 and a cluster has at most 90 nodes (NodeQuotaForClusterExceededFault) and a Region at most 300 nodes across its clusters (NodeQuotaForCustomerExceededFault), counted in the write transaction; shard and replica changes apply immediately without resharding, and a ReplicaConfiguration or ShardConfiguration without its optional count changes nothing. TLSEnabled is assumed true when omitted (the API reference states no default); a cluster without TLS must use the open-access ACL (InvalidParameterCombinationException). NetworkType defaults to ipv4 and IpDiscovery must match it (either for dual_stack). MaintenanceWindow uses ddd:hh24:mi-ddd:hh24:mi and spans at least 60 minutes. SecurityGroupIds are stored unchecked and reported without a membership status. A named ACL must exist and be active (ACLNotFoundFault, InvalidACLStateFault), a named subnet group and parameter group must exist (SubnetGroupNotFoundFault, ParameterGroupNotFoundFault), and a parameter group of redis 6.2 or valkey 7.2 clusters must have the documented family memorydb_redis6 or memorydb_valkey7 (other versions are not checked); without ParameterGroupName or SubnetGroupName none is reported, because the default groups and the default VPC are not modeled.",
+		"The account's default user (access string on ~* &* +@all, authentication no-password) and the immutable open-access ACL that holds it are served from code in every Region and never stored: they cannot be created, modified, deleted or tagged (InvalidParameterValueException) and ListTags returns no tags for them. Other ACLs are creating for 2 seconds after CreateACL and modifying for 2 seconds after an UpdateACL that changes members, then active; UpdateACL outside active answers InvalidACLStateFault. ACLs may be empty; the default user cannot join another ACL; unknown users answer UserNotFoundFault, a repeated or existing member DuplicateUserNameFault, a user both added and removed InvalidParameterCombinationException and removing a non-member InvalidParameterValueException. DeleteACL refuses an ACL that a cluster uses (InvalidACLStateFault), removes it from its users at once and answers status deleting; DeleteUser removes the user from every ACL and answers status deleting. At most 100 ACLs exist per Region (a simulator choice; ACLQuotaExceededFault).",
+		"Users must use iam authentication; password authentication is refused so no password is stored. Users report active and no MinimumEngineVersion. Access strings and subnet IDs are stored without validation; subnet groups hold at most 20 subnets (SubnetQuotaExceededFault) and report no VPC or Availability Zone, and at most 150 subnet groups and 150 parameter groups exist per Region (the documented quotas). DeleteSubnetGroup and DeleteParameterGroup refuse a group that a cluster names (SubnetGroupInUseFault, InvalidParameterGroupStateFault). Parameter group families are stored without validation. DescribeSubnetGroups and DescribeParameterGroups return an empty list for an unknown name; DescribeClusters, DescribeACLs and DescribeUsers answer ClusterNotFoundFault, ACLNotFoundFault or UserNotFoundFault. Describe pages hold at most 100 items (the catalog's page size; the API states none) with a NextToken bound to the operation and Region, and the Filters member of DescribeUsers is refused.",
+		"IAM: CreateCluster is authorized on the ACL and on the named subnet group and parameter group, UpdateCluster on the cluster and a named ACL or parameter group, CreateACL (memorydb:CreateAcl) on each named user or on * without users, UpdateACL (memorydb:UpdateAcl) on the ACL and each named user, and the Describe operations on the named resource or a wildcard ARN of its type; a create with tags also needs memorydb:TagResource on the new resource. At most 50 tags exist per resource (TagQuotaPerResourceExceeded). Writes that store tags refuse a key with the reserved aws: prefix and, as a simulator choice, a control character in a key or a value (InvalidParameterValueException, or ValidationException for CreateSubnetGroup, which models no such exception). TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
 	},
 }
 
 // memoryDBSubnets stores the requested subnet IDs as the official Subnets list.
 func memoryDBSubnets(input map[string]any) error {
+	if err := memDBTagRule(input); err != nil {
+		return err
+	}
 	ids, ok := input["SubnetIds"].([]any)
 	if !ok {
 		return nil
+	}
+	if len(ids) > memDBMaxSubnets {
+		return Failure("SubnetQuotaExceededFault", "A subnet group holds at most 20 subnets.")
 	}
 	subnets := make([]any, 0, len(ids))
 	for _, id := range ids {
@@ -143,8 +162,14 @@ func memoryDBSubnets(input map[string]any) error {
 }
 
 func memoryDBCreateUser(input map[string]any) error {
-	if input["UserName"] == "default" {
-		return Failure("InvalidParameterValueException", "The default user is reserved and not modeled by the simulator.")
+	if input["UserName"] == memDBDefaultUser {
+		return Failure("InvalidParameterValueException", "The default user is built in and cannot be created.")
+	}
+	if name, _ := input["UserName"].(string); len(name) > memDBNameMax || !memDBName.MatchString(name) {
+		return Failure("InvalidParameterValueException", "UserName must be 1 to 40 letters, digits or hyphens, begin with a letter, and neither contain two consecutive hyphens nor end with a hyphen.")
+	}
+	if err := memDBTagRule(input); err != nil {
+		return err
 	}
 	return memoryDBAuthentication(input)
 }
@@ -256,83 +281,46 @@ var efs = &Service{
 	Model: "efs", Title: "Amazon Elastic File System", IAMPrefix: "elasticfilesystem", Issues: []int{277},
 	Resources: []*Resource{
 		{Kind: "fileSystem", Shape: "FileSystemDescription", ID: "hex:17:fs-", ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:file-system/{id}",
-			ARNMember: "FileSystemArn", IDMember: "FileSystemId", Limit: 20,
-			Generate: map[string]any{"OwnerId": "$account", "CreationTime": "$now", "LifeCycleState": "available", "NumberOfMountTargets": 0,
-				"SizeInBytes":     map[string]any{"Value": 0, "ValueInStandard": 0, "ValueInIA": 0, "ValueInArchive": 0},
-				"PerformanceMode": "generalPurpose", "ThroughputMode": "bursting", "Encrypted": false,
-				"FileSystemProtection": map[string]any{"ReplicationOverwriteProtection": "ENABLED"}}},
+			ARNMember: "FileSystemArn", IDMember: "FileSystemId", Limit: efsMaxFileSystems, TagOnCreate: "TagResource"},
+		{Kind: "accessPoint", Shape: "AccessPointDescription", ID: "hex:17:fsap-", ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:access-point/{id}",
+			ARNMember: "AccessPointArn", IDMember: "AccessPointId", Limit: efsMaxAccessPoints, TagOnCreate: "TagResource"},
 		{Kind: "accountPreferences", Shape: "ResourceIdPreference", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:account-preferences", NameMember: "ResourceIdType",
 			Generate: map[string]any{"ResourceIdType": "LONG_ID", "Resources": []any{"FILE_SYSTEM", "MOUNT_TARGET"}}},
 	},
 	Ops: []Op{
-		{Name: "CreateFileSystem", Kind: Create, Resource: "fileSystem", Check: efsFileSystem},
-		{Name: "DescribeFileSystems", Kind: List, Resource: "fileSystem", Filters: map[string]string{"FileSystemId": "FileSystemId"}, Check: efsFileSystemFilter},
-		{Name: "UpdateFileSystem", Kind: Update, Resource: "fileSystem", Lookup: "FileSystemId", Fields: []string{"ThroughputMode", "ProvisionedThroughputInMibps"}, Check: efsThroughput, Merged: efsMergedThroughput},
-		{Name: "DeleteFileSystem", Kind: Delete, Resource: "fileSystem", Lookup: "FileSystemId"},
+		{Name: "CreateFileSystem", Kind: Native, Handle: efsCreateFileSystem},
+		{Name: "DescribeFileSystems", Kind: Native, Handle: efsDescribeFileSystems},
+		{Name: "UpdateFileSystem", Kind: Native, Handle: efsUpdateFileSystem},
+		{Name: "UpdateFileSystemProtection", Kind: Native, Handle: efsUpdateFileSystemProtection},
+		{Name: "DeleteFileSystem", Kind: Native, Handle: efsDeleteFileSystem},
+		{Name: "CreateAccessPoint", Kind: Native, Handle: efsCreateAccessPoint},
+		{Name: "DescribeAccessPoints", Kind: Native, Handle: efsDescribeAccessPoints},
+		{Name: "DeleteAccessPoint", Kind: Native, Handle: efsDeleteAccessPoint},
+		{Name: "CreateMountTarget", Kind: Native, Handle: efsCreateMountTarget},
+		{Name: "DescribeMountTargets", Kind: Native, Handle: efsDescribeMountTargets},
+		{Name: "DeleteMountTarget", Kind: Native, Handle: efsDeleteMountTarget},
+		{Name: "DescribeMountTargetSecurityGroups", Kind: Native, Handle: efsDescribeMountTargetSecurityGroups},
+		{Name: "ModifyMountTargetSecurityGroups", Kind: Native, Handle: efsModifyMountTargetSecurityGroups},
 		{Name: "PutAccountPreferences", Kind: Put, Resource: "accountPreferences", Check: efsPreferences},
 		{Name: "DescribeAccountPreferences", Kind: Read, Resource: "accountPreferences"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceId", Check: efsResourceARN},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceId", Check: efsResourceARN},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceId", Check: efsResourceARN},
+		{Name: "TagResource", Kind: Native, Handle: efsTagResource},
+		{Name: "UntagResource", Kind: Native, Handle: efsUntagResource},
+		{Name: "ListTagsForResource", Kind: Native, Handle: efsListTagsForResource},
 	},
 	Bounds: []string{
-		"File systems are configuration records that are available immediately with no mount targets: no NFS endpoint, storage or data exists, SizeInBytes is always zero, and mount target, access point, replication, file system policy, lifecycle and backup policy APIs return UnknownOperationException with HTTP 501. The Backup member is refused.",
-		"CreationToken is used as the client token: repeating it with identical input returns the original file system instead of FileSystemAlreadyExists, and it is not echoed in descriptions. The Name member, which AWS derives from the Name tag, is not reported, and KMS keys are stored without contacting KMS.",
-		"DescribeFileSystems filters by FileSystemId and returns an empty list for an unknown ID; the CreationToken filter is refused. Tagging APIs require the resource ARN, and the legacy CreateTags, DeleteTags and DescribeTags APIs are not implemented. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
+		"File systems, access points and mount targets are stored locally and survive a restart; every lifecycle transition is immediate, so creating, updating and deleting states are never reported and a deleted resource is gone at once. The simulator serves no NFS endpoint: nothing listens on a mount target address, no client can mount a file system, no file data exists, SizeInBytes is always zero, and the ClientMount, ClientWrite and ClientRootAccess actions are never evaluated. Replication, file system policies, lifecycle configuration, backup policies and the deprecated CreateTags, DeleteTags and DescribeTags answer UnknownOperationException with HTTP 501.",
+		"CreateFileSystem repeated with a CreationToken already used in the Region answers FileSystemAlreadyExists (HTTP 409) with the existing FileSystemId. Backup true and a One Zone file system without Backup false are refused, because no automatic backup is taken. One Zone AvailabilityZoneName must be one of the Region's simulator zones a, b and c (UnsupportedAvailabilityZone otherwise) and AvailabilityZoneId is never reported. maxIO is refused with elastic throughput and for One Zone. KMS keys are stored without contacting KMS. Provisioned throughput is limited to 3,414 MiBps in us-east-1, us-east-2, us-west-2 and eu-west-1 and to 1,024 MiBps elsewhere (ThroughputLimitExceeded). UpdateFileSystem answers TooManyRequests (HTTP 429) when a throughput mode change or a provisioned throughput decrease follows the previous one of an update within 24 hours on the engine clock; mode changes and decreases share that one clock (a simulator choice: the General Reference lists two separate quotas and the user guide describes a third rule), and creation does not start that wait. UpdateFileSystemProtection accepts ENABLED and DISABLED and refuses REPLICATING.",
+		"DeleteFileSystem answers FileSystemInUse (HTTP 409) while the file system has mount targets or access points. A file system stored by the previous release keeps its ID, tags and settings; its CreationToken is reported only while the shared idempotency record of its creation still exists. Quotas from the Amazon EFS quotas page: 1,000 file systems per Region (FileSystemLimitExceeded), 10,000 access points per file system (AccessPointLimitExceeded), 50 tags per resource (BadRequest), 5 security groups per mount target (SecurityGroupLimitExceeded) and one mount target per Availability Zone; the 1,400 mount targets per VPC quota is not enforced.",
+		"CreateAccessPoint stores PosixUser and RootDirectory as given and creates no directory; a repeated ClientToken in the Region answers AccessPointAlreadyExists with the existing AccessPointId. DescribeAccessPoints takes AccessPointId or FileSystemId, not both, and lists every access point of the Region when given neither. Tagging operations accept the ID or the ARN of a file system or access point; an ARN of another Region or account answers FileSystemNotFound or AccessPointNotFound. Tag keys follow the official pattern, including its character class and the aws: prefix rule; UntagResource removes any stored key.",
+		"CreateMountTarget places the mount target in a subnet of the native EC2 store, in the same transaction: an unknown subnet answers SubnetNotFound and a security group that does not exist in the subnet's VPC answers SecurityGroupNotFound (both HTTP 400). SecurityGroups is required because the native EC2 store has no default security group. Only IPv4 is supported. The address is the requested one or the lowest free one of the subnet's CIDR block, skipping the five addresses AWS reserves; only addresses of other EFS mount targets count as used (IpAddressInUse, NoFreeAddressesInSubnet). No network interface is created, so NetworkInterfaceId and AvailabilityZoneId are not reported, and the native EC2 store does not see the mount target when a subnet or security group is deleted. Mount targets of a file system must share one VPC and use distinct Availability Zones (MountTargetConflict).",
+		"DescribeFileSystems answers FileSystemNotFound for an unknown FileSystemId and pages by Marker with at most 100 file systems. DescribeMountTargets takes exactly one of FileSystemId, MountTargetId and AccessPointId and pages 10 mount targets by default, up to 100 when MaxItems asks for more. DescribeAccessPoints and ListTagsForResource page 100 by default. List operations without an identifier authorize the wildcard resource; operations on a mount target authorize its file system's ARN. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
 	},
-}
-
-func efsThroughput(input map[string]any) error {
-	_, provisioned := input["ProvisionedThroughputInMibps"]
-	if mode, ok := input["ThroughputMode"]; ok && (mode == "provisioned") != provisioned {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps is required with, and only with, the provisioned throughput mode.")
-	}
-	return nil
-}
-
-// efsMergedThroughput keeps the stored throughput consistent: leaving the
-// provisioned mode drops the provisioned throughput, and the resulting file
-// system carries ProvisionedThroughputInMibps only in the provisioned mode.
-func efsMergedThroughput(document, supplied map[string]any) error {
-	if mode, ok := supplied["ThroughputMode"]; ok && mode != "provisioned" {
-		delete(document, "ProvisionedThroughputInMibps")
-	}
-	_, provisioned := document["ProvisionedThroughputInMibps"]
-	if (document["ThroughputMode"] == "provisioned") != provisioned {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps is required with, and only with, the provisioned throughput mode.")
-	}
-	return nil
-}
-
-func efsFileSystem(input map[string]any) error {
-	if _, ok := input["KmsKeyId"]; ok && input["Encrypted"] != true {
-		return Failure("BadRequest", "Encrypted must be true when KmsKeyId is specified.")
-	}
-	if _, ok := input["ProvisionedThroughputInMibps"]; ok && input["ThroughputMode"] != "provisioned" {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps requires the provisioned throughput mode.")
-	}
-	return efsThroughput(input)
-}
-
-// efsFileSystemFilter compares a FileSystemId given as an ARN by its ID.
-func efsFileSystemFilter(input map[string]any) error {
-	if id, ok := input["FileSystemId"].(string); ok {
-		input["FileSystemId"] = id[strings.LastIndex(id, "/")+1:]
-	}
-	return nil
 }
 
 func efsPreferences(input map[string]any) error {
 	if input["ResourceIdType"] != "LONG_ID" {
 		return Failure("BadRequest", "Only LONG_ID is supported: the simulator always issues long identifiers.")
-	}
-	return nil
-}
-
-func efsResourceARN(input map[string]any) error {
-	if id, _ := input["ResourceId"].(string); !strings.HasPrefix(id, "arn:") {
-		return Failure("BadRequest", "Specify the resource ARN: the simulator resolves tagged resources by ARN.")
 	}
 	return nil
 }
@@ -426,6 +414,10 @@ func backupReportPlan(input map[string]any) error {
 
 var storageGateway = &Service{
 	Model: "storagegateway", Title: "AWS Storage Gateway", IAMPrefix: "storagegateway", Issues: []int{279},
+	// Gateways, tapes, cached volumes and NFS file shares are rows of
+	// aws_catalog_resources written only by the native handlers of
+	// storagegateway.go; the generic tag operations reach them by ARN and the
+	// console's Storage Gateway panel lists them.
 	Resources: []*Resource{
 		{Kind: "tapePool", Shape: "PoolInfo", ID: "hex:8:pool-", ARN: "arn:{partition}:storagegateway:{region}:{account}:tapepool/{id}",
 			ARNMember: "PoolARN", NameMember: "PoolName", Limit: 50,
@@ -434,15 +426,58 @@ var storageGateway = &Service{
 	Ops: []Op{
 		{Name: "CreateTapePool", Kind: Create, Resource: "tapePool", Check: storageGatewayRetention},
 		{Name: "ListTapePools", Kind: List, Resource: "tapePool", Names: "PoolARNs"},
-		{Name: "DeleteTapePool", Kind: Delete, Resource: "tapePool", Lookup: "PoolARN"},
-		{Name: "AddTagsToResource", Kind: Tag, Lookup: "ResourceARN"},
+		{Name: "DeleteTapePool", Kind: Delete, Resource: "tapePool", Lookup: "PoolARN", CheckDelete: sgwPoolUnused},
+		{Name: "AddTagsToResource", Kind: Tag, Lookup: "ResourceARN", Check: sgwCheck},
 		{Name: "RemoveTagsFromResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
+		{Name: "ActivateGateway", Kind: Native, Handle: sgwActivate, Check: sgwCheck},
+		{Name: "DescribeGatewayInformation", Kind: Native, Handle: sgwDescribeGateway, Check: sgwCheck},
+		{Name: "ListGateways", Kind: Native, Handle: sgwListGateways, Check: sgwCheck},
+		{Name: "ShutdownGateway", Kind: Native, Handle: sgwSetState, Check: sgwCheck},
+		{Name: "StartGateway", Kind: Native, Handle: sgwSetState, Check: sgwCheck},
+		{Name: "DeleteGateway", Kind: Native, Handle: sgwDeleteGateway, Check: sgwCheck},
+		{Name: "ListLocalDisks", Kind: Native, Handle: sgwListLocalDisks, Check: sgwCheck},
+		{Name: "AddCache", Kind: Native, Handle: sgwAddCache, Check: sgwCheck},
+		{Name: "CreateTapes", Kind: Native, Handle: sgwCreateTapes, Check: sgwCheck},
+		{Name: "CreateTapeWithBarcode", Kind: Native, Handle: sgwCreateTapes, Check: sgwCheck},
+		{Name: "DescribeTapes", Kind: Native, Handle: sgwDescribeTapes, Check: sgwCheck},
+		{Name: "ListTapes", Kind: Native, Handle: sgwListTapes, Check: sgwCheck},
+		{Name: "DeleteTape", Kind: Native, Handle: sgwDeleteTape, Check: sgwCheck},
+		{Name: "CreateCachediSCSIVolume", Kind: Native, Handle: sgwCreateVolume, Check: sgwCheck},
+		{Name: "DescribeCachediSCSIVolumes", Kind: Native, Handle: sgwDescribeVolumes, Check: sgwCheck},
+		{Name: "ListVolumes", Kind: Native, Handle: sgwListVolumes, Check: sgwCheck},
+		{Name: "DeleteVolume", Kind: Native, Handle: sgwDeleteVolume, Check: sgwCheck},
+		{Name: "CreateNFSFileShare", Kind: Native, Handle: sgwCreateShare, Check: sgwCheck},
+		{Name: "DescribeNFSFileShares", Kind: Native, Handle: sgwDescribeShares, Check: sgwCheck},
+		{Name: "ListFileShares", Kind: Native, Handle: sgwListShares, Check: sgwCheck},
+		{Name: "DeleteFileShare", Kind: Native, Handle: sgwDeleteShare, Check: sgwCheck},
 	},
 	Bounds: []string{
-		"Only custom tape pools are stored: no gateway is activated or contacted, no tape, volume, file share, cache or upload buffer exists, and ActivateGateway and every gateway, tape, volume and file share API return UnknownOperationException with HTTP 501.",
-		"Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN.",
+		"Gateways run on the simulator's local appliance, not a gateway VM. GET /_simulator/v1/storagegateway/activation?activationRegion=<Region> (an authenticated local identity, not an AWS API) answers like a gateway VM: a redirect whose activationKey query parameter is a single-use key for that Region. A key expires 30 minutes after it is issued if unused (the user guide's \"Getting an activation key\"); at most 100 unused keys exist per Region (the simulator's bound). ActivateGateway consumes the key and answers ActivationKeyNotFound for an unknown or used key, ActivationKeyExpired after 30 minutes and ActivationKeyInvalid for a key of another Region. GatewayRegion must be the Region of the request (RegionInvalid). GatewayType is STORED, CACHED (the default), VTL or FILE_S3; FILE_FSX_SMB is refused (NotSupported) because the API reference says FSx File Gateway is no longer available to new customers. GatewayTimezone is GMT or GMT followed by +/- hours 0 to 14 and minutes (the hour range is the simulator's check). TapeDriveType and MediumChangerType take the documented values and are stored but not reported. At most 20 gateways exist per Region (the simulator's bound).",
+		"No storage protocol is served: no NFS export, iSCSI target or virtual tape library accepts a connection, no byte is cached, uploaded or archived, nothing is written to Amazon S3, and the appliance does not contact AWS. Issue #279 is therefore only partly met. A gateway reports one network interface, 127.0.0.1, HostEnvironment OTHER, EndpointType STANDARD and GatewayOperationalState ACTIVE, and has two local disks of 150 GiB (the documented cache minimum), pci-0000:03:00.0-scsi-0:0:1:0 and pci-0000:03:00.0-scsi-0:0:2:0, status present; these are the simulator appliance's own layout. Software version, update and deprecation dates, CloudWatch log group, VPC endpoint and gateway capacity are not reported.",
+		"ShutdownGateway and StartGateway set GatewayState to SHUTDOWN or RUNNING at once; ShutdownGateway refuses an S3 File Gateway (NotSupported), as the API reference states. While a gateway is shut down, every implemented operation that names it, other than StartGateway, DescribeGatewayInformation and ListGateways, answers GatewayNotConnected, DeleteGateway included, following the ShutdownGateway reference; the generic tag operations are not refused. StartGateway on a running gateway succeeds without change. DeleteGateway removes the gateway with its tapes, volumes and file shares at once (the reference does not say what happens to them); used barcodes stay used.",
+		"AddCache allocates disks of a CACHED, VTL or FILE_S3 gateway as CACHE_STORAGE (STORED answers NotSupported); an unknown disk is DiskDoesNotExist and an allocated one DiskAlreadyAllocated. Cache is required, as the references state, before CreateTapes, CreateTapeWithBarcode and CreateCachediSCSIVolume (NoDisksAvailable); NFS file shares do not require it. Upload buffers, working storage and removing cache are not implemented.",
+		"Tapes need a VTL gateway. TapeSizeInBytes must be gigabyte aligned (DiskSizeNotGigAligned) and 100 GiB to 15 TiB; a gateway holds at most 1,500 tapes and 1 PiB of tapes (MaximumTapeCartridgeCountExceeded); these are the documented quotas. A barcode is never reused in a Region, also after its tape or gateway is deleted; the simulator remembers at most 10,000 barcodes per Region. CreateTapes makes TapeBarcodePrefix followed by 8 uppercase hexadecimal digits (the simulator's format). PoolId is GLACIER, DEEP_ARCHIVE or the ID of a custom tape pool of the Region; DeleteTapePool refuses a pool that still holds a tape. KMSKey must be set exactly when KMSEncrypted is true and is not resolved. A tape is AVAILABLE at once with TapeUsedInBytes 0 (AWS reports CREATING first); it is never archived, retrieved, ejected or written, so no VTL device, progress or retention start date is reported and BypassGovernanceRetention has no effect. DeleteTape needs the tape's own gateway (TapeCartridgeNotFound).",
+		"Cached volumes need a CACHED gateway; VolumeSizeInBytes is 1 byte to 32 TiB and a gateway holds at most 32 volumes (documented quotas; alignment is not checked). NetworkInterfaceId must be 127.0.0.1. TargetName is unique per gateway (TargetAlreadyExists) and the target ARN is the gateway ARN, /target/iqn.1997-05.com.amazon: and the name, as the reference shows; the target reports port 3260, LUN 0 and CHAP disabled but accepts no connection. SnapshotId and SourceVolumeARN are refused (NotSupported): no snapshot or recovery point exists. A volume is AVAILABLE and ATTACHED with VolumeType CACHED iSCSI and VolumeUsedInBytes 0. DescribeCachediSCSIVolumes requires volumes of one gateway (InvalidParameters) and omits ARNs that do not exist; DeleteVolume of a missing volume is VolumeNotFound.",
+		"NFS file shares need a FILE_S3 gateway; iam:PassRole is checked on Role. LocationARN must be an S3 bucket ARN, optionally with a prefix ending in /; access points and aliases are refused (NotSupported), and the bucket is neither looked up nor written. FileShareName is required with a prefix, takes a-z, A-Z, 0-9, -, . and _, and defaults to the bucket name (the simulator's choice); Path is / and the name. Documented defaults are reported: FileMode 0666, DirectoryMode 0777, owner and group 65534 (nfsnobody), S3_STANDARD, private, GuessMIMETypeEnabled true, ReadOnly and RequesterPays false, and SseS3. ClientList entries must be IP addresses or CIDR blocks, CacheStaleTimeoutInSeconds 0 or 300 to 2,592,000, and KMSEncrypted, EncryptionType and KMSKey must agree. A gateway holds at most 50 file shares and a bucket backs at most one file share in a Region (documented quotas, per Region). A share is AVAILABLE at once and DeleteFileShare removes it at once, with or without ForceDelete. Update, refresh, cache reports, SMB shares and notifications are not implemented.",
+		"ClientToken of CreateTapes, CreateCachediSCSIVolume and CreateNFSFileShare returns the first result again for the same parameters and is refused (InvalidParameters) with other parameters; a token is remembered for 24 hours, and at most 10,000 tokens per Region (the simulator's bounds). ListGateways, ListVolumes, DescribeTapes, ListTapes and ListFileShares list in ARN order, 100 per page by default (documented for the first four; the simulator's choice for ListFileShares), with a Marker bound to the operation, Region and scope; a foreign marker is InvalidParameters. ListFileShares echoes Marker and returns NextMarker. DescribeTapes, ListTapes, DescribeCachediSCSIVolumes and DescribeNFSFileShares omit requested ARNs that do not exist (the simulator's choice).",
+		"Every refusal is InvalidGatewayRequestException with HTTP 400 and, where named here, an error.errorCode from the model's ErrorCode list; which code AWS sends in each case is not documented, so the codes are the simulator's choice. Control characters are refused in every text member of the gateway, tape, volume and file share operations and of AddTagsToResource; there, tag keys may not start with aws: or repeat and at most 50 tags are accepted per request. RemoveTagsFromResource accepts any stored key, so tags written by earlier versions stay removable. Authorization follows the service authorization reference: ActivateGateway and the list operations check \"*\", gateway operations the gateway ARN, CreateTapes and CreateTapeWithBarcode the gateway and a custom tape pool, DeleteTape the gateway and the tape, CreateCachediSCSIVolume the gateway and the new volume, the describe and delete operations of volumes and shares each named ARN; AddTagsToResource is checked on each new resource when tags are sent, and iam:PassRole on Role for CreateNFSFileShare, as the reference's Operations AuthorizedActions list them (the resource each is checked against is the simulator's choice). A denial is AccessDeniedException with HTTP 403 and changes nothing; it is decided before anything is read. State is in aws_catalog_resources and three aws_storagegateway_* tables, survives restart and is isolated by Region; start-up stores no row.",
+		"Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN. Every other operation of the pinned model, including SMB shares, stored volumes, snapshots, archives, upload buffers, bandwidth, maintenance, CHAP and Active Directory operations, returns UnknownOperationException with HTTP 501.",
 	},
+}
+
+// sgwPoolUnused refuses to delete a custom tape pool that still holds a tape.
+func sgwPoolUnused(db querier, pool row) error {
+	tapes, err := listKind(db, sgwModel, "tape")
+	if err != nil {
+		return err
+	}
+	for _, tape := range tapes {
+		if tape.Region == pool.Region && tape.Document["PoolId"] == pool.ID {
+			return Failure("InvalidGatewayRequestException", "A custom tape pool can only be deleted when no tape is in the pool.")
+		}
+	}
+	return nil
 }
 
 // storageGatewayRetention requires a lock period exactly when a lock is set.
@@ -853,33 +888,56 @@ var oracleDatabaseAtAWS = &Service{
 	Resources: []*Resource{
 		{Kind: "odbNetwork", Shape: "OdbNetwork", Summary: "OdbNetworkSummary", ID: "alnum:10:odbnet_",
 			ARN:       "arn:{partition}:odb:{region}:{account}:odb-network/{id}",
-			ARNMember: "odbNetworkArn", NameMember: "displayName", IDMember: "odbNetworkId", Limit: 10,
-			Generate: map[string]any{"status": "PROVISIONING", "createdAt": "$now"}},
+			ARNMember: "odbNetworkArn", NameMember: "displayName", IDMember: "odbNetworkId", Limit: 10, IdentityOnly: true, TagOnCreate: "TagResource",
+			Generate: map[string]any{"status": "FAILED", "statusReason": odbNotProvisioned, "createdAt": "$now"}, ProjectResponse: odbStatus},
 		{Kind: "cloudExadataInfrastructure", Shape: "CloudExadataInfrastructure", Summary: "CloudExadataInfrastructureSummary", ID: "alnum:10:exa_",
 			ARN:       "arn:{partition}:odb:{region}:{account}:cloud-exadata-infrastructure/{id}",
-			ARNMember: "cloudExadataInfrastructureArn", NameMember: "displayName", IDMember: "cloudExadataInfrastructureId", Limit: 10,
-			Generate: map[string]any{"status": "PROVISIONING", "createdAt": "$now"}},
+			ARNMember: "cloudExadataInfrastructureArn", NameMember: "displayName", IDMember: "cloudExadataInfrastructureId", Limit: 10, IdentityOnly: true, TagOnCreate: "TagResource",
+			Generate: map[string]any{"status": "FAILED", "statusReason": odbNotProvisioned, "createdAt": "$now"}, ProjectResponse: odbStatus},
+		{Kind: "cloudVmCluster", Shape: "CloudVmCluster", Summary: "CloudVmClusterSummary", ID: "alnum:10:vmc_",
+			ARN:       "arn:{partition}:odb:{region}:{account}:cloud-vm-cluster/{id}",
+			ARNMember: "cloudVmClusterArn", NameMember: "displayName", IDMember: "cloudVmClusterId", Limit: odbClustersPerRegion, IdentityOnly: true},
+		{Kind: "cloudAutonomousVmCluster", Shape: "CloudAutonomousVmCluster", Summary: "CloudAutonomousVmClusterSummary", ID: "alnum:10:avmc_",
+			ARN:       "arn:{partition}:odb:{region}:{account}:cloud-autonomous-vm-cluster/{id}",
+			ARNMember: "cloudAutonomousVmClusterArn", NameMember: "displayName", IDMember: "cloudAutonomousVmClusterId", Limit: odbClustersPerRegion, IdentityOnly: true},
 	},
 	Ops: []Op{
 		{Name: "CreateOdbNetwork", Kind: Create, Resource: "odbNetwork", Check: odbNetwork},
 		{Name: "GetOdbNetwork", Kind: Read, Resource: "odbNetwork", Lookup: "odbNetworkId"},
-		{Name: "ListOdbNetworks", Kind: List, Resource: "odbNetwork"},
-		{Name: "UpdateOdbNetwork", Kind: Update, Resource: "odbNetwork", Lookup: "odbNetworkId", Fields: []string{"displayName"}},
-		{Name: "DeleteOdbNetwork", Kind: Delete, Resource: "odbNetwork", Lookup: "odbNetworkId", Accept: []string{"deleteAssociatedResources"}},
-		{Name: "CreateCloudExadataInfrastructure", Kind: Create, Resource: "cloudExadataInfrastructure", Check: odbZone},
+		{Name: "ListOdbNetworks", Kind: List, Resource: "odbNetwork", DefaultPage: odbDefaultPage},
+		{Name: "UpdateOdbNetwork", Kind: Update, Resource: "odbNetwork", Lookup: "odbNetworkId", Fields: []string{"displayName"}, Check: odbDisplayName},
+		{Name: "DeleteOdbNetwork", Kind: Delete, Resource: "odbNetwork", Lookup: "odbNetworkId", Accept: []string{"deleteAssociatedResources"}, CheckInUse: odbInUse("odbNetworkId")},
+		{Name: "CreateCloudExadataInfrastructure", Kind: Create, Resource: "cloudExadataInfrastructure", Check: odbInfrastructure},
 		{Name: "GetCloudExadataInfrastructure", Kind: Read, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId"},
-		{Name: "ListCloudExadataInfrastructures", Kind: List, Resource: "cloudExadataInfrastructure"},
+		{Name: "ListCloudExadataInfrastructures", Kind: List, Resource: "cloudExadataInfrastructure", DefaultPage: odbDefaultPage},
 		{Name: "UpdateCloudExadataInfrastructure", Kind: Update, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId", Fields: []string{"maintenanceWindow"}},
-		{Name: "DeleteCloudExadataInfrastructure", Kind: Delete, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId"},
+		{Name: "DeleteCloudExadataInfrastructure", Kind: Delete, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId", CheckInUse: odbInUse("cloudExadataInfrastructureId")},
+		{Name: "CreateCloudVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
+		{Name: "GetCloudVmCluster", Kind: Read, Resource: "cloudVmCluster", Lookup: "cloudVmClusterId", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "ListCloudVmClusters", Kind: List, Resource: "cloudVmCluster", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "DeleteCloudVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
+		{Name: "CreateCloudAutonomousVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
+		{Name: "GetCloudAutonomousVmCluster", Kind: Read, Resource: "cloudAutonomousVmCluster", Lookup: "cloudAutonomousVmClusterId", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "ListCloudAutonomousVmClusters", Kind: List, Resource: "cloudAutonomousVmCluster", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "DeleteCloudAutonomousVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"ODB networks and Exadata infrastructures are configuration records that stay PROVISIONING: nothing is provisioned in Oracle Cloud Infrastructure, no OCI identifier, URL, capacity or maintenance run is reported, and customer contacts are stored without being sent to OCI.",
-		"Marketplace registration and OCI onboarding are not modeled and not required. VM clusters, Autonomous VM clusters, database servers and nodes, peering connections, IAM role association and the shape, version and onboarding status APIs (ListDbSystemShapes, ListGiVersions, ListSystemVersions, GetOciOnboardingStatus) return UnknownOperationException with HTTP 501.",
-		"Managed service access (S3, Zero-ETL, STS, KMS and their policy documents), cross-Region restore sources and peered CIDR changes are refused. Client subnet CIDRs must parse, avoid the OCI reserved ranges and not overlap the backup subnet. ODB network deletion accepts deleteAssociatedResources because no associated resource exists.",
+		"Nothing is provisioned in Oracle Cloud Infrastructure, which the simulator does not have: every ODB network, Exadata infrastructure, Exadata VM cluster and Autonomous VM cluster is recorded with status FAILED and a statusReason saying that no OCI resource was created, and no OCI identifier, URL, DNS name, capacity, node, database server or maintenance run is reported. Networks and infrastructures that an earlier release stored as PROVISIONING are reported FAILED the same way. Deletion removes a resource at once. Customer contacts are stored without being sent to OCI. Marketplace registration and OCI onboarding are not modeled and not required.",
+		"CreateCloudVmCluster and CreateCloudAutonomousVmCluster need an Exadata infrastructure and an ODB network of the Region, named by ID or ARN, in the same Availability Zone (compared by AZ ID or AZ name when both carry the same kind; ValidationException). AWS creates a VM cluster only on an available infrastructure; because the simulator never makes one available, it records the cluster FAILED instead of refusing it (a simulator choice). Exadata VM cluster host names are unique per ODB network without regard to case (ConflictException), can't be localhost or hostname or contain -version, and scanListenerPortTcp refuses 2484, 6100, 6200, 7060, 7070, 7085 and 7879 (default 1521, returned as listenerPort); licenseModel defaults to LICENSE_INCLUDED and timeZone to UTC. dbServers is refused because no database server exists. giVersion, systemVersion, SSH keys and the sizes are stored as given and not checked against ListGiVersions, ListSystemVersions or the infrastructure's capacity, which the simulator cannot report. A clientToken returns the first result for 24 hours and is refused with ConflictException when the other parameters differ.",
+		"DeleteOdbNetwork refuses a network that a VM cluster or Autonomous VM cluster uses (ValidationException, the only modeled refusal) and DeleteCloudExadataInfrastructure an infrastructure that one uses (ConflictException); deleteAssociatedResources is accepted because no OCI resource exists. Client subnet CIDRs must be IPv4 /16 to /27 and backup subnet CIDRs /16 to /28, avoid the OCI reserved ranges and not overlap each other. Display names must begin with a letter or underscore, hold only letters, digits, underscores and hyphens and never two hyphens in a row. AWS sets no quotas for Oracle Database@AWS; the simulator keeps at most 10 networks, 10 infrastructures, 10 VM clusters and 10 Autonomous VM clusters per Region and answers ServiceQuotaExceededException with quotaCode simulator-limit. List operations return 10 items by default, as documented. Refusals carry the members their modeled exceptions require: reason (fieldValidationFailed for input, other for a resource in use), and resourceId and resourceType (the internal kind name, a simulator choice).",
+		"Managed service access (S3, Zero-ETL, STS, KMS and their policy documents), cross-Region restore sources and peered CIDR changes are refused. VM cluster and Autonomous VM cluster updates, database servers and nodes, Autonomous virtual machines, peering connections, IAM role association, InitializeService, AcceptMarketplaceRegistration, GetCloudExadataInfrastructureUnallocatedResources and the shape, version and onboarding status APIs (ListDbSystemShapes, ListGiVersions, ListSystemVersions, GetOciOnboardingStatus) return UnknownOperationException with HTTP 501.",
 	},
+}
+
+// odbInfrastructure validates CreateCloudExadataInfrastructure.
+func odbInfrastructure(input map[string]any) error {
+	if err := odbDisplayName(input); err != nil {
+		return err
+	}
+	return odbZone(input)
 }
 
 func odbZone(input map[string]any) error {
@@ -904,6 +962,9 @@ func cidrsOverlap(a, b *net.IPNet) bool { return a.Contains(b.IP) || b.Contains(
 
 // odbNetwork applies the documented subnet constraints of an ODB network.
 func odbNetwork(input map[string]any) error {
+	if err := odbDisplayName(input); err != nil {
+		return err
+	}
 	if err := odbZone(input); err != nil {
 		return err
 	}
@@ -911,11 +972,17 @@ func odbNetwork(input map[string]any) error {
 	if err != nil {
 		return Failure("ValidationException", "clientSubnetCidr must be a CIDR block.")
 	}
+	if err := odbSubnetSize("clientSubnetCidr", client, 27); err != nil {
+		return err
+	}
 	blocks := []*net.IPNet{client}
 	if text, ok := input["backupSubnetCidr"].(string); ok {
 		_, backup, err := net.ParseCIDR(text)
 		if err != nil {
 			return Failure("ValidationException", "backupSubnetCidr must be a CIDR block.")
+		}
+		if err := odbSubnetSize("backupSubnetCidr", backup, 28); err != nil {
+			return err
 		}
 		if cidrsOverlap(client, backup) {
 			return Failure("ValidationException", "The client and backup subnet CIDR ranges must not overlap.")
@@ -953,6 +1020,8 @@ var rds = &Service{
 		{Kind: "dbCluster", Shape: "DBCluster", ID: "name", ARN: "arn:{partition}:rds:{region}:{account}:cluster:{name}",
 			ARNMember: "DBClusterArn", NameMember: "DBClusterIdentifier", Unique: true, Limit: 40, Aliases: rdsClusterAliases,
 			Generate: map[string]any{"Status": "creating", "ClusterCreateTime": "$now"}},
+		{Kind: "dbClusterSnapshot", Shape: "DBClusterSnapshot", ID: "name", ARN: "arn:{partition}:rds:{region}:{account}:cluster-snapshot:{name}",
+			ARNMember: "DBClusterSnapshotArn", NameMember: "DBClusterSnapshotIdentifier", Unique: true, Limit: docdbSnapshotLimit},
 	},
 	Ops: []Op{
 		{Name: "CreateDBSubnetGroup", Kind: Create, Resource: "dbSubnetGroup", Check: rdsCreateSubnetGroup},
@@ -974,28 +1043,41 @@ var rds = &Service{
 		{Name: "ModifyDBInstance", Kind: Update, Resource: "dbInstance", Lookup: "DBInstanceIdentifier", Accept: []string{"ApplyImmediately", "AllowMajorVersionUpgrade"},
 			Fields: rdsInstanceFields, Check: rdsModifyInstance, Merged: rdsMergeInstanceGroupConfiguration},
 		{Name: "DeleteDBInstance", Kind: Delete, Resource: "dbInstance", Lookup: "DBInstanceIdentifier", Accept: []string{"SkipFinalSnapshot", "DeleteAutomatedBackups"},
-			Check: rdsDeleteRecord("DBInstanceIdentifier", false), Set: map[string]any{"DBInstanceStatus": "deleting"}},
+			Check: rdsDeleteRecord("DBInstanceIdentifier", false), Set: map[string]any{"DBInstanceStatus": "deleting"}, CheckInUse: docdbInstanceDeletable},
 		{Name: "CreateDBCluster", Kind: Create, Resource: "dbCluster", Check: rdsCreateCluster},
 		{Name: "DescribeDBClusters", Kind: List, Resource: "dbCluster", Names: "DBClusterIdentifier", Check: rdsDescribe("DBClusterIdentifier")},
 		{Name: "ModifyDBCluster", Kind: Update, Resource: "dbCluster", Lookup: "DBClusterIdentifier", Accept: []string{"ApplyImmediately", "AllowMajorVersionUpgrade"},
 			Fields: rdsClusterFields, Check: rdsModifyCluster},
-		{Name: "DeleteDBCluster", Kind: Delete, Resource: "dbCluster", Lookup: "DBClusterIdentifier", Accept: []string{"SkipFinalSnapshot", "DeleteAutomatedBackups"},
-			Check: rdsDeleteRecord("DBClusterIdentifier", true), Set: map[string]any{"Status": "deleting"}},
+		{Name: "DeleteDBCluster", Kind: Delete, Resource: "dbCluster", Lookup: "DBClusterIdentifier", Accept: []string{"SkipFinalSnapshot", "DeleteAutomatedBackups", "FinalDBSnapshotIdentifier"},
+			Check: docdbDeleteClusterInput, Set: map[string]any{"Status": "deleting"}, Handle: docdbDeleteCluster, Described: true, CheckInUse: auroraClusterDeletable},
+		{Name: "StartDBCluster", Kind: Native, Handle: docdbStartStop(true), Check: rdsLower("DBClusterIdentifier")},
+		{Name: "StopDBCluster", Kind: Native, Handle: docdbStartStop(false), Check: rdsLower("DBClusterIdentifier")},
+		{Name: "CreateDBClusterSnapshot", Kind: Native, Handle: rdsCreateClusterSnapshot, Check: docdbCreateSnapshotInput},
+		{Name: "DescribeDBClusterSnapshots", Kind: List, Resource: "dbClusterSnapshot", Names: "DBClusterSnapshotIdentifier", Accept: []string{"IncludeShared", "IncludePublic"},
+			Filters: map[string]string{"DBClusterIdentifier": "DBClusterIdentifier", "SnapshotType": "SnapshotType"}, Check: docdbDescribeSnapshotsInput},
+		{Name: "DeleteDBClusterSnapshot", Kind: Delete, Resource: "dbClusterSnapshot", Lookup: "DBClusterSnapshotIdentifier", By: "name",
+			Check: rdsLower("DBClusterSnapshotIdentifier"), CheckInUse: rdsClusterSnapshotDeletable},
 		{Name: "AddTagsToResource", Kind: Tag, Lookup: "ResourceName", Check: rdsTags},
 		{Name: "RemoveTagsFromResource", Kind: Untag, Lookup: "ResourceName"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceName", Check: rdsNoFilters},
 	},
 	Bounds: []string{
-		"By default, DB instances and DB clusters are stored configuration records that stay in the creating state: no database engine, storage, endpoint, address, port, listener, network interface, backup or monitoring exists, no endpoint, address or port is ever returned, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. DB subnet groups, DB parameter groups, DB cluster parameter groups and option groups are stored configuration too. Operations that act on a running database (RebootDBInstance, FailoverDBCluster, StartDBInstance, StopDBInstance, snapshots, restores, point-in-time restores, read replicas, promotion, switchover, backtrack, cluster activity streams, proxies, global clusters, blue/green deployments, event subscriptions) and every other official operation return UnknownOperationException with HTTP 501.",
+		"By default, DB instances and DB clusters are stored configuration records that stay in the creating state (Aurora and DocumentDB records follow the lifecycles below): no database engine, storage, endpoint, address, port, listener, network interface, backup or monitoring exists, no endpoint, address or port is ever returned, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. DB subnet groups, DB parameter groups, DB cluster parameter groups and option groups are stored configuration too. Operations that act on a running database (RebootDBInstance, FailoverDBCluster, StartDBInstance, StopDBInstance, DB snapshots, copies of DB cluster snapshots, restores, point-in-time restores, read replicas, promotion, switchover, backtrack, cluster activity streams, proxies, global clusters, blue/green deployments, event subscriptions) and every other official operation return UnknownOperationException with HTTP 501.",
 		"The RDS API accepts no caller-supplied database credentials: MasterUserPassword, TdeCredentialPassword, TdeCredentialArn, ManageMasterUserPassword, RotateMasterUserPassword, MasterUserSecretKmsKeyId, DomainAuthSecretArn and PreSignedUrl are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created with MasterUsername and no password (AWS would require a password or a managed secret). Port and DBPortNumber are refused because the RDS API exposes no configurable listener; Active Directory (Domain*), EC2-Classic DBSecurityGroups, renaming (NewDBInstanceIdentifier, NewDBClusterIdentifier), replication sources, global clusters, CloudwatchLogsExportConfiguration (use EnableCloudwatchLogsExports at creation) and deletion protection set to true (it is not enforced) are refused, and so is every member the official DB instance or DB cluster description does not hold.",
-		"A record keeps exactly the settings it was given: the engine, version, instance class, storage, backup and maintenance windows, Availability Zone, encryption, monitoring and similar settings are stored without checking them against AWS offerings (no engine version, instance class or Region availability is validated) and no default is filled in. DBInstanceStatus and Status are creating from creation until deletion; ModifyDBInstance and ModifyDBCluster save metadata changes immediately. ApplyImmediately is accepted for SDK compatibility: it does not apply requested database settings or create pending values. Delete returns the record with status deleting. DB instance and DB cluster identifiers are 1 to 63 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; Engine must be a documented value (DB instances: aurora-mysql, aurora-postgresql, db2-ae, db2-se, docdb, mariadb, mysql, neptune, the oracle and sqlserver editions, postgres; DB clusters: aurora-mysql, aurora-postgresql, docdb, mysql, neptune, postgres); BackupRetentionPeriod is 0 to 35, PromotionTier 0 to 15 and MonitoringInterval one of 0, 1, 5, 10, 15, 30 or 60. At most 40 DB instances and 40 DB clusters exist per Region (local limits).",
-		"No snapshot can be taken, so deleting a DB instance or DB cluster refuses FinalDBSnapshotIdentifier and a SkipFinalSnapshot of false with InvalidParameterValue, and a DB cluster delete must also state SkipFinalSnapshot true. A DB instance delete may leave it out (the DocumentDB model has no such member, and AWS would otherwise demand a final snapshot name), which skips the snapshot. Neither the instances of a DB cluster nor the other direction is tracked: the records are independent, a DB instance may name a DBClusterIdentifier that does not exist, and a cluster is deletable while instances name it.",
+		"A record keeps exactly the settings it was given: the engine, version, instance class, storage, backup and maintenance windows, Availability Zone, encryption, monitoring and similar settings are stored without checking them against AWS offerings (no engine version, instance class or Region availability is validated) and no default is filled in. Except for the Aurora and DocumentDB lifecycles below, DBInstanceStatus and Status are creating from creation until deletion; ModifyDBInstance and ModifyDBCluster save metadata changes immediately. ApplyImmediately is accepted for SDK compatibility: it does not apply requested database settings or create pending values. Delete returns the record with status deleting. DB instance and DB cluster identifiers are 1 to 63 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; Engine must be a documented value (DB instances: aurora-mysql, aurora-postgresql, db2-ae, db2-se, docdb, mariadb, mysql, neptune, the oracle and sqlserver editions, postgres; DB clusters: aurora-mysql, aurora-postgresql, docdb, mysql, neptune, postgres); BackupRetentionPeriod is 0 to 35, PromotionTier 0 to 15 and MonitoringInterval one of 0, 1, 5, 10, 15, 30 or 60. At most 40 DB instances and 40 DB clusters exist per Region (local limits).",
+		"Deleting a DB instance refuses FinalDBSnapshotIdentifier and a SkipFinalSnapshot of false with InvalidParameterValue; it may leave SkipFinalSnapshot out (the DocumentDB model has no such member), which skips the snapshot. A DB cluster delete must state SkipFinalSnapshot true or name a FinalDBSnapshotIdentifier, not both, as the API reference documents; only a DocumentDB cluster under the lifecycle below takes the final snapshot, and any other DB cluster refuses FinalDBSnapshotIdentifier with InvalidParameterValue. Apart from Aurora and DocumentDB, the instances of a DB cluster are not tracked: those records are independent, a DB instance may name a DBClusterIdentifier that does not exist, and a cluster is deletable while instances name it.",
+		"DocumentDB lifecycle: a DB cluster created with Engine docdb, and a DB instance with Engine docdb, have a status evaluated on every read against the engine clock, with no background work: creating for 3 seconds after creation (a simulator choice, not an AWS duration), then available. A docdb instance must name an existing docdb DB cluster in DBClusterIdentifier (InvalidParameterValue without it, DBClusterNotFoundFault for a missing one, InvalidParameterValue for a cluster of another engine), no instance of another engine may name a docdb cluster, and a cluster holds at most 16 instances (one primary and the 15 replicas of the Amazon DocumentDB quotas page; InstanceQuotaExceeded). DescribeDBClusters lists the docdb instances that name the cluster as DBClusterMembers, oldest first, the oldest as the writer; the responses of writes list no members and report the record's own status. StopDBCluster needs an available cluster (InvalidDBClusterStateFault) with at least one available instance (InvalidDBInstanceState); the cluster and its instances are stopping for 3 seconds, then stopped, and seven days after stopping is complete they start again on their own (starting for 3 seconds, then available), as the stop and start guide documents. StartDBCluster needs a stopped cluster and makes it starting for 3 seconds, then available. While a cluster is stopping, stopped or starting, its instances cannot be added, modified or deleted and the cluster cannot be modified, snapshotted or deleted (InvalidDBClusterStateFault). ModifyDBCluster needs an available cluster and ModifyDBInstance an available instance (InvalidDBInstanceState); a docdb cluster's EngineVersion cannot be changed (InvalidParameterValue): upgrades are not simulated. Modifications are saved at once with no modifying period. DeleteDBCluster needs an available cluster without instances (InvalidDBClusterStateFault). The engine version, instance class and other settings are stored without being checked against AWS offerings, because the engine version support page could not be read.",
+		"DocumentDB cluster snapshots: CreateDBClusterSnapshot stores the configuration of an available docdb cluster under the lifecycle (InvalidDBClusterStateFault otherwise, which every DB cluster outside the Aurora and DocumentDB lifecycles always gets because it stays creating) as a manual snapshot that is creating for 3 seconds, then available; DeleteDBCluster with FinalDBSnapshotIdentifier stores one in the same transaction as the delete, and a failed snapshot leaves the cluster in place. A snapshot holds no data: no database runs, and nothing can be restored or copied from it (RestoreDBClusterFromSnapshot, RestoreDBClusterToPointInTime, CopyDBClusterSnapshot and the snapshot attribute operations return UnknownOperationException with HTTP 501). Snapshot identifiers are 1 to 63 letters, digits or hyphens (FinalDBSnapshotIdentifier 1 to 255, as the DeleteDBCluster reference states), start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; a Region holds at most 100 manual cluster snapshots (the Amazon DocumentDB quotas page; SnapshotQuotaExceeded), and a duplicate identifier is DBClusterSnapshotAlreadyExistsFault. Snapshots outlive their cluster. DescribeDBClusterSnapshots filters by DBClusterIdentifier (whether or not that cluster still exists) or names one DBClusterSnapshotIdentifier, not both (InvalidParameterValue), filters SnapshotType automated, manual, shared or public (only manual snapshots exist, so the others list nothing), accepts IncludeShared and IncludePublic (no snapshot is shared or public), refuses DbClusterResourceId and pages with MaxRecords 20 to 100 and Marker. DeleteDBClusterSnapshot needs an available snapshot (InvalidDBClusterSnapshotStateFault). IAM: CreateDBClusterSnapshot checks rds:CreateDBClusterSnapshot on the cluster and the snapshot ARN, and rds:AddTagsToResource on the snapshot when it carries tags; DeleteDBCluster with a final snapshot checks rds:DeleteDBCluster on the cluster and the snapshot and rds:CreateDBClusterSnapshot on both; StartDBCluster, StopDBCluster and DeleteDBClusterSnapshot check their own action on the cluster or snapshot ARN; every check comes before anything is read.",
+		"DocumentDB records stored by an earlier release carry no lifecycle: they keep their stored status (creating), are never promoted to available, list no DBClusterMembers, cannot be stopped or snapshotted (InvalidDBClusterStateFault), and stay removable under the earlier rules (SkipFinalSnapshot true). A record whose stored lifecycle cannot be read answers InternalFailure with HTTP 500 and is left unchanged.",
+		"Aurora lifecycle: a DB cluster created with Engine aurora-mysql or aurora-postgresql needs MasterUsername (1 to 16 letters or numbers, first a letter), accepts EngineMode provisioned only (stored as provisioned when omitted; serverless, global, multimaster and parallelquery are refused) and reports HttpEndpointEnabled false unless EnableHttpEndpoint is true. Its status, and that of an Aurora DB instance, is evaluated on every read against the engine clock with no background work: creating for 3 seconds after creation (a simulator choice, not an AWS duration), then available. An Aurora DB instance must name an existing Aurora DB cluster of the same engine in DBClusterIdentifier (InvalidParameterValue without it or for another engine, DBClusterNotFoundFault for a missing one), and CreateDBInstance then also checks rds:CreateDBInstance on that cluster ARN, as the service authorization reference lists the cluster resource for it; no instance of another engine may name an Aurora DB cluster, and a cluster holds at most 16 instances (one writer and the 15 Aurora Replicas of Replication with Amazon Aurora; InstanceQuotaExceeded). DescribeDBClusters lists the Aurora instances that name the cluster as DBClusterMembers, oldest first and the oldest as the writer; responses of writes list no members. ModifyDBCluster needs an available cluster (InvalidDBClusterStateFault) and ModifyDBInstance an available instance (InvalidDBInstanceState); EngineVersion of either cannot be changed (InvalidParameterValue), because upgrades and their documented paths are not simulated. EnableHttpEndpoint true at create or modify needs an EngineVersion the RDS Data API supports (Aurora PostgreSQL 13.11, 14.8, 15.3, 16.1, 17.4, 18.3 or later minors of those majors, Aurora MySQL 8.0.mysql_aurora.3.07 or later, or an omitted version); other engine versions are stored without being checked against AWS offerings. DeleteDBCluster refuses a cluster that still has DB instances with InvalidDBClusterStateFault (\"Cluster cannot be deleted, it still contains DB instances in non-deleting state.\") and deletes the cluster's local SQL data of the RDS Data API in the same transaction. At most 40 DB clusters and 40 DB instances per Region match the Quotas for Amazon Aurora page.",
+		"Aurora DB cluster snapshots: CreateDBClusterSnapshot stores the configuration (engine, engine mode and version, master user name, cluster creation time, encryption and storage settings) of an available Aurora DB cluster under the lifecycle as a manual snapshot that is creating for 3 seconds (PercentProgress 0), then available (PercentProgress 100); a DocumentDB cluster follows the DocumentDB rules above, and any other DB cluster answers InvalidDBClusterStateFault. A snapshot holds no SQL data, and nothing can be restored or copied from it (RestoreDBClusterFromSnapshot, RestoreDBClusterToPointInTime, CopyDBClusterSnapshot and the snapshot attribute operations return UnknownOperationException with HTTP 501). Snapshot identifiers are 1 to 63 letters, digits or hyphens, start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; a duplicate is DBClusterSnapshotAlreadyExistsFault and a Region holds at most 100 manual DB cluster snapshots (Quotas for Amazon Aurora; SnapshotQuotaExceeded). Snapshots outlive their cluster until DeleteDBClusterSnapshot, which needs an available snapshot (InvalidDBClusterSnapshotStateFault). DescribeDBClusterSnapshots filters by DBClusterIdentifier or names one DBClusterSnapshotIdentifier, not both (InvalidParameterValue), filters SnapshotType (only manual snapshots exist, so automated, shared and public list nothing), accepts IncludeShared and IncludePublic (nothing is shared or public), refuses DbClusterResourceId and pages with MaxRecords 20 to 100 and Marker. IAM: CreateDBClusterSnapshot checks rds:CreateDBClusterSnapshot on the cluster and the snapshot ARN, and rds:AddTagsToResource on the snapshot when it carries tags, before anything is read.",
+		"Aurora records stored by an earlier release carry no lifecycle: they keep their stored status (creating), list no DBClusterMembers, take no new instances or snapshots (InvalidDBClusterStateFault), are refused by the RDS Data API (InvalidResourceStateException) and stay modifiable and removable under the earlier rules. A record whose stored lifecycle cannot be read answers InternalFailure with HTTP 500 and is left unchanged.",
 		"In the default metadata-only mode, references to configuration groups are stored by name and not checked, because the engine cannot resolve a name held inside a nested member: the DB parameter group, option group, DB subnet group and VPC security group of a DB instance and the DB cluster parameter group, DB subnet group, option group and VPC security groups of a DB cluster need not exist, a group in use can be deleted, and a DB instance reports the configuration names with no VPC, subnets or Availability Zones. Group attachment here does not mean runtime settings were applied: DB instances with native RDS engines omit ParameterApplyStatus and option group Status, including for older stored records. Security group status remains active. The shared Aurora, Neptune and DocumentDB descriptions are unchanged. DB parameter group, option group and DB subnet group names given to an instance or cluster may also contain periods, so default.mysql8.0 is accepted.",
 		"Parameter and option values are not modeled: ModifyDBParameterGroup, ResetDBParameterGroup, DescribeDBParameters, the cluster equivalents, CopyDBParameterGroup, ModifyOptionGroup and DescribeOptionGroupOptions are not implemented. Default parameter, option and subnet groups are not pre-created, and parameter group families, major engine versions and subnet IDs are stored without checking that they exist.",
 		"In the default metadata-only mode, a subnet group needs 2 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs and is not checked for Availability Zone coverage; it reports no VPC, Availability Zone, Outpost, status or network type. DB subnet group and DB (cluster) parameter group names are stored in lowercase as documented, \"default\" subnet groups are refused, and option groups accept only the documented EngineName values.",
 		"Describe operations and ListTagsForResource refuse a non-empty Filters list (an empty one means no filter), Describe operations accept MaxRecords from 20 to 100 and fail with the operation's not-found fault for an unknown name, and DescribeOptionGroups refuses OptionGroupName together with EngineName or MajorEngineVersion. Tag keys are 1 to 128 and values at most 256 characters of letters, digits, spaces and _.:/=+-@, and neither may start with aws: or rds:. Tag operations on an unknown ARN fail with DBInstanceNotFound, the first not-found fault the official tag operations model.",
 		"The optional --rds-private-postgres-topology setting validates qualifying standalone private PostgreSQL references against native EC2 topology. A separate --rds-owned-postgres-config option can admit one pinned PostgreSQL 15.20 workload on non-root Linux/amd64 with private persistent state and work directories. Only a qualifying authorized new DB instance generation can start that private process; authorized mutations retire it. Its fixed internal SCRAM-authenticated SQL probe does not add an RDS SQL API, published endpoint or port, caller credentials, guest connectivity, console controls, or a readiness claim: the RDS response remains creating. Default startup and topology validation alone start no database. The earlier host-only SQL and programmatic ownership checks are recorded in #531 and #543. A one-time managed Linux/amd64 trial of the #563 CLI at commit c2c07669 observed the private PostgreSQL child and its SQLite ownership record after native creation, their removal after authorized deletion, and clean CLI shutdown. Successful startup requires the fixed probe. The trial did not capture SQL traffic or exercise a guest connection. See the validation record in https://github.com/susumutomita/TenkaCloudSimulator/pull/648. Snapshots and restores remain unsupported. See docs/design/rds-owned-workload.md and docs/design/rds-owned-generation.md for prerequisites and limits.",
-		"Amazon Aurora, Amazon Neptune and Amazon DocumentDB are managed through this same RDS API (Version 2014-10-31, signing name rds, rds: IAM actions, rds ARNs), and the boto3 neptune and docdb clients and the rds client with Aurora engines were run against these operations. Only configuration and records are served, not the products: no Aurora, Neptune or DocumentDB database, endpoint, snapshot or global cluster exists, no DB cluster or DB instance of those engines runs, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. The neptune client can use 21 of the 24 operations and the docdb client 18: neither model has option groups, and DocumentDB has no DB parameter groups. Parameter group families such as aurora-mysql8.0, neptune1.3 and docdb5.0 are stored without being checked. Responses omit SubnetOutpost, which the neptune and docdb models lack, and SupportedNetworkTypes, which the neptune model lacks. The RDS rules apply to every client: a non-empty Filters list is refused although those models define it, subnet group names must start with a letter although the neptune and docdb models do not say so, and tag keys and values may contain : and @, which the neptune and docdb models do not list.",
+		"Amazon Aurora, Amazon Neptune and Amazon DocumentDB are managed through this same RDS API (Version 2014-10-31, signing name rds, rds: IAM actions, rds ARNs), and the boto3 neptune and docdb clients and the rds client with Aurora engines were run against these operations. Only configuration and records are served, not the products: no Aurora, Neptune or DocumentDB database, endpoint, data-holding snapshot or global cluster exists (the RDS Data API serves the local SQL subset of the rds-data model on Aurora DB clusters), no DB cluster or DB instance of those engines runs, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. The neptune client can use 26 of the 29 operations and the docdb client 23: neither model has option groups, and DocumentDB has no DB parameter groups. Parameter group families such as aurora-mysql8.0, neptune1.3 and docdb5.0 are stored without being checked. Responses omit SubnetOutpost, which the neptune and docdb models lack, and SupportedNetworkTypes, which the neptune model lacks. The RDS rules apply to every client: a non-empty Filters list is refused although those models define it, subnet group names must start with a letter although the neptune and docdb models do not say so, and tag keys and values may contain : and @, which the neptune and docdb models do not list.",
 	},
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {selectWhenIdle} from '../src/idle-selection.mjs';
+import {find, loadPanel, text} from './panel-harness.mjs';
 import {brokerRows, canChange, errorText, parseBody, pendingSummary, stateType} from '../src/mq-brokers.mjs';
 
 test('an empty or 204 body parses to an empty object and a non-object body is refused', () => {
@@ -41,41 +41,49 @@ test('pending values are summarized for the operator', () => {
     'engine 5.18.0; instance mq.m5.large; security groups sg-1,sg-2; configuration revision 3');
 });
 
-test('the selection stays while a broker detail loads, so no detail is shown under another broker', async () => {
-  // The panel as far as its selection goes: the one-at-a-time runner of
-  // mq-brokers.jsx, a DescribeBroker that answers when the test lets it and
-  // the table's selection handler.
-  const active = {current: null};
-  const screen = {chosen: [], detail: null};
-  const shown = [], waiting = new Map();
-  const show = change => {Object.assign(screen, change); shown.push({id: screen.chosen[0]?.id, detail: screen.detail});};
-  async function run(work) {
-    if (active.current) return;
-    const mine = active.current = {};
-    try {await work();} finally {if (active.current === mine) active.current = null;}
-  }
-  const describe = async id => {
-    await new Promise(answer => waiting.set(id, answer));
-    show({detail: {brokerId: id, brokerArn: 'arn:aws:mq:us-east-1:000000000000:broker:' + id}});
+test('the MQ panel keeps its selection while a broker detail loads, so no detail is shown under another broker', async () => {
+  // A broker list and a DescribeBroker that answers when the test releases it.
+  const held = new Map(), described = [];
+  const answer = body => ({ok: true, status: 200, text: async () => JSON.stringify(body)});
+  const request = async (path, options) => {
+    assert.equal(options.method, 'GET');
+    if (path.startsWith('/v1/brokers?')) return answer({brokerSummaries: ['b-a', 'b-b'].map(id => ({brokerId: id, brokerName: id, brokerState: 'RUNNING'}))});
+    const id = decodeURIComponent(path.slice('/v1/brokers/'.length));
+    described.push(id);
+    await new Promise(release => held.set(id, release));
+    return answer({brokerId: id, brokerArn: 'arn:aws:mq:us-east-1:000000000000:broker:' + id});
   };
-  const select = items => selectWhenIdle(active, items, next => show({chosen: next, detail: null}), item => run(() => describe(item.id)));
-  const answer = async id => {waiting.get(id)(); waiting.delete(id); await new Promise(setImmediate);};
-  const a = {id: 'b-a'}, b = {id: 'b-b'};
-  assert.equal(select([a]), true);
-  // B is clicked before A's detail has answered: the selection does not move.
-  assert.equal(select([b]), false);
-  assert.deepEqual(screen, {chosen: [a], detail: null});
-  assert.deepEqual([...waiting.keys()], ['b-a']);
-  await answer('b-a');
-  assert.equal(screen.detail.brokerId, 'b-a');
-  assert.deepEqual(screen.chosen, [a]);
+  const panel = (await loadPanel('src/mq-brokers.jsx'))({region: 'us-east-1', request, onPending: () => {}});
+  panel.render();
+  await panel.settle();
+  let tree = panel.render();
+  const table = () => find(tree, 'table')[0];
+  const shown = () => find(tree, 'box').map(text).filter(line => line.startsWith('arn:'));
+  const choose = items => {table().props.onSelectionChange({detail: {selectedItems: items}}); tree = panel.render();};
+  const release = async id => {held.get(id)(); held.delete(id); await panel.settle(); tree = panel.render();};
+  const [a, b] = table().props.items;
+  assert.deepEqual([a.id, b.id], ['b-a', 'b-b']);
+  assert.equal(table().props.isItemDisabled(b), false);
+  choose([a]);
+  // While A's detail loads the rows are disabled, and a click on B that
+  // reaches the table anyway neither moves the selection nor starts a load.
+  assert.equal(table().props.isItemDisabled(b), true);
+  choose([b]);
+  assert.deepEqual(table().props.selectedItems, [a]);
+  assert.deepEqual(described, ['b-a']);
+  await release('b-a');
+  assert.deepEqual(table().props.selectedItems, [a]);
+  assert.deepEqual(shown(), ['arn:aws:mq:us-east-1:000000000000:broker:b-a']);
+  assert.equal(table().props.isItemDisabled(b), false);
   // Once the load has ended the selection moves and B gets its own detail.
-  assert.equal(select([b]), true);
-  assert.deepEqual(screen, {chosen: [b], detail: null});
-  await answer('b-b');
-  assert.equal(screen.detail.brokerId, 'b-b');
-  for (const state of shown) assert.ok(state.detail === null || state.detail.brokerId === state.id, JSON.stringify(state));
-  assert.equal(select([]), true);
-  assert.deepEqual(screen, {chosen: [], detail: null});
-  assert.equal(waiting.size, 0);
+  choose([b]);
+  assert.deepEqual(table().props.selectedItems, [b]);
+  assert.deepEqual(shown(), []);
+  await release('b-b');
+  assert.deepEqual(shown(), ['arn:aws:mq:us-east-1:000000000000:broker:b-b']);
+  choose([]);
+  assert.deepEqual(table().props.selectedItems, []);
+  assert.deepEqual(shown(), []);
+  assert.deepEqual(described, ['b-a', 'b-b']);
+  assert.equal(held.size, 0);
 });

@@ -94,7 +94,9 @@ func TestAppConfigChildrenAndDeletionProtection(t *testing.T) {
 	sign(req, "appconfig", "us-east-1")
 	expect(t, h.do(req), 204, "")
 	expect(t, h.rest("appconfig", "DELETE", "/applications/"+appID, nil), 204, "")
-	expect(t, h.rest("appconfig", "POST", "/applications/"+appID+"/environments/x/deployments", map[string]any{}), 501, "UnknownOperationException")
+	// Account settings and extensions stay unbound.
+	expect(t, h.rest("appconfig", "GET", "/settings", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("appconfig", "POST", "/extensions", map[string]any{"Name": "x", "Actions": map[string]any{}}), 501, "UnknownOperationException")
 }
 
 func TestCloudTrailTrailsUseOfficialDefaultsAndRefusals(t *testing.T) {
@@ -111,7 +113,7 @@ func TestCloudTrailTrailsUseOfficialDefaultsAndRefusals(t *testing.T) {
 	if trails := listed.body["Trails"].([]any); len(trails) != 1 || trails[0].(map[string]any)["HomeRegion"] != "us-east-1" {
 		t.Fatalf("list %v", listed.body)
 	}
-	expect(t, h.json1("cloudtrail", "StartLogging", map[string]any{"Name": "audit"}), 501, "UnknownOperationException")
+	expect(t, h.json1("cloudtrail", "GetEventSelectors", map[string]any{"TrailName": "audit"}), 501, "UnknownOperationException")
 	expect(t, h.json1("cloudtrail", "DeleteTrail", map[string]any{"Name": created.body["TrailARN"]}), 200, "")
 	expect(t, h.json1("cloudtrail", "GetTrail", map[string]any{"Name": "audit"}), 400, "TrailNotFoundException")
 }
@@ -136,7 +138,7 @@ func TestConfigStoredQueriesAndDefaultRetention(t *testing.T) {
 	expect(t, h.json1("config", "PutRetentionConfiguration", map[string]any{"RetentionPeriodInDays": 7}), 400, "InvalidParameterValueException")
 	expect(t, h.json1("config", "DeleteRetentionConfiguration", map[string]any{"RetentionConfigurationName": "other"}), 400, "NoSuchRetentionConfigurationException")
 	expect(t, h.json1("config", "DeleteRetentionConfiguration", map[string]any{"RetentionConfigurationName": "default"}), 200, "")
-	expect(t, h.json1("config", "PutConfigurationRecorder", map[string]any{"ConfigurationRecorder": map[string]any{"name": "default"}}), 501, "UnknownOperationException")
+	expect(t, h.json1("config", "PutConformancePack", map[string]any{"ConformancePackName": "pack"}), 501, "UnknownOperationException")
 }
 
 func TestLifecyclePoliciesPrometheusGroupsAndPortfolios(t *testing.T) {

@@ -88,6 +88,11 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled validation, missing resource, conflicting ownership or local capacity limit."}
 			responses["500"] = map[string]any{"description": "The target transaction or local storage failed."}
 		}
+		if b.spec.Model == wsiModel {
+			for _, code := range []string{"ResourceNotFoundException", "ConflictException", "ServiceQuotaExceededException"} {
+				responses[strconv.Itoa(wsiStatus[code])] = map[string]any{"description": code + " in __type, with the status the API reference gives it."}
+			}
+		}
 		if b.spec.Model == "cloud9" {
 			responses["400"] = map[string]any{"description": "Cloud9 exception in __type. Membership IAM denials return ForbiddenException."}
 			for _, name := range []string{"CreateEnvironmentMembership", "DescribeEnvironmentMemberships", "UpdateEnvironmentMembership", "DeleteEnvironmentMembership"} {
@@ -122,6 +127,12 @@ func (b *binding) openAPI() map[string]any {
 			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Payment Cryptography exception in __type: AccessDeniedException, ValidationException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
 			responses["500"] = map[string]any{"description": "InternalServerException when the local key store cannot complete the operation."}
+		}
+		if b.spec.Model == fraudService {
+			responses["400"] = map[string]any{"description": "Modeled Fraud Detector exception in __type: AccessDeniedException, ValidationException, ResourceNotFoundException or ConflictException."}
+		}
+		if b.spec.Model == "keyspaces" {
+			responses["400"] = map[string]any{"description": "Modeled Amazon Keyspaces exception in __type: ValidationException, AccessDeniedException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
 		}
 		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
@@ -162,8 +173,22 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel {
-			// Unsigned requests need the signing service on these shared REST paths.
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == dlModel || b.spec.Model == "m2" || b.spec.Model == omicsModel || b.spec.Model == miModel || b.spec.Model == "medialive" || b.spec.Model == "ivs" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == iwModel || b.spec.Model == "outposts" || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == dzModel || b.spec.Model == mtModel || b.spec.Model == "dataexchange" || b.spec.Model == mgnModel {
+			// Unsigned requests need the signing service on these shared REST paths;
+			// MGN shares its POST /<Operation> paths with Elastic Disaster Recovery.
+			routeHeader["required"] = true
+			routeHeader["example"] = service
+			routeSchema["default"] = service
+		}
+		if b.spec.Model == "quicksight" {
+			// Quick Sight's /accounts/... paths are routed by the header for
+			// unsigned Send; without it the S3 router claims them.
+			routeHeader["required"] = true
+			routeHeader["example"] = service
+			routeSchema["default"] = service
+		}
+		if b.spec.Model == "chatbot" {
+			// Chatbot's REST paths are routed by the header for unsigned Send.
 			routeHeader["required"] = true
 			routeHeader["example"] = service
 			routeSchema["default"] = service
@@ -185,6 +210,30 @@ func (b *binding) openAPI() map[string]any {
 			}
 			if b.usesModeledForbidden(op.Name) {
 				operation["responses"].(map[string]any)["403"] = map[string]any{"description": "ForbiddenException."}
+			}
+			if b.spec.Model == "securityhub" {
+				// Security Hub answers its modeled exceptions with the statuses
+				// the model gives them (401, 409 and 429 among them).
+				responses := operation["responses"].(map[string]any)
+				for _, name := range official.Errors {
+					if shape := m.shape(name); shape != nil && shape.Error != nil && shape.Error.HTTPStatus >= 400 && shape.Error.HTTPStatus < 500 {
+						status := strconv.Itoa(shape.Error.HTTPStatus)
+						if _, listed := responses[status]; !listed {
+							responses[status] = map[string]any{"description": "Modeled exception named by X-Amzn-ErrorType."}
+						}
+					}
+				}
+			}
+			if b.spec.Model == "medialive" {
+				mediaLiveResponses(op.Name, operation["responses"].(map[string]any))
+			}
+			if b.spec.Model == "quicksight" {
+				// Quick Sight answers AccessDeniedException with HTTP 401, the
+				// status of its modeled error shape, and conflicts with 409.
+				responses := operation["responses"].(map[string]any)
+				delete(responses, "403")
+				responses["401"] = map[string]any{"description": "AccessDeniedException."}
+				responses["409"] = map[string]any{"description": "ResourceExistsException, ConflictException or LimitExceededException named by X-Amzn-ErrorType."}
 			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)
@@ -241,11 +290,35 @@ func (b *binding) openAPI() map[string]any {
 							}},
 						}
 					}
+					if b.spec.Model == "chatbot" && (op.Name == "DescribeChimeWebhookConfigurations" || op.Name == "ListCustomActions") {
+						media["example"] = map[string]any{}
+					}
+					if b.spec.Model == reModel && op.Name == "Search" {
+						media["example"] = map[string]any{"QueryString": "service:s3"}
+					}
+					if b.spec.Model == reModel && op.Name == "ListResources" {
+						media["example"] = map[string]any{"Filters": map[string]any{"FilterString": "service:s3"}}
+					}
 					operation["requestBody"] = map[string]any{"content": map[string]any{"application/json": media}}
 				}
 			}
 			if official.Output != "" {
 				operation["responses"].(map[string]any)["200"] = map[string]any{"description": "Projected official output shape.", "content": b.outputContent(official.Output, schemas)}
+			}
+			// AWS FIS answers its modeled quota and conflict errors with their
+			// own HTTP statuses (402, 409); document each status the wire uses.
+			if b.spec.Model == "fis" {
+				responses := operation["responses"].(map[string]any)
+				for _, code := range official.Errors {
+					shape := m.Shapes[code]
+					if shape == nil || shape.Error == nil || shape.Error.HTTPStatus == 0 {
+						continue
+					}
+					status := strconv.Itoa(shape.Error.HTTPStatus)
+					if _, ok := responses[status]; !ok {
+						responses[status] = map[string]any{"description": code + "."}
+					}
+				}
 			}
 			entry[strings.ToLower(official.HTTP.Method)] = operation
 		}

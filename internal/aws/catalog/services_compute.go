@@ -153,10 +153,12 @@ var imageBuilder = &Service{
 		{Name: "CreateInfrastructureConfiguration", Kind: Create, Resource: "infrastructureConfiguration", Check: imageBuilderName},
 		{Name: "GetInfrastructureConfiguration", Kind: Read, Resource: "infrastructureConfiguration", Lookup: "infrastructureConfigurationArn"},
 		{Name: "ListInfrastructureConfigurations", Kind: List, Resource: "infrastructureConfiguration", Check: ibCheckList, ListRequiresWildcard: true},
+		{Name: "UpdateInfrastructureConfiguration", Kind: Update, Resource: "infrastructureConfiguration", Lookup: "infrastructureConfigurationArn", Handle: ibUpdateInfrastructure},
 		{Name: "DeleteInfrastructureConfiguration", Kind: Delete, Resource: "infrastructureConfiguration", Lookup: "infrastructureConfigurationArn"},
 		{Name: "CreateImagePipeline", Kind: Create, Resource: "imagePipeline", Handle: ibCreatePipeline, Check: ibCheckPipeline},
 		{Name: "GetImagePipeline", Kind: Read, Resource: "imagePipeline", Lookup: "imagePipelineArn"},
 		{Name: "ListImagePipelines", Kind: List, Resource: "imagePipeline", Check: ibCheckList, ListRequiresWildcard: true},
+		{Name: "UpdateImagePipeline", Kind: Update, Resource: "imagePipeline", Lookup: "imagePipelineArn", Handle: ibUpdatePipeline, Check: ibCheckPipelineUpdate},
 		{Name: "DeleteImagePipeline", Kind: Delete, Resource: "imagePipeline", Lookup: "imagePipelineArn"},
 		{Name: "StartImagePipelineExecution", Kind: Put, Resource: "imagePipeline", Lookup: "imagePipelineArn", Handle: ibStartPipeline},
 		{Name: "ListImagePipelineImages", Kind: List, Resource: "imagePipeline", Handle: ibListPipelineImages, Check: ibCheckList},
@@ -173,8 +175,8 @@ var imageBuilder = &Service{
 	Bounds: []string{
 		"Distribution configurations and lifecycle policies are configuration metadata: no AMI or container image is copied, distributed, deprecated or deleted, and lifecycle policies never run. Names must be lowercase letters, digits, hyphens and underscores so the ARN keeps the name unchanged.",
 		"Components, image recipes, infrastructure configurations, image pipelines and images are stored configuration plus a local lifecycle. Nothing launches an instance, runs a component document, copies a distribution or produces an AMI: an image steps through PENDING, CREATING, BUILDING, TESTING, DISTRIBUTING and INTEGRATING and then reads AVAILABLE with no outputResources and a reason saying that no image was built. Each stage lasts two seconds of the engine clock (a simulator choice, not an AWS timing), the status is computed when read, testing is skipped when imageTestsEnabled is false, and CancelImageCreation takes effect immediately. DeleteImage is refused while the build is not finished.",
-		"Component documents are checked against the AWSTOE schema of the user guide (schemaVersion, phases with at least one of build, validate or test, unique step names, inputs, timeoutSeconds, onFailure, maxAttempts); action modules and {{ }} references are not checked, parameters and other top-level fields are refused, and TEST means a document with no build or validate phase (unverified). Only data is accepted: uri, kmsKeyId and dryRun are refused. Version nodes must be plain integers up to 2^30-1, wildcard (x) versions are refused, and the build number is always 1 because a name and version can be created once. A recipe lists up to 20 distinct components of one platform (none is also accepted, following the API reference); component parameters, parent images, block device mappings and instance configuration are stored but not resolved or applied. Pipelines take an image recipe and an infrastructure configuration; schedules, workflows, scanning, execution roles and logging configuration are refused, a DISABLED pipeline refuses StartImagePipelineExecution (unverified), and images keep copies of the recipe and configurations they were built from.",
-		"Update client tokens are accepted but not recorded. List filters, owners other than Self, byName and container recipes are refused, latestVersionReferences are not returned, and lists show new resources at once. A missing resource answers InvalidRequestException where the official operation models no ResourceNotFoundException. UpdateImagePipeline, UpdateInfrastructureConfiguration, workflows, container recipes, imports, policies, scans, lifecycle executions and the other build APIs return UnknownOperationException with HTTP 501. IAM tag condition keys and imagebuilder:Ec2MetadataHttpTokens and imagebuilder:StatusTopicArn are not evaluated, the pipeline limit of 100 exceeds the AWS default quota of 75, and instance profiles, subnets, security groups, KMS keys and parent images are not checked against other services.",
+		"Component documents are checked against the AWSTOE schema of the user guide (schemaVersion, phases with at least one of build, validate or test, unique step names, inputs, timeoutSeconds, onFailure, maxAttempts); action modules and {{ }} references are not checked, parameters and other top-level fields are refused, and TEST means a document with no build or validate phase (unverified). Only data is accepted: uri, kmsKeyId and dryRun are refused. Version nodes must be plain integers up to 2^30-1, wildcard (x) versions are refused, and the build number is always 1 because a name and version can be created once. A recipe lists up to 20 distinct components of one platform (none is also accepted, following the API reference); component parameters, parent images, block device mappings and instance configuration are stored but not resolved or applied. Pipelines take an image recipe and an infrastructure configuration; schedules, workflows, scanning, execution roles and logging configuration are refused, StartImagePipelineExecution can manually start a pipeline even when it is DISABLED, and images keep copies of the recipe and configurations they were built from.",
+		"UpdateDistributionConfiguration and UpdateLifecyclePolicy accept client tokens without recording them; UpdateImagePipeline and UpdateInfrastructureConfiguration record them like the Create operations and replace every updatable member, so one left out of the request is removed. List filters, owners other than Self, byName and container recipes are refused, latestVersionReferences are not returned, and lists show new resources at once. A missing resource answers InvalidRequestException where the official operation models no ResourceNotFoundException. Workflows, container recipes, imports, policies, scans, lifecycle executions and the other build APIs return UnknownOperationException with HTTP 501. IAM tag condition keys and imagebuilder:Ec2MetadataHttpTokens and imagebuilder:StatusTopicArn are not evaluated, the pipeline limit of 100 exceeds the AWS default quota of 75, and instance profiles, subnets, security groups, KMS keys and parent images are not checked against other services.",
 	},
 }
 
@@ -204,25 +206,41 @@ var ecs = &Service{
 	},
 	Ops: []Op{
 		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: ecsCreateCluster},
-		{Name: "DescribeClusters", Kind: List, Resource: "cluster", Names: "clusters", Accept: []string{"include"}, Check: ecsDescribeClusters,
+		{Name: "DescribeClusters", Kind: List, Resource: "cluster", Names: "clusters", Accept: []string{"include"}, Check: ecsDescribeClusters, Handle: ecsDescribeClustersCounted, Described: true,
 			Failures: "failures", FailureItem: map[string]any{"arn": "$name", "reason": "MISSING"}},
 		{Name: "ListClusters", Kind: List, Resource: "cluster", ListValue: "clusterArn"},
 		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "cluster", Fields: []string{"settings", "configuration"}, Check: ecsCapacityProviders},
 		{Name: "UpdateClusterSettings", Kind: Update, Resource: "cluster", Lookup: "cluster", Fields: []string{"settings"}},
 		{Name: "PutClusterCapacityProviders", Kind: Update, Resource: "cluster", Lookup: "cluster",
 			Fields: []string{"capacityProviders", "defaultCapacityProviderStrategy"}, Check: ecsCapacityProviders},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "cluster", Set: map[string]any{"status": "INACTIVE"}},
+		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "cluster", Set: map[string]any{"status": "INACTIVE"}, CheckInUse: ecsClusterInUse},
 		{Name: "RegisterTaskDefinition", Kind: Create, Resource: "taskDefinition", Check: ecsTaskDefinition},
 		{Name: "DescribeTaskDefinition", Kind: Read, Resource: "taskDefinition", Lookup: "taskDefinition", Accept: []string{"include"}},
 		{Name: "ListTaskDefinitions", Kind: List, Resource: "taskDefinition", ListValue: "taskDefinitionArn", Accept: []string{"sort"}, Filters: map[string]string{"status": "status", "familyPrefix": "family"}},
 		{Name: "DeregisterTaskDefinition", Kind: Update, Resource: "taskDefinition", Lookup: "taskDefinition",
 			Set: map[string]any{"status": "INACTIVE", "deregisteredAt": "$now"}},
+		{Name: "RunTask", Kind: Native, Handle: ecsRunTask},
+		{Name: "StopTask", Kind: Native, Handle: ecsStopTask},
+		{Name: "DescribeTasks", Kind: Native, Handle: ecsDescribeTasks},
+		{Name: "ListTasks", Kind: Native, Handle: ecsListTasks},
+		{Name: "CreateService", Kind: Native, Handle: ecsCreateService},
+		{Name: "DescribeServices", Kind: Native, Handle: ecsDescribeServices},
+		{Name: "ListServices", Kind: Native, Handle: ecsListServices},
+		{Name: "UpdateService", Kind: Native, Handle: ecsUpdateService},
+		{Name: "DeleteService", Kind: Native, Handle: ecsDeleteService},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Clusters and task definitions are configuration metadata: no container instance, task, service, task set or Fargate capacity is started, so cluster counts stay 0. RunTask, StartTask, CreateService and other workload APIs return UnknownOperationException with HTTP 501.",
+		"No container runtime exists: no image is pulled and no container, container instance, network interface or Fargate capacity is started. RunTask, StopTask, DescribeTasks, ListTasks, CreateService, DescribeServices, ListServices, UpdateService and DeleteService are native; StartTask, task sets, container instances, attributes, account settings, capacity provider CRUD, service deployments and revisions, ECS Exec, Express gateway services, task protection, agent state submission and every other unbound operation return UnknownOperationException with HTTP 501.",
+		"RunTask records 1 to 10 tasks (the documented per-call quota) of an ACTIVE task definition revision that lists FARGATE in requiresCompatibilities (otherwise ClientException), in an existing cluster of the Region (otherwise ClusterNotFoundException). Each task is PROVISIONING with desiredStatus RUNNING for 2 seconds of the engine clock (a simulator choice; AWS documents no duration) and is then STOPPED with stopCode TaskFailedToStart and a stoppedReason saying that the simulator has no container runtime; its containers go from PENDING to STOPPED. No task is ever PENDING or RUNNING, so cluster runningTasksCount and pendingTasksCount stay 0. Nothing runs in the background: states are derived on read. StopTask before the failure stops the task at once with stopCode UserInitiated and the given reason and deletes its tags, as StopTask documents; StopTask on a stopped task changes nothing.",
+		"Only Fargate capacity exists: launchType FARGATE, or a strategy of the FARGATE and FARGATE_SPOT capacity providers associated with the cluster (at most 20 items, one base, a positive weight when there are several; tasks are assigned base first, then by weight), or the cluster's default strategy. Without either, the EC2 launch type applies; EC2 and EXTERNAL answer InvalidParameterException \"No Container Instances were found in your cluster.\" and MANAGED_INSTANCES is refused. networkConfiguration.awsvpcConfiguration with 1 to 16 subnets and at most 5 security groups is required; subnet and security group IDs are not resolved and no attachment is reported. platformVersion accepts LATEST (the default) and 1.4.0 and answers PlatformUnknownException otherwise.",
+		"RunTask refuses with InvalidParameterException, before writing anything: placement constraints and strategies, volume configurations, referenceId, enableExecuteCommand or enableECSManagedTags set to true, propagateTags SERVICE, startedBy outside 128 letters, numbers, hyphens, forward slashes and underscores, overrides longer than 8192 characters (measured as compact JSON), container overrides that name no container of the task definition or carry environmentFiles, inference accelerator overrides, tag keys or values starting with aws: in any case, duplicate tag keys, and control characters in any string. Task overrides are stored and echoed but run nothing; their taskRoleArn and executionRoleArn need iam:PassRole (a bare role name is completed in the simulator account). propagateTags TASK_DEFINITION copies the revision's tags. RunTask is authorized as ecs:RunTask on the resolved revision ARN (family:* when the family has no ACTIVE revision), plus ecs:TagResource on each new task ARN when the request has tags.",
+		"A RunTask clientToken (1 to 64 characters in the ASCII range 33 to 126) replays the tasks it created while any of them is retained; the same token with other parameters answers ConflictException with their ARNs in resourceIds. A stopped task stays visible to DescribeTasks, ListTasks and tag operations for exactly one hour after it stopped (DescribeTasks documents at least one hour) and is deleted by the next RunTask in its cluster after that. A cluster retains at most 1000 tasks (a simulator limit; InvalidParameterException beyond). DescribeTasks takes 1 to 100 task IDs or ARNs, answers MISSING failures for unknown, expired or other-cluster tasks and returns tags only with include TAGS. ListTasks defaults to desiredStatus RUNNING (PROVISIONING tasks), PENDING matches nothing, startedBy must be the only filter, a serviceName must name a retained service and matches no task, a containerInstance matches no task, and maxResults is 1 to 100 with a default of 100 and a nextToken bound to the operation, Region and filters.",
+		"Services keep desiredCount 0: a service scheduler that cannot start tasks cannot honour more, so desiredCount above 0 is refused with InvalidParameterException and a missing desiredCount too (it is required for REPLICA). runningCount and pendingCount are 0 and each service has one PRIMARY deployment (id ecs-svc/ and 19 digits) with rolloutState COMPLETED; taskDefinition, networkConfiguration, platformVersion and forceNewDeployment replace it with a new deployment, as UpdateService documents, and other members do not. The service scheduler writes no events. Services require a Fargate placement and awsvpc network configuration as tasks do, the ECS deployment controller, the REPLICA strategy (DAEMON is refused for Fargate) and ROLLING deployments; deploymentConfiguration defaults to maximumPercent 200 and minimumHealthyPercent 100 (the documented REPLICA defaults) and alarms, bake time, lifecycle hooks, linear and canary settings are refused. Load balancers, service registries, Service Connect, placement, EBS volumes, VPC Lattice, role, healthCheckGracePeriodSeconds, ECS Exec and ECS managed tags are refused (an empty list is accepted). UpdateService changes a capacity provider strategy only to another non-empty Fargate strategy.",
+		"Service names are unique among the ACTIVE services of a cluster (InvalidParameterException); a CreateService clientToken (1 to 36 characters) with the same parameters returns the existing service. A cluster holds at most 5000 ACTIVE services (the documented quota). DeleteService makes a service INACTIVE at once because it never has tasks to drain, so DRAINING never occurs and force has no further effect; an INACTIVE service is not listed, stays describable for one hour (a simulator choice) and its name can be reused, which replaces the record. UpdateService on an INACTIVE service answers ServiceNotActiveException and DeleteService ServiceNotFoundException. DescribeServices takes 1 to 10 names or ARNs and answers MISSING failures. ListServices lists ACTIVE services, maxResults 1 to 100 with a default of 10; every service is customer managed, so resourceManagementType ECS matches none. CreateService is authorized on the service ARN, plus ecs:TagResource with tags; iam:PassRole never arises because role, load balancer, EBS and VPC Lattice members are refused.",
+		"Operations that model AccessDeniedException (RunTask, CreateService, UpdateService) answer a denial with HTTP 400 as their API reference pages list; the others answer HTTP 403, the common error. Every task and service operation is authorized on the ARN the request names before the cluster, task or service is looked up, and ListTasks and ListServices on *. DeleteCluster answers ClusterContainsServicesException while an ACTIVE service exists and ClusterContainsTasksException while a task has not stopped, and otherwise deletes the cluster's INACTIVE services and stopped tasks with it. DescribeClusters reports activeServicesCount from stored services.",
 		"Clusters accept only the AWS-managed FARGATE and FARGATE_SPOT capacity providers; Service Connect namespaces do not exist. A missing clusterName creates the default cluster and DescribeClusters without clusters describes it. Creating a live cluster name again is refused. DescribeClusters and DescribeTaskDefinition always return settings, configuration and tags, and failures name the identifier as supplied.",
 		"RegisterTaskDefinition stores each family revision under its own ARN. DescribeTaskDefinition accepts a family (latest ACTIVE revision), family:revision or ARN. Deregistration requires a revision and retains it for numbering. Describe omits inactive revisions without a referencing workload. ListTaskDefinitions defaults to ACTIVE and filters by the full family name. Explicit INACTIVE listing is unsupported because the simulator does not track live task or service references. A region retains up to 200 task definition revisions including inactive ones. CloudFormation CreateStack registers task definitions in the same store. Ref and GetAtt TaskDefinitionArn return the revision ARN. DeleteStack retires the owned revision unless DeletionPolicy is Retain. Fargate task definitions must use awsvpc networking and a documented Linux task CPU and memory combination.",
 	},
@@ -342,38 +360,43 @@ var eks = &Service{
 	Model: "eks", Title: "Amazon Elastic Kubernetes Service", IAMPrefix: "eks", Issues: []int{113},
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", ID: "name", ARN: "arn:{partition}:eks:{region}:{account}:cluster/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
-			Generate: map[string]any{"createdAt": "$now", "status": "CREATING"}},
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: eksClusterQuota},
+		{Kind: "nodegroup", Shape: "Nodegroup", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
+			ARN: "arn:{partition}:eks:{region}:{account}:nodegroup/{parent}/{name}/{id}", ARNMember: "nodegroupArn", NameMember: "nodegroupName",
+			Unique: true, Limit: eksNodegroupQuota},
+		{Kind: "accessEntry", Shape: "AccessEntry", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
+			ARN: "arn:{partition}:eks:{region}:{account}:access-entry/{parent}/{id}", ARNMember: "accessEntryArn", NameMember: "principalArn",
+			Unique: true, Limit: eksAccessEntryQuota},
 	},
 	Ops: []Op{
-		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: eksCluster},
-		{Name: "DescribeCluster", Kind: Read, Resource: "cluster", Lookup: "name"},
-		{Name: "ListClusters", Kind: List, Resource: "cluster", ListValue: "name"},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "name", Set: map[string]any{"status": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "CreateCluster", Kind: Native, Handle: eksCreateCluster},
+		{Name: "DescribeCluster", Kind: Native, Handle: eksDescribeCluster},
+		{Name: "ListClusters", Kind: Native, Handle: eksListClusters},
+		{Name: "DeleteCluster", Kind: Native, Handle: eksDeleteCluster},
+		{Name: "CreateNodegroup", Kind: Native, Handle: eksCreateNodegroup},
+		{Name: "DescribeNodegroup", Kind: Native, Handle: eksDescribeNodegroup},
+		{Name: "ListNodegroups", Kind: Native, Handle: eksListNodegroups},
+		{Name: "DeleteNodegroup", Kind: Native, Handle: eksDeleteNodegroup},
+		{Name: "CreateAccessEntry", Kind: Native, Handle: eksCreateAccessEntry},
+		{Name: "DescribeAccessEntry", Kind: Native, Handle: eksDescribeAccessEntry},
+		{Name: "ListAccessEntries", Kind: Native, Handle: eksListAccessEntries},
+		{Name: "UpdateAccessEntry", Kind: Native, Handle: eksUpdateAccessEntry},
+		{Name: "DeleteAccessEntry", Kind: Native, Handle: eksDeleteAccessEntry},
+		{Name: "AssociateAccessPolicy", Kind: Native, Handle: eksAssociateAccessPolicy},
+		{Name: "DisassociateAccessPolicy", Kind: Native, Handle: eksDisassociateAccessPolicy},
+		{Name: "ListAssociatedAccessPolicies", Kind: Native, Handle: eksListAssociatedAccessPolicies},
+		{Name: "ListAccessPolicies", Kind: Native, Handle: eksListAccessPolicies},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Handle: eksTagged},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Handle: eksTagged},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: eksTagged},
 	},
 	Bounds: []string{
-		"Clusters are configuration metadata that stay CREATING: no Kubernetes control plane, endpoint, certificate, OIDC issuer or network interface is provisioned, and no Kubernetes API is served. Kubernetes versions are stored as given in major.minor form without checking the supported list.",
-		"Outposts local clusters and deletion protection are refused. Cluster updates, node groups, Fargate profiles, add-ons, access entries, pod identity associations and connected clusters return UnknownOperationException with HTTP 501; ListClusters include is refused.",
+		"Clusters, managed node groups and access entries are control-plane metadata: no Kubernetes API server, endpoint, certificate authority, OIDC issuer, platform version, network interface, EC2 instance, Auto Scaling group or add-on exists, so DescribeCluster omits endpoint, certificateAuthority, identity and platformVersion and DescribeNodegroup omits releaseVersion and resources. Subnet, security group and IAM role IDs are stored as given without resolving them in EC2 or IAM.",
+		"Creation and deletion each take five seconds on the engine clock (a simulator choice; AWS documents no duration): CREATING then ACTIVE, DELETING then gone. Status is evaluated on read; the next EKS write in the Region removes finished deletions. Clusters stored by the earlier catalog-only release keep their stored status (they were never checked by these rules) and can be described, listed, tagged and deleted.",
+		"CreateCluster requires version (AWS publishes no default) and accepts the Kubernetes versions of the Amazon EKS release calendar from their release until the end of extended support (1.32 to 1.37 as read on 2026-12-13), at least two subnets, up to five security groups and at most 40 public access CIDR blocks. It refuses log export, KMS envelope encryption, Outposts, Hybrid Nodes networks, Auto Mode, zonal shift, provisioned control plane tiers, deletion protection and, in the API modes, bootstrapClusterCreatorAdminPermissions true (the simulator does not know the caller's IAM ARN) with InvalidParameterException. DeleteCluster refuses a cluster with node groups with ResourceInUseException and deletes its access entries.",
+		"CreateNodegroup requires an ACTIVE cluster (InvalidRequestException), the cluster's version, and a complete scalingConfig (AWS publishes no defaults) with maxSize up to the 450-node quota; it refuses launch templates, remote access, release versions, node repair, CUSTOM AMIs and capacity blocks. Quotas: 100 clusters per Region, 30 node groups per cluster, 3000 access entries per cluster (ResourceLimitExceededException).",
+		"Access entries need an ACTIVE cluster in the API or API_AND_CONFIG_MAP mode (InvalidRequestException otherwise; the error is a simulator choice) and accept the types STANDARD, EC2_LINUX and EC2_WINDOWS. Access policies come from the documented list, are associated only with STANDARD entries at cluster or namespace scope, are not evaluated against any Kubernetes request, and the seven policies designated for service-linked roles are refused. Cluster updates, node group updates, Fargate profiles, add-ons, capabilities, identity provider configs, pod identity associations, insights, connected clusters and EKS Anywhere subscriptions answer UnknownOperationException with HTTP 501.",
 	},
-}
-
-var kubernetesVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
-
-// eksCluster refuses options whose effect the simulator cannot uphold.
-func eksCluster(input map[string]any) error {
-	if _, ok := input["outpostConfig"]; ok {
-		return Failure("InvalidParameterException", "Amazon EKS local clusters on AWS Outposts are not simulated.")
-	}
-	if protected, _ := input["deletionProtection"].(bool); protected {
-		return Failure("InvalidParameterException", "Deletion protection is not enforced by the simulator.")
-	}
-	if version, ok := input["version"].(string); ok && !kubernetesVersion.MatchString(version) {
-		return Failure("InvalidParameterException", "The Kubernetes version must be in major.minor form.")
-	}
-	return nil
 }
 
 var codeArtifact = &Service{
@@ -445,14 +468,20 @@ var codeBuild = &Service{
 			Generate: map[string]any{"created": "$now", "lastModified": "$now", "status": "ACTIVE"}},
 	},
 	Ops: []Op{
-		{Name: "CreateProject", Kind: Create, Resource: "project"},
-		{Name: "BatchGetProjects", Kind: List, Resource: "project", Names: "names"},
+		{Name: "CreateProject", Kind: Create, Resource: "project", Check: cbProjectCheck(false)},
+		{Name: "BatchGetProjects", Kind: List, Resource: "project", Names: "names", Failures: "projectsNotFound"},
 		{Name: "ListProjects", Kind: List, Resource: "project", ListValue: "name"},
-		{Name: "UpdateProject", Kind: Update, Resource: "project", Lookup: "name", Touch: []string{"lastModified"},
+		{Name: "UpdateProject", Kind: Update, Resource: "project", Lookup: "name", Touch: []string{"lastModified"}, Check: cbProjectCheck(true), Merged: cbProjectMerged,
 			Fields: []string{"description", "source", "secondarySources", "sourceVersion", "secondarySourceVersions", "artifacts", "secondaryArtifacts",
 				"cache", "environment", "serviceRole", "timeoutInMinutes", "queuedTimeoutInMinutes", "encryptionKey", "vpcConfig", "logsConfig",
 				"fileSystemLocations", "buildBatchConfig", "concurrentBuildLimit", "autoRetryLimit"}},
 		{Name: "DeleteProject", Kind: Delete, Resource: "project", Lookup: "name"},
+		{Name: "StartBuild", Kind: Native, Handle: cbStartBuild, Check: cbStartCheck},
+		{Name: "BatchGetBuilds", Kind: Native, Handle: cbBatchGetBuilds, Check: cbIDsCheck},
+		{Name: "StopBuild", Kind: Native, Handle: cbStopBuild, Check: cbIDsCheck},
+		{Name: "BatchDeleteBuilds", Kind: Native, Handle: cbBatchDeleteBuilds, Check: cbIDsCheck},
+		{Name: "ListBuilds", Kind: Native, Handle: cbListBuilds},
+		{Name: "ListBuildsForProject", Kind: Native, Handle: cbListBuildsForProject},
 		{Name: "CreateReportGroup", Kind: Create, Resource: "reportGroup"},
 		{Name: "BatchGetReportGroups", Kind: List, Resource: "reportGroup", Names: "reportGroupArns"},
 		{Name: "ListReportGroups", Kind: List, Resource: "reportGroup", ListValue: "arn"},
@@ -460,8 +489,13 @@ var codeBuild = &Service{
 		{Name: "DeleteReportGroup", Kind: Delete, Resource: "reportGroup", Lookup: "arn", Accept: []string{"deleteReports"}},
 	},
 	Bounds: []string{
-		"Projects and report groups are configuration metadata: no build, batch, sandbox, report, webhook, fleet or source credential exists, and sources, roles and keys are stored without contacting them. StartBuild and other build APIs return UnknownOperationException with HTTP 501.",
-		"BatchGetProjects and BatchGetReportGroups fail with ResourceNotFoundException when any identifier is missing instead of listing it as not found. Tags are set at creation only; tags and badgeEnabled in updates and sortBy/sortOrder are refused. Report groups hold no reports, so deleteReports has no further effect.",
+		"Projects and report groups are configuration metadata: sources, roles, images and keys are stored without contacting them, and no batch build, sandbox, report, webhook, fleet or source credential exists. CreateProject and UpdateProject check iam:PassRole on the serviceRole they name (a role name is the account's role ARN) before anything is stored, because the service authorization reference lists it as their dependent action; its condition iam:PassedToService is not evaluated, and the role is never assumed. StartBuild checks no iam:PassRole: the reference lists it for the role StartBuild passes, and serviceRoleOverride, the only member that passes one, is refused. The reference also lists secretsmanager:DescribeSecret for CreateProject and UpdateProject; the simulator does not check it, and a project that names a Secrets Manager secret (a SECRETS_MANAGER environment variable, a registryCredential or a source.auth of type SECRETS_MANAGER) is stored but cannot run a build. concurrentBuildLimit must be at least 1, and UpdateProject also takes the documented -1 that removes it; the model states no range, so refusing 0 and other negative values with InvalidInputException is a simulator choice.",
+		"By default, StartBuild starts no container, shell, image pull or log delivery. The simulator itself interprets the inline buildspec of a NO_SOURCE project (or an inline buildspecOverride) that holds only version 0.2 and phases install, pre_build, build and post_build, each with only commands, and each command exactly true, false or sleep followed by whole seconds of at most six digits, with only ASCII spaces around it (YAML drops white space around an unquoted command; any other white space in a quoted one is refused). Simulator limits, not AWS quotas: the buildspec is at most 16384 bytes and a phase has at most 100 commands. StartBuild answers InvalidInputException, names the member and stores nothing when the buildspec holds anything else (env, artifacts, reports, cache, finally, on-failure, run-as, runtime-versions, any other command, YAML anchors or repeated keys, a file path or an S3 ARN), or when the project is outside the fixture: a source other than NO_SOURCE or a source.auth of type SECRETS_MANAGER, artifacts other than NO_ARTIFACTS, a cache other than NO_CACHE, an environment type other than LINUX_CONTAINER or ARM_CONTAINER, environment members other than type, image, computeType, environmentVariables, privilegedMode and imagePullCredentialsType, a PARAMETER_STORE or SECRETS_MANAGER variable, CloudWatch Logs not set to DISABLED (they are enabled by default) or S3 logs enabled, secondary sources or artifacts, sourceVersion, vpcConfig, fileSystemLocations or an autoRetryLimit above 0. In default mode, only the following StartBuild members are accepted: projectName, buildspecOverride, timeoutInMinutesOverride, logsConfigOverride and idempotencyToken; every other override is refused, and so is a C0 or C1 control character or DEL in any of their text or in the project's inline buildspec (a buildspec may hold line breaks and tabs), a simulator choice. A project with no stored timeoutInMinutes runs with the documented default of 60; a stored value outside 5 to 2160, which no write accepts, is refused with InvalidInputException naming timeoutInMinutes.",
+		"With service routing enabled for CodeBuild, S3 projects can read a ZIP of up to 16 MiB from the selected local S3 backend after role trust and object permission checks. A separately configured offline Node.js 24 worker can execute a supported buildspec in a disposable container and accepts bounded plaintext environmentVariablesOverride. Neither mode uploads artifacts or logs.",
+		"An interpreted build is evaluated when it is read, against the engine clock, with no background work: sleep takes its seconds, false fails its phase with the context COMMAND_EXECUTION_ERROR (that code and its message are the ones AWS builds show; no reference page that could be read states them), and the commands after a failed one are skipped. Phases follow the user guide's Build phase transitions diagram: a failed INSTALL or PRE_BUILD ends the buildspec phases, a failed BUILD still runs POST_BUILD, and any failed phase makes the build FAILED. A build still running at its timeout (timeoutInMinutes, 5 to 2160) reads TIMED_OUT from that instant, and StopBuild makes a running build STOPPED at once and leaves a finished build as it is. Only SUBMITTED, INSTALL, PRE_BUILD, BUILD, POST_BUILD and COMPLETED are reported: QUEUED, PROVISIONING, DOWNLOAD_SOURCE, UPLOAD_ARTIFACTS and FINALIZING never appear because nothing is queued, provisioned, downloaded or uploaded, and builds are never in FAULT. A build whose commands take no time (only true and false) has already ended when StartBuild answers, so the StartBuild response reports it complete with its final status, unlike AWS, where a started build is always still in progress. A recorded stop is final: if the engine clock steps back behind it, the build still reads STOPPED and a second StopBuild changes nothing. A build is never read earlier than its start, so a build that takes no time stays ended whatever the clock reads. The engine clock is otherwise assumed to move forward; after it steps back, a build that took time and ended on its own reads as of the earlier instant, may be stopped and counts against concurrentBuildLimit again. A build reports id, arn, buildNumber, times, status, phases, the timeout and the source, environment, logs configuration, serviceRole, encryptionKey, cache and queuedTimeoutInMinutes it started with; artifacts, initiator, resolvedSourceVersion, exportedEnvironmentVariables, log group, stream and links, networkInterface and reportArns are never reported, and queuedTimeoutInMinutes has no effect.",
+		"concurrentBuildLimit counts the project's builds that are running at the engine clock; a StartBuild beyond it returns an error, as the user guide page Builds in AWS CodeBuild says; the code AccountLimitExceededException is StartBuild's only modeled limit exception and is unverified. There is no account-level concurrency quota and no build queue, so a project limit is never compared with an account limit. An idempotencyToken replays the build it started for the documented 5 minutes in its Region and answers InvalidInputException when the other parameters differ. Build history is retained for the documented 1 year, counted as 365 days from the end of the build; after that the build is unknown to every operation and its row is removed by the next StartBuild in the Region. Simulator limit, not an AWS quota: a Region stores at most 1000 builds, and StartBuild answers AccountLimitExceededException beyond that. DeleteProject keeps the builds, as documented: they stay readable, stoppable and deletable by ID. A new project with the same name numbers its builds from 1 again and ListBuildsForProject lists only its own builds, which is a simulator choice that could not be checked against AWS.",
+		"BatchGetBuilds returns each requested build once and lists unknown IDs in buildsNotFound; a value that is not <project-name>:<build-uuid> (an ARN included) answers InvalidInputException in BatchGetBuilds, BatchDeleteBuilds and StopBuild, which is a simulator choice. BatchDeleteBuilds reports deleted builds by ARN and a running build in buildsNotDeleted with statusCode BUILD_IN_PROGRESS, as the user guide shows; when an ID names no build the whole call answers InvalidInputException and deletes nothing, a simulator choice because AWS documents no status code for that case. ListBuilds and ListBuildsForProject page by the documented 100. ListBuilds orders by build ID as documented, descending unless sortOrder says otherwise (the default order is not documented). ListBuildsForProject orders by build number, descending by default, and refuses sortOrder for a project with more than 100 builds, as documented. RetryBuild, batch builds, sandboxes, reports and every other build API return UnknownOperationException with HTTP 501.",
+		"BatchGetProjects lists unknown names in projectsNotFound; BatchGetReportGroups fails with ResourceNotFoundException when any identifier is missing instead of listing it as not found. Tags are set at creation only; tags and badgeEnabled in updates and sortBy/sortOrder of ListProjects and ListReportGroups are refused. Report groups hold no reports, so deleteReports has no further effect.",
 	},
 }
 
@@ -469,28 +503,44 @@ var codeDeploy = &Service{
 	Model: "codedeploy", Title: "AWS CodeDeploy", IAMPrefix: "codedeploy", Issues: []int{138},
 	Resources: []*Resource{
 		{Kind: "application", Shape: "ApplicationInfo", ID: "uuid", ARN: "arn:{partition}:codedeploy:{region}:{account}:application:{name}",
-			NameMember: "applicationName", IDMember: "applicationId", Unique: true, Limit: 100,
+			NameMember: "applicationName", IDMember: "applicationId", Unique: true, Limit: codeDeployApplicationQuota, TagOnCreate: "TagResource",
 			Generate: map[string]any{"createTime": "$now", "linkedToGitHub": false, "computePlatform": "Server"}},
 		{Kind: "deploymentConfig", Shape: "DeploymentConfigInfo", ID: "uuid", ARN: "arn:{partition}:codedeploy:{region}:{account}:deploymentconfig:{name}",
-			NameMember: "deploymentConfigName", IDMember: "deploymentConfigId", Unique: true, Limit: 100,
+			NameMember: "deploymentConfigName", IDMember: "deploymentConfigId", Unique: true, Limit: codeDeployConfigQuota,
 			Generate: map[string]any{"createTime": "$now", "computePlatform": "Server"}},
 	},
 	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application"},
+		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: func(input map[string]any) error { return codeDeployTags(input["tags"]) }},
 		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "applicationName"},
 		{Name: "ListApplications", Kind: List, Resource: "application", ListValue: "applicationName"},
 		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationName"},
 		{Name: "CreateDeploymentConfig", Kind: Create, Resource: "deploymentConfig", Check: codeDeployCreateConfig},
 		{Name: "GetDeploymentConfig", Kind: Read, Resource: "deploymentConfig", Lookup: "deploymentConfigName", Check: codeDeployPredefined("InvalidDeploymentConfigNameException")},
 		{Name: "ListDeploymentConfigs", Kind: List, Resource: "deploymentConfig", ListValue: "deploymentConfigName"},
-		{Name: "DeleteDeploymentConfig", Kind: Delete, Resource: "deploymentConfig", Lookup: "deploymentConfigName", Check: codeDeployPredefined("InvalidOperationException")},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "DeleteDeploymentConfig", Kind: Delete, Resource: "deploymentConfig", Lookup: "deploymentConfigName", Check: codeDeployPredefined("InvalidOperationException"), CheckInUse: codeDeployConfigInUse},
+		{Name: "CreateDeploymentGroup", Kind: Native, Check: codeDeployCreateGroup, Handle: (*request).codeDeployCreateGroup},
+		{Name: "GetDeploymentGroup", Kind: Native, Check: codeDeployGroupNames, Handle: (*request).codeDeployGetGroup},
+		{Name: "ListDeploymentGroups", Kind: Native, Check: codeDeployGroupNames, Handle: (*request).codeDeployListGroups},
+		{Name: "DeleteDeploymentGroup", Kind: Native, Check: codeDeployGroupNames, Handle: (*request).codeDeployDeleteGroup},
+		{Name: "CreateDeployment", Kind: Native, Check: codeDeployCreateDeployment, Handle: (*request).codeDeployCreateDeployment},
+		{Name: "GetDeployment", Kind: Native, Handle: (*request).codeDeployGetDeployment},
+		{Name: "BatchGetDeployments", Kind: Native, Handle: (*request).codeDeployBatchGet},
+		{Name: "ListDeployments", Kind: Native, Check: codeDeployGroupNames, Handle: (*request).codeDeployListDeployments},
+		{Name: "StopDeployment", Kind: Native, Handle: (*request).codeDeployStop},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: func(input map[string]any) error { return codeDeployTags(input["Tags"]) }},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Applications and custom deployment configurations are configuration metadata: no deployment, revision, instance, hook or GitHub link exists. CreateDeployment, deployment groups and on-premises instance APIs return UnknownOperationException with HTTP 501; applications cannot be renamed.",
-		"Predefined CodeDeployDefault configurations are not modeled: they are neither listed nor readable, and the prefix is refused. Server configurations require minimumHealthyHosts and refuse traffic routing.",
+		"Applications, custom deployment configurations, deployment groups and deployments of the EC2/On-Premises (Server) compute platform are stored records. Nothing is deployed: the simulator matches no Amazon EC2 or on-premises instance to a deployment group, runs no CodeDeploy agent or lifecycle hook, reads no revision from Amazon S3 and assumes no service role. Lambda and ECS applications can be created, but CreateDeploymentGroup refuses them with InvalidInputException, so they have no deployment groups or deployments.",
+		"CreateDeployment, GetDeployment, BatchGetDeployments, ListDeployments and StopDeployment are native. A deployment is Created for 2 seconds of the engine clock and InProgress until 10 seconds after its creation (the simulator's timing; AWS documents none), then Failed with errorInformation code NO_INSTANCES, the documented code for a deployment that finds no instances; the message is the simulator's. The status is evaluated when it is read, with no background task. Succeeded, Queued, Baking and Ready never occur, deploymentOverview is all zeros, creator is always user, and no deployment target or instance operation exists. StopDeployment takes effect at once and answers status Succeeded with no statusMessage; the deployment is Stopped with no errorInformation, and a deployment that is already Failed or Stopped answers DeploymentAlreadyCompletedException.",
+		"Rollback state is deterministic and never creates a deployment. A deployment asks for a rollback when it fails and its automatic rollback configuration (the request's autoRollbackConfiguration, otherwise the deployment group's at creation) is enabled with DEPLOYMENT_FAILURE, or when it is stopped with autoRollbackEnabled true, or stopped without autoRollbackEnabled while the configuration is enabled with DEPLOYMENT_STOP_ON_REQUEST; autoRollbackEnabled false overrides the configuration (the simulator's reading of the member). Because no deployment ever succeeds, there is no last known good revision: rollbackInfo then holds only a rollbackMessage written by the simulator saying that the deployment cannot be rolled back, with no rollbackDeploymentId. DEPLOYMENT_STOP_ON_ALARM is stored and never fires.",
+		"CreateDeployment needs deploymentGroupName (DeploymentGroupNameRequiredException) and a revision (RevisionRequiredException) of revisionType S3 with an s3Location and no other location; GitHub, String and AppSpecContent revisions fail with InvalidRevisionException. The bucket (1 to 63 characters) and key (1 to 1,024 characters) are required and version and eTag hold at most 1,024 characters (simulator bounds, counted in Unicode characters; the bucket is not checked against the Amazon S3 naming rules), and the object is never read or checked against the native S3 service. description is limited to 4,096 bytes (DescriptionTooLongException; a simulator bound). targetInstances (InvalidTargetInstancesException) and overrideAlarmConfiguration (InvalidAlarmConfigException) are refused, so the codedeploy:UpdateDeploymentGroup check that AWS makes for overrideAlarmConfiguration never applies. ignoreApplicationStopFailures, updateOutdatedInstancesOnly and fileExistsBehavior are stored and returned (false, false and the documented default DISALLOW when omitted) and have no effect. A deployment group runs one deployment at a time and a Region 1,300 (the documented quotas; DeploymentLimitExceededException, whose message is the simulator's). Deployment IDs are d- and nine uppercase base-36 digits of a counter, not random; another form fails with InvalidDeploymentIdException. Deployments are kept until their deployment group or application is deleted; there is no other retention bound, so creating deployments grows the database.",
+		"CreateDeploymentGroup, GetDeploymentGroup, ListDeploymentGroups and DeleteDeploymentGroup are native; UpdateDeploymentGroup is not implemented, so a group cannot be changed or renamed. serviceRoleArn must have the form arn:aws:iam::<account>:role/<name> (InvalidRoleException) and is not looked up in the native IAM service. deploymentConfigName defaults to CodeDeployDefault.OneAtATime, as documented, and must be CodeDeployDefault.AllAtOnce, CodeDeployDefault.HalfAtATime, CodeDeployDefault.OneAtATime or a stored Server configuration of the Region (DeploymentConfigDoesNotExistException; InvalidDeploymentConfigNameException for a stored Lambda or ECS configuration and for any other CodeDeployDefault name, including the predefined Lambda and ECS ones, which the simulator does not know). ec2TagFilters, onPremisesInstanceTagFilters, ec2TagSet, onPremisesTagSet, autoRollbackConfiguration, outdatedInstancesStrategy, terminationHookEnabled false and a deploymentStyle of IN_PLACE and WITHOUT_TRAFFIC_CONTROL are stored and returned and never applied; a member that was not sent is not reported. Refused: autoScalingGroups (InvalidAutoScalingGroupException), triggerConfigurations (InvalidTriggerConfigException), alarmConfiguration (InvalidAlarmConfigException), blueGreenDeploymentConfiguration (InvalidBlueGreenDeploymentConfigurationException), loadBalancerInfo (InvalidLoadBalancerInfoException), ecsServices (InvalidECSServiceException), terminationHookEnabled true (InvalidInputException) and a BLUE_GREEN or WITH_TRAFFIC_CONTROL deploymentStyle (InvalidDeploymentStyleException). Tag filters and tag sets in one call, more than 3 tag groups (the limit stated by TagSetListLimitExceededException in the API reference) and an enabled autoRollbackConfiguration without events fail with the modeled exceptions; each filter list holds at most 10 filters (the quota page's \"Tags in a deployment group\"; applying it per list and its error codes InvalidEC2TagException, InvalidTagException and InvalidInputException are the simulator's choice), and the Key, Value and Type of a filter are not checked against each other. A deployment group name, and the name of an application that gets deployment groups, cannot contain a forward slash, an asterisk or a question mark (InvalidDeploymentGroupNameException, InvalidApplicationNameException; a simulator rule that keeps the ARN application/group unambiguous and keeps a name from acting as a wildcard in a policy match; the API reference states no character set for these names, and other characters are accepted as AWS's rule is unverified). Every deployment group and deployment operation that takes these names applies the rule before authorization; the application operations do not.",
+		"GetDeploymentGroup reports lastAttemptedDeployment and never lastSuccessfulDeployment or targetRevision. DeleteDeploymentGroup removes the group's deployments, answers an empty hooksNotCleanedUp and succeeds for a missing group or application, because the operation models no not-found error (not verified against AWS). DeleteApplication removes the application's deployment groups and deployments, as the user guide documents. DeleteDeploymentConfig fails with DeploymentConfigInUseException while a deployment group of the Region names the configuration. ListDeploymentGroups and ListDeployments return up to 100 items per page (a simulator choice; the API has no limit member) with a nextToken bound to the operation, Region and filters (InvalidNextTokenException otherwise). ListDeployments returns newest first (a simulator choice), needs applicationName and deploymentGroupName together or neither, filters by includeOnlyStatuses at the engine clock and by createTimeRange with inclusive bounds in milliseconds (InvalidTimeRangeException when start is after end), and returns nothing for any externalId because no deployment is linked to an external resource. BatchGetDeployments takes 1 to 25 IDs (DeploymentIdRequiredException, BatchLimitExceededException) and omits IDs that do not exist.",
+		"Authorization follows the service authorization reference: CreateDeploymentGroup on the deployment group ARN, iam:PassRole on serviceRoleArn (the iam:PassedToService condition is not evaluated) and codedeploy:TagResource when tags are sent; CreateApplication with tags also needs codedeploy:TagResource; CreateDeployment on the deployment group ARN, codedeploy:GetDeploymentConfig on the deployment configuration ARN and both codedeploy:GetApplicationRevision and codedeploy:RegisterApplicationRevision on the application ARN (AWS needs one or the other; the simulator keeps no revision registry and asks for both); GetDeployment and BatchGetDeployments on the deployment group ARN of each deployment, and on arn:aws:codedeploy:<region>:<account>:deploymentgroup:* for an ID that does not exist, so a caller limited to some groups gets AccessDeniedException for an unknown ID and BatchGetDeployments fails as a whole when one ID is refused; ListDeploymentGroups on the application ARN; ListDeployments on the deployment group ARN, or on * without a group; StopDeployment on * (the service authorization reference lists no resource type for it, while the user guide's permissions reference lists the deployment group ARN; the simulator follows the former). The reference also lists CreateCloudFormationDeployment for StopDeployment; the simulator has no CloudFormation deployments and does not check it. AccessDeniedException is HTTP 403, as the API reference's \"Common Error Types\" page states. A missing required member that the official input shape declares, and a value outside a modeled enum (for example an unknown status in includeOnlyStatuses, where AWS models InvalidDeploymentStatusException), fail with ValidationException or the operation's InvalidInputException before the handler runs, not with the more specific exception the operation models.",
+		"The limits of 1,000 applications per Region, 1,000 deployment groups per application and 50 custom deployment configurations per Region are the documented default quotas. Predefined CodeDeployDefault configurations are not modeled as resources: they are neither listed nor readable, the prefix is refused by the configuration operations, and only the three Server names are accepted by reference. Custom Server configurations require minimumHealthyHosts and refuse traffic routing; applications cannot be renamed. Tags sent to CreateApplication, CreateDeploymentGroup and TagResource are limited to distinct keys of 1 to 128 characters and values of at most 256 characters (the documented sizes, counted in Unicode characters; InvalidTagsToAddException), 50 per resource (a simulator limit). Tag keys that begin with aws: are stored by CreateDeploymentGroup, CreateApplication and TagResource; whether CodeDeploy refuses them, and with which error, is unverified.",
+		"UpdateApplication, UpdateDeploymentGroup, BatchGetApplications, BatchGetDeploymentGroups, ContinueDeployment, application revision, deployment target and instance, on-premises instance, lifecycle hook status, GitHub token and DeleteResourcesByExternalId operations return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -518,78 +568,6 @@ func codeDeployCreateConfig(input map[string]any) error {
 		if _, ok := input["trafficRoutingConfig"]; ok {
 			return Failure("InvalidTrafficRoutingConfigurationException", "Traffic routing applies only to Lambda and ECS deployment configurations.")
 		}
-	}
-	return nil
-}
-
-var codePipeline = &Service{
-	Model: "codepipeline", Title: "AWS CodePipeline", IAMPrefix: "codepipeline", Issues: []int{139},
-	Resources: []*Resource{
-		{Kind: "pipeline", Shape: "PipelineDeclaration", Summary: "PipelineSummary", ID: "name", ARN: "arn:{partition}:codepipeline:{region}:{account}:{name}",
-			NameMember: "name", Unique: true, Limit: 100,
-			Generate: map[string]any{"executionMode": "SUPERSEDED", "created": "$now", "updated": "$now"}},
-	},
-	Ops: []Op{
-		{Name: "CreatePipeline", Kind: Create, Resource: "pipeline", From: "pipeline", Set: map[string]any{"version": 1}, Check: codePipelineDeclaration},
-		{Name: "GetPipeline", Kind: Read, Resource: "pipeline", Lookup: "name", Accept: []string{"version"}, Check: codePipelineVersion},
-		{Name: "ListPipelines", Kind: List, Resource: "pipeline"},
-		{Name: "DeletePipeline", Kind: Delete, Resource: "pipeline", Lookup: "name"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
-	},
-	Bounds: []string{
-		"Pipelines are stored declarations at version 1 after the documented structural checks: at least two stages, source actions only and always in the first stage, unique stage and action names, and exactly one artifact store setting. Action providers, roles and artifact buckets are stored without contacting them; GetPipeline returns no metadata.",
-		"Only AWS-owned actions are accepted. Pipeline executions, approvals, stage transitions, jobs, webhooks, custom action types and UpdatePipeline return UnknownOperationException with HTTP 501.",
-	},
-}
-
-// codePipelineDeclaration applies the documented pipeline structure rules
-// and refuses action owners that need external job workers or OAuth.
-func codePipelineDeclaration(input map[string]any) error {
-	pipeline, _ := input["pipeline"].(map[string]any)
-	_, single := pipeline["artifactStore"]
-	_, regional := pipeline["artifactStores"]
-	if single == regional {
-		return Failure("InvalidStructureException", "Specify exactly one of artifactStore or artifactStores.")
-	}
-	stages, _ := pipeline["stages"].([]any)
-	if len(stages) < 2 {
-		return Failure("InvalidStructureException", "A pipeline must contain at least two stages.")
-	}
-	stageNames := map[string]bool{}
-	for i, item := range stages {
-		stage, _ := item.(map[string]any)
-		name, _ := stage["name"].(string)
-		actions, _ := stage["actions"].([]any)
-		if stageNames[name] || len(actions) == 0 {
-			return Failure("InvalidStageDeclarationException", "Stage names must be unique and each stage needs at least one action.")
-		}
-		stageNames[name] = true
-		actionNames := map[string]bool{}
-		for _, entry := range actions {
-			action, _ := entry.(map[string]any)
-			actionName, _ := action["name"].(string)
-			typeID, _ := action["actionTypeId"].(map[string]any)
-			if typeID["owner"] != "AWS" {
-				return Failure("InvalidActionDeclarationException", "Only AWS-owned actions are supported; third-party and custom actions need external OAuth or job workers.")
-			}
-			if (typeID["category"] == "Source") != (i == 0) {
-				return Failure("InvalidStructureException", "Only the first stage contains source actions, and it contains only source actions.")
-			}
-			if actionNames[actionName] {
-				return Failure("InvalidActionDeclarationException", "Action names must be unique within a stage.")
-			}
-			actionNames[actionName] = true
-		}
-	}
-	return nil
-}
-
-// codePipelineVersion refuses versions other than the single stored one.
-func codePipelineVersion(input map[string]any) error {
-	if version, ok := input["version"].(int64); ok && version != 1 {
-		return Failure("PipelineVersionNotFoundException", "The simulator stores only version 1 of each pipeline.")
 	}
 	return nil
 }

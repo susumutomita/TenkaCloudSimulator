@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 // SNSStore owns AWS SNS state. It never shares the S3/SSM resource
@@ -479,6 +481,15 @@ func snsPublishTx(tx *sql.Tx, topic SNSTopic, id, message, subject string) (int,
 		return 0, err
 	}
 	if err = snsCount(tx, subCount, "SELECT count(*) FROM aws_sns_deliveries d JOIN aws_sns_subscriptions s ON d.subscription_arn=s.arn WHERE d.message_id=? AND s.topic_arn=?", id, topic.ARN); err != nil {
+		return 0, err
+	}
+	// Amazon Q Developer in chat applications configurations that name the
+	// topic receive the message in this transaction; nothing is posted to a
+	// chat client.
+	if err = catalog.ChatbotDeliver(context.Background(), tx, topic.ARN, id); err != nil {
+		if errors.Is(err, catalog.ErrChatbotSinkFull) {
+			return 0, ssmFailure{"LimitExceededException", "Simulator chat notification byte limit reached."}
+		}
 		return 0, err
 	}
 	if _, err = snsRequireTopic(tx, topic.ARN); err != nil {

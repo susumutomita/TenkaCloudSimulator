@@ -51,10 +51,10 @@ var chatbot = &Service{
 	Resources: []*Resource{
 		{Kind: "chimeWebhookConfiguration", Shape: "ChimeWebhookConfiguration", ID: "name",
 			ARN:       "arn:{partition}:chatbot::{account}:chat-configuration/chime-webhook/{name}",
-			ARNMember: "ChatConfigurationArn", NameMember: "ConfigurationName", Unique: true, Limit: 50,
+			ARNMember: "ChatConfigurationArn", NameMember: "ConfigurationName", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"State": "ENABLED"}},
 		{Kind: "customAction", Shape: "CustomAction", ID: "name", ARN: "arn:{partition}:chatbot::{account}:custom-action/{name}",
-			ARNMember: "CustomActionArn", NameMember: "ActionName", Unique: true, Limit: 50},
+			ARNMember: "CustomActionArn", NameMember: "ActionName", Unique: true, Limit: 50, TagOnCreate: "TagResource"},
 		{Kind: "accountPreferences", Shape: "AccountPreferences", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:chatbot::{account}:account-preferences", NameMember: "UserAuthorizationRequired"},
 	},
@@ -76,8 +76,10 @@ var chatbot = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Amazon Chime webhook configurations, custom actions and account preferences are stored metadata: no SNS topic is subscribed, no message is posted to any webhook or chat channel, no command or custom action runs and no role is assumed.",
-		"WebhookUrl is accepted but neither stored nor contacted, as AWS never returns it; SNS topic and role ARNs are not checked. Slack and Microsoft Teams configurations, workspace and user identities and associations return UnknownOperationException with HTTP 501 because they need OAuth authorization with an external chat system.",
+		"Amazon Chime webhook configurations, custom actions and account preferences are stored in the team's database. Nothing is ever posted to Amazon Chime or any chat client, no command or custom action runs and no role is assumed: WebhookUrl is checked against the model pattern but neither stored nor contacted, as AWS never returns it.",
+		"Local notification sink: when the simulator's own SNS service records a Publish to a topic, the same transaction records one delivery for every stored Amazon Chime webhook configuration whose SnsTopicArns names that exact topic ARN (any Region); a refused or failed publication records none, and a configuration whose stored document cannot be read fails the publication. No SNS subscription is created, so ListSubscriptionsByTopic does not show one. Deliveries start when the topic is named and stop when an update removes it. Each delivery holds its own copy of the message, subject, topic and publication time, so deleting the topic does not remove it; a configuration keeps its newest 100 deliveries and older ones are discarded (a simulator choice), and all of them are removed when the configuration is deleted. The kept copies of all configurations hold at most 64 MiB of message and subject bytes, the bound of the simulator's SNS message store; a Publish that would exceed it fails with LimitExceededException and records nothing. The team operator reads the kept deliveries of a configuration, newest first, at GET /_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications (a simulator endpoint, not an AWS API), and truncated says whether older ones were discarded. SNS topic ARNs are not checked for existence, as the API reference does not say they must exist; a topic of another account or one that does not exist simply never delivers.",
+		"CreateChimeWebhookConfiguration and UpdateChimeWebhookConfiguration check iam:PassRole on IamRoleArn (on an update only when IamRoleArn is supplied), and CreateChimeWebhookConfiguration and CreateCustomAction with Tags check chatbot:TagResource, as the service authorization reference lists; the role is not assumed. AccessDeniedException is HTTP 403 as the Common Errors page lists.",
+		"Slack and Microsoft Teams channel configurations, workspaces, teams and user identities, and therefore guardrail policies (GuardrailPolicyArns exists only on Slack and Teams configurations), return UnknownOperationException with HTTP 501: they need a workspace or team authorized through OAuth with the external chat service. AssociateToConfiguration, DisassociateFromConfiguration and ListAssociations also return 501, because custom actions are available only in Slack and Microsoft Teams configurations (custom actions page of the admin guide).",
 		"GetAccountPreferences omits preferences that were never updated instead of reporting service defaults.",
 	},
 }
@@ -256,11 +258,11 @@ var resourceExplorer = &Service{
 		{Name: "DisassociateDefaultView", Kind: Native, Handle: (*request).reDisassociateDefaultView},
 	},
 	Bounds: []string{
-		"Search and ListResources answer from the stored resources of this team at request time: no indexer runs and nothing is invented, so a resource appears exactly when its row exists in the read transaction. The inventory is an allowlist: a stored resource is indexed only when its ARN shape is a resource ARN format of its service in the AWS service authorization reference (resource_explorer_formats.go), so settings and objects without an official resource ARN, singleton kinds, kinds with the account after the type and child kinds sharing their parent's first segment are never listed; Bedrock foundation models are served from configuration and never stored, so their type is not listed either. The resource type is the ARN service and the first ARN resource segment after any leading slash (for example ssm-incidents:response-plan or signer:signing-profiles) and ListSupportedResourceTypes returns only those types, not AWS's own list. Resources of native services outside the catalog (S3, DynamoDB, IAM, EC2, Lambda and others) keep their own stores and are not indexed. Results come in creation order, not by relevance; LastReportedAt is the time of the request; Search reaches at most 1,000 results and Count.Complete is false beyond that, while ListResources pages through every match; a default page holds 100 results, a simulator choice.",
+		"Search and ListResources answer from the stored resources of this team at request time: no indexer runs and nothing is invented, so a resource appears exactly when its row exists in the read transaction. The inventory is an allowlist: a stored resource is indexed only when its ARN shape is a resource ARN format of its service in the AWS service authorization reference (resource_explorer_formats.go), so settings and objects without an official resource ARN, singleton kinds, kinds with the account after the type and child kinds sharing their parent's first segment are never listed; Bedrock foundation models are served from configuration and never stored, so their type is not listed either. The resource type is the ARN service and the first ARN resource segment after any leading slash (for example ssm-incidents:response-plan or signer:signing-profiles) and ListSupportedResourceTypes returns only those types, not AWS's own list. Resources of native services outside the catalog are read from their own stores in the same read transaction and reported with the type spelled on the official supported-resource-types page: S3 buckets (in the bucket's Region), DynamoDB tables, IAM roles, customer managed policies and instance profiles (Region global), EC2 VPCs, subnets, security groups, internet gateways, route tables and network ACLs, Lambda functions, SQS queues, SNS topics, KMS keys, Secrets Manager secrets, CloudWatch Logs log groups, Systems Manager parameters and documents, Application Load Balancers and target groups, Route 53 hosted zones and CloudFront distributions (Region global), API Gateway REST APIs, CloudFormation stacks, Cognito user pools, CloudWatch alarms and WAF web ACLs (ResourceExplorerNativeTypes); tags are reported for S3 buckets, EC2 network resources, Lambda functions, API Gateway REST APIs, CloudFormation stacks and WAF web ACLs, the stores that keep tags. Other native kinds are not indexed, among them EC2 instances, child objects such as API Gateway stages, log streams and Cognito groups, the built-in AWS managed IAM policy, SimpleDB domains and CodeStar Notifications rules. Catalog rows come first in creation order and native resources follow in ARN order, not by relevance; LastReportedAt is the time of the request; Search reaches at most 1,000 results and Count.Complete is false beyond that, while ListResources pages through every match; a default page holds 100 results, a simulator choice.",
 		"A Region answers only with an index: a local index covers its own Region, an aggregator index covers every Region that has an index, global resources come with any index, and a Region without an index fails with ResourceNotFoundException (the error for that case is unverified). GetIndex derives ReplicatingFrom and ReplicatingTo from the stored indexes, an index is ACTIVE immediately, only one aggregator index may exist (the 24 hour wait after demotion is not enforced) and replication is instant because nothing is copied.",
 		"The query subset is whitespace-separated terms of the form [-]filter:value[,value] with the filters accountid, id, region, resourcetype, service, tag (key=value, all, none), tag.key and tag.value; terms are ANDed, the values of a term ORed, a leading - negates, a value may be double-quoted or end in one * for a prefix match, and a backslash escapes one of space * \" - : = \\ and comma. Matching ignores case. Free-form keywords, quoted phrases, any other filter (application:, resourcetype.supports:), a * elsewhere and malformed text fail with ValidationException; an unsupported query never returns an empty or partial result. The view filter is ANDed with the query, and tag filters, like the tags property of a result, need a view whose IncludedProperties name tags, the only property supported.",
-		"Search needs resource-explorer-2:Search on the view and ListResources uses the same action, as the service authorization reference lists. Without a ViewArn the Region's default view is used, and a Region with no default view, a deleted default view or a denied principal all answer UnauthorizedException (HTTP 401). AssociateDefaultView, GetDefaultView, DisassociateDefaultView, GetIndex and ListSupportedResourceTypes need no resource ARN; GetDefaultView and DisassociateDefaultView refuse a Region without a default view with ResourceNotFoundException (unverified), and DeleteView clears a default association. A NextToken is bound to the operation, Region, view generation and query text.",
-		"Views need no index to be created, every view has the account scope so Scope is refused, view filters are parsed when stored and refused outside the query subset, and an included property other than tags is refused. GetManagedView, ListManagedViews, service views and indexes, organization setup and member listings return UnknownOperationException with HTTP 501. ListIndexes lists only the requested Region and its Regions member is refused.",
+		"Search needs resource-explorer-2:Search on the view and ListResources uses the same action, as the service authorization reference lists. Without a ViewArn the Region's default view is used, and a Region with no default view, a deleted default view or a denied principal all answer UnauthorizedException (HTTP 401). AssociateDefaultView, GetDefaultView, DisassociateDefaultView, GetIndex and ListSupportedResourceTypes need no resource ARN; GetDefaultView and DisassociateDefaultView refuse a Region without a default view with ResourceNotFoundException (unverified), and DeleteView clears a default association. A NextToken is bound to the operation, Region, view generation and query text; it continues after a catalog row's sequence or, past the catalog rows, after a native resource's ARN.",
+		"Views need no index to be created, every view has the account scope so Scope is refused, view filters are parsed when stored and refused outside the query subset, and an included property other than tags is refused. GetManagedView, ListManagedViews, GetServiceView, ListServiceViews, GetServiceIndex, ListServiceIndexes, ListStreamingAccessForServices, GetAccountLevelServiceConfiguration, CreateResourceExplorerSetup, GetResourceExplorerSetup, DeleteResourceExplorerSetup and ListIndexesForMembers return UnknownOperationException with HTTP 501: managed views, service views and streaming access are created by other AWS services, and no simulated service creates any; the API reference does not say whether GetServiceIndex and ListServiceIndexes report the account's own index or one owned by an AWS service; GetAccountLevelServiceConfiguration and ListIndexesForMembers need an AWS Organizations management account and members, while a team's simulator is one standalone account; and the Resource Explorer setup operations run asynchronous multi-Region tasks whose SKIPPED and FAILED outcomes the reference does not define. ListIndexes lists only the requested Region and its Regions member is refused.",
 	},
 }
 
@@ -277,7 +279,8 @@ var incidentManager = &Service{
 	Model: "ssm-incidents", Title: "AWS Systems Manager Incident Manager", IAMPrefix: "ssm-incidents", Issues: []int{211}, Global: true,
 	Resources: []*Resource{
 		{Kind: "responsePlan", Shape: "GetResponsePlanOutput", Summary: "ResponsePlanSummary", ID: "name",
-			ARN: "arn:{partition}:ssm-incidents::{account}:response-plan/{name}", ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100},
+			ARN: "arn:{partition}:ssm-incidents::{account}:response-plan/{name}", ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
+			TagOnCreate: "TagResource"},
 	},
 	Ops: []Op{
 		{Name: "CreateResponsePlan", Kind: Create, Resource: "responsePlan", Check: noIncidentIntegrations},
@@ -313,7 +316,7 @@ var incidentManager = &Service{
 		"The replication set is the prerequisite of StartIncident, which answers ResourceNotFoundException without one: an account has one set of at most three simulator Regions, it is ACTIVE at once (CREATING, DELETING and FAILED are never observed), its KMS key IDs are recorded but encrypt nothing and are not checked against KMS, and the Regions are labels because every Region shares one local store. Deleting the set deletes all Incident Manager data, as documented, unless deletion protection is on; deleting the final Region with UpdateReplicationSet is refused, and a Region cannot be deleted until 24 hours after it was added, on the engine clock.",
 		"StartIncident builds the record from the response plan's incident template, with title and impact overridable and the template's incidentTags applied. A template dedupeString that equals the dedupeString of an open incident returns that incident's ARN and creates nothing; without one the incident gets its own ID as dedupe string. CloudWatch alarm and EventBridge deduplication, triggerDetails, runbook and chat connections are not served, and the source is aws.ssm-incidents.custom.",
 		"UpdateIncidentRecord changes title, summary, impact, chat channel SNS targets, notification targets and status; RESOLVED sets resolvedTime from the engine clock and reopening a resolved incident is refused. Timeline events are only the Custom Event and Note events a caller writes, with caller-supplied eventTime and engine-clock eventUpdatedTime, at most 1000 per incident; Incident Manager records no events of its own here. Related items are limited to 50 per incident.",
-		"Resource policies and incident findings need Resource Access Manager, CodeDeploy and CloudFormation and return UnknownOperationException with HTTP 501. UpdateResponsePlan still refuses the incidentTemplate members, so a plan's template is fixed when it is created. Pages hold at most 100 items by default, client tokens replay only the create operations (a token is kept with the record it created, so a deduplicated start stores none), and deleting a response plan or an incident record that does not exist succeeds as the official operations document no not-found error.",
+		"Resource policies and incident findings need Resource Access Manager, CodeDeploy and CloudFormation and return UnknownOperationException with HTTP 501. UpdateResponsePlan still refuses the incidentTemplate members, so a plan's template is fixed when it is created. Pages hold at most 100 items by default, client tokens replay only the create operations (a token is kept with the record it created, so a deduplicated start stores none), and deleting a response plan or an incident record that does not exist succeeds as the official operations document no not-found error. As the service authorization reference lists, tags on CreateResponsePlan or CreateReplicationSet also need ssm-incidents:TagResource on the new resource, and an Automation role in a response plan's actions needs iam:PassRole; the role is stored, never assumed.",
 	},
 }
 
@@ -330,43 +333,49 @@ var telcoNetworkBuilder = &Service{
 	Model: "tnb", Title: "AWS Telco Network Builder", IAMPrefix: "tnb", Issues: []int{212},
 	Resources: []*Resource{
 		{Kind: "functionPackage", Shape: "GetSolFunctionPackageOutput", Summary: "ListSolFunctionPackageInfo", ID: "hex:17:fp-",
-			ARN: "arn:{partition}:tnb:{region}:{account}:function-package/{id}", ARNMember: "arn", IDMember: "id", Limit: 50,
+			ARN: "arn:{partition}:tnb:{region}:{account}:function-package/{id}", ARNMember: "arn", IDMember: "id", Limit: tnbFunctionPackages,
 			Generate: map[string]any{"onboardingState": "CREATED", "operationalState": "DISABLED", "usageState": "NOT_IN_USE",
 				"metadata": map[string]any{"createdAt": "$now", "lastModified": "$now"}}},
 		{Kind: "networkPackage", Shape: "GetSolNetworkPackageOutput", Summary: "ListSolNetworkPackageInfo", ID: "hex:17:np-",
-			ARN: "arn:{partition}:tnb:{region}:{account}:network-package/{id}", ARNMember: "arn", IDMember: "id", Limit: 50,
+			ARN: "arn:{partition}:tnb:{region}:{account}:network-package/{id}", ARNMember: "arn", IDMember: "id", Limit: tnbNetworkPackages,
 			Generate: map[string]any{"nsdOnboardingState": "CREATED", "nsdOperationalState": "DISABLED", "nsdUsageState": "NOT_IN_USE",
 				"metadata": map[string]any{"createdAt": "$now", "lastModified": "$now"}}},
+		{Kind: "networkInstance", Shape: "GetSolNetworkInstanceOutput", Summary: "ListSolNetworkInstanceInfo", ID: "hex:17:ni-",
+			ARN: "arn:{partition}:tnb:{region}:{account}:network-instance/{id}", ARNMember: "arn", IDMember: "id", Limit: tnbNetworkInstances},
 	},
 	Ops: []Op{
-		{Name: "CreateSolFunctionPackage", Kind: Create, Resource: "functionPackage"},
+		{Name: "CreateSolFunctionPackage", Kind: Create, Resource: "functionPackage", Check: tnbCheckTags},
 		{Name: "GetSolFunctionPackage", Kind: Read, Resource: "functionPackage", Lookup: "vnfPkgId"},
 		{Name: "ListSolFunctionPackages", Kind: List, Resource: "functionPackage"},
-		{Name: "UpdateSolFunctionPackage", Kind: Update, Resource: "functionPackage", Lookup: "vnfPkgId", Fields: []string{"operationalState"}, Check: disabledPackage},
-		{Name: "DeleteSolFunctionPackage", Kind: Delete, Resource: "functionPackage", Lookup: "vnfPkgId"},
-		{Name: "CreateSolNetworkPackage", Kind: Create, Resource: "networkPackage"},
+		{Name: "UpdateSolFunctionPackage", Kind: Update, Resource: "functionPackage", Lookup: "vnfPkgId", Fields: []string{"operationalState"}, Merged: tnbEnableOnboarded},
+		{Name: "DeleteSolFunctionPackage", Kind: Native, Handle: tnbDeletePackage},
+		{Name: "PutSolFunctionPackageContent", Kind: Native, Handle: tnbPut},
+		{Name: "ValidateSolFunctionPackageContent", Kind: Native, Handle: tnbValidate},
+		{Name: "GetSolFunctionPackageContent", Kind: Native, Handle: tnbContent},
+		{Name: "GetSolFunctionPackageDescriptor", Kind: Native, Handle: tnbContent},
+		{Name: "CreateSolNetworkPackage", Kind: Create, Resource: "networkPackage", Check: tnbCheckTags},
 		{Name: "GetSolNetworkPackage", Kind: Read, Resource: "networkPackage", Lookup: "nsdInfoId"},
 		{Name: "ListSolNetworkPackages", Kind: List, Resource: "networkPackage"},
-		{Name: "UpdateSolNetworkPackage", Kind: Update, Resource: "networkPackage", Lookup: "nsdInfoId", Fields: []string{"nsdOperationalState"}, Check: disabledPackage},
-		{Name: "DeleteSolNetworkPackage", Kind: Delete, Resource: "networkPackage", Lookup: "nsdInfoId"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "UpdateSolNetworkPackage", Kind: Update, Resource: "networkPackage", Lookup: "nsdInfoId", Fields: []string{"nsdOperationalState"}, Merged: tnbEnableOnboarded},
+		{Name: "DeleteSolNetworkPackage", Kind: Native, Handle: tnbDeletePackage},
+		{Name: "PutSolNetworkPackageContent", Kind: Native, Handle: tnbPut},
+		{Name: "ValidateSolNetworkPackageContent", Kind: Native, Handle: tnbValidate},
+		{Name: "GetSolNetworkPackageContent", Kind: Native, Handle: tnbContent},
+		{Name: "GetSolNetworkPackageDescriptor", Kind: Native, Handle: tnbContent},
+		{Name: "CreateSolNetworkInstance", Kind: Native, Handle: tnbCreateInstance, Check: tnbCheckTags},
+		{Name: "GetSolNetworkInstance", Kind: Read, Resource: "networkInstance", Lookup: "nsInstanceId"},
+		{Name: "ListSolNetworkInstances", Kind: List, Resource: "networkInstance"},
+		{Name: "DeleteSolNetworkInstance", Kind: Native, Handle: tnbDeleteInstance},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: tnbCheckTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Function and network packages are empty CREATED metadata: package content upload, validation and descriptor retrieval return UnknownOperationException with HTTP 501, so no CSAR archive, VNFD or NSD is parsed and descriptor members stay absent.",
-		"Packages stay DISABLED and NOT_IN_USE because their content is never onboarded; enabling one is refused, so every package can be deleted. Package updates do not change metadata.lastModified.",
-		"Network instances, function instances and network operations (instantiate, update, terminate, cancel) return UnknownOperationException with HTTP 501, so no network or infrastructure is deployed.",
+		"Packages are onboarded, stored and served back, and network instances are records only: no network is instantiated, updated or terminated, no EKS cluster, VPC, Helm release or hook runs, and InstantiateSolNetworkInstance, UpdateSolNetworkInstance, TerminateSolNetworkInstance, the network operation APIs, CancelSolNetworkOperation and the function instance APIs return UnknownOperationException with HTTP 501. A network instance is therefore always NOT_INSTANTIATED and can be deleted, following the ETSI SOL005 rule that only a non-instantiated instance is deleted.",
+		"PutSol*PackageContent and ValidateSol*PackageContent accept a .zip CSAR within the 256 KiB catalog request bound, of at most 1000 entries, with no absolute or parent paths. The descriptor is the Entry-Definitions file of TOSCA-Metadata/TOSCA.meta, or else the only .yaml file (a simulator rule), read up to 64 KiB of UTF-8 text. It must be one YAML mapping with tosca_definitions_version tnb_simple_yaml_1_0: a VNFD holds one tosca.nodes.AWS.VNF node with descriptor_id, descriptor_version, descriptor_name and provider plus AWS.Artifacts.Helm nodes whose implementation is a directory of the package; an NSD holds one tosca.nodes.AWS.NS node and only the node types the NSD template page lists, and every vnfds descriptor_id must be carried by an onboarded function package of the Region. Properties not named here are kept but not checked. A refused upload changes nothing (no ERROR state is recorded), and onboarded content cannot be replaced.",
+		"Simulator rules where the documentation found is silent: vnfProductName is the VNFD descriptor_name, topology_template inputs become the package overrides, a VNFD descriptor_id is carried by one function package per Region, only an ONBOARDED package can be ENABLED, and a network instance needs an ONBOARDED and ENABLED network package. A package is IN_USE while a network package or instance refers to it, and DeleteSol*Package needs a DISABLED (documented) and NOT_IN_USE package.",
+		"Quotas are the documented per-Region limits of 200 function packages, 40 network packages and 800 network instances; exceeding one answers ServiceQuotaExceededException with HTTP 402. Lists hold at most 100 items by default, Regions are labels on one local store, and tag keys are refused when they start with aws: or hold control characters. The sources read and every simulator decision are listed in docs/aws-tnb.md.",
 	},
-}
-
-// disabledPackage refuses enabling a package whose content was never
-// onboarded; the simulator never onboards package content.
-func disabledPackage(input map[string]any) error {
-	if input["operationalState"] == "ENABLED" || input["nsdOperationalState"] == "ENABLED" {
-		return Failure("ValidationException", "Package content is never onboarded by the simulator, so packages stay DISABLED.")
-	}
-	return nil
 }
 
 var userNotifications = &Service{
@@ -748,25 +757,33 @@ var faultInjection = &Service{
 	Model: "fis", Title: "AWS Fault Injection Service", IAMPrefix: "fis", Issues: []int{140},
 	Resources: []*Resource{
 		{Kind: "experimentTemplate", Shape: "ExperimentTemplate", Summary: "ExperimentTemplateSummary", ID: "alnum:14:EXT",
-			ARN: "arn:{partition}:fis:{region}:{account}:experiment-template/{id}", ARNMember: "arn", IDMember: "id", Limit: 100,
+			ARN: "arn:{partition}:fis:{region}:{account}:experiment-template/{id}", ARNMember: "arn", IDMember: "id", Limit: 500, InitDocument: fisInitTemplate, TagOnCreate: "TagResource",
 			Generate: map[string]any{"creationTime": "$now", "lastUpdateTime": "$now", "targetAccountConfigurationsCount": 0,
 				"experimentOptions": map[string]any{"accountTargeting": "single-account", "emptyTargetResolutionMode": "fail"}}},
 	},
 	Ops: []Op{
 		{Name: "CreateExperimentTemplate", Kind: Create, Resource: "experimentTemplate", Check: experimentTemplate},
-		{Name: "GetExperimentTemplate", Kind: Read, Resource: "experimentTemplate", Lookup: "id"},
+		{Name: "GetExperimentTemplate", Kind: Read, Resource: "experimentTemplate", Lookup: "id", By: "id"},
 		{Name: "ListExperimentTemplates", Kind: List, Resource: "experimentTemplate"},
-		{Name: "UpdateExperimentTemplate", Kind: Update, Resource: "experimentTemplate", Lookup: "id", Check: experimentTemplate, Touch: []string{"lastUpdateTime"},
-			Fields: []string{"description", "stopConditions", "targets", "actions", "roleArn", "logConfiguration", "experimentReportConfiguration"}},
-		{Name: "DeleteExperimentTemplate", Kind: Delete, Resource: "experimentTemplate", Lookup: "id"},
+		{Name: "UpdateExperimentTemplate", Kind: Update, Resource: "experimentTemplate", Lookup: "id", By: "id", Check: experimentTemplate, Touch: []string{"lastUpdateTime"}, Patch: fisPatchOptions,
+			Fields: []string{"description", "stopConditions", "targets", "actions", "roleArn", "logConfiguration", "experimentOptions", "experimentReportConfiguration"}},
+		{Name: "DeleteExperimentTemplate", Kind: Delete, Resource: "experimentTemplate", Lookup: "id", By: "id"},
+		{Name: "StartExperiment", Kind: Native, Handle: fisStartExperiment},
+		{Name: "StopExperiment", Kind: Native, Handle: fisStopExperiment},
+		{Name: "GetExperiment", Kind: Native, Handle: fisGetExperiment},
+		{Name: "ListExperiments", Kind: Native, Handle: fisListExperiments},
+		{Name: "ListExperimentResolvedTargets", Kind: Native, Handle: fisListResolvedTargets},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Experiment templates are stored metadata: StartExperiment, StopExperiment and every experiment, action, target resource type and safety lever operation return UnknownOperationException with HTTP 501, so no fault is ever injected, no target is resolved, no role is assumed and no log or report is written.",
-		"Action identifiers, target resource types, selection modes, filters and alarm ARNs are stored without checking the AWS action catalog or the named resources; experiment options default to single-account targeting and the fail empty-target mode.",
-		"Multi-account targeting and target account configurations are refused, and UpdateExperimentTemplate refuses experimentOptions.",
+		"StartExperiment runs a stored template against the engine clock, with no background job: every read derives the experiment and action states from the schedule stored at start. An action starts when every action named in its startAfter has ended, otherwise with the experiment. Only running, completed, stopped and failed experiments and pending, running, completed, stopped, cancelled and skipped actions are reported; pending, initiating, stopping and cancelled experiments never occur because targets are resolved and StopExperiment takes effect inside the request. State reasons other than the documented \"Experiment is running.\", \"Experiment completed.\", \"Initial state\" and \"Action was completed.\" are the simulator's wording.",
+		"Two actions run. aws:fis:wait waits for its duration. aws:kinesis:stream-provisioned-throughput-exception makes GetRecords, GetShardIterator, PutRecord and PutRecords on each resolved local Kinesis data stream answer ProvisionedThroughputExceededException from the start of the action until its end or until StopExperiment, whichever comes first; a stream deleted and created again under the same name is no longer affected. percentage must be 100 because requests are not sampled. duration is PT with whole hours, minutes and seconds, from one minute to 12 hours. StartExperiment answers ValidationException and stores nothing for a template with any other action, another parameter, a target that is not an aws:kinesis:stream identified by resourceArns with selection mode ALL, resourceTags, filters, target parameters, a CloudWatch alarm stop condition, a log configuration or a report configuration. Templates themselves are still stored without checking the action catalog, so these rules apply when an experiment starts.",
+		"A target ARN that names no Kinesis data stream of the request's account and Region makes the experiment end immediately as failed with error code InvalidTarget, in both empty target resolution modes, as the experiment options page states for targets identified by ARN. The actions of a failed experiment stay pending. actionsMode skip-all resolves the targets, marks every action skipped and completes at once without injecting. ListExperimentResolvedTargets returns one entry per target name and stream with targetInformation {arn}; that key is taken from the aws:ec2:instance log record on the user guide's experiment logging page, and the keys AWS returns for a Kinesis stream were not verified.",
+		"The experiment role is stored and never assumed: its existence, its trust policy and its kinesis:InjectApiError permission are not evaluated, but the dependent actions of the service authorization reference are checked: CreateExperimentTemplate and an UpdateExperimentTemplate that names roleArn need iam:PassRole on that role, and CreateExperimentTemplate and StartExperiment with tags need fis:TagResource on the new template or experiment. StartExperiment is authorized on the experiment template and on the experiment, CreateExperimentTemplate and UpdateExperimentTemplate also on the ARN of every action they name. No log, experiment report, EventBridge event, CloudWatch metric or AWS Health notification is written.",
+		"Documented quotas are enforced: 500 experiment templates and 5 active experiments per Region, 20 actions and 5 stop conditions per template, 10 parallel actions and 12 hours per experiment, each answered with ServiceQuotaExceededException (AWS's error for the per-experiment quotas was not verified). An experiment is no longer returned 120 days after it ended and its row is deleted by the next StartExperiment in its Region. StopExperiment on an experiment that is not running answers ValidationException, which was not verified against AWS. A clientToken replays its experiment for 24 hours and answers ConflictException for different parameters or when that experiment has been removed. ListExperiments and ListExperimentResolvedTargets return 100 results per page by default and list in creation order, both simulator choices; ListExperiments reads one page through an index of the experiments, so its cost does not grow with the experiments outside the page. StartExperiment refuses U+0000 in clientToken and in tags with ValidationException; other control characters match the model's patterns and are stored. Tag keys starting with aws: are accepted, because the FIS model's TagKey pattern does not reserve the prefix.",
+		"Multi-account targeting is refused, and the target account configuration, action, target resource type and safety lever operations return UnknownOperationException with HTTP 501, so the catalog of AWS FIS actions cannot be listed and no safety lever can cancel an experiment.",
 	},
 }
 
@@ -775,6 +792,9 @@ var faultInjection = &Service{
 func experimentTemplate(input map[string]any) error {
 	if options, ok := input["experimentOptions"].(map[string]any); ok && options["accountTargeting"] == "multi-account" {
 		return Failure("ValidationException", "Multi-account experiments need target account configurations, which the simulator does not support.")
+	}
+	if err := fisTemplateQuotas(input); err != nil {
+		return err
 	}
 	conditions, _ := input["stopConditions"].([]any)
 	for _, item := range conditions {

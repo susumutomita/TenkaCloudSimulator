@@ -26,9 +26,6 @@ func TestOpsCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"organization view", accountScopeView, map[string]any{"Scope": "arn:aws:organizations::000000000000:organization/o-1"}, "ValidationException"},
 		{"plan without integrations", noIncidentIntegrations, map[string]any{"name": "p"}, ""},
 		{"pagerduty plan", noIncidentIntegrations, map[string]any{"integrations": []any{}}, "ValidationException"},
-		{"disabled function package", disabledPackage, map[string]any{"operationalState": "DISABLED"}, ""},
-		{"enabled function package", disabledPackage, map[string]any{"operationalState": "ENABLED"}, "ValidationException"},
-		{"enabled network package", disabledPackage, map[string]any{"nsdOperationalState": "ENABLED"}, "ValidationException"},
 		{"plain workload", workloadIntegrations, map[string]any{"WorkloadName": "w"}, ""},
 		{"jira workload", workloadIntegrations, map[string]any{"JiraConfiguration": map[string]any{}}, "ValidationException"},
 		{"trusted advisor workload", workloadIntegrations, map[string]any{"DiscoveryConfig": map[string]any{"TrustedAdvisorIntegrationStatus": "ENABLED"}}, "ValidationException"},
@@ -326,7 +323,7 @@ func TestIncidentPlansPackagesNotificationsAndGroups(t *testing.T) {
 		t.Fatalf("function package metadata %v", got.body)
 	}
 	expect(t, h.rest("tnb", "PATCH", "/sol/vnfpkgm/v1/vnf_packages/"+id, map[string]any{"operationalState": "ENABLED"}), 400, "ValidationException")
-	expect(t, h.rest("tnb", "PUT", "/sol/vnfpkgm/v1/vnf_packages/"+id+"/package_content", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("tnb", "PUT", "/sol/vnfpkgm/v1/vnf_packages/"+id+"/package_content", nil), 400, "ValidationException")
 	expect(t, h.rest("tnb", "DELETE", "/sol/vnfpkgm/v1/vnf_packages/"+id, nil), 204, "")
 
 	config := h.rest("notifications", "POST", "/notification-configurations", map[string]any{"name": "ops", "description": "operations", "aggregationDuration": "NONE"})
@@ -434,9 +431,10 @@ func TestWellArchitectedBudgetsPricingRulesReportsAndTemplates(t *testing.T) {
 	if !strings.HasPrefix(tplID, "EXT") || template["experimentOptions"].(map[string]any)["emptyTargetResolutionMode"] != "fail" || template["arn"] != "arn:aws:fis:us-east-1:000000000000:experiment-template/"+tplID {
 		t.Fatalf("experiment template %v", template)
 	}
-	expect(t, h.rest("fis", "PATCH", "/experimentTemplates/"+tplID, map[string]any{"experimentOptions": map[string]any{"emptyTargetResolutionMode": "skip"}}), 400, "ValidationException")
+	expect(t, h.rest("fis", "PATCH", "/experimentTemplates/"+tplID, map[string]any{"experimentOptions": map[string]any{"emptyTargetResolutionMode": "skip"}}), 200, "")
 	expect(t, h.rest("fis", "PATCH", "/experimentTemplates/"+tplID, map[string]any{"description": "stop all"}), 200, "")
-	expect(t, h.rest("fis", "POST", "/experiments", map[string]any{"clientToken": "s-1", "experimentTemplateId": tplID}), 501, "UnknownOperationException")
+	expect(t, h.rest("fis", "POST", "/experiments", map[string]any{"clientToken": "s-1", "experimentTemplateId": tplID}), 400, "ValidationException")
+	expect(t, h.rest("fis", "GET", "/actions", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("fis", "DELETE", "/experimentTemplates/"+tplID, nil), 200, "")
 	for _, service := range []string{"wellarchitected", "budgets", "billingconductor", "cur", "fis"} {
 		if service != "wellarchitected" && opsRows(t, h, service) != 0 {

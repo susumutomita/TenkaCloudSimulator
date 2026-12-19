@@ -1,0 +1,137 @@
+"""Drive OpenSearch Service domains, indexes and documents across a restart.
+
+Domains and indexes go through boto3. The domain endpoint speaks the OpenSearch
+REST API, for which boto3 has no client, so those requests are signed for the
+es service with botocore's SigV4 signer and sent with urllib.
+"""
+import json
+import tempfile
+import urllib.error
+import urllib.request
+
+from botocore.auth import SigV4Auth
+from botocore.awsrequest import AWSRequest
+from botocore.credentials import Credentials
+from botocore.exceptions import ClientError
+
+from aws_catalog import Team, call
+
+
+def http(team, method, url, body=None, region='us-east-1'):
+    """Send one SigV4 request for es and return (status, decoded JSON body)."""
+    data = None if body is None else json.dumps(body).encode()
+    request = AWSRequest(method=method, url=url, data=data, headers={'Content-Type': 'application/json'})
+    SigV4Auth(Credentials('TCSIMCATALOG', 'dummy-local-only'), 'es', region).add_auth(request)
+    headers = dict(request.headers.items())
+    headers['X-Simulator-Token'] = team.token
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=headers), timeout=10) as reply:
+            return reply.status, json.loads(reply.read())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def refused(function, code, status):
+    try:
+        function()
+    except ClientError as error:
+        assert error.response['Error']['Code'] == code, error.response
+        assert error.response['ResponseMetadata']['HTTPStatusCode'] == status, error.response
+        return
+    raise AssertionError('expected ' + code)
+
+
+def ids(reply):
+    status, body = reply
+    assert status == 200, reply
+    return [hit['_id'] for hit in body['hits']['hits']]
+
+
+def main():
+    with tempfile.TemporaryDirectory() as directory:
+        team = Team(directory)
+        team.start()
+        try:
+            client = team.client('opensearch')
+            domain = call(client, 'create_domain', DomainName='movies', EngineVersion='OpenSearch_2.19')['DomainStatus']
+            endpoint = domain['Endpoint']
+            assert endpoint.startswith(team.endpoint + '/_opensearch/us-east-1/movies/'), endpoint
+            assert call(client, 'describe_domain', DomainName='movies')['DomainStatus']['Endpoint'] == endpoint
+            schema = {'mappings': {'properties': {'title': {'type': 'text'}}}}
+            assert call(client, 'create_index', DomainName='movies', IndexName='films', IndexSchema=schema)['Status'] == 'CREATED'
+            refused(lambda: client.create_index(DomainName='movies', IndexName='films', IndexSchema=schema), 'ResourceAlreadyExistsException', 409)
+            added = {'mappings': {'properties': {'genre': {'type': 'keyword'}}}}
+            assert call(client, 'update_index', DomainName='movies', IndexName='films', IndexSchema=added)['Status'] == 'UPDATED'
+            stored = call(client, 'get_index', DomainName='movies', IndexName='films')['IndexSchema']
+            assert stored == {'mappings': {'properties': {'title': {'type': 'text'}, 'genre': {'type': 'keyword'}}}}, stored
+
+            docs = endpoint + '/films/_doc/'
+            status, body = http(team, 'PUT', docs + 'm1', {'title': 'The Matrix', 'genre': 'Sci-Fi'})
+            assert status == 201 and body == {'_index': 'films', '_id': 'm1', '_version': 1, 'result': 'created'}, body
+            assert http(team, 'PUT', docs + 'm2?refresh=true', {'title': 'Matrix Reloaded', 'genre': ['Sci-Fi', 'Action']})[0] == 201
+            assert http(team, 'POST', docs + 'm3', {'title': 'Heat', 'genre': 'Crime'})[0] == 201
+            status, body = http(team, 'PUT', docs + 'm3', {'title': 'Heat', 'genre': ['Crime', 'Drama']})
+            assert status == 200 and body['result'] == 'updated' and body['_version'] == 2, body
+            status, body = http(team, 'GET', docs + 'm3')
+            assert status == 200 and body['found'] and body['_source'] == {'title': 'Heat', 'genre': ['Crime', 'Drama']}, body
+
+            search = endpoint + '/films/_search'
+            assert ids(http(team, 'GET', search)) == ['m1', 'm2', 'm3']
+            match = {'query': {'bool': {'filter': [{'match': {'title': 'MATRIX'}}, {'term': {'genre': 'Sci-Fi'}}]}}}
+            status, body = http(team, 'POST', search, match)
+            assert ids((status, body)) == ['m1', 'm2'] and body['hits']['total'] == {'value': 2, 'relation': 'eq'}, body
+            assert body['hits']['max_score'] == 0.0 and body['hits']['hits'][0]['_source']['title'] == 'The Matrix', body
+            page = {'query': {'constant_score': {'filter': {'term': {'genre': 'Action'}}}}, 'from': 0, 'size': 1}
+            assert ids(http(team, 'POST', search, page)) == ['m2']
+            # Refusals: an unmapped field, a scored query and an operation that is not served.
+            status, body = http(team, 'PUT', docs + 'm4', {'year': '1999'})
+            assert status == 400 and body['error']['type'] == 'strict_dynamic_mapping_exception', body
+            status, body = http(team, 'POST', search, {'query': {'match': {'title': 'matrix'}}})
+            assert status == 400 and body['error']['type'] == 'parsing_exception', body
+            status, body = http(team, 'POST', endpoint + '/_bulk', {})
+            assert status == 501 and 'not implemented' in body['Message'], body
+            assert http(team, 'GET', endpoint + '/absent/_search')[0] == 404
+            assert ids(http(team, 'GET', search)) == ['m1', 'm2', 'm3']
+
+            team.stop()
+            team.start()
+            client = team.client('opensearch')
+            assert call(client, 'describe_domain', DomainName='movies')['DomainStatus']['Endpoint'] == endpoint
+            assert ids(http(team, 'POST', search, match)) == ['m1', 'm2']
+            status, body = http(team, 'DELETE', docs + 'm1')
+            assert status == 200 and body['result'] == 'deleted' and body['_version'] == 2, body
+            status, body = http(team, 'GET', docs + 'm1')
+            assert status == 404 and body == {'_index': 'films', '_id': 'm1', 'found': False}, body
+            assert http(team, 'DELETE', docs + 'm1')[0] == 404
+            assert ids(http(team, 'POST', search, match)) == ['m2']
+
+            # Another Region has its own domain, index and documents.
+            other = team.client('opensearch', region='ap-northeast-1')
+            far = call(other, 'create_domain', DomainName='movies')['DomainStatus']['Endpoint']
+            refused(lambda: other.get_index(DomainName='movies', IndexName='films'), 'ResourceNotFoundException', 409)
+            assert http(team, 'GET', far + '/films/_search', region='ap-northeast-1')[0] == 404
+            assert http(team, 'GET', search, region='ap-northeast-1')[0] == 404
+            call(other, 'delete_domain', DomainName='movies')
+
+            # A deleted domain takes its data along; a recreated one starts empty behind a new endpoint.
+            assert call(client, 'delete_index', DomainName='movies', IndexName='films')['Status'] == 'DELETED'
+            assert http(team, 'GET', search)[0] == 404
+            call(client, 'create_index', DomainName='movies', IndexName='films', IndexSchema=schema)
+            assert ids(http(team, 'GET', search)) == []
+            assert http(team, 'PUT', docs + 'm9', {'title': 'Ronin'})[0] == 201
+            call(client, 'delete_domain', DomainName='movies')
+            status, body = http(team, 'GET', search)
+            assert status == 404 and 'Message' in body, body
+            fresh = call(client, 'create_domain', DomainName='movies')['DomainStatus']['Endpoint']
+            assert fresh != endpoint
+            refused(lambda: client.get_index(DomainName='movies', IndexName='films'), 'ResourceNotFoundException', 409)
+            assert http(team, 'GET', search)[0] == 404
+            call(client, 'delete_domain', DomainName='movies')
+        finally:
+            if team.process:
+                team.stop()
+    print('OpenSearch domains, indexes, document index, get, search, delete, restart, Region isolation and recreation passed.')
+
+
+if __name__ == '__main__':
+    main()

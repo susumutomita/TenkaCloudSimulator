@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Tests of the configuration records for DB instances and clusters, cache
@@ -205,12 +206,15 @@ func TestRDSClusterRecordLifecycle(t *testing.T) {
 	}
 	expectFault(t, h.query("DescribeDBClusters", "DBClusterIdentifier", "missing"), 404, "DBClusterNotFoundFault")
 
+	// An Aurora cluster is modified once its lifecycle reports it available.
+	h.now = h.now.Add(auroraTransition)
+	expectFault(t, h.query("ModifyDBCluster", "DBClusterIdentifier", "aurora-one", "EngineVersion", "8.0.mysql_aurora.3.05.2", "AllowMajorVersionUpgrade", "true"), 400, "InvalidParameterValue")
 	modified := h.query("ModifyDBCluster", "DBClusterIdentifier", "aurora-one", "ApplyImmediately", "true", "BackupRetentionPeriod", "5", "DeletionProtection", "false",
-		"OptionGroupName", "default:aurora", "EngineVersion", "8.0.mysql_aurora.3.05.2", "AllowMajorVersionUpgrade", "true")
+		"OptionGroupName", "default:aurora")
 	noConnection(t, modified)
 	changed := modified.result(t, "ModifyDBCluster").get("DBCluster")
-	if nodeText(changed, "BackupRetentionPeriod") != "5" || nodeText(changed, "EngineVersion") != "8.0.mysql_aurora.3.05.2" ||
-		nodeText(changed, "DBClusterOptionGroupMemberships", "DBClusterOptionGroup", "DBClusterOptionGroupName") != "default:aurora" || nodeText(changed, "Status") != "creating" {
+	if nodeText(changed, "BackupRetentionPeriod") != "5" ||
+		nodeText(changed, "DBClusterOptionGroupMemberships", "DBClusterOptionGroup", "DBClusterOptionGroupName") != "default:aurora" || nodeText(changed, "Status") != "available" {
 		t.Fatalf("modify %s", modified.raw)
 	}
 	expectFault(t, h.query("ModifyDBCluster", "DBClusterIdentifier", "missing", "BackupRetentionPeriod", "5"), 404, "DBClusterNotFoundFault")
@@ -261,8 +265,10 @@ func TestRDSClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 
 func TestRDSRecordsLeaveRunningDatabaseOperationsUnbound(t *testing.T) {
 	h := newHarness(t, rds)
-	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster", "StartDBCluster", "StopDBCluster",
-		"CreateDBSnapshot", "CreateDBClusterSnapshot", "RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
+	// StartDBCluster, StopDBCluster and the DB cluster snapshot operations are
+	// bound for DocumentDB (docdb_lifecycle_test.go) and Aurora.
+	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster",
+		"CreateDBSnapshot", "RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
 		"CreateDBInstanceReadReplica", "PromoteReadReplica", "BacktrackDBCluster", "SwitchoverReadReplica", "SwitchoverGlobalCluster", "CreateGlobalCluster",
 		"CreateDBProxy", "ModifyDBParameterGroup", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions", "DescribeDBLogFiles"} {
 		expectFault(t, h.query(action, "DBInstanceIdentifier", "db1"), 501, "UnknownOperationException")
@@ -306,12 +312,14 @@ func TestElastiCacheClusterRecordLifecycle(t *testing.T) {
 	expectFault(t, h.cache("DescribeCacheClusters", "ShowCacheNodeInfo", "true"), 400, "InvalidParameterValue")
 	expectFault(t, h.cache("DescribeCacheClusters", "MaxRecords", "5"), 400, "InvalidParameterValue")
 
+	expectFault(t, h.cache("ModifyCacheCluster", "CacheClusterId", "app-cache", "CacheNodeType", "cache.t3.small"), 400, "InvalidCacheClusterState")
+	h.now = h.now.Add(elastiCacheTransitionMS * time.Millisecond)
 	modified := h.cache("ModifyCacheCluster", "CacheClusterId", "app-cache", "ApplyImmediately", "true", "CacheNodeType", "cache.t3.small", "SnapshotRetentionLimit", "5",
 		"CacheParameterGroupName", "Other", "SecurityGroupIds.SecurityGroupId.1", "sg-0123456789abcdef0", "Engine", "valkey")
 	noConnection(t, modified)
 	changed := modified.result(t, "ModifyCacheCluster").get("CacheCluster")
 	if nodeText(changed, "CacheNodeType") != "cache.t3.small" || nodeText(changed, "SnapshotRetentionLimit") != "5" || nodeText(changed, "Engine") != "valkey" ||
-		nodeText(changed, "CacheParameterGroup", "CacheParameterGroupName") != "other" || nodeText(changed, "CacheClusterStatus") != "creating" {
+		nodeText(changed, "CacheParameterGroup", "CacheParameterGroupName") != "other" || nodeText(changed, "CacheClusterStatus") != "modifying" {
 		t.Fatalf("modify %s", modified.raw)
 	}
 	expectFault(t, h.cache("ModifyCacheCluster", "CacheClusterId", "missing", "CacheNodeType", "x"), 404, "CacheClusterNotFound")
@@ -325,7 +333,8 @@ func TestElastiCacheClusterRecordLifecycle(t *testing.T) {
 		t.Fatalf("tags %v", tags)
 	}
 
-	expectRefusal(t, h.cache("DeleteCacheCluster", "CacheClusterId", "app-cache", "FinalSnapshotIdentifier", "final"), 400, "InvalidParameterValue", "snapshot")
+	expectFault(t, h.cache("DeleteCacheCluster", "CacheClusterId", "app-cache"), 400, "InvalidCacheClusterState")
+	h.now = h.now.Add(elastiCacheTransitionMS * time.Millisecond)
 	deleted := h.cache("DeleteCacheCluster", "CacheClusterId", "app-cache")
 	noConnection(t, deleted)
 	if status := nodeText(deleted.result(t, "DeleteCacheCluster").get("CacheCluster"), "CacheClusterStatus"); status != "deleting" {
@@ -357,10 +366,6 @@ func TestElastiCacheClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 		expectFault(t, h.cache("CreateCacheCluster", "CacheClusterId", name, "Engine", "redis"), 400, "InvalidParameterValue")
 	}
 	create().result(t, "CreateCacheCluster")
-	for i := 0; i < 49; i++ {
-		h.cache("CreateCacheCluster", "CacheClusterId", fmt.Sprintf("many-%d", i), "Engine", "redis").result(t, "CreateCacheCluster")
-	}
-	expectFault(t, h.cache("CreateCacheCluster", "CacheClusterId", "over", "Engine", "redis"), 400, "InvalidParameterValue")
 	h.policy.deny["elasticache:DeleteCacheCluster"] = true
 	expectFault(t, h.cache("DeleteCacheCluster", "CacheClusterId", "c1"), 403, "AccessDenied")
 }
@@ -396,12 +401,14 @@ func TestElastiCacheReplicationGroupRecordLifecycle(t *testing.T) {
 	}
 	expectFault(t, h.cache("DescribeReplicationGroups", "ReplicationGroupId", "missing"), 404, "ReplicationGroupNotFoundFault")
 
+	expectFault(t, h.cache("ModifyReplicationGroup", "ReplicationGroupId", "app-group", "CacheNodeType", "cache.t3.small"), 400, "InvalidReplicationGroupState")
+	h.now = h.now.Add(elastiCacheTransitionMS * time.Millisecond)
 	modified := h.cache("ModifyReplicationGroup", "ReplicationGroupId", "app-group", "ApplyImmediately", "true", "ReplicationGroupDescription", "changed",
 		"MultiAZEnabled", "true", "CacheNodeType", "cache.t3.small")
 	noConnection(t, modified)
 	changed := modified.result(t, "ModifyReplicationGroup").get("ReplicationGroup")
 	if nodeText(changed, "Description") != "changed" || nodeText(changed, "MultiAZ") != "enabled" || nodeText(changed, "CacheNodeType") != "cache.t3.small" ||
-		nodeText(changed, "Status") != "creating" {
+		nodeText(changed, "Status") != "modifying" {
 		t.Fatalf("modify %s", modified.raw)
 	}
 	expectFault(t, h.cache("ModifyReplicationGroup", "ReplicationGroupId", "missing", "CacheNodeType", "x"), 404, "ReplicationGroupNotFoundFault")
@@ -413,8 +420,10 @@ func TestElastiCacheReplicationGroupRecordLifecycle(t *testing.T) {
 	if tags := h.cache("ListTagsForResource", "ResourceName", arn).result(t, "ListTagsForResource").get("TagList").all("Tag"); len(tags) != 2 {
 		t.Fatalf("tags %v", tags)
 	}
-	expectRefusal(t, h.cache("DeleteReplicationGroup", "ReplicationGroupId", "app-group", "FinalSnapshotIdentifier", "final"), 400, "InvalidParameterValue", "snapshot")
-	deleted := h.cache("DeleteReplicationGroup", "ReplicationGroupId", "app-group", "RetainPrimaryCluster", "true")
+	expectRefusal(t, h.cache("DeleteReplicationGroup", "ReplicationGroupId", "app-group", "RetainPrimaryCluster", "true"), 400, "InvalidParameterValue", "primary cluster")
+	expectFault(t, h.cache("DeleteReplicationGroup", "ReplicationGroupId", "app-group"), 400, "InvalidReplicationGroupState")
+	h.now = h.now.Add(elastiCacheTransitionMS * time.Millisecond)
+	deleted := h.cache("DeleteReplicationGroup", "ReplicationGroupId", "app-group", "RetainPrimaryCluster", "false")
 	if status := nodeText(deleted.result(t, "DeleteReplicationGroup").get("ReplicationGroup"), "Status"); status != "deleting" {
 		t.Fatalf("delete %s", deleted.raw)
 	}
@@ -439,7 +448,7 @@ func TestElastiCacheReplicationGroupRefusesWhatItCannotStoreHonestly(t *testing.
 	for i := 0; i < 49; i++ {
 		h.cache("CreateReplicationGroup", "ReplicationGroupId", fmt.Sprintf("many-%d", i), "ReplicationGroupDescription", "d").result(t, "CreateReplicationGroup")
 	}
-	expectFault(t, h.cache("CreateReplicationGroup", "ReplicationGroupId", "over", "ReplicationGroupDescription", "d"), 400, "NodeGroupsPerReplicationGroupQuotaExceeded")
+	expectFault(t, h.cache("CreateReplicationGroup", "ReplicationGroupId", "over", "ReplicationGroupDescription", "d"), 400, "ClusterQuotaForCustomerExceeded")
 	expectFault(t, create("EngineVersion", "7.1"), 400, "InvalidParameterValue")
 }
 
@@ -518,7 +527,7 @@ func TestElastiCacheServerlessCacheRefusesWhatItCannotStoreHonestly(t *testing.T
 
 func TestElastiCacheRecordsLeaveRunningCacheOperationsUnbound(t *testing.T) {
 	h := newHarness(t, elastiCache)
-	for _, action := range []string{"RebootCacheCluster", "TestFailover", "IncreaseReplicaCount", "DecreaseReplicaCount", "CreateSnapshot", "CopySnapshot", "TestMigration",
+	for _, action := range []string{"RebootCacheCluster", "TestFailover", "IncreaseReplicaCount", "DecreaseReplicaCount", "CopySnapshot", "TestMigration",
 		"StartMigration", "CompleteMigration", "CreateGlobalReplicationGroup", "CreateServerlessCacheSnapshot", "CreateCacheSecurityGroup", "ModifyReplicationGroupShardConfiguration",
 		"DescribeCacheEngineVersions", "DescribeReservedCacheNodes", "CreateUserGroup", "DescribeServiceUpdates", "DescribeEvents"} {
 		expectFault(t, h.cache(action, "CacheClusterId", "c1"), 501, "UnknownOperationException")
@@ -658,5 +667,6 @@ func TestElastiCacheEngineLessNodeCount(t *testing.T) {
 	if r := h.cache("CreateCacheCluster", "CacheClusterId", "n2", "NumCacheNodes", "5"); r.status != 200 {
 		t.Fatalf("engine-less cluster with 5 nodes: %d %s", r.status, r.raw)
 	}
+	h.now = h.now.Add(elastiCacheTransitionMS * time.Millisecond)
 	expectFault(t, h.cache("ModifyCacheCluster", "CacheClusterId", "n2", "NumCacheNodes", "9000"), 400, "InvalidParameterValue")
 }

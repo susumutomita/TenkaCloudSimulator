@@ -1,5 +1,6 @@
 {
  "client": "mediaconnect",
+ "denied": "ForbiddenException",
  "steps": [
   {"op": "create_gateway", "args": {"Name": "fixture-gateway", "EgressCidrBlocks": ["10.0.0.0/24"], "Networks": [{"CidrBlock": "10.1.0.0/24", "Name": "lan"}]}, "save": {"gateway": "Gateway.GatewayArn"}, "expect": {"Gateway.GatewayState": "ACTIVE", "Gateway.Name": "fixture-gateway"}},
   {"op": "describe_gateway", "args": {"GatewayArn": "${gateway}"}, "expect": {"Gateway.Networks[0].Name": "lan"}},
@@ -14,19 +15,40 @@
   {"op": "untag_resource", "args": {"ResourceArn": "${nic}", "TagKeys": ["k"]}},
   {"op": "untag_global_resource", "args": {"ResourceArn": "${nic}", "TagKeys": ["g"]}},
   {"op": "list_tags_for_global_resource", "args": {"ResourceArn": "${nic}"}, "expect": {"Tags": {"team": "a"}}},
+  {"op": "create_flow", "args": {"Name": "fixture-flow", "Source": {"Name": "primary", "Protocol": "rtp", "IngestPort": 5000, "WhitelistCidr": "10.0.0.0/16", "SourceTags": {"role": "primary"}}, "Outputs": [{"Name": "out-a", "Protocol": "rtp", "Destination": "198.51.100.10", "Port": 5004}], "Maintenance": {"MaintenanceDay": "Tuesday", "MaintenanceStartHour": "03:00"}, "FlowTags": {"team": "video"}}, "save": {"flow": "Flow.FlowArn", "source": "Flow.Source.SourceArn", "output": "Flow.Outputs[0].OutputArn"}, "expect": {"Flow.Status": "STANDBY", "Flow.AvailabilityZone": "us-east-1a", "Flow.Source.Transport.Protocol": "rtp", "Flow.Outputs[0].OutputStatus": "ENABLED", "Flow.Entitlements#count": 0}},
+  {"op": "describe_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Flow.Name": "fixture-flow", "Flow.Maintenance.MaintenanceDay": "Tuesday", "Flow.Outputs#count": 1}},
+  {"op": "list_flows", "args": {}, "expect": {"Flows#count": 1, "Flows[0].FlowArn": "${flow}", "Flows[0].SourceType": "OWNED", "Flows[0].Status": "STANDBY"}},
+  {"op": "add_flow_sources", "args": {"FlowArn": "${flow}", "Sources": [{"Name": "backup", "Protocol": "srt-caller", "SourceListenerAddress": "203.0.113.5", "SourceListenerPort": 9000}]}, "save": {"backup": "Sources[0].SourceArn"}, "expect": {"FlowArn": "${flow}", "Sources[0].Transport.SourceListenerPort": 9000}},
+  {"op": "update_flow", "args": {"FlowArn": "${flow}", "SourceFailoverConfig": {"State": "ENABLED", "FailoverMode": "FAILOVER", "SourcePriority": {"PrimarySource": "primary"}}}, "expect": {"Flow.SourceFailoverConfig.FailoverMode": "FAILOVER", "Flow.Sources#count": 2}},
+  {"op": "update_flow_source", "args": {"FlowArn": "${flow}", "SourceArn": "${source}", "Description": "studio", "MaxBitrate": 80000000}, "expect": {"Source.Description": "studio", "Source.IngestPort": 5000}},
+  {"op": "remove_flow_source", "args": {"FlowArn": "${flow}", "SourceArn": "${backup}"}, "expect": {"SourceArn": "${backup}"}},
+  {"op": "add_flow_outputs", "args": {"FlowArn": "${flow}", "Outputs": [{"Name": "out-b", "Protocol": "srt-listener", "Port": 7000, "OutputStatus": "DISABLED", "OutputTags": {"use": "backup"}}]}, "save": {"output_b": "Outputs[0].OutputArn"}, "expect": {"Outputs[0].OutputStatus": "DISABLED"}},
+  {"op": "update_flow_output", "args": {"FlowArn": "${flow}", "OutputArn": "${output_b}", "OutputStatus": "ENABLED", "MinLatency": 120}, "expect": {"Output.OutputStatus": "ENABLED", "Output.Transport.MinLatency": 120}},
+  {"op": "remove_flow_output", "args": {"FlowArn": "${flow}", "OutputArn": "${output_b}"}, "expect": {"OutputArn": "${output_b}"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${source}"}, "expect": {"Tags": {"role": "primary"}}},
   {"op": "create_gateway", "args": {"Name": "bad", "EgressCidrBlocks": ["office"], "Networks": []}, "error": "BadRequestException"},
   {"op": "create_router_network_interface", "args": {"Name": "bad", "Configuration": {"Public": {"AllowRules": [{"Cidr": "anywhere"}]}}}, "error": "BadRequestException"},
-  {"op": "describe_gateway", "args": {"GatewayArn": "arn:aws:mediaconnect:us-east-1:000000000000:gateway:none:none"}, "error": "NotFoundException", "status": 404}
+  {"op": "describe_gateway", "args": {"GatewayArn": "arn:aws:mediaconnect:us-east-1:000000000000:gateway:none:none"}, "error": "NotFoundException", "status": 404},
+  {"op": "create_flow", "args": {"Name": "bad", "Source": {"Name": "s", "Protocol": "cdi"}}, "error": "BadRequestException"},
+  {"op": "create_flow", "args": {"Name": "bad", "Source": {"Name": "s", "Protocol": "rtp", "Decryption": {"RoleArn": "arn:aws:iam::000000000000:role/r"}}}, "error": "BadRequestException"},
+  {"op": "remove_flow_source", "args": {"FlowArn": "${flow}", "SourceArn": "${source}"}, "error": "BadRequestException"},
+  {"op": "tag_resource", "args": {"ResourceArn": "${flow}", "Tags": {"aws:reserved": "v"}}, "error": "BadRequestException"},
+  {"op": "start_flow", "args": {"FlowArn": "${flow}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_flow", "args": {"FlowArn": "arn:aws:mediaconnect:us-east-1:000000000000:flow:none:none"}, "error": "NotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "list_gateways", "args": {}, "expect": {"Gateways#count": 0}},
-  {"op": "list_router_network_interfaces", "args": {}, "expect": {"RouterNetworkInterfaces#count": 0}}
+  {"op": "list_router_network_interfaces", "args": {}, "expect": {"RouterNetworkInterfaces#count": 0}},
+  {"op": "list_flows", "args": {}, "expect": {"Flows#count": 0}}
  ],
  "after_restart": [
   {"op": "describe_gateway", "args": {"GatewayArn": "${gateway}"}, "expect": {"Gateway.Name": "fixture-gateway"}},
-  {"op": "get_router_network_interface", "args": {"Arn": "${nic}"}, "expect": {"RouterNetworkInterface.Name": "fixture-edge-2"}}
+  {"op": "get_router_network_interface", "args": {"Arn": "${nic}"}, "expect": {"RouterNetworkInterface.Name": "fixture-edge-2"}},
+  {"op": "describe_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Flow.Status": "STANDBY", "Flow.Outputs#count": 1, "Flow.Source.Description": "studio"}}
  ],
  "cleanup": [
+  {"op": "delete_flow", "args": {"FlowArn": "${flow}"}, "expect": {"FlowArn": "${flow}", "Status": "STANDBY"}},
+  {"op": "list_flows", "args": {}, "expect": {"Flows#count": 0}},
   {"op": "delete_router_network_interface", "args": {"Arn": "${nic}"}, "expect": {"State": "ACTIVE"}},
   {"op": "delete_gateway", "args": {"GatewayArn": "${gateway}"}, "expect": {"GatewayArn": "${gateway}"}},
   {"op": "list_gateways", "args": {}, "expect": {"Gateways#count": 0}}

@@ -1,0 +1,519 @@
+{
+ "components": {
+  "schemas": {
+   "HumanLoopDataAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "ContentClassifiers": {
+      "items": {
+       "enum": [
+        "FreeOfPersonallyIdentifiableInformation",
+        "FreeOfAdultContent"
+       ],
+       "type": "string"
+      },
+      "maxItems": 256,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ContentClassifiers"
+    ],
+    "type": "object"
+   },
+   "HumanLoopInput": {
+    "additionalProperties": false,
+    "properties": {
+     "InputContent": {
+      "maxLength": 3145728,
+      "type": "string"
+     }
+    },
+    "required": [
+     "InputContent"
+    ],
+    "type": "object"
+   },
+   "HumanLoopOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "OutputS3Uri": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "OutputS3Uri"
+    ],
+    "type": "object"
+   },
+   "HumanLoopSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FailureReason": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "FlowDefinitionArn": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "HumanLoopName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HumanLoopStatus": {
+      "enum": [
+       "InProgress",
+       "Failed",
+       "Completed",
+       "Stopped",
+       "Stopping"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Augmented AI Runtime API (2019-11-07). Every other official operation returns HTTP 501 UnknownOperationException. StartHumanLoop starts a human loop from a SageMaker flow definition of this Region that has no HumanLoopRequestSource (a custom task type): a flow definition of a built-in Amazon Textract or Amazon Rekognition task type is refused with ValidationException, because the simulator has no AI service response to evaluate its activation conditions against. The flow definition must exist (otherwise ValidationException, the error StartHumanLoop models), its S3OutputPath must be an s3:// URI and its OutputConfig must have no KmsKeyId, which the simulator cannot apply. HumanLoopInput InputContent must be one complete JSON value of at most 3145728 characters, as the model documents. Repeating a start with the same name, flow definition, input and data attributes while the loop is InProgress returns the same HumanLoopArn and changes nothing; any other reuse of a name that exists in the Region answers ConflictException (HTTP 409). At most 5000 loops of one flow definition are InProgress, or 1000 when its work team is the public Mechanical Turk workforce (the documented quotas); beyond that ServiceQuotaExceededException (HTTP 402). No worker portal, task or work team exists. A loop stays InProgress until the simulator operator completes it with synthetic reviewer answers through the operator-only control POST /_simulator/v1/a2i/human-loops (one answer object per worker, exactly the flow definition's TaskCount answers); this control is not an AWS API and participants cannot call it. Completion writes the documented output.json (flowDefinitionArn, humanAnswers with answerContent, submissionTime and workerId, humanLoopName and inputContent; no workerMetadata, because there is no identity provider) to \u003cS3OutputPath\u003e/\u003cflow definition name\u003e/\u003cYYYY\u003e/\u003cMM\u003e/\u003cDD\u003e/\u003chh\u003e/\u003cmm\u003e/\u003css\u003e/\u003chuman loop name\u003e/output.json, the creation time in UTC, as the output data guide documents, with the permissions of the flow definition's RoleArn: a local IAM role that trusts sagemaker.amazonaws.com and whose identity policy allows s3:PutObject on that key in a bucket of the Region. A refusal leaves the loop InProgress and writes nothing. The loop is then Completed with HumanLoopOutput OutputS3Uri. TaskAvailabilityLifetimeInSeconds and TaskTimeLimitInSeconds are not applied: a loop never expires, so the Failed status and the FailureCode and FailureReason members never occur. StopHumanLoop moves an InProgress loop to Stopped at once (the Stopping status never occurs, the simulator's choice: no worker holds the task); stopping a Stopped loop succeeds and changes nothing, and stopping a Completed loop is ValidationException (the simulator's choice; the references state no rule). DeleteHumanLoop removes a Completed or Stopped loop, as the guide allows deleting a loop whose status is Failed, Completed or Stopped; an InProgress loop is ValidationException. A deleted loop is ResourceNotFoundException (HTTP 404) everywhere and its name is free again; its output.json stays in S3. ListHumanLoops lists the loops of the Region that name the given FlowDefinitionArn, whether or not the flow definition still exists, filtered by CreationTimeAfter (inclusive) and CreationTimeBefore (exclusive), in creation order (SortOrder Ascending by default, the simulator's choice; Descending reverses it), MaxResults 1 to 100 with 100 when omitted (the simulator's choice) and an opaque NextToken bound to the Region and the other parameters. Authorization follows the service authorization reference: sagemaker:StartHumanLoop on the flow definition ARN, sagemaker:DescribeHumanLoop, sagemaker:StopHumanLoop and sagemaker:DeleteHumanLoop on arn:aws:sagemaker:\u003cregion\u003e:\u003caccount\u003e:human-loop/\u003cname\u003e, and sagemaker:ListHumanLoops on *, each before any lookup; a denial is AccessDeniedException with HTTP 403. Loops live in the table aws_a2i_human_loops, survive a restart and are isolated by Region; a FlowDefinitionArn of another Region or account is ValidationException on start and lists nothing.",
+  "title": "Amazon Augmented AI Runtime (simulator catalog)",
+  "version": "2019-11-07"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/human-loops": {
+   "get": {
+    "operationId": "sagemaker-a2i-runtimeListHumanLoops",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "sagemaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "CreationTimeAfter",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "CreationTimeBefore",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "FlowDefinitionArn",
+      "schema": {
+       "maxLength": 1024,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "maxLength": 8192,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "SortOrder",
+      "schema": {
+       "enum": [
+        "Ascending",
+        "Descending"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "HumanLoopSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/HumanLoopSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 8192,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListHumanLoops",
+    "tags": [
+     "Amazon Augmented AI Runtime"
+    ]
+   },
+   "post": {
+    "operationId": "sagemaker-a2i-runtimeStartHumanLoop",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "sagemaker"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "DataAttributes": {
+          "$ref": "#/components/schemas/HumanLoopDataAttributes"
+         },
+         "FlowDefinitionArn": {
+          "maxLength": 1024,
+          "type": "string"
+         },
+         "HumanLoopInput": {
+          "$ref": "#/components/schemas/HumanLoopInput"
+         },
+         "HumanLoopName": {
+          "maxLength": 63,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "FlowDefinitionArn",
+         "HumanLoopInput",
+         "HumanLoopName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "HumanLoopArn": {
+           "maxLength": 1024,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartHumanLoop",
+    "tags": [
+     "Amazon Augmented AI Runtime"
+    ]
+   }
+  },
+  "/human-loops/stop": {
+   "post": {
+    "operationId": "sagemaker-a2i-runtimeStopHumanLoop",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "sagemaker"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "HumanLoopName": {
+          "maxLength": 63,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "HumanLoopName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StopHumanLoop",
+    "tags": [
+     "Amazon Augmented AI Runtime"
+    ]
+   }
+  },
+  "/human-loops/{HumanLoopName}": {
+   "delete": {
+    "operationId": "sagemaker-a2i-runtimeDeleteHumanLoop",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "sagemaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "HumanLoopName",
+      "required": true,
+      "schema": {
+       "maxLength": 63,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteHumanLoop",
+    "tags": [
+     "Amazon Augmented AI Runtime"
+    ]
+   },
+   "get": {
+    "operationId": "sagemaker-a2i-runtimeDescribeHumanLoop",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "sagemaker"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "HumanLoopName",
+      "required": true,
+      "schema": {
+       "maxLength": 63,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "CreationTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "FailureCode": {
+           "type": "string"
+          },
+          "FailureReason": {
+           "type": "string"
+          },
+          "FlowDefinitionArn": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "HumanLoopArn": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "HumanLoopName": {
+           "maxLength": 63,
+           "minLength": 1,
+           "type": "string"
+          },
+          "HumanLoopOutput": {
+           "$ref": "#/components/schemas/HumanLoopOutput"
+          },
+          "HumanLoopStatus": {
+           "enum": [
+            "InProgress",
+            "Failed",
+            "Completed",
+            "Stopped",
+            "Stopping"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeHumanLoop",
+    "tags": [
+     "Amazon Augmented AI Runtime"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Augmented AI Runtime API (2019-11-07). Every other official operation returns HTTP 501 UnknownOperationException. StartHumanLoop starts a human loop from a SageMaker flow definition of this Region that has no HumanLoopRequestSource (a custom task type): a flow definition of a built-in Amazon Textract or Amazon Rekognition task type is refused with ValidationException, because the simulator has no AI service response to evaluate its activation conditions against. The flow definition must exist (otherwise ValidationException, the error StartHumanLoop models), its S3OutputPath must be an s3:// URI and its OutputConfig must have no KmsKeyId, which the simulator cannot apply. HumanLoopInput InputContent must be one complete JSON value of at most 3145728 characters, as the model documents. Repeating a start with the same name, flow definition, input and data attributes while the loop is InProgress returns the same HumanLoopArn and changes nothing; any other reuse of a name that exists in the Region answers ConflictException (HTTP 409). At most 5000 loops of one flow definition are InProgress, or 1000 when its work team is the public Mechanical Turk workforce (the documented quotas); beyond that ServiceQuotaExceededException (HTTP 402). No worker portal, task or work team exists. A loop stays InProgress until the simulator operator completes it with synthetic reviewer answers through the operator-only control POST /_simulator/v1/a2i/human-loops (one answer object per worker, exactly the flow definition's TaskCount answers); this control is not an AWS API and participants cannot call it. Completion writes the documented output.json (flowDefinitionArn, humanAnswers with answerContent, submissionTime and workerId, humanLoopName and inputContent; no workerMetadata, because there is no identity provider) to \u003cS3OutputPath\u003e/\u003cflow definition name\u003e/\u003cYYYY\u003e/\u003cMM\u003e/\u003cDD\u003e/\u003chh\u003e/\u003cmm\u003e/\u003css\u003e/\u003chuman loop name\u003e/output.json, the creation time in UTC, as the output data guide documents, with the permissions of the flow definition's RoleArn: a local IAM role that trusts sagemaker.amazonaws.com and whose identity policy allows s3:PutObject on that key in a bucket of the Region. A refusal leaves the loop InProgress and writes nothing. The loop is then Completed with HumanLoopOutput OutputS3Uri. TaskAvailabilityLifetimeInSeconds and TaskTimeLimitInSeconds are not applied: a loop never expires, so the Failed status and the FailureCode and FailureReason members never occur. StopHumanLoop moves an InProgress loop to Stopped at once (the Stopping status never occurs, the simulator's choice: no worker holds the task); stopping a Stopped loop succeeds and changes nothing, and stopping a Completed loop is ValidationException (the simulator's choice; the references state no rule). DeleteHumanLoop removes a Completed or Stopped loop, as the guide allows deleting a loop whose status is Failed, Completed or Stopped; an InProgress loop is ValidationException. A deleted loop is ResourceNotFoundException (HTTP 404) everywhere and its name is free again; its output.json stays in S3. ListHumanLoops lists the loops of the Region that name the given FlowDefinitionArn, whether or not the flow definition still exists, filtered by CreationTimeAfter (inclusive) and CreationTimeBefore (exclusive), in creation order (SortOrder Ascending by default, the simulator's choice; Descending reverses it), MaxResults 1 to 100 with 100 when omitted (the simulator's choice) and an opaque NextToken bound to the Region and the other parameters. Authorization follows the service authorization reference: sagemaker:StartHumanLoop on the flow definition ARN, sagemaker:DescribeHumanLoop, sagemaker:StopHumanLoop and sagemaker:DeleteHumanLoop on arn:aws:sagemaker:\u003cregion\u003e:\u003caccount\u003e:human-loop/\u003cname\u003e, and sagemaker:ListHumanLoops on *, each before any lookup; a denial is AccessDeniedException with HTTP 403. Loops live in the table aws_a2i_human_loops, survive a restart and are isolated by Region; a FlowDefinitionArn of another Region or account is ValidationException on start and lists nothing.",
+   "name": "Amazon Augmented AI Runtime"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/sagemaker-a2i-runtime/2019-11-07/service-2.json",
+  "sha256": "23fa0e6fd42a94ffd0a8100ae181503593ba12a20b95108f8df13c617f938339",
+  "license": "Apache-2.0"
+ }
+}

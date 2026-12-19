@@ -40,7 +40,7 @@ def local_sdk_session():
 
 
 # Services whose API AWS serves from one Region only.
-ENDPOINT_REGIONS = {'globalaccelerator': 'us-west-2'}
+ENDPOINT_REGIONS = {'globalaccelerator': 'us-west-2', 'devicefarm': 'us-west-2'}
 
 
 class Team:

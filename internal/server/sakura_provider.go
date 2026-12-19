@@ -2,19 +2,20 @@ package server
 
 import (
 	"database/sql"
-	"net"
-	"net/http"
-
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura"
+	"net"
+	"net/http"
 )
 
 // ProviderConfig preserves the existing cloud storage configuration and enables
 // Sakura IaaS metadata only with an explicit nonnil, fully specified scope.
 type ProviderConfig struct {
-	IAMTrainingKeys      []aws.IAMTrainingKeySeed
+	SSMKey               []byte
+	BuildWorker          *aws.BuildWorker
+	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
@@ -24,6 +25,8 @@ type ProviderConfig struct {
 	SavingsPlans *catalog.SavingsPlansCatalog
 	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
 	Artifact *catalog.ArtifactCatalog
+	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.
+	DevOpsGuru *catalog.DevOpsGuruInsights
 
 	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
 	LaunchWizard *catalog.LaunchWizardCatalog

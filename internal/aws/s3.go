@@ -71,7 +71,6 @@ type Gateway struct {
 	Stacks                 *StackStore
 	Lambdas                *LambdaStore
 	Roles                  *IAMRoleStore
-	IAMTrainingKeysEnabled bool
 	DynamoDB               *DynamoDBStore
 	// Catalog serves model-driven bounded control-plane services. It owns
 	// only its registered JSON targets and REST signing scopes.
@@ -203,9 +202,19 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	if principal == "" {
 		principal = core.Administrator
 	}
-	if g.Identities != nil {
+	identity, sdk := SDKIdentityFromContext(r.Context())
+	if sdk {
+		principal = identity.Principal
+	}
+	if sdk || g.Identities != nil {
 		action, resource := permission(r)
-		decision, err := g.Identities.DecisionContext(r.Context(), principal, action, resource)
+		var decision string
+		var err error
+		if sdk {
+			decision, err = g.sdkDecision(r, principal, action, resource)
+		} else {
+			decision, err = g.Identities.DecisionContext(r.Context(), principal, action, resource)
+		}
 		if err != nil {
 			fail(w, r, "InternalError", "Identity state could not be read.")
 			return

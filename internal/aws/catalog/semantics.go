@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -19,9 +20,11 @@ import (
 )
 
 type request struct {
-	// erFailure is a storage error met while deriving an Entity Resolution member.
+	// erFailure is a storage error met while deriving an Entity Resolution or
+	// Elastic Beanstalk member.
 	erFailure        error
 	erGuarded        bool
+	odbGuarded       bool
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
@@ -40,6 +43,7 @@ type request struct {
 	principal    string
 	input        map[string]any
 	ctx          context.Context
+	tls          bool
 	w            http.ResponseWriter
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
@@ -48,16 +52,29 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
+	cacheErr error
+	// docdbErr records a DocumentDB record whose lifecycle could not be read.
+	docdbErr error
+	// lexErr records a Lex locale whose build state could not be read.
+	lexErr error
+	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
+	lexAliases []string
 }
 
 func (q *request) execute() (map[string]any, error) {
-	if q.b.spec.Model == erModel && !q.erGuarded {
+	if (q.b.spec.Model == erModel || q.b.spec.Model == "elasticbeanstalk") && !q.erGuarded {
 		q.erGuarded = true
 		out, err := q.execute()
 		if err == nil && q.erFailure != nil {
 			return nil, q.erFailure
 		}
 		return out, err
+	}
+	if q.b.spec.Model == odbModel && !q.odbGuarded {
+		q.odbGuarded = true
+		out, err := q.execute()
+		return out, q.odbErrorFields(err)
 	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
@@ -99,8 +116,53 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == "appsync" {
+		if err := q.appSyncPreflight(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == codeBuildModel && (q.op.Name == "CreateProject" || q.op.Name == "UpdateProject") {
+		if err := q.cbPassRole(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == personalizeModel {
+		if err := q.personalizeDependents(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "kendra" {
+		if err := q.kendraPassRole(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "sagemaker" && q.op.Name == "CreateFlowDefinition" {
+		// The service authorization reference lists iam:PassRole for the role
+		// Augmented AI assumes to write human loop output.
+		if role, _ := q.input["RoleArn"].(string); role != "" {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// The service authorization reference lists iam:PassRole for the Greengrass service role.
+	if q.b.spec.Model == ggModel && q.op.Name == "AssociateServiceRoleToAccount" {
+		if err := q.authorizeAction("iam:PassRole", dataText(q.input["roleArn"])); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "medialive" {
+		if err := q.mediaLivePassRole(); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "ssm-incidents" && (q.op.Name == "CreateResponsePlan" || q.op.Name == "UpdateResponsePlan") {
+		if err := q.incidentsPassRole(); err != nil {
 			return nil, err
 		}
 	}
@@ -115,6 +177,12 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
 		return q.sarApplication()
+	}
+	if q.b.spec.Model == "rds" {
+		return q.docdbExecute()
+	}
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexExecute()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -226,6 +294,12 @@ func lookupPath(input map[string]any, path string) any {
 // put creates the identified resource or replaces the supplied members of
 // the existing one; generated identity members are preserved.
 func (q *request) put() (map[string]any, error) {
+	return q.putWithUpdateAuthorization(nil)
+}
+
+// putWithUpdateAuthorization lets a native handler enforce an additional
+// action on the same resource snapshot that updateRow will commit.
+func (q *request) putWithUpdateAuthorization(authorize func(row) error) (map[string]any, error) {
 	res := q.resource()
 	parent, err := q.parentRow(res)
 	if err != nil {
@@ -240,6 +314,11 @@ func (q *request) put() (map[string]any, error) {
 	}
 	if err := q.authorizeTarget(found.ARN, parent); err != nil {
 		return nil, err
+	}
+	if authorize != nil {
+		if err := authorize(found); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.checkToken(res, found); err != nil {
 		return nil, err
@@ -354,6 +433,9 @@ func (q *request) checkRefs(res *Resource, document map[string]any) error {
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
+	if err := q.sarRefuseUnsharedOrganizations(db, res, document); err != nil {
+		return err
+	}
 	if err := q.checkPCSLifecycle(db, res, document); err != nil {
 		return err
 	}
@@ -463,10 +545,27 @@ func (q *request) authorize(resource string) error {
 	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
+	if q.b.spec.Model == "fis" {
+		if err := q.fisAuthorizeActions(); err != nil {
+			return err
+		}
+	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
-	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexAuthorize(resource)
+	}
+	if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource); err != nil {
+		return err
+	}
+	if q.b.spec.Model == erModel && (q.op.Name == "CreateMatchingWorkflow" || q.op.Name == "UpdateMatchingWorkflow") {
+		return q.authorizeAction("iam:PassRole", erText(q.input["roleArn"]))
+	}
+	if q.b.spec.Model == "fis" {
+		return q.fisPassRole()
+	}
+	return nil
 }
 
 // authorizeChain authorizes the Ancestor row, the parent and then the target,
@@ -948,8 +1047,12 @@ func (q *request) generated(value any, r row, parent *row) any {
 	case "$uuid":
 		id, _ := newID("uuid", "")
 		return id
+	case "$thinClientActivationCode":
+		return thinClientActivationCode()
 	case "$account":
 		return q.e.cfg.Account
+	case "$principal":
+		return q.principal
 	case "$region":
 		return q.arnRegion()
 	case "$parentArn":
@@ -1019,8 +1122,8 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 			tags = q.tagsFrom(inputShape.Members[tagsMember].Shape, value)
 		}
 	}
-	if len(tags) > maxTagsPerResource {
-		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(tags) > q.tagLimit() {
+		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	r := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, Parent: parentID(parent), ID: id, Name: name, Tags: tags}
 	r.ARN = q.formatARN(res, id, name, parent)
@@ -1122,13 +1225,49 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.auroraAuthorizeCreate(r); err != nil {
+		return nil, err
+	}
 	if res.TagOnCreate != "" && len(r.Tags) > 0 {
 		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, r.ARN); err != nil {
 			return nil, err
 		}
 	}
+	tagARN := r.ARN
+	if r.Service == thinClientModel {
+		if token, _ := q.input[tokenMember].(string); token != "" {
+			err := q.e.store.db.QueryRowContext(q.ctx, "SELECT arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?",
+				r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&tagARN)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			}
+		}
+		if err := q.thinClientTagAuthorization(tagARN); err != nil {
+			return nil, err
+		}
+	}
 	if r.Service == "grafana" {
 		if err := q.grafanaPassRole(r.Document["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(r.Document, "Authorization.SecretsRoleArn")); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == "m2" {
+		if err := q.m2PassRole(r); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
+		if err := q.grafanaPassRole(r.Document["IamRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == dlModel && (r.Kind == "queue" || r.Kind == "fleet") {
+		if err := q.grafanaPassRole(r.Document["roleArn"]); err != nil {
 			return nil, err
 		}
 	}
@@ -1155,6 +1294,16 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
+	var macieJobPlan *maciePlan
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		// The analysis runs before, and outside, the write transaction.
+		if macieJobPlan, err = q.macieAnalyze(&r, token); err != nil {
+			return nil, err
+		}
+		if q.e.macieAnalyzed != nil {
+			q.e.macieAnalyzed()
+		}
+	}
 	tx, err := q.beginMutation()
 	if err != nil {
 		return nil, err
@@ -1167,6 +1316,10 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			// The AppFlow API reference states 8 hours for a clientToken, and
 			// appFlowUpdateToken drops AppFlow token rows at that age.
 			lifetime = int64(appFlowTokenLife / time.Second)
+		}
+		if r.Service == "m2" && q.op.Name == "CreateEnvironment" {
+			// The CreateEnvironment clientToken expires after one hour.
+			lifetime = m2EnvironmentTokenLife
 		}
 		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-lifetime).Scan(&previous, &arn)
 		if err == nil {
@@ -1188,11 +1341,24 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			if err != nil {
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}
+			if r.Service == thinClientModel && tagARN != arn {
+				// A concurrent request won the token. Release the transaction
+				// before asking IAM about the environment that actually won.
+				if err := tx.Rollback(); err != nil {
+					return nil, err
+				}
+				if err := q.thinClientTagAuthorization(arn); err != nil {
+					return nil, err
+				}
+			}
 			return q.output(existing, parent), nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+	}
+	if r.Service == thinClientModel && tagARN != r.ARN {
+		return nil, &fault{kind: "conflict", message: "The client token expired during authorization. Retry the request."}
 	}
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
@@ -1202,8 +1368,22 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.glsApplicationContent(tx, &r); err != nil {
+		return nil, err
+	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
+	}
+	if err := q.docdbCreating(tx, r); err != nil {
+		return nil, err
+	}
+	if err := q.auroraCreating(tx, r); err != nil {
+		return nil, err
+	}
+	if r.Service == sbModel && r.Kind == "networkSettings" {
+		if err := q.sbNetworkReferences(tx, r.Document); err != nil {
+			return nil, err
+		}
 	}
 	if videoTime != 0 {
 		result, err := tx.ExecContext(q.ctx, "UPDATE aws_kinesisvideo_creation_clock SET last_ms=? WHERE singleton=1 AND last_ms<?", videoTime, videoTime)
@@ -1219,6 +1399,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	q.curDocument(r)
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		if err := q.macieCommitJob(tx, &r, macieJobPlan); err != nil {
+			return nil, err
+		}
+	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
@@ -1292,6 +1477,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "m2" {
+		if err := q.m2Created(tx, &r); err != nil {
+			return nil, err
+		}
+	}
 	reserved := false
 	if q.e.ownedPrivateRDS != nil && q.op.Name == "CreateDBInstance" && r.Service == "rds" {
 		// insertRow writes generation 1. Reserve the exact identity in the
@@ -1311,7 +1501,8 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if token != "" {
 		// AppFlow forgets a token after 8 hours, so its rows leave at that age;
 		// a row left until 24 hours would collide with the insert below.
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=? OR service='appflow' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second)); err != nil {
+		// AWS Mainframe Modernization CreateEnvironment tokens leave after one hour.
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND created<=? OR service='appflow' AND created<=? OR service='m2' AND operation='CreateEnvironment' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second), q.now().Unix()-m2EnvironmentTokenLife); err != nil {
 			return nil, err
 		}
 		var rows int
@@ -1351,6 +1542,10 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		f := &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
+		}
+		if r.Service == dlModel && res.Kind != "budget" {
+			f.message = fmt.Sprintf("The AWS Deadline Cloud quota allows at most %d %s resources per scope.", limit, res.Kind)
+			f.code, f.fields = "ServiceQuotaExceededException", map[string]any{"reason": "SERVICE_QUOTA_EXCEEDED_EXCEPTION", "resourceType": res.Kind, "serviceCode": "deadline"}
 		}
 		if r.Service == erModel {
 			f.code = "ExceedsLimitException"
@@ -1465,8 +1660,26 @@ func (q *request) update() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := q.thinClientTagAuthorization(r.ARN); err != nil {
+		return nil, err
+	}
 	if r.Service == "grafana" {
 		if err := q.grafanaPassRole(q.input["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == mpVODModel {
+		if err := q.mpAuthorizeRole(lookupPath(q.input, "Authorization.SecretsRoleArn")); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
+		if err := q.grafanaPassRole(q.input["IamRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == dlModel && (r.Kind == "queue" || r.Kind == "fleet") {
+		if err := q.grafanaPassRole(q.input["roleArn"]); err != nil {
 			return nil, err
 		}
 	}
@@ -1491,6 +1704,12 @@ func (q *request) update() (map[string]any, error) {
 			return err
 		}
 		if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+			return err
+		}
+		if err := q.docdbUpdating(tx, r); err != nil {
+			return err
+		}
+		if err := q.auroraUpdating(tx, r); err != nil {
 			return err
 		}
 		if r.Seq == 0 {
@@ -1571,6 +1790,21 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == sbModel && (r.Kind == "userSettings" || r.Kind == "networkSettings") {
+			replay, current, err := q.sbUpdateToken(tx, r)
+			if err != nil {
+				return err
+			}
+			if replay {
+				r = current
+				return nil
+			}
+			if r.Kind == "networkSettings" && q.sbNetworkChanged() {
+				if err := q.sbNetworkReferences(tx, r.Document); err != nil {
+					return err
+				}
+			}
+		}
 		if r.Service == "appflow" && q.op.Name == "UpdateFlow" {
 			replay, current, err := q.appFlowUpdateToken(tx, r)
 			if err != nil {
@@ -1579,6 +1813,11 @@ func (q *request) update() (map[string]any, error) {
 			if replay {
 				r = current
 				return nil
+			}
+		}
+		if r.Service == "m2" && q.op.Name == "UpdateApplication" {
+			if err := q.m2Versioned(tx, r); err != nil {
+				return err
 			}
 		}
 		q.curDocument(r)
@@ -1600,7 +1839,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
+	if q.b.spec.Model == "appconfig" || q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "servicecatalog" || q.b.spec.Model == "macie2" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.b.spec.Model == sbModel || q.b.spec.Model == mgnModel || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1621,7 +1860,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", mpcModel, "datapipeline", flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
+	case "kafka", "appconfig", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "servicecatalog", "macie2", mpcModel, "datapipeline", rsdModel, flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel, sbModel, mgnModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1641,7 +1880,12 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 			return err
 		}
 		if strings.Contains(err.Error(), "exactly one") {
-			return &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			lost := &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			// AppSync models ConcurrentModificationException (HTTP 409) on its writes.
+			if q.b.spec.Model == "appsync" {
+				lost.code = "ConcurrentModificationException"
+			}
+			return lost
 		}
 		return err
 	}
@@ -1709,6 +1953,9 @@ func (q *request) remove() (map[string]any, error) {
 				}
 			}
 		}
+		if err := lexDeleting(tx, r); err != nil {
+			return err
+		}
 		if r.Service == "elasticbeanstalk" {
 			if err := q.beanstalkDeleting(tx, r); err != nil {
 				return err
@@ -1734,14 +1981,29 @@ func (q *request) remove() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == ssoModel {
+			if err := q.ssoDeleting(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == reModel && r.Kind == "view" {
 			// A view that is gone cannot stay the Region's default view.
 			if _, err := tx.Exec("DELETE FROM aws_resource_explorer_defaults WHERE view_arn=?", r.ARN); err != nil {
 				return err
 			}
 		}
+		if r.Service == sbModel && r.Kind == "portal" {
+			if err := q.sbPortalDeleting(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == arcConfigModel && r.Kind == "cluster" {
 			if err := q.arcClusterDeleting(tx, r); err != nil {
+				return err
+			}
+		}
+		if r.Service == "appconfig" {
+			if err := q.appConfigDeleteGuard(tx, r); err != nil {
 				return err
 			}
 		}
@@ -1843,6 +2105,10 @@ func (q *request) list() (map[string]any, error) {
 	if q.b.spec.Model == "acm" {
 		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
+	connectFlows := q.b.spec.Model == "connect" && q.op.Name == "ListContactFlows"
+	if connectFlows {
+		consumed["ContactFlowTypes"] = true
+	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
 	}
@@ -1898,9 +2164,18 @@ func (q *request) list() (map[string]any, error) {
 		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input, q.now()) {
 			continue
 		}
+		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {
+			continue
+		}
 		keep := true
+		document := r.Document
+		if r.Service == miModel && r.Kind == "datastore" {
+			// The data store status is evaluated on the engine clock.
+			document = ibClone(r.Document)
+			miDatastoreStatus(document, q.now())
+		}
 		for member, stored := range q.op.Filters {
-			if want, ok := q.input[member]; ok && fmt.Sprint(r.Document[stored]) != fmt.Sprint(want) {
+			if want, ok := q.input[member]; ok && fmt.Sprint(document[stored]) != fmt.Sprint(want) {
 				keep = false
 			}
 		}
@@ -2039,14 +2314,38 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == "rds" {
+		q.docdbView(res, r, doc)
+	}
+	if q.b.spec.Model == "lexv2-models" && res.Kind == "botLocale" {
+		q.lexLocaleView(r, doc)
+	}
+	if q.b.spec.Model == "rds" {
+		q.auroraView(res, r, doc)
+	}
+	if q.b.spec.Model == miModel && res.Kind == "datastore" {
+		miDatastoreStatus(doc, q.now())
+	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
+	}
+	if q.b.spec.Model == "redshift" && res.Kind == "cluster" {
+		doc["ClusterStatus"] = redshiftClusterStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "elasticbeanstalk" && res.Kind == "application" {
+		doc["ConfigurationTemplates"] = q.beanstalkTemplateNames(r)
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
+	if q.b.spec.Model == "elasticache" {
+		q.elastiCacheView(res.Kind, doc)
+	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {
+			if _, eligible := doc["RenewalEligibility"]; eligible {
+				doc["RenewalEligibility"] = acmRenewalEligibility(doc, q.now())
+			}
 			doc["Status"] = acmStatus(doc, q.now())
 		}
 		if shapeName == "CertificateSummary" {
@@ -2058,6 +2357,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
 		q.lmDecorate(r.ARN, doc)
+	}
+	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
+		q.cgpDecorate(r.ARN, doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
@@ -2088,6 +2390,12 @@ func (q *request) output(r row, parent *row) map[string]any {
 			document[k] = v
 		}
 		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
+	}
+	if q.b.spec.Model == "lexv2-models" && r.Kind == "botLocale" {
+		// The locale operations answer with the locale description itself.
+		document := maps.Clone(r.Document)
+		q.lexLocaleView(r, document)
 		r.Document = document
 	}
 	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
@@ -2174,6 +2482,12 @@ func (q *request) tagged() (row, error) {
 			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 		}
 	}
+	if q.b.spec.Model == "fis" && fisRetired(found, q.now()) {
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if q.b.spec.Model == "ecs" && !ecsVisible(found, q.now()) {
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
 		var gone bool
 		if err := q.e.store.db.QueryRow("SELECT "+appRunnerDeleted+" FROM aws_catalog_resources WHERE arn=?", q.appRunnerDeletedBefore(), found.ARN).Scan(&gone); err != nil {
@@ -2201,6 +2515,15 @@ func parentAlive(tx *sql.Tx, parent *row) error {
 	return nil
 }
 
+// tagLimit is the per-resource tag limit: the simulator's 50, or the TagMap
+// maximum of the official model for a service that serves it (Clean Rooms).
+func (q *request) tagLimit() int {
+	if q.b.spec.Model == crService {
+		return crTagLimit
+	}
+	return maxTagsPerResource
+}
+
 func (q *request) tag() (map[string]any, error) {
 	r, err := q.tagged()
 	if err != nil {
@@ -2226,8 +2549,8 @@ func (q *request) tag() (map[string]any, error) {
 			return nil, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 	}
-	if len(r.Tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(r.Tags) > q.tagLimit() {
+		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	if err := q.retireOwnedPrivateRDS(r); err != nil {
 		return nil, err

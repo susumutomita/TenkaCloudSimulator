@@ -127,7 +127,7 @@ func TestNetworkFirewallTLSInspectionConfiguration(t *testing.T) {
 		t.Fatalf("listed %d", n)
 	}
 	expect(t, nf("DeleteTLSInspectionConfiguration", map[string]any{"TLSInspectionConfigurationName": "inbound"}), 200, "")
-	expect(t, nf("CreateFirewall", map[string]any{"FirewallName": "f", "FirewallPolicyArn": arn, "VpcId": "vpc-1", "SubnetMappings": []any{}}), 501, "UnknownOperationException")
+	expect(t, nf("DescribeFirewallMetadata", map[string]any{"FirewallArn": arn}), 501, "UnknownOperationException")
 }
 
 func TestConcurrencyTokenVocabularyIsChecked(t *testing.T) {

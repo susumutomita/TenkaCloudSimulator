@@ -96,80 +96,67 @@ func appFlowEndpoint(config map[string]any, role, propertiesMember string) error
 	return nil
 }
 
-// cleanRooms serves configured tables and collaborations as stored records.
+// cleanRooms serves collaborations, memberships, configured tables with an
+// aggregation analysis rule, their associations and bounded protected queries
+// over local Glue and S3 data (cleanrooms*.go).
 var cleanRooms = &Service{
 	Model: "cleanrooms", Title: "AWS Clean Rooms", IAMPrefix: "cleanrooms", Issues: []int{62},
 	Resources: []*Resource{
 		{Kind: "configuredTable", Shape: "ConfiguredTable", Summary: "ConfiguredTableSummary", ID: "uuid",
 			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:configuredtable/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 100,
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: crConfiguredTables, TagOnCreate: "TagResource", CheckCreate: crGlueTableExists,
 			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "analysisRuleTypes": []any{}}},
 		{Kind: "collaboration", Shape: "Collaboration", Summary: "CollaborationSummary", ID: "uuid",
 			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:collaboration/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 50,
-			Aliases:  map[string]string{"autoApprovedChangeRequestTypes": "autoApprovedChangeTypes"},
-			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "creatorAccountId": "$account", "memberStatus": "ACTIVE"}},
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: crCollaborations},
+		{Kind: "membership", Shape: "Membership", Summary: "MembershipSummary", ID: "uuid",
+			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:membership/{id}",
+			ARNMember: "arn", IDMember: "id", Limit: crMemberships},
+		{Kind: "configuredTableAssociation", Shape: "ConfiguredTableAssociation", Summary: "ConfiguredTableAssociationSummary", ID: "uuid",
+			Parent: "membership", ParentMember: "membershipId",
+			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:membership/{parent}/configuredtableassociation/{id}",
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: crAssociations},
 	},
 	Ops: []Op{
 		{Name: "CreateConfiguredTable", Kind: Create, Resource: "configuredTable", Check: cleanRoomsTable},
-		{Name: "GetConfiguredTable", Kind: Read, Resource: "configuredTable", Lookup: "configuredTableIdentifier"},
+		{Name: "GetConfiguredTable", Kind: Read, Resource: "configuredTable", Lookup: "configuredTableIdentifier", By: "id"},
 		{Name: "ListConfiguredTables", Kind: List, Resource: "configuredTable"},
-		{Name: "UpdateConfiguredTable", Kind: Update, Resource: "configuredTable", Lookup: "configuredTableIdentifier", Touch: []string{"updateTime"}, Check: cleanRoomsTable,
-			Fields: []string{"name", "description", "tableReference", "allowedColumns", "analysisMethod", "selectedAnalysisMethods"}},
-		{Name: "DeleteConfiguredTable", Kind: Delete, Resource: "configuredTable", Lookup: "configuredTableIdentifier"},
-		{Name: "CreateCollaboration", Kind: Create, Resource: "collaboration", Check: cleanRoomsCollaboration},
-		{Name: "GetCollaboration", Kind: Read, Resource: "collaboration", Lookup: "collaborationIdentifier"},
+		{Name: "UpdateConfiguredTable", Kind: Update, Resource: "configuredTable", Lookup: "configuredTableIdentifier", By: "id", Touch: []string{"updateTime"}, Check: cleanRoomsTable,
+			Fields: []string{"name", "description", "tableReference", "allowedColumns", "analysisMethod", "selectedAnalysisMethods"}, CheckUpdate: crTableColumnsInUse, Handle: crUpdateConfiguredTable},
+		{Name: "DeleteConfiguredTable", Kind: Delete, Resource: "configuredTable", Lookup: "configuredTableIdentifier", By: "id", CheckInUse: crTableInUse},
+		{Name: "CreateConfiguredTableAnalysisRule", Kind: Native, Handle: crCreateRule},
+		{Name: "GetConfiguredTableAnalysisRule", Kind: Native, Handle: crGetRule},
+		{Name: "DeleteConfiguredTableAnalysisRule", Kind: Native, Handle: crDeleteRule},
+		{Name: "CreateCollaboration", Kind: Native, Handle: crCreateCollaboration},
+		{Name: "GetCollaboration", Kind: Read, Resource: "collaboration", Lookup: "collaborationIdentifier", By: "id"},
 		{Name: "ListCollaborations", Kind: List, Resource: "collaboration", Filters: map[string]string{"memberStatus": "memberStatus"}},
-		{Name: "UpdateCollaboration", Kind: Update, Resource: "collaboration", Lookup: "collaborationIdentifier", Touch: []string{"updateTime"},
-			Fields: []string{"name", "description", "analyticsEngine"}},
-		{Name: "DeleteCollaboration", Kind: Delete, Resource: "collaboration", Lookup: "collaborationIdentifier"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "UpdateCollaboration", Kind: Update, Resource: "collaboration", Lookup: "collaborationIdentifier", By: "id", Touch: []string{"updateTime"},
+			Fields: []string{"name", "description", "analyticsEngine"}, Check: crCollaborationCheck},
+		{Name: "DeleteCollaboration", Kind: Native, Handle: crDeleteCollaboration},
+		{Name: "ListMembers", Kind: Native, Handle: crListMembers},
+		{Name: "CreateMembership", Kind: Native, Handle: crCreateMembership},
+		{Name: "GetMembership", Kind: Read, Resource: "membership", Lookup: "membershipIdentifier", Handle: crGetMembership, Described: true},
+		{Name: "ListMemberships", Kind: List, Resource: "membership", Handle: crListMemberships, Described: true},
+		{Name: "UpdateMembership", Kind: Native, Handle: crUpdateMembership},
+		{Name: "DeleteMembership", Kind: Native, Handle: crDeleteMembership},
+		{Name: "CreateConfiguredTableAssociation", Kind: Native, Handle: crCreateAssociation},
+		{Name: "GetConfiguredTableAssociation", Kind: Read, Resource: "configuredTableAssociation", Parent: "membershipIdentifier", Lookup: "configuredTableAssociationIdentifier", Handle: crGetAssociation, Described: true},
+		{Name: "ListConfiguredTableAssociations", Kind: List, Resource: "configuredTableAssociation", Parent: "membershipIdentifier", Handle: crListAssociations, Described: true},
+		{Name: "DeleteConfiguredTableAssociation", Kind: Native, Handle: crDeleteAssociation},
+		{Name: "StartProtectedQuery", Kind: Native, Handle: crStartQuery},
+		{Name: "GetProtectedQuery", Kind: Native, Handle: crGetQuery},
+		{Name: "ListProtectedQueries", Kind: Native, Handle: crListQueries},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: crTagKeys},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Configured tables and collaborations are stored records: no data is read from the referenced table, no query or job is run, no result is produced, and no other account is invited. StartProtectedQuery, StartProtectedJob, PopulateIdMappingTable, PreviewPrivacyImpact, schemas and every other official operation return UnknownOperationException with HTTP 501.",
-		"Memberships, members, analysis templates, privacy budget templates, configured table associations and analysis rules are not implemented. A membership is created by the invited account and the creator's own membership appears with the collaboration, which a one-account simulator cannot model, and an analysis rule would have to appear in the analysisRuleTypes of its table. A configured table therefore always reports an empty analysisRuleTypes list and a collaboration reports no membershipId or membershipArn.",
-		"A collaboration has only its creator: members must be an empty list, so no invitation is sent and the member status is always ACTIVE. creatorMemberAbilities is validated as a list of the documented abilities and then dropped because nothing in the stored model can use it, and creatorMLMemberAbilities and creatorPaymentConfiguration are refused.",
-		"A configured table points at an AWS Glue or Amazon Athena table by name; the reference is not resolved and Snowflake references are refused because they name a secret. selectedAnalysisMethods, when given, must list at least two methods as documented. Deleting a configured table does not check collaborations. Tags are stored from the create operations and by TagResource on the ARN. The limits of 100 configured tables and 50 collaborations per Region are local. GetCollaboration, UpdateCollaboration and DeleteCollaboration model no not-found exception, so an unknown collaboration fails with ValidationException.",
+		"Implemented: collaborations (CreateCollaboration, GetCollaboration, ListCollaborations, UpdateCollaboration, DeleteCollaboration, ListMembers), memberships (CreateMembership, GetMembership, ListMemberships, UpdateMembership, DeleteMembership), configured tables (Create, Get, List, Update, Delete), their analysis rule (CreateConfiguredTableAnalysisRule, GetConfiguredTableAnalysisRule, DeleteConfiguredTableAnalysisRule), configured table associations (Create, Get, List, Delete), protected SQL queries (StartProtectedQuery, GetProtectedQuery, ListProtectedQueries) and TagResource, UntagResource and ListTagsForResource on collaborations, configured tables, memberships and associations. Every other official operation returns UnknownOperationException with HTTP 501, among them UpdateConfiguredTableAnalysisRule, UpdateConfiguredTableAssociation, UpdateProtectedQuery, DeleteMember, schemas, analysis templates, privacy budgets, change requests, ID mapping, protected jobs, association analysis rules and Clean Rooms ML.",
+		"The simulator has one account, so the creator is the only member who can join: members other than the creator are stored with status INVITED and never join, and DeleteMember is not implemented. A new collaboration reports the creator as INVITED until the creator's CreateMembership makes it ACTIVE; the API reference read does not state the creator's initial status, so this is unverified. The creator cannot delete its membership while the collaboration exists (ConflictException, a simulator choice); DeleteCollaboration sets the creator's membership to COLLABORATION_DELETED and DeleteMembership then removes it with its protected queries, after its associations are deleted (ConflictException otherwise, a simulator choice). Up to 10 invited members per collaboration, 500 collaborations, 500 memberships and 250 configured tables per Region, 100 associations per membership, 100 allowed columns per table and 100 KB per analysis rule are the documented quotas (ServiceQuotaExceededException). One member may pay for query compute; without a named payer the members with CAN_QUERY pay, as documented. ML abilities and ML payment, dataEncryptionMetadata, PARQUET, member and distribute outputs, defaultJobResultConfiguration and the CLEAN_ROOMS_SQL engine (unavailable after July 16, 2025) are refused with ValidationException; autoApprovedChangeRequestTypes, jobLogStatus and queryLogStatus are stored but no change request is processed and no log is written. A collaboration stored by the previous release keeps its stored memberStatus, lists its creator with no abilities and cannot be joined (ValidationException).",
+		"Only an AGGREGATION analysis rule is accepted (LIST, CUSTOM and additionalAnalyses REQUIRED are refused); its columns must be allowed columns of the table and a dimension column cannot also be a join or aggregate column. While a rule exists, UpdateConfiguredTable cannot remove a column it names, and a configured table with an association cannot be deleted (ConflictException). UpdateConfiguredTable also checks cleanrooms:UpdateConfiguredTableAllowedColumns and cleanrooms:UpdateConfiguredTableReference when those members are sent, create operations with tags check cleanrooms:TagResource on the new resource, and CreateMembership, UpdateMembership and CreateConfiguredTableAssociation check iam:PassRole on the role they name, as the service authorization reference lists. Association names are stored in lowercase. A Glue table reference must name a table of the local Glue Data Catalog in its Region (ResourceNotFoundException otherwise, at create and on an update that changes the reference); Athena references are stored unresolved and cannot be queried. Up to 200 tags per resource (the TagMap maximum of the model) and no key starting with aws: in any letter case (ValidationException).",
+		"StartProtectedQuery runs inside the request and returns SUCCESS or FAILED at once (SUBMITTED, STARTED, CANCELLING, CANCELLED and TIMED_OUT never occur; totalDurationInMillis is 0 and computeConfiguration is only recorded). The membership must be ACTIVE with CAN_QUERY and CAN_RECEIVE_RESULTS, results go to S3 in CSV in the query's Region (allowedResultRegions must include it) at <keyPrefix>/<query id>/result.csv, a simulator choice, written with the membership's result role or, without one, with the caller's own s3:PutObject. The SQL is SELECT of dimension columns and COUNT, SUM or AVG (with DISTINCT as the rule allows) of one column, FROM one association name, an optional WHERE of = or <> comparisons joined by AND and an optional GROUP BY; joins, scalar functions, expressions, ORDER BY, LIMIT and everything else fail with MALFORMED_QUERY, as does a query the rule does not allow. Every output row whose group has fewer distinct values of an output constraint column than its minimum is removed. Rows are ordered by the group values and aggregate columns are named like sum(amount) unless aliased (simulator choices).",
+		"The data is read with the association's role, which must trust cleanrooms.amazonaws.com and allow glue:GetTable on the Glue table, s3:ListBucket on the bucket and s3:GetObject on the objects (RESOURCE_ACCESS_DENIED otherwise). The Glue table must be in the query's Region, unpartitioned, TextInputFormat with LazySimpleSerDe (field.delim one character, default Ctrl-A), skip.header.line.count 0 or 1 and columns of type string, int, bigint or double (INVALID_RESOURCE otherwise). Objects directly under the table location whose names do not start with _ or . are read, at most 100 objects, 1 MiB and 10000 rows (INSUFFICIENT_COMPUTE, simulator limits); \\N and numbers that do not parse are NULL. A failed query writes nothing. A membership keeps at most 1000 protected queries (ServiceQuotaExceededException, a simulator choice) until it is deleted; lists return 50 items by default (a simulator choice).",
 	},
-}
-
-func cleanRoomsTable(input map[string]any) error {
-	if reference, ok := input["tableReference"].(map[string]any); ok {
-		if _, snowflake := reference["snowflake"]; snowflake {
-			return Failure("ValidationException", "Snowflake table references name a secret and are not supported.")
-		}
-	}
-	// Interpret the documented selection of at least two methods as a set.
-	if methods, ok := input["selectedAnalysisMethods"].([]any); ok {
-		seen := make(map[string]bool, len(methods))
-		for _, method := range methods {
-			name, _ := method.(string)
-			if seen[name] {
-				return Failure("ValidationException", "selectedAnalysisMethods must not repeat an analysis method.")
-			}
-			seen[name] = true
-		}
-		if len(seen) < 2 {
-			return Failure("ValidationException", "When selectedAnalysisMethods is configured, specify at least two distinct analysis methods.")
-		}
-	}
-	return nil
-}
-
-func cleanRoomsCollaboration(input map[string]any) error {
-	if members, _ := input["members"].([]any); len(members) > 0 {
-		return Failure("ValidationException", "Inviting other accounts is not supported: members must be an empty list.")
-	}
-	for _, member := range []string{"creatorMLMemberAbilities", "creatorPaymentConfiguration"} {
-		if _, ok := input[member]; ok {
-			return Failure("ValidationException", member+" is not supported by the simulator.")
-		}
-	}
-	delete(input, "members")
-	delete(input, "creatorMemberAbilities")
-	return nil
 }
 
 // cleanRoomsML serves training datasets and configured model algorithms as
@@ -227,13 +214,15 @@ var cloudSearch = &Service{
 	Bounds: []string{
 		"Search domains, text index fields and uploaded documents are stored records served by a bounded local index. Implemented are CreateDomain, DescribeDomains, DeleteDomain, DefineIndexField, DescribeIndexFields, DeleteIndexField and IndexDocuments, plus the CloudSearch Domain data plane (UploadDocuments and a simple Search) at the endpoints DescribeDomains returns. Every other official operation returns UnknownOperationException with HTTP 501, including expressions, suggesters, analysis schemes, access policies, scaling, availability, endpoint options, BuildSuggesters, tags and ListDomainNames. No search instance exists and the instance type, partition count and replication limits are never reported.",
 		"Only text index fields are served; IndexFieldName is 3 to 64 characters of a-z, 0-9 and underscore beginning with a letter and not the reserved name score (the 3 character minimum is from the developer guide, the model only states 1). Other field types, dynamic field names and every text option except ReturnEnabled (default true) are refused with ValidationException, so Describe output can always be sent back to DefineIndexField. A domain holds at most 8 index fields, then LimitExceededException; that limit is the simulator's own. DefineIndexField replaces a field of the same name and is pending: State is RequiresIndexDocuments until IndexDocuments deploys it. DeleteIndexField of a deployed field is pending (PendingDeletion true) until IndexDocuments; a field that was never deployed is removed at once and reported with State Active and PendingDeletion false, because nothing is left to deploy. IndexDocuments completes inside the call, so Processing is never reported and FailedToValidate never occurs. It returns the names of the fields whose change it deployed, so a second call returns an empty list; whether AWS lists fields that did not change is unverified. Unknown domains and fields fail with ResourceNotFoundException (HTTP 409).",
-		"DocService and SearchService are reported only after IndexDocuments, as http://127.0.0.1:PORT/_cloudsearch/REGION/DOMAIN/CREATION/doc and /search, from the numeric loopback socket that accepted the request and never from a client Host header. Unlike AWS, the endpoint carries a scheme and a path because a local port has no host name; a SDK client uses it as its endpoint_url. The path names the Region, the domain and its creation, so an endpoint of a deleted or recreated domain, of another Region, or used for the other purpose is refused. DescribeDomains reports RequiresIndexDocuments true while any field differs from its deployed copy. A deleted domain is returned with Deleted true and no longer listed, whereas AWS keeps it listed for several minutes, and its fields and documents are removed with it. A domain created before this release has no fields and no endpoints.",
+		"DocService and SearchService are reported only after IndexDocuments, as /_cloudsearch/REGION/DOMAIN/CREATION/doc and /search, using the scheme and numeric loopback socket that accepted the request and never from a client Host header. Unlike AWS, the endpoint carries a scheme and a path because a local port has no host name; a SDK client uses it as its endpoint_url. The path names the Region, the domain and its creation, so an endpoint of a deleted or recreated domain, of another Region, or used for the other purpose is refused. DescribeDomains reports RequiresIndexDocuments true while any field differs from its deployed copy. A deleted domain is returned with Deleted true and no longer listed, whereas AWS keeps it listed for several minutes, and its fields and documents are removed with it. A domain created before this release has no fields and no endpoints.",
 		"UploadDocuments accepts only application/json: one array of 1 to 64 add and delete operations (a simulator limit), at most 262144 bytes, each field value a string of at most 4096 UTF-8 bytes, each add carrying 1 to 8 deployed text fields, and a domain holds at most 1024 documents; all five limits are the simulator's own, AWS allows 5 MB batches. Ids are 1 to 128 characters of letters, digits and _ / # : = ; ? @ & -. The version and lang members, arrays, numbers, XML, repeated members and fields that are not deployed are refused with DocumentServiceException (HTTP 400, 413 for an oversize body); a refused batch stores nothing. Data plane requests that are not UploadDocuments or Search, such as Suggest, get HTTP 404 with the SearchException or DocumentServiceException type, a wrong method gets 405, a request with credentials other than the dummy TCSIM ones 403, and one for another Region 400, and a denial 403. Operations apply in order, an add replaces every field of the document, and the response reports the submitted add and delete counts. Documents keep their values when a field leaves the index, but only deployed fields are searched or returned.",
 		"Search takes its parameters in a GET query string or, as botocore sends it, in a form-encoded POST body of at most 16 KiB, and serves the simple parser for one alphanumeric word (1 to 128 characters) matched case-insensitively against whole words of every deployed text field, a word being a run of Unicode letters and digits. Unlike AWS, whose text fields use the _en_default_ analysis scheme, there is no stemming, stop word removal or synonym handling: heist does not match heists and the matches. Hits are ordered by id, found counts all matches, start is 0 to 1024 and size is 0 to 100 with a default of 10 (the caps are the simulator's own; the default is documented by AWS). return takes _all_fields (default), _no_fields or distinct returnable deployed field names, and fields are returned as lists of strings. Phrases, prefixes, operators, other query parsers, cursor, sort, filters, facets, highlights, expressions, statistics and partial results are refused with SearchException (HTTP 400), and the response carries no status member because no timing is measured. Data plane calls are authorized as cloudsearch:document and cloudsearch:search on the domain ARN before any domain is looked up; every refused call changes nothing.",
 	},
 }
 
-// dataZone serves domains and projects as stored records.
+// dataZone serves domains and projects as stored records, and custom asset
+// types, assets, listings, subscription requests and subscriptions natively.
+// See datazone.go.
 var dataZone = &Service{
 	Model: "datazone", Title: "Amazon DataZone", IAMPrefix: "datazone", Issues: []int{67},
 	Resources: []*Resource{
@@ -244,7 +233,7 @@ var dataZone = &Service{
 		{Kind: "project", Shape: "GetProjectOutput", Summary: "ProjectSummary", ID: "alnum:14", Parent: "domain", ParentMember: "domainId",
 			ARN:        "arn:{partition}:datazone:{region}:{account}:domain/{parent}/project/{id}",
 			NameMember: "name", IDMember: "id", Unique: true, Limit: 100,
-			Generate: map[string]any{"domainId": "$parentId", "createdBy": "simulator", "projectStatus": "ACTIVE", "createdAt": "$now", "lastUpdatedAt": "$now", "updatedAt": "$now"}},
+			Generate: map[string]any{"domainId": "$parentId", "createdBy": "$principal", "projectStatus": "ACTIVE", "createdAt": "$now", "lastUpdatedAt": "$now", "updatedAt": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateDomain", Kind: Create, Resource: "domain", Check: dataZoneDomain},
@@ -258,16 +247,40 @@ var dataZone = &Service{
 		{Name: "ListProjects", Kind: List, Resource: "project", Parent: "domainIdentifier", Filters: map[string]string{"name": "name"}},
 		{Name: "UpdateProject", Kind: Update, Resource: "project", Parent: "domainIdentifier", Lookup: "identifier", Touch: []string{"lastUpdatedAt", "updatedAt"}, Check: dataZoneProject,
 			Fields: []string{"description", "name"}},
-		{Name: "DeleteProject", Kind: Delete, Resource: "project", Parent: "domainIdentifier", Lookup: "identifier", Accept: []string{"skipDeletionCheck"}},
+		{Name: "DeleteProject", Kind: Delete, Resource: "project", Parent: "domainIdentifier", Lookup: "identifier", Accept: []string{"skipDeletionCheck"}, CheckInUse: dzProjectInUse},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "CreateAssetType", Kind: Native, Handle: dzCreateAssetType},
+		{Name: "GetAssetType", Kind: Native, Handle: dzGetAssetType},
+		{Name: "DeleteAssetType", Kind: Native, Handle: dzDeleteAssetType},
+		{Name: "CreateAsset", Kind: Native, Handle: dzCreateAsset},
+		{Name: "CreateAssetRevision", Kind: Native, Handle: dzCreateAssetRevision},
+		{Name: "GetAsset", Kind: Native, Handle: dzGetAsset},
+		{Name: "ListAssetRevisions", Kind: Native, Handle: dzListAssetRevisions},
+		{Name: "DeleteAsset", Kind: Native, Handle: dzDeleteAsset},
+		{Name: "CreateListingChangeSet", Kind: Native, Handle: dzCreateListingChangeSet},
+		{Name: "GetListing", Kind: Native, Handle: dzGetListing},
+		{Name: "SearchListings", Kind: Native, Handle: dzSearchListings},
+		{Name: "CreateSubscriptionRequest", Kind: Native, Handle: dzCreateSubscriptionRequest},
+		{Name: "GetSubscriptionRequestDetails", Kind: Native, Handle: dzGetSubscriptionRequest},
+		{Name: "ListSubscriptionRequests", Kind: Native, Handle: dzListSubscriptionRequests},
+		{Name: "AcceptSubscriptionRequest", Kind: Native, Handle: dzDecide},
+		{Name: "RejectSubscriptionRequest", Kind: Native, Handle: dzDecide},
+		{Name: "DeleteSubscriptionRequest", Kind: Native, Handle: dzDeleteSubscriptionRequest},
+		{Name: "ListSubscriptions", Kind: Native, Handle: dzListSubscriptions},
+		{Name: "GetSubscription", Kind: Native, Handle: dzGetSubscription},
+		{Name: "RevokeSubscription", Kind: Native, Handle: dzRevokeSubscription},
 	},
 	Bounds: []string{
-		"Domains and projects are stored records: no data portal, catalog, environment, data source, asset, subscription, connection or run exists, no portalUrl or rootDomainUnitId is returned, and every other official operation returns UnknownOperationException with HTTP 501. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once.",
-		"Business glossaries and glossary terms are not implemented: a glossary names its owning project and a term its glossary, and the stored model cannot check either reference or keep it from dangling when the project is deleted. Domain units, project profiles, form types, asset types and environments are not implemented either.",
-		"Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect, and a project is deleted whether or not skipDeletionCheck is sent.",
-		"Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, createdBy is always simulator, and the project ARN used for authorization (domain/<domain id>/project/<project id>) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN.",
+		"Domains, projects, custom asset types, assets with their revisions, asset listings, subscription requests and subscriptions are stored records. Implemented besides the domain, project and tag operations are CreateAssetType, GetAssetType, DeleteAssetType, CreateAsset, CreateAssetRevision, GetAsset, ListAssetRevisions, DeleteAsset, CreateListingChangeSet, GetListing, SearchListings, CreateSubscriptionRequest, GetSubscriptionRequestDetails, ListSubscriptionRequests, AcceptSubscriptionRequest, RejectSubscriptionRequest, DeleteSubscriptionRequest, ListSubscriptions, GetSubscription and RevokeSubscription. Every other official operation returns UnknownOperationException with HTTP 501, including form types, glossaries, data sources, environments, data products, subscription grants and targets, CancelSubscription and UpdateSubscriptionRequest. No data portal, data source, environment or connection exists, no portalUrl or rootDomainUnitId is returned, and an approved subscription grants nothing: no S3, Lake Formation, Redshift, Glue or IAM permission is created or changed. A domain is AVAILABLE at once, DeleteDomain returns the domain with status DELETING and removes it, and a project is ACTIVE at once.",
+		"A project has one member, its owner: the principal that called CreateProject, which createdBy reports. A project stored by the previous release says createdBy simulator and is owned by the team administrator, not by any participant. IAM comes first: each of the twenty operations above asks for datazone:<operation> on * (the service authorization reference lists no resource type and no dependent action for them) before the domain is read, so a denied caller learns nothing. Membership then decides: asset types, assets, revisions, publishing, accepting, rejecting and revoking belong to the owner of the owning (publishing) project; CreateSubscriptionRequest and DeleteSubscriptionRequest to the owner of the subscribing project; GetSubscriptionRequestDetails and GetSubscription to either; SearchListings and GetListing to the owner of any project of the domain. Anyone else gets AccessDeniedException (HTTP 403) once the record was found, so a caller IAM allows can tell an existing record (403) from a missing one (404). ListSubscriptionRequests and ListSubscriptions return only records of the caller's projects. Project members, roles, users, groups, IAM Identity Center and authorization policies are not implemented.",
+		"Asset types take an empty formsInput (anything else is ValidationException), have names of letters, digits and underscores so that the name is a valid typeIdentifier, have revision 1 and are unique within the domain, as the API reference requires (ConflictException); AWS lists AssetCommonDetailsForm in formsOutput, the simulator returns an empty formsOutput. Managed types (amazon.datazone.*), form types, metadata forms, glossary terms, externalIdentifier and predictionConfiguration are refused with ValidationException, and an asset uses a type of its own project. CreateAssetRevision adds the next revision with the given name and description (an omitted description is empty, not copied), GetAsset reads the latest or a given revision and ListAssetRevisions lists revisions in ascending order. An asset type that an asset uses cannot be deleted (ConflictException). A project that owns asset types or assets, or is a party to a subscription request, cannot be deleted: DeleteProject declares no ConflictException and answers ValidationException, whether or not skipDeletionCheck is sent.",
+		"CreateListingChangeSet publishes or unpublishes an asset (entityType ASSET; DATA_PRODUCT is refused) and completes inside the call, so a listing is ACTIVE or INACTIVE and never CREATING. An asset has one listing ID; publishing another asset revision, or publishing after an unpublish, adds a listing revision, and publishing the listed revision again changes nothing. entityRevision is refused on UNPUBLISH, unpublishing an asset that was never published is ResourceNotFoundException and unpublishing an inactive listing ConflictException. A listing name is at most 64 characters (ListingName in the model), so publishing an asset revision with a longer name is ValidationException. A new asset revision changes neither the listing nor the requests made for it until it is published. SearchListings returns the ACTIVE listings of the domain in publish order, matching searchText case-insensitively as a substring of the listed name or description, with no semantic search, ranking or quoting rules; filters, aggregations, searchIn, sort and additionalAttributes are refused with ValidationException, and totalMatchCount counts every match. GetListing reads the current or a given listing revision, ACTIVE or INACTIVE.",
+		"CreateSubscriptionRequest takes one listing and one project; users, groups, assetScopes, assetPermissions and metadataForms are refused with ValidationException. The listing must be ACTIVE (ConflictException otherwise), the subscribing project must differ from the publishing project (ValidationException), and a project holds at most one pending request and one approved subscription per listing (ConflictException). A requester who owns both projects is approved at once, as the user guide describes for a member of both projects: the request is ACCEPTED and an APPROVED subscription is stored in the same transaction. Otherwise the request stays PENDING until the publishing project accepts or rejects it, once; accepting refuses (ConflictException) when the listing was unpublished or published again since the request, and assetScopes and assetPermissions are refused. Accepting stores one APPROVED subscription with its own ID. DeleteSubscriptionRequest removes a PENDING or REJECTED request of the caller's subscribing project and refuses an ACCEPTED one (ConflictException). RevokeSubscription moves an APPROVED subscription to REVOKED, refuses retainPermissions true because nothing was granted, and a revoked subscription is never approved again; CANCELLED never occurs because CancelSubscription is not implemented. ListSubscriptionRequests lists PENDING and ListSubscriptions APPROVED records unless status is given (both documented defaults), filtered by owningProjectId (the subscribing project), approverProjectId (the publishing project), subscribedListingId and subscriptionRequestIdentifier, ordered by sortBy (CREATED_AT unless given) and sortOrder (ASCENDING unless given; both defaults are the simulator's choice) with ties in creation order; owningUserId and owningGroupId are refused.",
+		"DeleteAsset refuses (ConflictException) while the listing of the asset has an approved subscription or a pending request, because the user guide requires revoking subscriptions first; it then removes the asset, its revisions, its listing and the finished requests and subscriptions of that listing in one transaction. clientToken is honoured on CreateAsset, CreateAssetRevision, CreateListingChangeSet and CreateSubscriptionRequest per caller and domain for 24 hours (the simulator's choice): the same input returns the recorded result, and other input or a record deleted since is ConflictException. Simulator limits: 64 asset types and 256 assets per domain (ServiceQuotaExceededException; the documented quotas are 1,000 and 1,000,000), 32 revisions per asset (ConflictException, because CreateAssetRevision declares no quota error), 32 revisions per listing and 512 subscription requests of any status per domain (ServiceQuotaExceededException). A page holds up to maxResults (1 to 50, 50 when omitted, the simulator's choice); a nextToken is bound to the operation, Region, caller, domain and filters, and a sorted list continues at an offset, so records that change between pages can move. Times come from the engine clock in milliseconds and nothing runs in the background.",
+		"Domains use no IAM Identity Center: singleSignOn with type IAM_IDC is refused. The execution role, service role and KMS key are stored without being resolved and nothing is encrypted. A domain with projects cannot be deleted even when skipDeletionCheck is sent, which is otherwise accepted without effect.",
+		"Projects accept only a name and a description. domainUnitId, projectProfileId, glossaryTerms, resourceTags, userParameters and environmentDeploymentDetails refer to units, profiles, terms or environments that do not exist and are refused; project names are unique within a domain, and the project ARN used for authorization of the project operations (domain/<domain id>/project/<project id>) is a simulator form because projects have no ARN. ListProjects accepts only the name filter, and the limits of 10 domains per Region and 100 projects per domain are local. Tags apply to domains by ARN. The domain and project operations keep the authorization of the previous release: IAM only, without a membership check, so any caller IAM allows can rename or delete a project another principal owns once it holds no DataZone records.",
 	},
 }
 
@@ -545,7 +558,9 @@ func lakeFormationRegister(input map[string]any) error {
 	return nil
 }
 
-// quickSight serves folders and namespaces as stored records.
+// quickSight serves folders and namespaces as stored records, and data
+// sources, datasets, SPICE ingestions, groups, analyses, dashboards and
+// dashboard sharing natively (quicksight_data.go and quicksight_assets.go).
 var quickSight = &Service{
 	Model: "quicksight", Title: "Amazon Quick Sight", IAMPrefix: "quicksight", Issues: []int{76},
 	AccountMembers: []string{"AwsAccountId"},
@@ -573,13 +588,43 @@ var quickSight = &Service{
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDataSources", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDataSource", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDataSets", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDataSet", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateIngestion", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeIngestion", Kind: Native, Handle: quickSightNative},
+		{Name: "ListIngestions", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "ListGroups", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteGroup", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeAnalysisDefinition", Kind: Native, Handle: quickSightNative, Action: "DescribeAnalysis"},
+		{Name: "ListAnalyses", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "RestoreAnalysis", Kind: Native, Handle: quickSightNative},
+		{Name: "CreateDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboardDefinition", Kind: Native, Handle: quickSightNative, Action: "DescribeDashboard"},
+		{Name: "ListDashboards", Kind: Native, Handle: quickSightNative},
+		{Name: "ListDashboardVersions", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboardPublishedVersion", Kind: Native, Handle: quickSightNative},
+		{Name: "DeleteDashboard", Kind: Native, Handle: quickSightNative},
+		{Name: "DescribeDashboardPermissions", Kind: Native, Handle: quickSightNative},
+		{Name: "UpdateDashboardPermissions", Kind: Native, Handle: quickSightNative},
+		{Name: "SearchDashboards", Kind: Native, Handle: quickSightNative},
 	},
-	Bounds: []string{
-		"Folders and namespaces are stored records: there is no Quick Sight account subscription, user, group, data source, data set, analysis, dashboard, template, theme, topic or embedded session, and no data is read. Every other official operation, including folder membership and permissions, returns UnknownOperationException with HTTP 501.",
-		"A folder is a flat container with a name: An omitted or empty ParentFolderArn means the root and a nonempty parent is refused, so FolderPath is never reported. Permissions are refused because nothing evaluates them. FolderType defaults to SHARED and SharingModel to ACCOUNT; explicit supported enum values are stored as metadata only. UpdateFolder changes only the name. The FolderId is the identity and must be new; a duplicate fails with ConflictException where AWS answers ResourceExistsException, as it does for a duplicate namespace.",
-		"A namespace is CREATED at once, with CapacityRegion set to the Region, and has no members. The account's default namespace is not pre-created, so DescribeNamespace default fails with ResourceNotFoundException and ListNamespaces shows only namespaces that were created. Deleting a namespace removes it without checking for users or groups, because none can exist.",
-		"AwsAccountId must be the simulator account. Responses carry Status and RequestId as the official shapes require. Tags are stored from the create operations and by TagResource on the ARN. The limits of 100 folders and 100 namespaces per Region are local.",
-	},
+	Bounds: quickSightBounds,
 }
 
 // quickSightFolder refuses folder nesting and permissions the stored model
@@ -615,7 +660,7 @@ var managedFlink = &Service{
 	},
 	Bounds: []string{
 		"Applications are stored control-plane records with versions and tags. The simulator embeds no Apache Flink or SQL engine, so no job, application state or snapshot exists and every application stays READY. StartApplication, StopApplication, RollbackApplication, the snapshot operations (CreateApplicationSnapshot, DescribeApplicationSnapshot, ListApplicationSnapshots and DeleteApplicationSnapshot), the application operation history, UpdateApplicationMaintenanceConfiguration, the Add and Delete configuration operations, DiscoverInputSchema and CreateApplicationPresignedUrl return UnknownOperationException with HTTP 501.",
-		"CreateApplication stores the name, description, runtime, mode, execution role and tags. ApplicationConfiguration and CloudWatchLoggingOptions are refused with UnsupportedOperationException because nothing would read them. DescribeApplication therefore returns no configuration descriptions. IncludeAdditionalDetails is accepted and changes nothing. The runtimes SQL-1_0 (no new SQL application since 2025-10-15), FLINK-1_6, FLINK-1_8 and FLINK-1_11 (no new application since 2024-11-05) are refused with UnsupportedOperationException, the exception AWS uses for \"a specified parameter is not supported\" (which exception AWS returns for them is unverified), and DescribeApplicationVersion and ListApplicationVersions refuse a SQL application with UnsupportedOperationException as the model states. The execution role and the Region's resources it names are not resolved. UpdateApplication changes ServiceExecutionRoleUpdate only; it needs CurrentApplicationVersionId (a different value is ConcurrentModificationException), refuses every other update member with InvalidArgumentException, and accepts RuntimeEnvironmentUpdate only when it equals the stored runtime, because the documented upgrade paths are not modeled. Each successful update creates the next application version.",
+		"CreateApplication stores the name, description, runtime, mode, execution role and tags. ApplicationConfiguration and CloudWatchLoggingOptions are refused with UnsupportedOperationException because nothing would read them. DescribeApplication therefore returns no configuration descriptions. IncludeAdditionalDetails is accepted and changes nothing. The runtimes SQL-1_0 (no new SQL application since 2025-10-15), FLINK-1_6, FLINK-1_8 and FLINK-1_11 (no new application since 2024-11-05) are refused with UnsupportedOperationException, the exception AWS uses for \"a specified parameter is not supported\" (which exception AWS returns for them is unverified), and DescribeApplicationVersion and ListApplicationVersions refuse a SQL application with UnsupportedOperationException as the model states. The execution role and the Region's resources it names are not resolved. UpdateApplication changes ServiceExecutionRoleUpdate and RuntimeEnvironmentUpdate; it needs CurrentApplicationVersionId (a different value is ConcurrentModificationException) and refuses every other update member with InvalidArgumentException. RuntimeEnvironmentUpdate is the documented in-place version upgrade of a READY application (\"You can update the runtime of your applications in READY state to any Flink version\"): an application on a FLINK runtime moves to any other FLINK runtime of the model, older ones included, except FLINK-1_6, FLINK-1_8 and FLINK-1_11; a Studio (ZEPPELIN-FLINK) or SQL application, a Studio or SQL target and a closed Flink target are refused with InvalidArgumentException (UpdateApplication models no UnsupportedOperationException; AWS's exception is not documented). No compatibility check runs, as AWS runs none until a READY application starts, and the simulator starts none. Each successful update creates the next application version, which keeps the runtime it was created with; versions stored by the previous release take the application's runtime.",
 		"DeleteApplication needs the CreateTimestamp of DescribeApplication, compared in whole seconds as SDKs send it, else ConcurrentModificationException (the exception for this mismatch is not documented). Deleting removes the application, its versions and its tags at once. Limits: 50 user-defined tags per application and 100 applications per Region in an account, both documented, and the simulator choices of 1000 versions per application and 50 results per page when Limit is omitted. ListApplications returns applications in creation order and ListApplicationVersions in ascending version order; the order is not documented. Pagination tokens are bound to the operation, Region and application.",
 	},
 }

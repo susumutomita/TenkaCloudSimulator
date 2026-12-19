@@ -201,14 +201,29 @@ var bedrockAgentCore = &Service{
 		{Name: "DeleteWorkloadIdentity", Kind: Delete, Resource: "workloadIdentity", Lookup: "name"},
 		{Name: "GetTokenVault", Kind: Read, Resource: "tokenVault", Accept: []string{"tokenVaultId"}, Check: defaultTokenVault},
 		{Name: "SetTokenVaultCMK", Kind: Put, Resource: "tokenVault", Accept: []string{"tokenVaultId"}, Check: tokenVaultKey, Touch: []string{"lastModifiedDate"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Handle: agcOperation},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Handle: agcOperation},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: agcOperation},
+		{Name: "CreateAgentRuntime", Kind: Native, Handle: agcOperation},
+		{Name: "GetAgentRuntime", Kind: Native, Handle: agcOperation},
+		{Name: "UpdateAgentRuntime", Kind: Native, Handle: agcOperation},
+		{Name: "DeleteAgentRuntime", Kind: Native, Handle: agcOperation},
+		{Name: "ListAgentRuntimes", Kind: Native, Handle: agcOperation},
+		{Name: "ListAgentRuntimeVersions", Kind: Native, Handle: agcOperation},
+		{Name: "CreateAgentRuntimeEndpoint", Kind: Native, Handle: agcOperation},
+		{Name: "GetAgentRuntimeEndpoint", Kind: Native, Handle: agcOperation},
+		{Name: "UpdateAgentRuntimeEndpoint", Kind: Native, Handle: agcOperation},
+		{Name: "DeleteAgentRuntimeEndpoint", Kind: Native, Handle: agcOperation},
+		{Name: "ListAgentRuntimeEndpoints", Kind: Native, Handle: agcOperation},
 	},
 	Bounds: []string{
 		"Workload identities are stored in the default workload identity directory: no workload access token, OAuth2 flow or credential exchange is ever performed, and the allowed OAuth2 return URLs are never contacted.",
 		"Only the default token vault exists; SetTokenVaultCMK stores its KMS configuration without contacting AWS KMS or encrypting any credential, and another tokenVaultId returns ResourceNotFoundException.",
-		"Agent runtimes and endpoints, gateways and targets, memories, browsers, code interpreters (whose identifiers derive from their names), API key and OAuth2 credential providers (which hold secrets) return UnknownOperationException with HTTP 501.",
+		"Agent runtimes are stored configuration: no container image is pulled from Amazon ECR, no code is read from Amazon S3, no network, VPC, JWT authorizer or role is used and no agent is ever run, so InvokeAgentRuntime, StopRuntimeSession and every other data-plane operation of bedrock-agentcore are not served and no runtime session exists. CreateAgentRuntime stores version 1, a DEFAULT endpoint on it and a workload identity named after the runtime ID in the default directory; each UpdateAgentRuntime stores the next immutable version and moves DEFAULT to it, while other endpoints stay on their version until UpdateAgentRuntimeEndpoint moves them. Runtime IDs are the name, a hyphen and 10 random lower-case letters and digits; ARNs are runtime/<id> and runtime/<id>/runtime-endpoint/<name>. lifecycleConfiguration defaults to idleRuntimeSessionTimeout 900 and maxLifetime 28800, the documented 15 minutes and 8 hours. networkModeConfig is required for VPC and refused for PUBLIC; subnets and security groups are not checked against Amazon EC2. Text members may not contain U+0000.",
+		"CREATING and UPDATING states of runtimes and endpoints become READY 2 seconds after the change, evaluated on read against the engine clock (the simulator's time); CREATE_FAILED, UPDATE_FAILED and failureReason are never produced. An endpoint's liveVersion is the version it served when its last change settled and targetVersion the one it moves to. UpdateAgentRuntime and DeleteAgentRuntime need the latest version READY, endpoint changes need the endpoint and the chosen version READY (ConflictException otherwise), an omitted agentRuntimeVersion means the latest version, DEFAULT cannot be created, deleted or pinned to an older version (ValidationException), and a deleted runtime or endpoint is removed at once while the answer reports DELETING. DeleteAgentRuntime removes every version, endpoint and the runtime's workload identity. Runtime names are unique per Region and endpoint names per runtime (ConflictException).",
+		"Quotas from the AgentCore quotas page: 1000 agent runtimes per account (counted across Regions), 1000 versions per runtime and 10 endpoints per runtime, DEFAULT included, answer ServiceQuotaExceededException with HTTP 402. Lists default to 10 items (the simulator's choice; maxResults takes 1 to 100); ListAgentRuntimes returns the latest version of each runtime in creation order and ListAgentRuntimeVersions the newest version first. A clientToken repeated within 1 hour (the simulator's lifetime) with the same request returns the first answer and changes nothing; with other parameters it is ConflictException. Expired tokens are purged by the next accepted write with the same lifetime.",
+		"IAM actions follow the service authorization reference: CreateAgentRuntime checks CreateAgentRuntime on the new runtime, CreateAgentRuntimeEndpoint on its DEFAULT endpoint, iam:PassRole on roleArn and TagResource when tags are given (PassCapacityProvider and iam:PassWorkloadIdentityTemplate apply to members the pinned model does not have); UpdateAgentRuntime checks iam:PassRole then UpdateAgentRuntime; DeleteAgentRuntime checks DeleteAgentRuntime, then DeleteAgentRuntimeEndpoint on each endpoint and DeleteWorkloadIdentity on the runtime's identity, read before the write and compared inside it (ConflictException if they changed); the endpoint Get, Update and Delete operations check their action on the runtime and on the endpoint ARN; CreateAgentRuntimeEndpoint checks the runtime and TagResource on the new endpoint when tagged; the three lists check \"*\". iam:PassedToService and other condition keys are not evaluated. A denial is AccessDeniedException with HTTP 403 whether or not the resource exists.",
+		"Gateways and targets, memories, browsers, code interpreters, evaluations, policy engines, API key and OAuth2 credential providers return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -248,15 +263,30 @@ var comprehend = &Service{
 		{Name: "UpdateFlywheel", Kind: Update, Resource: "flywheel", Lookup: "FlywheelArn", Check: noActiveModel,
 			Fields: []string{"DataAccessRoleArn"}, Touch: []string{"LastModifiedTime"}},
 		{Name: "DeleteFlywheel", Kind: Delete, Resource: "flywheel", Lookup: "FlywheelArn"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "CreateDocumentClassifier", Kind: Native, Handle: comprehendCreateClassifier},
+		{Name: "DescribeDocumentClassifier", Kind: Native, Handle: comprehendDescribeClassifier},
+		{Name: "ListDocumentClassifiers", Kind: Native, Handle: comprehendListClassifiers},
+		{Name: "ListDocumentClassifierSummaries", Kind: Native, Handle: comprehendListSummaries},
+		{Name: "DeleteDocumentClassifier", Kind: Native, Handle: comprehendDeleteClassifier},
+		{Name: "StartDocumentClassificationJob", Kind: Native, Handle: comprehendStartJob},
+		{Name: "DescribeDocumentClassificationJob", Kind: Native, Handle: comprehendDescribeJob},
+		{Name: "ListDocumentClassificationJobs", Kind: Native, Handle: comprehendListJobs},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: comprehendReservedTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
 		"Flywheels are stored ACTIVE configuration for a new model: no data lake is created in the DataLakeS3Uri bucket, no dataset is ingested and no iteration trains, evaluates or promotes a model, so LatestFlywheelIteration and ActiveModelArn stay absent.",
-		"ActiveModelArn is refused on CreateFlywheel and UpdateFlywheel because no trained document classifier or entity recognizer exists; TaskConfig must carry the configuration of its ModelType, and UpdateFlywheel changes only DataAccessRoleArn (DataSecurityConfig is refused).",
+		"ActiveModelArn is refused on CreateFlywheel and UpdateFlywheel because flywheels in the simulator manage no model; TaskConfig must carry the configuration of its ModelType, and UpdateFlywheel changes only DataAccessRoleArn (DataSecurityConfig is refused).",
 		"ListFlywheels is not implemented because its FlywheelSummary list differs from the FlywheelProperties description; use DescribeFlywheel with the flywheel ARN.",
-		"Detection, classification and every analysis job, document classifiers and entity recognizers (which train), endpoints (which need a trained model), datasets, flywheel iterations, model import and resource policies return UnknownOperationException with HTTP 501.",
+		"CreateDocumentClassifier trains a MULTI_CLASS plain-text classifier inside the request from COMPREHEND_CSV data (two columns, label then document, no header, UTF-8) read from every object of the local S3 store whose key starts with InputDataConfig.S3Uri. The model is the simulator's multinomial naive Bayes over lower-cased letter and digit tokens with add-one smoothing, stored as one count per label and token that occurs (so it grows with the training bytes, not with vocabulary times labels); it is computed from the training documents but it is not the Amazon Comprehend model, and its scores are not comparable to Comprehend's. The classifier is TRAINED (with NumberOfLabels and NumberOfTrainedDocuments; all documents train it, none is held out, so NumberOfTestDocuments and EvaluationMetrics are absent) or IN_ERROR with Message when the call returns; SUBMITTED, TRAINING, STOP_REQUESTED, STOPPED, DELETING and TRAINED_WITH_WARNING never occur, so StopTrainingDocumentClassifier returns UnknownOperationException with HTTP 501. Documented rules applied: 2 to 1000 labels, at least 50 training documents per label, labels of at most 5000 characters, LanguageCode de, en, es, fr, it or pt (others are UnsupportedLanguageException). Simulator limits: at most 100 objects and 1 MiB of training data, at most 100 classifiers per Region (ResourceLimitExceededException). The name, client token and Region limit are checked and the data read in a read-only snapshot, the model is computed outside any transaction, and the write transaction checks them again before storing, so training does not hold the store; a concurrent create of the same name that loses reads the data but stores nothing.",
+		"Refused with InvalidRequestException because nothing would honour them: Mode MULTI_LABEL, AUGMENTED_MANIFEST, SEMI_STRUCTURED_DOCUMENT, Documents, TestS3Uri, OutputDataConfig (no confusion matrix is written), VolumeKmsKeyId, ModelKmsKeyId, VpcConfig and ModelPolicy on CreateDocumentClassifier, and FlywheelArn, VolumeKmsKeyId, VpcConfig and OutputDataConfig.KmsKeyId on StartDocumentClassificationJob. LabelDelimiter and DocumentReaderConfig are stored and echoed; they do not apply to multi-class plain text.",
+		"StartDocumentClassificationJob runs the job inside the request with a TRAINED classifier of the Region (ResourceNotFoundException when it does not exist, ResourceUnavailableException when it is IN_ERROR): every object whose key starts with InputDataConfig.S3Uri is one document (ONE_DOC_PER_FILE, also when InputFormat is omitted) or one document per line (ONE_DOC_PER_LINE, zero-based Line numbers), at most 100 objects, 1 MiB and 10000 documents (simulator limits). The output is one object <OutputDataConfig.S3Uri>/<account>-CLN-<JobId>/output/output.tar.gz holding predictions.jsonl with one JSON line per document (File is the object's base name, Classes the top three labels with their naive Bayes posterior as Score); the path layout and the archive member name are the simulator's choice, not verified. The job is COMPLETED, with OutputDataConfig.S3Uri naming that object, or FAILED with Message and no object written; SUBMITTED, IN_PROGRESS, STOP_REQUESTED and STOPPED never occur. The model and the input are read in a read-only snapshot and the documents classified outside any transaction; the write transaction checks the token, Region limit and classifier again (a classifier deleted or re-created meanwhile is ResourceNotFoundException) and then writes the output and the job.",
+		"S3 access uses only DataAccessRoleArn, which must be a role of this account that trusts comprehend.amazonaws.com and whose identity policy allows s3:ListBucket on the bucket, s3:GetObject on each input object and s3:PutObject on the output, as the Comprehend guide's role-based permissions for asynchronous operations describe; the bucket must be in the request's Region. A denied or missing role, bucket or object leaves the classifier IN_ERROR or the job FAILED. Bucket policies and KMS are not evaluated.",
+		"IAM: CreateDocumentClassifier checks comprehend:CreateDocumentClassifier on the classifier ARN, iam:PassRole on DataAccessRoleArn and, when Tags are given, comprehend:TagResource; StartDocumentClassificationJob checks iam:PassRole, comprehend:StartDocumentClassificationJob on the new job ARN and on the classifier ARN, and comprehend:TagResource when Tags are given; Describe and Delete use the classifier or job ARN and the list operations *. Authorization precedes every lookup. A ClientRequestToken replayed within 24 hours with the same parameters returns the first result; with other parameters it is InvalidRequestException (the real error is not documented).",
+		"Tag keys that start with aws: (in any letter case) are refused with InvalidRequestException on CreateFlywheel, CreateDocumentClassifier, StartDocumentClassificationJob and TagResource, because the Comprehend tagging guide reserves the prefix; UntagResource still removes such keys so that tags stored by earlier releases stay removable. At most 50 tags per resource.",
+		"DeleteDocumentClassifier removes the classifier and its model at once instead of passing through DELETING; jobs keep naming it. Jobs are kept for 90 days after SubmitTime (simulator retention), at most 1000 per Region (InvalidRequestException beyond). The list operations take one Filter member at a time (InvalidFilterException otherwise), list oldest first or newest first for SubmitTimeAfter, 100 per page by default (documented) and at most 500, with a NextToken bound to the operation, Region and filter. ListDocumentClassifierSummaries groups versions by classifier name.",
+		"Detection, real-time classification, every other analysis job, entity recognizers (which train), endpoints, datasets, flywheel iterations, model import and resource policies return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -264,6 +294,9 @@ var comprehend = &Service{
 // no trained model exists to become the active model.
 func flywheelCreate(input map[string]any) error {
 	if err := noActiveModel(input); err != nil {
+		return err
+	}
+	if err := comprehendReservedTags(input); err != nil {
 		return err
 	}
 	task, _ := input["TaskConfig"].(map[string]any)
@@ -276,10 +309,10 @@ func flywheelCreate(input map[string]any) error {
 	return nil
 }
 
-// noActiveModel refuses active model ARNs: the simulator trains no model.
+// noActiveModel refuses active model ARNs: simulator flywheels manage no model.
 func noActiveModel(input map[string]any) error {
 	if _, ok := input["ActiveModelArn"]; ok {
-		return Failure("InvalidRequestException", "No trained Amazon Comprehend model exists in the simulator, so ActiveModelArn cannot be set.")
+		return Failure("InvalidRequestException", "Flywheels in the simulator manage no model, so ActiveModelArn cannot be set.")
 	}
 	return nil
 }
@@ -289,19 +322,19 @@ var kendra = &Service{
 	Resources: []*Resource{
 		{Kind: "index", Shape: "DescribeIndexResponse", Summary: "IndexConfigurationSummary", ID: "uuid",
 			ARN:        "arn:{partition}:kendra:{region}:{account}:index/{id}",
-			NameMember: "Name", IDMember: "Id", Limit: 5, Cascade: true,
+			NameMember: "Name", IDMember: "Id", Limit: 5, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"Edition": "ENTERPRISE_EDITION", "UserContextPolicy": "ATTRIBUTE_FILTER", "Status": "ACTIVE",
 				"CreatedAt": "$now", "UpdatedAt": "$now", "CapacityUnits": map[string]any{"StorageCapacityUnits": 0, "QueryCapacityUnits": 0},
 				"IndexStatistics": map[string]any{"FaqStatistics": map[string]any{"IndexedQuestionAnswersCount": 0},
 					"TextDocumentStatistics": map[string]any{"IndexedTextDocumentsCount": 0, "IndexedTextBytes": 0}}}},
 		{Kind: "dataSource", Shape: "DescribeDataSourceResponse", Summary: "DataSourceSummary", Parent: "index", ParentMember: "IndexId", ID: "uuid",
 			ARN:        "arn:{partition}:kendra:{region}:{account}:index/{parent}/data-source/{id}",
-			NameMember: "Name", IDMember: "Id", Limit: 50,
+			NameMember: "Name", IDMember: "Id", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"IndexId": "$parentId", "Status": "ACTIVE", "CreatedAt": "$now", "UpdatedAt": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateIndex", Kind: Create, Resource: "index"},
-		{Name: "DescribeIndex", Kind: Read, Resource: "index", Lookup: "Id"},
+		{Name: "DescribeIndex", Kind: Read, Resource: "index", Lookup: "Id", Handle: kendraOperation},
 		{Name: "ListIndices", Kind: List, Resource: "index"},
 		{Name: "UpdateIndex", Kind: Update, Resource: "index", Lookup: "Id", Touch: []string{"UpdatedAt"},
 			Fields: []string{"Name", "RoleArn", "Description", "UserTokenConfigurations", "UserContextPolicy", "UserGroupResolutionConfiguration"}},
@@ -315,11 +348,19 @@ var kendra = &Service{
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
+		{Name: "BatchPutDocument", Kind: Native, Handle: kendraOperation},
+		{Name: "BatchDeleteDocument", Kind: Native, Handle: kendraOperation},
+		{Name: "BatchGetDocumentStatus", Kind: Native, Handle: kendraOperation},
+		{Name: "Query", Kind: Native, Handle: kendraOperation},
+		{Name: "Retrieve", Kind: Native, Handle: kendraOperation},
 	},
 	Bounds: []string{
-		"Indexes are stored ACTIVE configuration with no capacity units and zero indexed documents and FAQs: nothing is provisioned, indexed, searched or billed, and the role, KMS key, token configurations and IAM Identity Center settings are stored without being used. Index metadata field configurations are not reported and DocumentMetadataConfigurationUpdates and CapacityUnits updates are refused.",
-		"Data sources are stored ACTIVE connector configuration: no repository, website, database or SaaS application is crawled, the schedule never runs and no enrichment Lambda function is invoked. CUSTOM data sources take no Configuration, RoleArn or Schedule; every other type needs Configuration and RoleArn. Deleting an index also deletes its data sources.",
-		"Query, Retrieve, document and FAQ ingestion, data source sync jobs, thesauri, query suggestions, featured results, access control configurations, principal mappings, experiences and feedback return UnknownOperationException with HTTP 501.",
+		"Indexes are stored configuration that is ACTIVE as soon as CreateIndex returns (AWS creates an index asynchronously; the simulator has no CREATING phase): no capacity is provisioned or billed, and the role, KMS key, token configurations and IAM Identity Center settings are stored without being used. DescribeIndex reports IndexStatistics.TextDocumentStatistics from the documents the index holds (count and UTF-8 bytes of their text); FAQ statistics stay 0. Index metadata field configurations are not reported and DocumentMetadataConfigurationUpdates and CapacityUnits updates are refused.",
+		"Data sources are stored ACTIVE connector configuration: no repository, website, database or SaaS application is crawled, the schedule never runs and no enrichment Lambda function is invoked. CUSTOM data sources take no Configuration, RoleArn or Schedule; every other type needs Configuration and RoleArn. Deleting an index also deletes its data sources and its documents.",
+		"BatchPutDocument stores inline documents in the index synchronously: each needs ContentType PLAIN_TEXT and a Blob of UTF-8 text with at least one letter or digit and no control characters other than tab, line feed and carriage return; Title and Id may not contain control characters either. A document with an existing Id replaces it. S3Path, Attributes, AccessControlList, HierarchicalAccessControlList, AccessControlConfigurationId, the request RoleArn and CustomDocumentEnrichmentConfiguration are refused with ValidationException, as are a repeated Id and any other content type; a refused batch stores nothing and FailedDocuments is always empty. The 256 KiB catalog request limit applies before the documented 5 MB per document. Simulator limits: an index holds at most 10000 documents and 16 MiB of text (ServiceQuotaExceededException), counted inside the write. BatchDeleteDocument removes the listed documents at once (an ID that is not stored is not reported) and refuses DataSourceSyncJobMetricTarget. BatchGetDocumentStatus reports INDEXED for a stored document and NOT_FOUND otherwise; it never reports PROCESSING, UPDATED, FAILED or UPDATE_FAILED, and refuses Attributes.",
+		"Query and Retrieve need QueryText (at most 1000 characters, the documented quota) and use its first 30 words, lower-cased runs of letters and digits; no stop words are removed. Documents are ranked by the simulator's lexical BM25 score (k1 1.2, b 0.75), not by Kendra's semantic ranking, and ties keep ingestion order; only documents containing a query word match. Query returns DOCUMENT results of Format TEXT with the title and an excerpt of up to 100 words starting ten words before the first match, each at most 2048 characters, with STANDARD highlights whose offsets count Unicode code points; Retrieve returns passages of up to 200 consecutive words of one document and ranks the passages. ScoreConfidence is NOT_AVAILABLE, no FeedbackToken or DocumentURI is returned, and Query returns no ANSWER items; QueryResultTypeFilter QUESTION_ANSWER returns no results because no FAQ can be created and ANSWER is refused. PageNumber (default 1) and PageSize (default 10, at most 100 used) page the 100 best results, and TotalNumberOfResults counts them. AttributeFilter, Facets, RequestedDocumentAttributes, DocumentRelevanceOverrideConfigurations, SortingConfiguration(s), UserContext, VisitorId, SpellCorrectionConfiguration and CollapseConfiguration are refused with ValidationException. An index that is not ACTIVE answers ConflictException.",
+		"IAM actions follow the service authorization reference: each document, query and index operation checks its own action on the index ARN before anything is read, CreateIndex, UpdateIndex, CreateDataSource and UpdateDataSource also check iam:PassRole on the RoleArn they carry (iam:PassedToService is not evaluated), and CreateIndex and CreateDataSource with tags also check TagResource on the new resource. AccessDeniedException is HTTP 400, as the Kendra API reference documents, and every other modeled client error is HTTP 400 too. AWS put Kendra into maintenance mode on 2026-06-30 and closed it to new customers on 2026-07-30; the simulator serves the API as documented for existing customers.",
+		"FAQs, data source sync jobs, thesauri, query suggestions, featured results, access control configurations, principal mappings, experiences, feedback and the other unbound operations return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -342,37 +383,77 @@ var lexModels = &Service{
 	Resources: []*Resource{
 		{Kind: "bot", Shape: "DescribeBotResponse", Summary: "BotSummary", ID: "alnum:10",
 			ARN:        "arn:{partition}:lex:{region}:{account}:bot/{id}",
-			NameMember: "botName", IDMember: "botId", Unique: true, Limit: 100, Cascade: true,
+			NameMember: "botName", IDMember: "botId", Unique: true, Limit: 100, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"botStatus": "Available", "botType": "Bot", "creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
 		{Kind: "botLocale", Shape: "DescribeBotLocaleResponse", Summary: "BotLocaleSummary", Parent: "bot", ParentMember: "botId", ID: "name",
 			ARN:        "arn:{partition}:lex:{region}:{account}:bot/{parent}/DRAFT/{name}",
 			NameMember: "localeId", Unique: true, Limit: 30,
 			Generate: map[string]any{"botId": "$parentId", "botVersion": "DRAFT", "botLocaleStatus": "NotBuilt", "creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
+		{Kind: "botAlias", Shape: "DescribeBotAliasResponse", Summary: "BotAliasSummary", Parent: "bot", ParentMember: "botId", ID: "alnum:10",
+			ARN:        "arn:{partition}:lex:{region}:{account}:bot-alias/{parent}/{id}",
+			NameMember: "botAliasName", IDMember: "botAliasId", Unique: true, Limit: 100, TagOnCreate: "TagResource", CheckCreate: lexAliasTarget,
+			Generate: map[string]any{"botId": "$parentId", "botAliasStatus": "Available", "creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateBot", Kind: Create, Resource: "bot", Check: lexBot},
+		{Name: "CreateBot", Kind: Create, Resource: "bot", Check: lexBot, Handle: lexCreateBot, Described: true},
 		{Name: "DescribeBot", Kind: Read, Resource: "bot", Lookup: "botId"},
 		{Name: "ListBots", Kind: List, Resource: "bot"},
-		{Name: "UpdateBot", Kind: Update, Resource: "bot", Lookup: "botId", Check: lexBotUpdate, Touch: []string{"lastUpdatedDateTime"},
+		{Name: "UpdateBot", Kind: Update, Resource: "bot", Lookup: "botId", Check: lexBotUpdate, Touch: []string{"lastUpdatedDateTime"}, Handle: lexCreateBot, Described: true,
 			Fields: []string{"botName", "description", "roleArn", "dataPrivacy", "idleSessionTTLInSeconds", "botType", "errorLogSettings"}},
-		{Name: "DeleteBot", Kind: Delete, Resource: "bot", Lookup: "botId", Accept: []string{"skipResourceInUseCheck"}, Set: map[string]any{"botStatus": "Deleting"}},
-		{Name: "CreateBotLocale", Kind: Create, Resource: "botLocale", Parent: "botId", Accept: []string{"botVersion"}, Check: lexLocale},
-		{Name: "DescribeBotLocale", Kind: Read, Resource: "botLocale", Parent: "botId", Lookup: "localeId", Accept: []string{"botVersion"}, Check: lexDraft},
-		{Name: "ListBotLocales", Kind: List, Resource: "botLocale", Parent: "botId", Accept: []string{"botVersion"}, Check: lexDraft},
-		{Name: "UpdateBotLocale", Kind: Update, Resource: "botLocale", Parent: "botId", Lookup: "localeId", Accept: []string{"botVersion"},
+		{Name: "DeleteBot", Kind: Delete, Resource: "bot", Lookup: "botId", Accept: []string{"skipResourceInUseCheck"}, Set: map[string]any{"botStatus": "Deleting"}, CheckInUse: lexBotInUse},
+		{Name: "CreateBotLocale", Kind: Create, Resource: "botLocale", Parent: "botId", Accept: []string{"botVersion"}, Check: lexLocale, AuthorizeResource: lexOnBot},
+		{Name: "DescribeBotLocale", Kind: Read, Resource: "botLocale", Parent: "botId", Lookup: "localeId", Accept: []string{"botVersion"}, Check: lexDraft, AuthorizeResource: lexOnBot},
+		{Name: "ListBotLocales", Kind: List, Resource: "botLocale", Parent: "botId", Accept: []string{"botVersion"}, Check: lexDraft, AuthorizeResource: lexOnBot},
+		{Name: "UpdateBotLocale", Kind: Update, Resource: "botLocale", Parent: "botId", Lookup: "localeId", Accept: []string{"botVersion"}, AuthorizeResource: lexOnBot,
 			Touch: []string{"lastUpdatedDateTime"}, Fields: []string{"description", "nluIntentConfidenceThreshold", "voiceSettings", "unifiedSpeechSettings",
 				"speechRecognitionSettings", "generativeAISettings", "speechDetectionSensitivity"}},
-		{Name: "DeleteBotLocale", Kind: Delete, Resource: "botLocale", Parent: "botId", Lookup: "localeId", Accept: []string{"botVersion"}, Set: map[string]any{"botLocaleStatus": "Deleting"}},
+		{Name: "DeleteBotLocale", Kind: Delete, Resource: "botLocale", Parent: "botId", Lookup: "localeId", Accept: []string{"botVersion"}, Set: map[string]any{"botLocaleStatus": "Deleting"}, AuthorizeResource: lexOnBot},
+		{Name: "BuildBotLocale", Kind: Native, Handle: lexBuildLocale},
+		{Name: "CreateIntent", Kind: Native, Handle: lexElementOp, Check: lexIntentInput},
+		{Name: "DescribeIntent", Kind: Native, Handle: lexElementOp},
+		{Name: "ListIntents", Kind: Native, Handle: lexElementOp},
+		{Name: "UpdateIntent", Kind: Native, Handle: lexElementOp, Check: lexIntentInput},
+		{Name: "DeleteIntent", Kind: Native, Handle: lexElementOp},
+		{Name: "CreateSlotType", Kind: Native, Handle: lexElementOp, Check: lexSlotTypeInput},
+		{Name: "DescribeSlotType", Kind: Native, Handle: lexElementOp},
+		{Name: "ListSlotTypes", Kind: Native, Handle: lexElementOp},
+		{Name: "UpdateSlotType", Kind: Native, Handle: lexElementOp, Check: lexSlotTypeInput},
+		{Name: "DeleteSlotType", Kind: Native, Handle: lexElementOp},
+		{Name: "CreateSlot", Kind: Native, Handle: lexElementOp, Check: lexSlotInput},
+		{Name: "DescribeSlot", Kind: Native, Handle: lexElementOp},
+		{Name: "ListSlots", Kind: Native, Handle: lexElementOp},
+		{Name: "UpdateSlot", Kind: Native, Handle: lexElementOp, Check: lexSlotInput},
+		{Name: "DeleteSlot", Kind: Native, Handle: lexElementOp},
+		{Name: "CreateBotVersion", Kind: Native, Handle: lexVersionOp},
+		{Name: "DescribeBotVersion", Kind: Native, Handle: lexVersionOp},
+		{Name: "ListBotVersions", Kind: Native, Handle: lexVersionOp},
+		{Name: "DeleteBotVersion", Kind: Native, Handle: lexVersionOp},
+		{Name: "CreateBotAlias", Kind: Create, Resource: "botAlias", Parent: "botId", Check: lexAliasInput},
+		{Name: "DescribeBotAlias", Kind: Read, Resource: "botAlias", Parent: "botId", Lookup: "botAliasId", By: "id"},
+		{Name: "ListBotAliases", Kind: List, Resource: "botAlias", Parent: "botId", AuthorizeParent: true},
+		{Name: "UpdateBotAlias", Kind: Update, Resource: "botAlias", Parent: "botId", Lookup: "botAliasId", By: "id", Check: lexAliasUpdate, CheckUpdate: lexAliasUpdating,
+			Touch: []string{"lastUpdatedDateTime"}, Fields: []string{"botAliasName", "description", "botVersion", "botAliasLocaleSettings", "sentimentAnalysisSettings"}},
+		{Name: "DeleteBotAlias", Kind: Delete, Resource: "botAlias", Parent: "botId", Lookup: "botAliasId", By: "id", Accept: []string{"skipResourceInUseCheck"}, Set: map[string]any{"botAliasStatus": "Deleting"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceARN"},
 	},
 	Bounds: []string{
-		"Bots are stored Available DRAFT configuration with botTags: no conversation is ever recognized or fulfilled, the role and error log settings are not used, and no TestBotAlias is created, so testBotAliasTags is refused (the CreateBot response repeats botTags in testBotAliasTags). Bot networks (botType BotNetwork and botMembers) are refused.",
-		"UpdateBot replaces the bot settings, clearing an omitted description and error log settings; a renamed bot keeps its original name reserved for uniqueness. Deleting a bot also deletes its locales; ListBots refuses sortBy and filters.",
-		"Bot locales exist only in the DRAFT version and stay NotBuilt; DescribeBotLocale and ListBotLocales report another version as missing. localeId must have the language_REGION form and is not checked against the locales Amazon Lex supports; localeName, intent and slot type counts are not reported. Locale operations are authorized on arn:aws:lex:region:account:bot/botId/DRAFT/localeId.",
-		"Building, versions, aliases, intents, slots, slot types, custom vocabularies, imports, exports, recommendations, test sets, analytics, resource policies and replicas return UnknownOperationException with HTTP 501.",
+		"Bots are stored Available configuration with botTags: the role and error log settings are not used, and no TestBotAlias is created, so testBotAliasTags is refused (the CreateBot response repeats botTags in testBotAliasTags). Bot networks (botType BotNetwork and botMembers) are refused. CreateBot and UpdateBot check iam:PassRole on roleArn, and CreateBot checks lex:TagResource on the new bot when it carries botTags. Tag keys of botTags, alias tags and TagResource are checked only for the length of 1 to 128 the model gives; no aws: prefix or character rule is applied. After the operation's own action and before anything is read or changed, the further actions the service authorization reference lists are checked: lex:DescribeBotVersion on the bot for CreateBot, DescribeBot and UpdateBot; lex:DescribeBotAlias on every alias of the bot for DescribeBot, UpdateBot and DescribeBotVersion (a bot being created has none); lex:DeleteBotLocale, DeleteBotVersion, DeleteIntent, DeleteSlot, DeleteSlotType, DeleteBotChannel, DeleteCustomVocabulary and DeleteResourcePolicy on the bot and lex:DeleteBotAlias on every alias for DeleteBot; lex:DeleteIntent, DeleteSlot, DeleteSlotType and DeleteCustomVocabulary on the bot for DeleteBotLocale; lex:DeleteResourcePolicy on the alias for DeleteBotAlias. The channel, custom vocabulary and resource policy actions are checked although the simulator has none of those resources.",
+		"UpdateBot replaces the bot settings, clearing an omitted description and error log settings; a renamed bot keeps its original name reserved for uniqueness. DeleteBot refuses a bot that has aliases with PreconditionFailedException (HTTP 412; the model text names ResourceInUseException, which the operation does not model, so the code is a simulator choice) unless skipResourceInUseCheck is true; an alias created after lex:DeleteBotAlias was checked makes it answer ConflictException. Deleting a bot also deletes its locales, aliases, intents, slot types, slots, builds, versions and sessions; ListBots refuses sortBy and filters.",
+		"Bot locales are read and changed in the DRAFT version only; DescribeBotLocale and ListBotLocales report another version as missing. localeId must have the language_REGION form and is not checked against the locales Amazon Lex supports; localeName, intent and slot type counts are not reported. Locale, intent, slot type, slot, build and version operations are authorized on the bot ARN arn:aws:lex:region:account:bot/botId.",
+		"Intents, custom slot types and slots exist in the DRAFT version of a locale and are created, read, listed (sortBy, filters with EQ or CO, maxResults 1 to 1000 with a default page of 100, which is a simulator choice, and nextToken), replaced by Update and deleted; their numbered-version copies are read only by the runtime (Describe and List of another version answer ResourceNotFoundException). Every locale also lists AMAZON.FallbackIntent with the simulator's identifier FALLBCKINT; it cannot be changed or deleted. The simulator keeps only what its dialog uses and refuses the rest with ValidationException: code hooks enabled, confirmation settings, contexts, Kendra, initial responses, QnA and Q in Connect settings, built-in parent intents and slot types other than AMAZON.Number, composite, external and Concatenation slot types, obfuscation, sub-slots, multiple values, and any prompt or response other than one message group with one plain-text message and no variations. A required slot needs a prompt. Missing bots, locales, intents, slots and slot types answer PreconditionFailedException (HTTP 412), and so does a slot type still used by a slot unless DeleteSlotType sets skipResourceInUseCheck to true, which deletes the type and keeps its slots, whose locale then fails to build; a duplicate name in the locale (or, for slots, the intent) ConflictException; names are compared case-sensitively. Deleting an intent deletes its slots; deleting a slot removes it from slotPriorities. Quotas from the Amazon Lex V2 Quotas page: 1,000 intents, 4,000 slots and 250 custom slot types per locale for en_US, en_GB and en_AU and 250, 2,000 and 100 for other locales (the fallback intent counts as one), 100 slots and 1,500 sample utterances of at most 500 characters per intent, 10,000 values and synonyms per slot type and 50,000 per locale, 500 characters per value (ServiceQuotaExceededException, HTTP 402).",
+		"BuildBotLocale snapshots the DRAFT definition of a locale: the locale is Building for 3 seconds (a simulator choice), then Built, or Failed when a sample utterance names a slot its intent does not have or a slot uses a deleted slot type; a build while Building is ConflictException. Changes made after a build do not change the locale's status. CreateBotVersion copies, for each locale of botVersionLocaleSpecification, the last successful build of the DRAFT locale or the locale of an existing numbered version (PreconditionFailedException otherwise) together with the bot's settings; versions are numbered from 1 by one, never reuse a number, are Creating for 3 seconds and then Available, and at most 100 exist per bot (the Quotas page). ListBotVersions lists numbered versions only. DeleteBotVersion refuses a version an alias names unless skipResourceInUseCheck is true (PreconditionFailedException, a simulator choice of code).",
+		"Bot aliases are created, read, listed, replaced by Update and deleted. botVersion must name an existing numbered version that holds every locale of botAliasLocaleSettings (PreconditionFailedException); locale settings take only enabled; conversation logs and sentiment detection are refused. Aliases are Available at once; CreateBotAlias checks lex:TagResource on the new alias when it carries tags. At most 100 aliases exist per bot, a simulator choice (the Quotas page lists none).",
+		"Custom vocabularies, imports, exports, replicas, resource policies, recommendations, resource generation, test sets, analytics, built-in intent and slot type lists and every other official operation return UnknownOperationException with HTTP 501.",
 	},
+}
+
+// lexOnBot authorizes a locale operation on its bot, the resource the
+// service authorization reference lists for the locale operations.
+func lexOnBot(q *request, _ string) string {
+	bot, _ := q.input["botId"].(string)
+	return q.lexBotARN(bot)
 }
 
 // lexBot refuses bot networks, whose members are other bots and versions
@@ -633,11 +714,11 @@ var sageMaker = &Service{
 		{Kind: "humanTaskUi", Shape: "DescribeHumanTaskUiResponse", Summary: "HumanTaskUiSummary", ID: "name",
 			ARN:       "arn:{partition}:sagemaker:{region}:{account}:human-task-ui/{name}",
 			ARNMember: "HumanTaskUiArn", NameMember: "HumanTaskUiName", Unique: true, Limit: 100,
-			Generate: map[string]any{"HumanTaskUiStatus": "Active", "CreationTime": "$now"}},
+			Generate: map[string]any{"HumanTaskUiStatus": "Active", "CreationTime": "$now"}, TagOnCreate: "AddTags"},
 		{Kind: "flowDefinition", Shape: "DescribeFlowDefinitionResponse", Summary: "FlowDefinitionSummary", ID: "name",
 			ARN:       "arn:{partition}:sagemaker:{region}:{account}:flow-definition/{name}",
 			ARNMember: "FlowDefinitionArn", NameMember: "FlowDefinitionName", Unique: true, Limit: 100,
-			Generate: map[string]any{"FlowDefinitionStatus": "Active", "CreationTime": "$now"}},
+			Generate: map[string]any{"FlowDefinitionStatus": "Active", "CreationTime": "$now"}, TagOnCreate: "AddTags"},
 		{Kind: "experiment", Shape: "DescribeExperimentResponse", Summary: "ExperimentSummary", ID: "name",
 			ARN:       "arn:{partition}:sagemaker:{region}:{account}:experiment/{name}",
 			ARNMember: "ExperimentArn", NameMember: "ExperimentName", Unique: true, Limit: 100,
@@ -700,7 +781,7 @@ var sageMaker = &Service{
 		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration: no human loop is started, no task reaches a work team, no output is written to Amazon S3, and the referenced work team, task UI, role and KMS key are not checked. A task template returns only its ContentSha256, not a template Url.",
+		"Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration; the referenced work team, task UI and KMS key are not checked and no task reaches a work team. Human loops of a custom-task flow definition are served by Amazon Augmented AI Runtime (sagemaker-a2i-runtime), which writes their output to Amazon S3 with the flow definition's role. CreateFlowDefinition checks iam:PassRole on its RoleArn, and CreateHumanTaskUi and CreateFlowDefinition check sagemaker:AddTags on the new resource when the request carries tags, as the service authorization reference lists these dependent actions; both happen before anything is stored. A task template returns only its ContentSha256, not a template Url.",
 		"Experiments, notebook instance lifecycle configurations and Git code repositories are stored metadata: no trial or run is recorded, no notebook instance runs a lifecycle script (OnCreate and OnStart Content must be base64) and no repository is cloned or its secret read. Names must be lowercase so ARNs keep them unchanged.",
 		"List filters, sorting and name filters are refused, UpdateCodeRepository is not implemented, AddTags returns no Tags member, and missing resources whose operations model no not-found exception return ResourceNotFoundException with HTTP 400.",
 		"Projects are stored metadata with ProjectStatus CreateCompleted: no AWS Service Catalog product or template provider is provisioned, so ServiceCatalogProvisioningDetails, ServiceCatalogProvisioningUpdateDetails, TemplateProviders, TemplateProvidersToUpdate and Tags on UpdateProject are refused with ValidationException (tags change through AddTags and DeleteTags), and no ServiceCatalogProvisionedProductDetails, TemplateProviderDetails, CreatedBy or LastModifiedBy is returned. ProjectId is p- and 12 lowercase letters or digits. A duplicate name returns ConflictException, which CreateProject does not model, and a missing project returns ResourceNotFoundException with HTTP 400. At most 500 projects per Region, as the SageMaker endpoints and quotas page lists (not read by the author; taken from review), returns ResourceLimitExceeded beyond it. A project is found by ProjectName only, never by its ID or ARN, and the ARN keeps the name's case (SageMaker's own ARN casing was not verified).",

@@ -1,0 +1,62 @@
+# Amazon Q Developer in chat applications (AWS Chatbot)
+
+AWS Chatbot was renamed Amazon Q Developer in chat applications on February 19, 2025; the API, the `chatbot` IAM prefix, the endpoints and the service model keep the old name ([rename summary](https://docs.aws.amazon.com/chatbot/latest/adminguide/service-rename.html)). The simulator serves the API at `chatbot` with the pinned botocore model and never contacts a chat client: nothing is posted to Amazon Chime, Slack or Microsoft Teams.
+
+## What works
+
+| Area | Operations | Behaviour |
+| --- | --- | --- |
+| Amazon Chime webhook configurations | `CreateChimeWebhookConfiguration`, `DescribeChimeWebhookConfigurations`, `UpdateChimeWebhookConfiguration`, `DeleteChimeWebhookConfiguration` | Stored in the team's database; `State` is `ENABLED`. `WebhookUrl` must match the model pattern and is neither stored nor contacted, as AWS never returns it. |
+| Custom actions | `CreateCustomAction`, `GetCustomAction`, `ListCustomActions`, `UpdateCustomAction`, `DeleteCustomAction` | Stored definitions; no command runs. |
+| Account preferences | `GetAccountPreferences`, `UpdateAccountPreferences` | Stored; preferences never updated are omitted. |
+| Tags | `TagResource`, `UntagResource`, `ListTagsForResource` | On configurations and custom actions. |
+| Local notification sink | (SNS `Publish`) | See below. |
+
+### Authorization
+
+Each operation checks `chatbot:<Operation>` as the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/chatbot/chatbot.json) lists. It also lists dependent actions, which the simulator checks:
+
+- `CreateChimeWebhookConfiguration`: `iam:PassRole` on `IamRoleArn`, and `chatbot:TagResource` when `Tags` are given.
+- `UpdateChimeWebhookConfiguration`: `iam:PassRole` on `IamRoleArn` when it is given.
+- `CreateCustomAction`: `chatbot:TagResource` when `Tags` are given.
+
+The role is not assumed. A denied request answers `AccessDeniedException` with HTTP 403, as the [Common Errors](https://docs.aws.amazon.com/chatbot/latest/APIReference/CommonErrors.html) page lists, and changes nothing.
+
+## Local notification sink
+
+In AWS, a chat configuration receives the notifications published to the SNS topics in its `SnsTopicArns` and posts them to the chat room. In the simulator, when the native SNS service records a `Publish` to a topic, the same database transaction records one delivery for every stored Amazon Chime webhook configuration whose `SnsTopicArns` names that exact topic ARN, in any Region.
+
+- A refused or failed publication records no delivery; a recorded delivery always has its SNS message.
+- A stored configuration whose document cannot be read fails the publication instead of being skipped.
+- No SNS subscription is created, so `ListSubscriptionsByTopic` does not show one, and nothing is posted to Chime.
+- Deliveries start when the topic is named (create or update) and stop when an update removes it.
+- Each delivery holds its own copy of the message, subject, topic ARN and publication time. Deleting the topic, which deletes its SNS messages, does not remove what a configuration received.
+- A configuration keeps its newest 100 deliveries; older ones are discarded (a simulator choice). Deleting the configuration removes all of them, and a new configuration with the same name starts empty.
+- A database written by the first release of the sink, whose deliveries only referenced the SNS message, is upgraded at start-up: each delivery whose message still exists is copied with it, and one whose message was deleted with its topic is counted as discarded.
+- The kept copies of all configurations hold at most 64 MiB of message and subject bytes, the same bound the simulator's SNS store sets on its own messages. A `Publish` that would exceed it fails with `LimitExceededException` and records neither the message nor any delivery.
+- Topic ARNs are not checked for existence: the [CreateChimeWebhookConfiguration](https://docs.aws.amazon.com/chatbot/latest/APIReference/API_CreateChimeWebhookConfiguration.html) reference does not say they must exist. A topic that does not exist, or one of another account, never delivers.
+- The deliveries are not formatted as Chatbot would format them for a chat room; the SNS message and subject are recorded as published.
+
+The team operator reads the kept deliveries of a configuration:
+
+```
+GET /_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications
+```
+
+The answer is `{"notifications": [{"sequence", "messageId", "topicArn", "subject", "message", "published"}], "truncated": <older deliveries exist>}`, newest first, with `published` in epoch seconds; `truncated` is true when older deliveries were discarded. The endpoint is a simulator endpoint, not an AWS API. It needs the team operator (a participant identity gets 403), takes no query or body, answers 404 for an unknown configuration and 405 for any method but GET. In the console, **Service catalog → AWS Chatbot** has a **Local chat notifications** panel that reads the same endpoint.
+
+## Not implemented
+
+These operations of the pinned model return `UnknownOperationException` with HTTP 501:
+
+- Slack: `CreateSlackChannelConfiguration`, `DescribeSlackChannelConfigurations`, `UpdateSlackChannelConfiguration`, `DeleteSlackChannelConfiguration`, `DescribeSlackWorkspaces`, `DeleteSlackWorkspaceAuthorization`, `DescribeSlackUserIdentities`, `DeleteSlackUserIdentity`.
+- Microsoft Teams: `CreateMicrosoftTeamsChannelConfiguration`, `GetMicrosoftTeamsChannelConfiguration`, `ListMicrosoftTeamsChannelConfigurations`, `UpdateMicrosoftTeamsChannelConfiguration`, `DeleteMicrosoftTeamsChannelConfiguration`, `ListMicrosoftTeamsConfiguredTeams`, `DeleteMicrosoftTeamsConfiguredTeam`, `ListMicrosoftTeamsUserIdentities`, `DeleteMicrosoftTeamsUserIdentity`.
+- Associations: `AssociateToConfiguration`, `DisassociateFromConfiguration`, `ListAssociations`.
+
+Slack and Teams configurations need a workspace or team that was authorized through OAuth with the external chat service. The simulator cannot authorize one and does not invent one. Guardrail policies (`GuardrailPolicyArns`) exist only on Slack and Teams configurations, so they are not available either. Associations link a custom action to a channel configuration. The [custom actions page](https://docs.aws.amazon.com/chatbot/latest/adminguide/custom-actions.html) says "Custom actions are available in Amazon Q Developer in chat applications configurations for Microsoft Teams and Slack", so no configuration the simulator can hold could take one.
+
+Amazon Chime: the Chatbot admin guide still documents Chime webhook configurations ([Tutorial: Get started with Amazon Chime](https://docs.aws.amazon.com/chatbot/latest/adminguide/chime-setup.html)). The Chime User Guide's end-of-support page (`chime-end-of-support.html`) now redirects to "What is Amazon Chime?", which states no date. Whether AWS still accepts new Chime webhook configurations is unverified.
+
+## Try it
+
+`test/e2e/chatbot_sink.py` drives the workflow with boto3 against the built binary. It runs two teams in separate processes, with an SNS topic, a configuration, publications, identity allow and deny, a restart, Scalar Send and the console panel. It is run by hand; no CI step runs it.

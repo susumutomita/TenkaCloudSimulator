@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"bytes"
-	"encoding/json"
 	"slices"
 )
 
@@ -11,70 +10,49 @@ import (
 // mainframe workload runs, no migration tool reports, no file moves, no
 // source server replicates and no recovery instance launches.
 
-// mainframeModernization serves AWS Mainframe Modernization applications as
-// stored records. No runtime environment, deployment or batch job exists.
+// mainframeModernization serves AWS Mainframe Modernization applications
+// with their stored versions, and runtime environments whose networking is
+// checked in the native EC2 store. No runtime engine exists, so nothing is
+// deployed, started or run.
 var mainframeModernization = &Service{
 	Model: "m2", Title: "AWS Mainframe Modernization", IAMPrefix: "m2", Issues: []int{231},
 	Resources: []*Resource{
 		{Kind: "application", Shape: "GetApplicationResponse", Summary: "ApplicationSummary", ID: "alnum:10",
 			ARN:       "arn:{partition}:m2:{region}:{account}:app/{id}",
-			ARNMember: "applicationArn", NameMember: "name", IDMember: "applicationId", Unique: true, Limit: 50,
+			ARNMember: "applicationArn", NameMember: "name", IDMember: "applicationId", Unique: true, Limit: 20, TagOnCreate: "TagResource",
 			Generate: map[string]any{"creationTime": "$now", "status": "Created", "applicationVersion": 1, "versionStatus": "Available",
 				"latestVersion": map[string]any{"applicationVersion": 1, "creationTime": "$now", "status": "Available"}}},
+		{Kind: "environment", Shape: "GetEnvironmentResponse", Summary: "EnvironmentSummary", ID: "alnum:10",
+			ARN:       "arn:{partition}:m2:{region}:{account}:env/{id}",
+			ARNMember: "environmentArn", NameMember: "name", IDMember: "environmentId", Unique: true, Limit: 20, TagOnCreate: "TagResource",
+			Generate: map[string]any{"creationTime": "$now", "status": "Available"}},
 	},
 	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application", Accept: []string{"definition"}, Check: m2Definition},
+		{Name: "CreateApplication", Kind: Create, Resource: "application", Accept: []string{"definition"}, Check: m2CreateApplication, AuthorizeResource: m2Wildcard},
 		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}},
-		{Name: "ListApplications", Kind: List, Resource: "application", Filters: map[string]string{"environmentId": "environmentId"}},
+		{Name: "ListApplications", Kind: List, Resource: "application", Filters: map[string]string{"environmentId": "environmentId"}, ListRequiresWildcard: true},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}, Fields: []string{"description"},
-			Accept: []string{"currentApplicationVersion", "definition"}, Touch: []string{"updateTime"}, Check: m2Definition, Merged: m2NewVersion},
+			Accept: []string{"currentApplicationVersion", "definition"}, Touch: []string{"updateTime"}, Check: m2UpdateApplication, Merged: m2NewVersion},
 		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "ListApplicationVersions", Kind: Native, Handle: m2ListApplicationVersions},
+		{Name: "GetApplicationVersion", Kind: Native, Handle: m2GetApplicationVersion},
+		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: m2CreateEnvironment, AuthorizeResource: m2Wildcard},
+		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "environmentId", Match: []string{"environmentId"}},
+		{Name: "ListEnvironments", Kind: List, Resource: "environment", Filters: map[string]string{"engineType": "engineType"}, ListRequiresWildcard: true},
+		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "environmentId", Match: []string{"environmentId"}},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: m2TagResource},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Applications are stored records: no runtime environment, deployment, listener, load balancer, batch job, data set, log group or BluInsights session exists, so every application stays Created with no environment, no deployed version and no endpoint. Environments, deployments, StartApplication, StopApplication, StartBatchJob, data set import and export, application versions, GetSignedBluinsightsUrl and every other official operation return UnknownOperationException with HTTP 501.",
-		"The application definition is validated and then discarded because GetApplicationVersion is not implemented: exactly one of content (a JSON object) or s3Location must be given, the S3 object is never read, and definitionContent is never returned. UpdateApplication creates the next version number and reports it as latestVersion, but only that number, its creation time and the status Available are stored.",
-		"UpdateApplication refuses a currentApplicationVersion other than the latest version with ConflictException (the simulator's reading of the documented current version of the application to update). ListApplications supports the environmentId filter, which never matches because no application has an environment; the names filter is refused instead of being ignored. The applicationId is a 10 character simulator identifier. Names must be unique within the Region as a local limit, and at most 50 applications exist per Region. DeleteApplication does not model ResourceNotFoundException, so deleting a missing application fails with ValidationException.",
+		"No runtime engine exists: nothing is deployed, started, stopped or run, and no instance, load balancer, listener, log group, data set or batch job exists. CreateDeployment, GetDeployment, ListDeployments, DeleteApplicationFromEnvironment, StartApplication, StopApplication, StartBatchJob, the batch job, data set and restart point operations, UpdateEnvironment, ListEngineVersions, GetSignedBluinsightsUrl and every other official operation return UnknownOperationException with HTTP 501. Applications therefore stay Created with no environment, deployed version or endpoint, ListApplications with environmentId never matches, and deleting an environment is never blocked by a deployed application.",
+		"Applications and environments are limited by the documented quotas of 20 per Region (Max Applications Per AWS Account and Max Environments Per AWS Account, AWS Mainframe Modernization endpoints and quotas) and answer ServiceQuotaExceededException with HTTP 402. Application names are unique within the Region and environment names within the account, as the model documents for environments. The applicationId and environmentId are 10 character simulator identifiers. The names filter of ListApplications and ListEnvironments is refused with ValidationException instead of being ignored.",
+		"The application definition must be inline content holding exactly one JSON object; s3Location is refused with ValidationException because the simulator does not read Amazon S3. CreateApplication stores version 1 and every UpdateApplication stores the next version, keeping its definition content and the application description; a request without a definition copies the previous version's content. ListApplicationVersions and GetApplicationVersion return stored versions with status Available and definitionContent. An application keeps at most 25 versions, a simulator limit refused with ValidationException. UpdateApplication refuses a currentApplicationVersion other than the latest version with ConflictException.",
+		"Applications stored by the earlier catalog release keep loading: their versions were stored without definitions, so GetApplicationVersion answers ResourceNotFoundException for them, ListApplicationVersions does not list them, and UpdateApplication needs a definition until a version with content exists.",
+		"CreateApplication checks m2:CreateApplication on *, iam:PassRole on roleArn and m2:TagResource on the new application when tags are given; kmsKeyId is refused. CreateEnvironment checks m2:CreateEnvironment on * and m2:TagResource when tags are given. Tag keys starting with aws: in any letter case are refused on create and TagResource.",
+		"CreateEnvironment requires engineVersion (the simulator has no engine version catalog), subnetIds and securityGroupIds (it does not choose a default VPC). Every subnet and security group must exist in the native EC2 store of the Region and lie in one VPC, which is reported as vpcId; Availability Zones, IPv6 addressing for networkType dual, instance types and engine versions are not checked against AWS. kmsKeyId and storageConfigurations are refused. preferredMaintenanceWindow must have the format ddd:hh24:mi-ddd:hh24:mi and be shorter than 24 hours; when it is omitted none is assigned. highAvailabilityConfig desiredCapacity is between 1 and 100 and above the documented quota of 12 instances per high availability environment answers ServiceQuotaExceededException. An environment is Available as soon as it is created and is deleted at once; actualCapacity, loadBalancerArn and pendingMaintenance are never reported.",
+		"DeleteApplication and DeleteEnvironment do not model ResourceNotFoundException, so deleting a missing application or environment fails with ValidationException. A CreateEnvironment client token is remembered for one hour, as its documentation states, and a CreateApplication client token for 24 hours.",
 	},
-}
-
-// m2Definition applies the documented application definition union: inline
-// JSON content or an S3 location, never both, and content must be a JSON
-// object.
-func m2Definition(input map[string]any) error {
-	definition, ok := input["definition"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	content, hasContent := definition["content"].(string)
-	location, hasLocation := definition["s3Location"].(string)
-	if hasContent == hasLocation || hasLocation && location == "" {
-		return invalid("A definition holds exactly one of content or s3Location.")
-	}
-	if hasContent {
-		var object map[string]any
-		if err := json.NewDecoder(bytes.NewReader([]byte(content))).Decode(&object); err != nil || object == nil {
-			return invalid("The definition content must be a JSON object.")
-		}
-	}
-	return nil
-}
-
-// m2NewVersion rotates the application version on every update and refuses a
-// stale currentApplicationVersion.
-func m2NewVersion(document, supplied map[string]any) error {
-	current, _ := Number(supplied["currentApplicationVersion"])
-	latest, _ := Number(document["applicationVersion"])
-	if current != latest {
-		return Failure("ConflictException", "The current application version is not the latest version of the application.")
-	}
-	next := int64(latest) + 1
-	document["applicationVersion"] = next
-	document["latestVersion"] = map[string]any{"applicationVersion": next, "creationTime": document["updateTime"], "status": "Available"}
-	delete(document, "updateTime")
-	return nil
 }
 
 // migrationHub serves progress update streams and the migration tasks
@@ -114,8 +92,9 @@ var migrationHub = &Service{
 }
 
 // transferFamily serves AWS Transfer Family workflows, AS2 profiles,
-// connectors and servers as stored configuration. A server is a stored
-// record: no endpoint exists, nothing listens, and no file moves.
+// connectors, servers, service-managed users and accesses as stored
+// configuration. A server is a stored record: no endpoint exists, nothing
+// listens, and no file moves.
 var transferFamily = &Service{
 	Model: "transfer", Title: "AWS Transfer Family", IAMPrefix: "transfer", Issues: []int{233},
 	Resources: []*Resource{
@@ -131,9 +110,19 @@ var transferFamily = &Service{
 			Generate: map[string]any{"Status": "PENDING", "EgressType": "SERVICE_MANAGED"}},
 		{Kind: "server", Shape: "DescribedServer", Summary: "ListedServer", ID: "hex:17:s-",
 			ARN:       "arn:{partition}:transfer:{region}:{account}:server/{id}",
-			ARNMember: "Arn", IDMember: "ServerId", Limit: 20,
+			ARNMember: "Arn", IDMember: "ServerId", Limit: 20, Cascade: true,
 			Generate: map[string]any{"State": "OFFLINE", "UserCount": 0, "Domain": "S3", "EndpointType": "PUBLIC",
 				"IdentityProviderType": "SERVICE_MANAGED", "Protocols": []any{"SFTP"}}},
+		// Users and accesses are served by transferPrincipals; they are declared
+		// so that deleting a server deletes them, as the user guide documents.
+		{Kind: "user", Shape: "DescribedUser", Summary: "ListedUser", Parent: "server", ParentMember: "ServerId", ID: "name",
+			ARN:       "arn:{partition}:transfer:{region}:{account}:user/{parent}/{name}",
+			ARNMember: "Arn", NameMember: "UserName", Limit: transferMaxUsers},
+		// An access has no ARN in AWS. The template is its storage identity only:
+		// transferTaggable keeps it out of the tag operations.
+		{Kind: "access", Shape: "DescribedAccess", Summary: "ListedAccess", Parent: "server", ParentMember: "ServerId", ID: "name",
+			ARN:      "arn:{partition}:transfer:{region}:{account}:access/{parent}/{name}",
+			IDMember: "ExternalId", Limit: transferMaxAccesses},
 	},
 	Ops: []Op{
 		{Name: "CreateWorkflow", Kind: Create, Resource: "workflow", Check: transferWorkflow},
@@ -160,14 +149,32 @@ var transferFamily = &Service{
 				"StructuredLogDestinations", "S3StorageOptions", "IpAddressType"},
 			Merged: func(document, _ map[string]any) error { return transferServerRules(document) }},
 		{Name: "DeleteServer", Kind: Delete, Resource: "server", Lookup: "ServerId"},
-		{Name: "TagResource", Kind: Tag, Lookup: "Arn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "Arn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "Arn"},
+		// The user and access operations are served by transferPrincipals. The
+		// kinds and lookups only publish them to the console descriptors.
+		{Name: "CreateUser", Kind: Create, Resource: "user", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "DescribeUser", Kind: Read, Resource: "user", Parent: "ServerId", Lookup: "UserName", Handle: transferPrincipals, Described: true},
+		{Name: "ListUsers", Kind: List, Resource: "user", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "UpdateUser", Kind: Update, Resource: "user", Parent: "ServerId", Lookup: "UserName", Handle: transferPrincipals, Described: true,
+			Fields: []string{"HomeDirectory", "HomeDirectoryType", "HomeDirectoryMappings", "Policy", "PosixProfile", "Role"}},
+		{Name: "DeleteUser", Kind: Delete, Resource: "user", Parent: "ServerId", Lookup: "UserName", Handle: transferPrincipals, Described: true},
+		{Name: "ImportSshPublicKey", Kind: Native, Handle: transferPrincipals},
+		{Name: "DeleteSshPublicKey", Kind: Native, Handle: transferPrincipals},
+		{Name: "CreateAccess", Kind: Create, Resource: "access", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "DescribeAccess", Kind: Read, Resource: "access", Parent: "ServerId", Lookup: "ExternalId", Handle: transferPrincipals, Described: true},
+		{Name: "ListAccesses", Kind: List, Resource: "access", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "UpdateAccess", Kind: Update, Resource: "access", Parent: "ServerId", Lookup: "ExternalId", Handle: transferPrincipals, Described: true,
+			Fields: []string{"HomeDirectory", "HomeDirectoryType", "HomeDirectoryMappings", "Policy", "PosixProfile", "Role"}},
+		{Name: "DeleteAccess", Kind: Delete, Resource: "access", Parent: "ServerId", Lookup: "ExternalId", Handle: transferPrincipals, Described: true},
+		{Name: "TagResource", Kind: Tag, Lookup: "Arn", Check: transferTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "Arn", Check: transferTaggable},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "Arn", Check: transferTaggable},
 	},
 	Bounds: []string{
-		"Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect, and StartServer, StopServer, StartFileTransfer, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation return UnknownOperationException with HTTP 501. No workflow step runs.",
-		"Key material is never accepted: ImportCertificate, ImportHostKey, ImportSshPublicKey and the user, host key, access, agreement and web app operations are not implemented, and the HostKey member and SshPublicKeyBody are refused, so certificates, server host keys, SSH public keys and private keys are neither stored nor returned. The public host keys of a connector's SftpConfig.TrustedHostKeys are the one exception: they are stored as given and returned. ListUsers, ListAccesses, ListAgreements and ListHostKeys also need their ServerId echoed in the output, which the catalog list projection cannot express. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions.",
-		"Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report UserCount 0 and no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits.",
+		"Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect and no file moves. StartServer, StopServer, StartFileTransfer, ListFileTransferResults, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation without a binding return UnknownOperationException with HTTP 501. No workflow step runs.",
+		"CreateUser, DescribeUser, ListUsers, UpdateUser, DeleteUser, ImportSshPublicKey and DeleteSshPublicKey manage service-managed users of a server whose IdentityProviderType is SERVICE_MANAGED (InvalidRequestException otherwise), and CreateAccess, DescribeAccess, ListAccesses, UpdateAccess and DeleteAccess manage directory-group accesses of a server whose IdentityProviderType is AWS_DIRECTORY_SERVICE; that the latter is required is the simulator's reading, not a rule the API reference states. Role, Policy, HomeDirectory, HomeDirectoryType, HomeDirectoryMappings and PosixProfile are stored and returned, never evaluated: no role is assumed, no session policy scopes anything, no directory or group SID is resolved and nobody can log in. Policy must be one JSON object and an empty Policy removes it; mappings are required with HomeDirectoryType LOGICAL and refused otherwise, get the documented default Type DIRECTORY, and are dropped by an update to PATH (the last three rules for Policy and PATH are simulator decisions the reference does not state). Policy and PosixProfile are accepted for either storage domain.",
+		"An SSH public key must be a well-formed ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384 or ecdsa-sha2-nistp521 key; RSA key length is not checked. It is stored with its import time and returned as given; a key the user already has is ResourceExistsException whatever its comment. Documented quotas apply: 10,000 service-managed users per server, 50 SSH keys per user and 100 accesses per server, each answered with InvalidRequestException (the error AWS uses was not verified). Logical directory mappings are limited to 1,000 per user or access, a simulator limit below the documented 2,000 per user because the simulator's 4,096-node request bound cannot carry 2,000 mappings. The simulator's 64 KiB per-resource limit (InvalidRequestException) can stop a user earlier: long mapping paths, or about 42 RSA-4096 keys, fill it. Requests are also bounded at 256 KiB and 4,096 decoded nodes, so many mappings together with many tags can be refused by that bound first. Tag keys starting with aws: are accepted; whether AWS refuses them here was not verified. An existing user or access is ResourceExistsException and a missing server, user, access or key is ResourceNotFoundException with Resource and ResourceType. ListUsers and ListAccesses return creation order, 100 items when MaxResults is omitted (a simulator choice; 1 to 1,000 as modeled) and InvalidNextTokenException for a token of another request. DeleteServer deletes the server's users and accesses, as the user guide documents for users. UserCount is the number of stored users; it is kept on the server row, so a user created or deleted while the same server is updated, tagged or deleted can make that other request fail with ConflictException or InvalidRequestException (the resource changed concurrently), never with a partial write. IAM: CreateUser, ListUsers and the access operations are authorized on the server ARN except UpdateAccess on *, the other user operations on the user ARN, a supplied Role also needs iam:PassRole and CreateUser with Tags also transfer:TagResource on the user; a refused user, access or other operation is AccessDeniedException with HTTP 403 (the common error type), except CreateServer, UpdateServer, DeleteServer, CreateWorkflow and DeleteWorkflow, which model the exception and answer HTTP 400 as their API reference pages state. Users are tagged by ARN; an access has no ARN and no tags.",
+		"Private key material is never accepted: ImportCertificate, ImportHostKey and the host key, certificate, agreement and web app operations are not implemented, and the HostKey member is refused, so certificates, server host keys and private keys are neither stored nor returned. Public keys are stored as given and returned: the SSH public keys of users and the host keys of a connector's SftpConfig.TrustedHostKeys. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions.",
+		"Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits. The workflow, profile, connector and server operations check neither iam:PassRole nor transfer:TagResource on create.",
 	},
 }
 
@@ -292,58 +299,80 @@ var applicationMigration = &Service{
 	AccountMembers: []string{"accountID"},
 	Resources: []*Resource{
 		{Kind: "application", Shape: "Application", ID: "alnum:17:app-", ARN: "arn:{partition}:mgn:{region}:{account}:application/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "applicationID", Limit: 50,
+			ARNMember: "arn", NameMember: "name", IDMember: "applicationID", TagOnCreate: "TagResource", Limit: 50,
 			Generate: map[string]any{"creationDateTime": "$now", "lastModifiedDateTime": "$now", "isArchived": false}},
 		{Kind: "wave", Shape: "Wave", ID: "alnum:17:wave-", ARN: "arn:{partition}:mgn:{region}:{account}:wave/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "waveID", Limit: 50,
+			ARNMember: "arn", NameMember: "name", IDMember: "waveID", TagOnCreate: "TagResource", Limit: 50,
 			Generate: map[string]any{"creationDateTime": "$now", "lastModifiedDateTime": "$now", "isArchived": false}},
 		{Kind: "connector", Shape: "Connector", ID: "alnum:17:connector-", ARN: "arn:{partition}:mgn:{region}:{account}:connector/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "connectorID", Limit: 20},
+			ARNMember: "arn", NameMember: "name", IDMember: "connectorID", TagOnCreate: "TagResource", Limit: 20},
 		{Kind: "launchConfigurationTemplate", Shape: "LaunchConfigurationTemplate", ID: "alnum:17:lct-",
 			ARN:       "arn:{partition}:mgn:{region}:{account}:launch-configuration-template/{id}",
-			ARNMember: "arn", IDMember: "launchConfigurationTemplateID", Limit: 20},
+			ARNMember: "arn", IDMember: "launchConfigurationTemplateID", TagOnCreate: "TagResource", Limit: 20},
 		{Kind: "replicationConfigurationTemplate", Shape: "ReplicationConfigurationTemplate", ID: "alnum:17:rct-",
 			ARN:       "arn:{partition}:mgn:{region}:{account}:replication-configuration-template/{id}",
-			ARNMember: "arn", IDMember: "replicationConfigurationTemplateID", Limit: 20},
+			ARNMember: "arn", IDMember: "replicationConfigurationTemplateID", TagOnCreate: "TagResource", Limit: 20},
+		{Kind: "sourceServer", Shape: "SourceServer", ID: "alnum:17:s-", ARN: "arn:{partition}:mgn:{region}:{account}:source-server/{id}",
+			ARNMember: "arn", IDMember: "sourceServerID", Limit: mgnServerQuota},
+		{Kind: "import", Shape: "ImportTask", ID: "alnum:17:import-", ARN: "arn:{partition}:mgn:{region}:{account}:import/{id}",
+			IDMember: "importID", Limit: mgnImports},
 	},
 	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application"},
+		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: mgnCheckTags},
 		{Name: "ListApplications", Kind: List, Resource: "application"},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "applicationID", Match: []string{"applicationID"}, Fields: []string{"name", "description"}, Touch: []string{"lastModifiedDateTime"}},
 		{Name: "ArchiveApplication", Kind: Update, Resource: "application", Lookup: "applicationID", Match: []string{"applicationID"}, Touch: []string{"lastModifiedDateTime"}, Set: map[string]any{"isArchived": true}},
 		{Name: "UnarchiveApplication", Kind: Update, Resource: "application", Lookup: "applicationID", Match: []string{"applicationID"}, Touch: []string{"lastModifiedDateTime"}, Set: map[string]any{"isArchived": false}},
-		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationID", Match: []string{"applicationID"}},
-		{Name: "CreateWave", Kind: Create, Resource: "wave"},
+		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationID", Match: []string{"applicationID"}, CheckInUse: mgnContainerInUse(mgnServersOfApplication)},
+		{Name: "CreateWave", Kind: Create, Resource: "wave", Check: mgnCheckTags},
 		{Name: "ListWaves", Kind: List, Resource: "wave"},
 		{Name: "UpdateWave", Kind: Update, Resource: "wave", Lookup: "waveID", Fields: []string{"name", "description"}, Touch: []string{"lastModifiedDateTime"}},
 		{Name: "ArchiveWave", Kind: Update, Resource: "wave", Lookup: "waveID", Touch: []string{"lastModifiedDateTime"}, Set: map[string]any{"isArchived": true}},
 		{Name: "UnarchiveWave", Kind: Update, Resource: "wave", Lookup: "waveID", Touch: []string{"lastModifiedDateTime"}, Set: map[string]any{"isArchived": false}},
-		{Name: "DeleteWave", Kind: Delete, Resource: "wave", Lookup: "waveID"},
-		{Name: "CreateConnector", Kind: Create, Resource: "connector"},
+		{Name: "DeleteWave", Kind: Delete, Resource: "wave", Lookup: "waveID", CheckInUse: mgnContainerInUse(mgnApplicationsOfWave)},
+		{Name: "CreateConnector", Kind: Create, Resource: "connector", Check: mgnCheckTags},
 		{Name: "ListConnectors", Kind: List, Resource: "connector"},
 		{Name: "UpdateConnector", Kind: Update, Resource: "connector", Lookup: "connectorID", Fields: []string{"name", "ssmCommandConfig"}},
-		{Name: "DeleteConnector", Kind: Delete, Resource: "connector", Lookup: "connectorID"},
-		{Name: "CreateLaunchConfigurationTemplate", Kind: Create, Resource: "launchConfigurationTemplate"},
+		{Name: "DeleteConnector", Kind: Delete, Resource: "connector", Lookup: "connectorID", CheckInUse: mgnConnectorInUse},
+		{Name: "CreateLaunchConfigurationTemplate", Kind: Create, Resource: "launchConfigurationTemplate", Check: mgnCheckTags},
 		{Name: "DescribeLaunchConfigurationTemplates", Kind: List, Resource: "launchConfigurationTemplate", Names: "launchConfigurationTemplateIDs"},
 		{Name: "UpdateLaunchConfigurationTemplate", Kind: Update, Resource: "launchConfigurationTemplate", Lookup: "launchConfigurationTemplateID",
 			Fields: []string{"associatePublicIpAddress", "bootMode", "copyPrivateIp", "copyTags", "enableMapAutoTagging", "largeVolumeConf", "launchDisposition",
 				"licensing", "mapAutoTaggingMpeID", "postLaunchActions", "smallVolumeConf", "smallVolumeMaxSize", "targetInstanceTypeRightSizingMethod"}},
 		{Name: "DeleteLaunchConfigurationTemplate", Kind: Delete, Resource: "launchConfigurationTemplate", Lookup: "launchConfigurationTemplateID"},
-		{Name: "CreateReplicationConfigurationTemplate", Kind: Create, Resource: "replicationConfigurationTemplate"},
+		{Name: "CreateReplicationConfigurationTemplate", Kind: Create, Resource: "replicationConfigurationTemplate", Check: mgnCheckTags},
 		{Name: "DescribeReplicationConfigurationTemplates", Kind: List, Resource: "replicationConfigurationTemplate", Names: "replicationConfigurationTemplateIDs"},
 		{Name: "UpdateReplicationConfigurationTemplate", Kind: Update, Resource: "replicationConfigurationTemplate", Lookup: "replicationConfigurationTemplateID",
 			Fields: []string{"associateDefaultSecurityGroup", "bandwidthThrottling", "createPublicIP", "dataPlaneRouting", "defaultLargeStagingDiskType", "ebsEncryption",
 				"ebsEncryptionKeyArn", "replicationServerInstanceType", "replicationServersSecurityGroupsIDs", "stagingAreaSubnetId", "stagingAreaTags",
 				"useDedicatedReplicationServer", "useFipsEndpoint"}},
 		{Name: "DeleteReplicationConfigurationTemplate", Kind: Delete, Resource: "replicationConfigurationTemplate", Lookup: "replicationConfigurationTemplateID"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "StartImport", Kind: Native, Handle: mgnStartImport},
+		{Name: "ListImports", Kind: Native, Handle: mgnListImports},
+		{Name: "ListImportErrors", Kind: Native, Handle: mgnListImportErrors},
+		{Name: "DescribeSourceServers", Kind: Native, Handle: mgnDescribeServers},
+		{Name: "UpdateSourceServer", Kind: Native, Handle: mgnServerAction(mgnUpdateServer, false)},
+		{Name: "DisconnectFromService", Kind: Native, Handle: mgnServerAction(mgnDisconnect, false)},
+		{Name: "MarkAsArchived", Kind: Native, Handle: mgnServerAction(mgnArchive, false)},
+		{Name: "DeleteSourceServer", Kind: Native, Handle: mgnServerAction(mgnDelete, true)},
+		{Name: "ChangeServerLifeCycleState", Kind: Native, Handle: mgnServerAction(mgnLifeCycle, false)},
+		{Name: "GetLaunchConfiguration", Kind: Native, Handle: mgnConfiguration("launchConfiguration", mgnLaunchMembers, false)},
+		{Name: "UpdateLaunchConfiguration", Kind: Native, Handle: mgnConfiguration("launchConfiguration", mgnLaunchMembers, true)},
+		{Name: "GetReplicationConfiguration", Kind: Native, Handle: mgnConfiguration("replicationConfiguration", mgnReplicationMembers, false)},
+		{Name: "UpdateReplicationConfiguration", Kind: Native, Handle: mgnConfiguration("replicationConfiguration", mgnReplicationMembers, true)},
+		{Name: "AssociateSourceServers", Kind: Native, Handle: mgnAssociate(mgnServersOfApplication, true)},
+		{Name: "DisassociateSourceServers", Kind: Native, Handle: mgnAssociate(mgnServersOfApplication, false)},
+		{Name: "AssociateApplications", Kind: Native, Handle: mgnAssociate(mgnApplicationsOfWave, true)},
+		{Name: "DisassociateApplications", Kind: Native, Handle: mgnAssociate(mgnApplicationsOfWave, false)},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: mgnCheckTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Applications, waves, connectors and the launch and replication configuration templates are stored configuration: no source server, replication agent, staging area, replication server, job, test or cutover instance exists, nothing replicates, and StartReplication, StartTest, StartCutover, FinalizeCutover, TerminateTargetInstances, imports, exports, every source server, job, vCenter, action and post-launch operation, InitializeService and the other official operations return UnknownOperationException with HTTP 501. UninitializedAccountException is never returned because no service-linked role is needed.",
-		"Applications, waves and connectors have no read operation, so they are read through their List operations. The filters member of the List operations is refused instead of being ignored, AssociateApplications and DisassociateApplications are not implemented so waveID and the aggregated status members are never reported, and names are not required to be unique. Archive and Unarchive only set isArchived. Template members that are not supplied are not defaulted, and no EC2 launch template exists, so ec2LaunchTemplateID is never reported.",
-		"Subnet, security group, KMS key, S3 bucket, IAM and SSM references in templates and connectors are stored as given and never resolved. The ARN forms application/{id}, wave/{id}, connector/{id}, launch-configuration-template/{id} and replication-configuration-template/{id} are the simulator's reading of the authorization reference. At most 50 applications, 50 waves, 20 connectors and 20 templates of each kind exist per Region as local limits.",
+		"Source servers come only from StartImport: it reads an inventory CSV of at most 256 KiB and 1000 data rows from the native S3 store of the request's Region after mgn:StartImport and s3:GetObject on the object are allowed, and creates or updates source servers, applications and waves row by row, each row in its own savepoint. The import finishes inside the request, so StartImport answers SUCCEEDED (or FAILED when every row failed) instead of PENDING. A row that names a column the simulator does not apply (platform, network interfaces, volumes, EC2 launch template members, post-launch actions, instance profile, instance type, placement, map tag key, storage type, FSx, internet protocol, Local Zone snapshots and storage defaults) fails with an import error; at most 200 errors are kept per import and 100 imports per Region.",
+		"No AWS Replication Agent, vCenter client or connector runs, so imported source servers stay PENDING_INSTALLATION with no source properties, data replication information or launched instance. DisconnectFromService records DISCONNECTED, MarkAsArchived accepts only DISCONNECTED or CUTOVER servers, DeleteSourceServer deletes any stored server, and ChangeServerLifeCycleState refuses every server with ConflictException because none has replicated. StartReplication, StartTest, StartCutover, FinalizeCutover, TerminateTargetInstances, jobs, exports, actions, vCenter clients, InitializeService and the other official operations return UnknownOperationException with HTTP 501; UninitializedAccountException is never returned because no service-linked role is needed.",
+		"Launch and replication configurations of a server are stored and returned as set by imports and Update calls; members never set are absent, no EC2 launch template exists so ec2LaunchTemplateID is never reported, postLaunchActions and replicatedDisks are refused, and subnet, security group, KMS key, IAM, SSM and Secrets Manager references are stored as given and never resolved. A source server belongs to at most one application and an application to at most one wave; associating a member of another container is refused with ConflictException instead of moving it, deleting an application with servers or a wave with applications is refused with ConflictException, archived applications and waves take no new members, and a connector named by a source server cannot be deleted (ValidationException, the only error DeleteConnector models). Max source servers per application (200), Max applications per wave (1000) and Max non-archived source servers (4000) come from the MGN service quota page.",
+		"Applications and waves have no read operation, so they are read through their List operations, whose filters member is refused instead of being ignored; names are not required to be unique and an import finds an application or wave by its first matching name. Archive and Unarchive only set isArchived. Template members that are not supplied are not defaulted. Tag keys starting with aws: in any letter case are refused on creates, TagResource and imports. The ARN forms application/{id}, wave/{id}, connector/{id}, source-server/{id}, import/{id}, launch-configuration-template/{id} and replication-configuration-template/{id} follow the service authorization reference. At most 50 applications, 50 waves, 20 connectors and 20 templates of each kind exist per Region as local limits.",
 	},
 }
 

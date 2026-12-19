@@ -48,10 +48,6 @@ func TestComputeCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"fargate size", ecsTaskDefinition, fargate("256", "1536", "awsvpc"), "ClientException"},
 		{"fargate units", ecsTaskDefinition, fargate("1 vCPU", "2 GB", "awsvpc"), ""},
 		{"fargate bad units", ecsTaskDefinition, fargate("many vCPU", "2 GB", "awsvpc"), "ClientException"},
-		{"outposts", eksCluster, map[string]any{"outpostConfig": map[string]any{}}, "InvalidParameterException"},
-		{"deletion protection", eksCluster, map[string]any{"deletionProtection": true}, "InvalidParameterException"},
-		{"kubernetes version", eksCluster, map[string]any{"version": "latest"}, "InvalidParameterException"},
-		{"eks cluster", eksCluster, map[string]any{"version": "1.31", "deletionProtection": false}, ""},
 		{"upstreams", codeArtifactUpstreams, map[string]any{"upstreams": []any{map[string]any{"repositoryName": "r"}}}, "ValidationException"},
 		{"no upstreams", codeArtifactUpstreams, map[string]any{"upstreams": []any{}}, ""},
 		{"predefined read", codeDeployPredefined("InvalidDeploymentConfigNameException"), map[string]any{"deploymentConfigName": "CodeDeployDefault.AllAtOnce"}, "InvalidDeploymentConfigNameException"},
@@ -74,8 +70,6 @@ func TestComputeCheckHooksApplyDocumentedRules(t *testing.T) {
 			actions := stage(p, 1)["actions"].([]any)
 			stage(p, 1)["actions"] = append(actions, actions[0])
 		}), "InvalidActionDeclarationException"},
-		{"pipeline version", codePipelineVersion, map[string]any{"version": int64(2)}, "PipelineVersionNotFoundException"},
-		{"pipeline first version", codePipelineVersion, map[string]any{"version": int64(1)}, ""},
 		{"git suffix", codeCommitName, map[string]any{"repositoryName": "app.git"}, "InvalidRepositoryNameException"},
 		{"repository name", codeCommitName, map[string]any{"repositoryName": "app"}, ""},
 	}

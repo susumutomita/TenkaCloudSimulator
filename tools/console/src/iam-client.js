@@ -29,23 +29,18 @@ export async function getManagedVersion(request,arn,version,signal){const xml=aw
 export async function managedRolePage(request,name,marker='',signal){const xml=await managedIAMQuery(request,'ListAttachedRolePolicies',{RoleName:name,MaxItems:'100',...(marker?{Marker:marker}:{})},signal);return pageResult(xml,'ListAttachedRolePolicies','AttachedPolicies',n=>({PolicyName:required(n,'PolicyName'),PolicyArn:required(n,'PolicyArn')}))}
 export async function allManagedPages(read){const items=[],seen=new Set();let marker='';do{const page=await read(marker);items.push(...page.items);marker=page.marker;if(marker){if(seen.has(marker))throw Error('Repeated local IAM pagination marker.');seen.add(marker)}}while(marker);return items}
 
-const trainingUser = node => ({name: required(node, 'UserName')});
-const trainingKey = node => {
- const id = required(node, 'AccessKeyId'), status = required(node, 'Status');
- if (!/^TRAINING-[A-Z0-9][A-Z0-9-]{2,45}$/.test(id) || !['Active','Inactive'].includes(status)) throw Error('Invalid training key inventory.');
- return {id, status, user: required(node, 'UserName')};
-};
-export async function iamTrainingUsers(request, signal) {
- return allManagedPages(async marker => pageResult(await managedIAMQuery(request, 'ListUsers', marker ? {Marker:marker} : {}, signal), 'ListUsers', 'Users', trainingUser));
+export async function iamUserPage(request,marker='',signal){
+ const xml=await managedIAMQuery(request,'ListUsers',{MaxItems:'100',...(marker?{Marker:marker}:{})},signal);
+ return pageResult(xml,'ListUsers','Users',n=>({UserName:required(n,'UserName'),Arn:required(n,'Arn')}));
 }
-export async function iamTrainingKeys(request, name, signal) {
- const keys = await allManagedPages(async marker => pageResult(await managedIAMQuery(request, 'ListAccessKeys', {UserName:name, ...(marker ? {Marker:marker} : {})}, signal), 'ListAccessKeys', 'AccessKeyMetadata', trainingKey));
- if (keys.some(key => key.user !== name)) throw Error('Training inventory returned a different user.');
- return keys;
+export async function iamAccessKeyPage(request,user,marker='',signal){
+ const xml=await managedIAMQuery(request,'ListAccessKeys',{UserName:user,MaxItems:'100',...(marker?{Marker:marker}:{})},signal);
+ return pageResult(xml,'ListAccessKeys','AccessKeyMetadata',n=>{
+  const item={UserName:required(n,'UserName'),AccessKeyId:required(n,'AccessKeyId'),Status:required(n,'Status'),CreateDate:required(n,'CreateDate')};
+  if(item.UserName!==user||!['Active','Inactive'].includes(item.Status))throw Error('Invalid local IAM access key response.');
+  return item;
+ });
 }
-export async function deactivateTrainingKey(request, name, id, signal) {
- await managedIAMQuery(request, 'UpdateAccessKey', {UserName:name, AccessKeyId:id, Status:'Inactive'}, signal);
- const keys = await iamTrainingKeys(request, name, signal);
- if (keys.find(key => key.id === id)?.status !== 'Inactive') throw Error('Could not verify the saved key status.');
- return keys;
+export async function updateIAMAccessKey(request,user,key,status,signal){
+ await managedIAMQuery(request,'UpdateAccessKey',{UserName:user,AccessKeyId:key,Status:status},signal);
 }

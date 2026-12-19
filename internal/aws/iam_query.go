@@ -122,14 +122,12 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 	for operation, operationFields := range iamInstanceProfileQueryFields {
 		fields[operation] = operationFields
 	}
-	if g.IAMTrainingKeysEnabled {
-		for operation, operationFields := range iamTrainingFields {
-			fields[operation] = operationFields
-		}
+	for operation, operationFields := range iamAccessFields {
+		fields[operation] = operationFields
 	}
 	allowed, ok := fields[action]
 	if !ok {
-		iamError(w, ssmFailure{"NotImplemented", "This IAM Query operation is not enabled."})
+		iamError(w, ssmFailure{"NotImplemented", "Only the declared native role and inline-policy Query operations are implemented."})
 		return
 	}
 	for name, values := range input {
@@ -146,16 +144,16 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if _, access := iamAccessFields[action]; access {
+		g.serveIAMAccess(w, r, action, input)
+		return
+	}
 	if _, profile := iamInstanceProfileQueryFields[action]; profile {
 		g.serveIAMInstanceProfiles(w, r, action, input)
 		return
 	}
 	if _, managed := iamManagedQueryFields[action]; managed {
 		g.serveIAMManaged(w, r, action, input)
-		return
-	}
-	if _, training := iamTrainingFields[action]; training {
-		g.serveIAMTrainingKeys(w, r, action, input)
 		return
 	}
 	name := input.Get("RoleName")

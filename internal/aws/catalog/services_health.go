@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Health and life-science data stores and workspaces served as stored
@@ -16,28 +17,48 @@ import (
 // Keyspaces and Amazon Managed Grafana. Nothing that imports, exports,
 // queries, runs or stores data is bound.
 
-// healthImaging serves HealthImaging data stores as configuration records.
+// healthImaging serves HealthImaging data stores, DICOM import jobs and the
+// image sets they create (medicalimaging*.go).
 var healthImaging = &Service{
 	Model: "medical-imaging", Title: "AWS HealthImaging", IAMPrefix: "medical-imaging", Issues: []int{171},
 	Resources: []*Resource{
 		{Kind: "datastore", Shape: "DatastoreProperties", Summary: "DatastoreSummary", ID: "alnum:32",
 			ARN:       "arn:{partition}:medical-imaging:{region}:{account}:datastore/{id}",
-			ARNMember: "datastoreArn", IDMember: "datastoreId", NameMember: "datastoreName", Limit: 10,
+			ARNMember: "datastoreArn", IDMember: "datastoreId", NameMember: "datastoreName", Limit: 100, TagOnCreate: "TagResource", IdentityOnly: true,
 			Generate: map[string]any{"datastoreName": "$name", "datastoreStatus": "CREATING", "createdAt": "$now", "updatedAt": "$now"}},
+		// Image sets are written by import jobs and updates only; the row
+		// carries the current version and the search keys, so tags work on
+		// image set ARNs.
+		{Kind: "imageSet", Shape: "GetImageSetResponse", ID: "alnum:32", Parent: "datastore", ParentMember: "datastoreId",
+			ARN:       "arn:{partition}:medical-imaging:{region}:{account}:datastore/{parent}/imageset/{id}",
+			ARNMember: "imageSetArn", IDMember: "imageSetId", Limit: miMaxImageSets},
 	},
 	Ops: []Op{
-		{Name: "CreateDatastore", Kind: Create, Resource: "datastore"},
+		{Name: "CreateDatastore", Kind: Create, Resource: "datastore", Check: miCheckTags,
+			// The service authorization reference lists no resource type for CreateDatastore.
+			AuthorizeResource: func(*request, string) string { return "*" }},
 		{Name: "GetDatastore", Kind: Read, Resource: "datastore", Lookup: "datastoreId"},
-		{Name: "ListDatastores", Kind: List, Resource: "datastore", Filters: map[string]string{"datastoreStatus": "datastoreStatus"}},
+		{Name: "ListDatastores", Kind: List, Resource: "datastore", Filters: map[string]string{"datastoreStatus": "datastoreStatus"}, ListRequiresWildcard: true},
 		{Name: "DeleteDatastore", Kind: Delete, Resource: "datastore", Lookup: "datastoreId", Set: map[string]any{"datastoreStatus": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "StartDICOMImportJob", Kind: Native, Handle: miStart, Check: miCheckStart},
+		{Name: "GetDICOMImportJob", Kind: Native, Handle: miGetJob},
+		{Name: "ListDICOMImportJobs", Kind: Native, Handle: miListJobs},
+		{Name: "SearchImageSets", Kind: Native, Handle: miSearch, Check: miCheckSearch},
+		{Name: "GetImageSet", Kind: Native, Handle: miGetImageSet},
+		{Name: "GetImageSetMetadata", Kind: Native, Handle: miGetMetadata},
+		{Name: "ListImageSetVersions", Kind: Native, Handle: miListVersions},
+		{Name: "UpdateImageSetMetadata", Kind: Native, Handle: miUpdate, Check: miCheckUpdate},
+		{Name: "DeleteImageSet", Kind: Native, Handle: miDeleteImageSet},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: miCheckTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Data stores are stored configuration records that stay CREATING: no DICOM storage, image set, endpoint or data-plane service exists, and StartDICOMImportJob, GetDICOMImportJob, ListDICOMImportJobs, SearchImageSets, GetImageSet, GetImageSetMetadata, GetImageFrame, ListImageSetVersions, UpdateImageSetMetadata, CopyImageSet and DeleteImageSet return UnknownOperationException with HTTP 501.",
-		"kmsKeyArn and lambdaAuthorizerArn are stored without contacting KMS or Lambda, and the authorizer is never invoked; when kmsKeyArn is omitted no AWS owned key is reported. losslessStorageFormat is stored without being applied. A data store name defaults to its identifier when omitted, names need not be unique, and DeleteDatastore returns the identifier with status DELETING and removes the record.",
-		"Tags apply to data store ARNs (arn:aws:medical-imaging:region:account:datastore/id); image set ARNs are not stored, so tagging one fails with ResourceNotFoundException. Resource counts per Region (10 data stores) and the 50 tags per resource are local limits, and ListDatastores accepts a datastoreStatus filter on the stored status.",
+		"Data stores: CreateDatastore answers CREATING and the status reads ACTIVE one second later on the engine clock (a simulator choice; rows stored by earlier versions as CREATING read ACTIVE the same way); ListDatastores filters on the evaluated status. At most 100 data stores per Region, the default quota of the endpoints and quotas page. kmsKeyArn, lambdaAuthorizerArn and losslessStorageFormat are stored without contacting KMS or Lambda: no pixel data is stored and the DICOMweb operations that would call the authorizer are not in the pinned model. A data store name defaults to its identifier. DeleteDatastore answers ConflictException while image sets remain, then returns DELETING and removes the record. CreateDatastore is authorized on \"*\" and, with tags, also medical-imaging:TagResource on the new data store, as the service authorization reference lists.",
+		"StartDICOMImportJob is authorized on the data store and then iam:PassRole on dataAccessRoleArn, records clientToken for 24 hours (a retry answers the first job, other parameters ConflictException) and needs an ACTIVE data store. The job runs inside the request: the role must be a local role that trusts medical-imaging.amazonaws.com, both buckets must be local buckets of the data store's Region, and the role's identity policy must allow s3:ListBucket on the input bucket, s3:GetObject on each object and s3:PutObject on each result file; otherwise the job is FAILED with a message and nothing is written. inputOwnerAccountId other than the simulator account is refused. The answer is SUBMITTED; GetDICOMImportJob and ListDICOMImportJobs report COMPLETED or FAILED with endedAt equal to submittedAt. A job reads at most 200 objects (a simulator choice; more fails the job) and writes job-output-manifest.json, SUCCESS/success.ndjson and FAILURE/failure.ndjson under <outputS3Uri>/<datastoreId>-DicomImport-<jobId>/; no WARNING file is written.",
+		"Each object must be a DICOM P10 file whose data set is implicit or explicit VR little endian (the encapsulated transfer syntaxes of the supported list are read up to the pixel data); deflated and big-endian data sets, text that is not UTF-8, control characters and values over the documented element length limits fail the file. Only these elements are kept: PatientName, PatientID, PatientBirthDate, PatientSex; StudyInstanceUID, StudyDate, StudyTime, StudyID, AccessionNumber, StudyDescription, ReferringPhysicianName; SeriesInstanceUID, SeriesNumber, Modality, SeriesDescription, BodyPartExamined; SOPClassUID, SOPInstanceUID, InstanceNumber and the image pixel description. Pixel data is never read or stored, so metadata has no ImageFrames or StoredTransferSyntaxUID and GetImageFrame and CopyImageSet return UnknownOperationException with HTTP 501.",
+		"Instances of one study and series that agree on their kept patient, study and series elements share an image set; it joins the series' primary image set as a new version when they agree, becomes a non-primary image set when they conflict, and is a new primary image set otherwise. A data store holds at most 1000 image sets (a simulator choice; more answers ServiceQuotaExceededException). Image set operations are authorized on the data store and then on the image set ARN. GetImageSetMetadata returns the gzip-compressed JSON of a version. UpdateImageSetMetadata takes the current latestVersionId (otherwise ConflictException), applies updatableAttributes and removableAttributes to Patient, Study, existing Series and Instances (string, number or null values; sequences are refused), refuses StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID and StudyID changes except with force on a non-primary image set, removes an instance only with force, or reverts to an earlier version, and stores the result as a new version at once; the answer reports LOCKED and UPDATING and later reads ACTIVE and UPDATED. includeStudyImageSets is not in the pinned model. DeleteImageSet removes the image set and its versions at once and answers LOCKED and DELETING. lastAccessedAt and storageTier are not reported.",
+		"SearchImageSets filters with EQUAL on DICOMPatientId, DICOMAccessionNumber, DICOMStudyId, DICOMStudyInstanceUID, DICOMSeriesInstanceUID, createdAt, updatedAt, DICOMStudyDateAndTime and isPrimary, and BETWEEN on createdAt, updatedAt and DICOMStudyDateAndTime; it sorts by updatedAt descending unless sort says otherwise. Page tokens are bound to the request. Tags apply to data stores and image sets. The service answers in us-east-1, us-west-2 and eu-west-1 of the simulator's Regions (the endpoints page also lists ap-southeast-2 and eu-west-2); ap-northeast-1 is refused. Tag keys follow the model pattern (?!aws:)[a-zA-Z+-=._:/]+, which the simulator checks itself. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official runtime- host prefix cannot address the loopback endpoint.",
 	},
 }
 
@@ -153,15 +174,15 @@ func healthLakeList(input map[string]any) error {
 var omics = &Service{
 	Model: "omics", Title: "AWS HealthOmics", IAMPrefix: "omics", Issues: []int{173},
 	Resources: []*Resource{
-		{Kind: "runGroup", Shape: "GetRunGroupResponse", Summary: "RunGroupListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25,
+		{Kind: "runGroup", Shape: "GetRunGroupResponse", Summary: "RunGroupListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:runGroup/{id}", ARNMember: "arn", Generate: map[string]any{"creationTime": "$now"}},
-		{Kind: "runCache", Shape: "GetRunCacheResponse", Summary: "RunCacheListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25,
+		{Kind: "runCache", Shape: "GetRunCacheResponse", Summary: "RunCacheListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 25, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:runCache/{id}", ARNMember: "arn", Aliases: map[string]string{"cacheS3Location": "cacheS3Uri"},
 			Generate: map[string]any{"status": "ACTIVE", "cacheBehavior": "CACHE_ON_FAILURE", "creationTime": "$now"}},
-		{Kind: "sequenceStore", Shape: "GetSequenceStoreResponse", Summary: "SequenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: 15,
+		{Kind: "sequenceStore", Shape: "GetSequenceStoreResponse", Summary: "SequenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: omicsSequenceStores, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:sequenceStore/{id}", ARNMember: "arn",
 			Generate: map[string]any{"status": "CREATING", "eTagAlgorithmFamily": "MD5up", "creationTime": "$now", "updateTime": "$now"}},
-		{Kind: "referenceStore", Shape: "GetReferenceStoreResponse", Summary: "ReferenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: 5,
+		{Kind: "referenceStore", Shape: "GetReferenceStoreResponse", Summary: "ReferenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: omicsReferenceStores, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:referenceStore/{id}", ARNMember: "arn", Generate: map[string]any{"creationTime": "$now"}},
 	},
 	Ops: []Op{
@@ -185,16 +206,24 @@ var omics = &Service{
 		{Name: "CreateReferenceStore", Kind: Create, Resource: "referenceStore", Accept: []string{"clientToken"}, Check: omicsIdentity("CreateReferenceStore", "")},
 		{Name: "GetReferenceStore", Kind: Read, Resource: "referenceStore", Lookup: "id"},
 		{Name: "ListReferenceStores", Kind: List, Resource: "referenceStore", Check: omicsStoreFilter(false), Filters: map[string]string{"name": "name"}},
-		{Name: "DeleteReferenceStore", Kind: Delete, Resource: "referenceStore", Lookup: "id"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "DeleteReferenceStore", Kind: Native, Handle: omicsDeleteStore},
+		{Name: "StartReferenceImportJob", Kind: Native, Handle: omicsStartImport},
+		{Name: "GetReferenceImportJob", Kind: Native, Handle: omicsGetImportJob},
+		{Name: "ListReferenceImportJobs", Kind: Native, Handle: omicsListImportJobs},
+		{Name: "GetReferenceMetadata", Kind: Native, Handle: omicsGetReferenceMetadata},
+		{Name: "GetReference", Kind: Native, Handle: omicsGetReference},
+		{Name: "ListReferences", Kind: Native, Handle: omicsListReferences},
+		{Name: "DeleteReference", Kind: Native, Handle: omicsDeleteReference},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: omicsTagCheck},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: omicsTagCheck},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: omicsTagCheck},
 	},
 	Bounds: []string{
-		"Run groups, run caches, sequence stores and reference stores are stored configuration records: no workflow runs, no run task, cache entry, read set, reference genome or S3 access point exists, nothing is imported, exported, activated or uploaded, and every other official operation returns UnknownOperationException with HTTP 501. A sequence store stays CREATING and holds no sequence data; run caches are ACTIVE records whose S3 location is stored without being read or written.",
-		"Workflows and workflow versions are not implemented: their definitions are ZIP archives or repository references whose content the official output only returns as presigned URLs, which the simulator does not hold. Annotation stores, variant stores and their versions are not implemented: a store needs a reference genome that only an import job can create. Shares, S3 access policies, multipart read set uploads and every start, cancel and job operation are not implemented either.",
-		"Identifiers are numeric as the official patterns require (10 digits). When the request carries its idempotency token (requestId, clientToken) the identifier is derived from the token and operation, so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. Resource counts per Region (25 run groups, 25 run caches, 15 sequence stores, 5 reference stores) are local limits.",
-		"s3AccessConfig of a sequence store is refused because it would create an S3 access point. sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted, as documented) are stored without contacting KMS or S3, and S3 locations (cacheS3Location, fallbackLocation) must be s3://bucket with an optional prefix, which the official pattern states but RE2 cannot enforce. ListSequenceStores filters by name and status and ListReferenceStores by name, with the created and updated time bounds refused. Deleting a store or a run group deletes the record without a read set, reference or run check because none can exist.",
+		"Reference genomes are imported for real from the simulator's own S3 store: StartReferenceImportJob reads each source file with the import role, which must be a local IAM role of this account that trusts omics.amazonaws.com and whose policies allow s3:GetObject on the object in a bucket of the request's Region. Each plain FASTA file (an extension the user guide lists, LF line endings, unique sequence names, sequence letters only, equal line lengths within a sequence, at most 8 MiB and 10,000 sequences: simulator bounds) becomes an ACTIVE reference with the MD5 of the file and a computed FASTA index (.fai); compressed (bgzip or gzip) files and files that fail these checks fail their source with a status message. The job finishes inside the request that starts it, so Start already answers COMPLETED, COMPLETED_WITH_FAILURES or FAILED and SUBMITTED, IN_PROGRESS and CANCELLING are never observed.",
+		"GetReference returns the stored bytes of the SOURCE file or the computed INDEX file in parts of 104,857,600 bytes (the part size the user guide shows), so every file has one part; a part number beyond the file or an unsatisfiable range (a-b, a- or -n, the forms the model's Range pattern admits) answers RangeNotSatisfiableException. GetReferenceMetadata, ListReferences (filters name and md5), GetReferenceImportJob and ListReferenceImportJobs (filter status) read the stored records; the createdAfter and createdBefore filters are refused. DeleteReference removes the reference and its bytes, and DeleteReferenceStore is refused with ConflictException while the store holds references, as the user guide states; deleting a store also deletes its import job records.",
+		"StartReferenceImportJob checks omics:StartReferenceImportJob on the reference store, iam:PassRole on the role and, when a source carries tags, omics:TagResource on the reference store, the dependent actions the service authorization reference lists; the tagged create operations of run groups, run caches and stores check omics:TagResource as well. Its clientToken returns the same job for the same request for 24 hours and is refused with ValidationException when reused with other parameters. Documented quotas are enforced per Region: one reference store (the user guide), 20 sequence stores and 50 references per reference store (Service quotas and endpoints for AWS HealthOmics); a full store refuses a new job with ServiceQuotaExceededException and a job that would pass the quota fails its remaining sources. Stores created by an earlier release beyond these quotas stay readable and deletable.",
+		"Run groups, run caches and sequence stores are stored configuration records: no workflow runs, no run task or cache entry exists, and a sequence store stays CREATING and holds no read sets. Workflows and runs are not implemented because they need a WDL, Nextflow or CWL engine; read sets, their import, export, activation and multipart upload, sequence store S3 access, shares and S3 access policies are not implemented either. Variant stores and annotation stores have not been open to new customers since November 7, 2025 (Document history for the HealthOmics User Guide), so they are not offered. Every operation that is not bound returns UnknownOperationException with HTTP 501.",
+		"Identifiers are numeric as the official patterns require (10 digits). Run group, run cache and sequence store creates derive the identifier from their idempotency token (requestId, clientToken), so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. s3AccessConfig of a sequence store is refused because it would create an S3 access point; sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted) are stored without contacting KMS or S3, and S3 locations must be s3://bucket with an optional prefix. ListSequenceStores filters by name and status and ListReferenceStores by name, with the time bounds refused. Tags can't contain control characters, and import jobs, which have no ARN in AWS, are not tagging targets. ListReferences and ListReferenceImportJobs return at most 100 items per page by default, a simulator choice within the model's 1 to 100. The sources read and every simulator decision are listed in docs/aws-omics.md.",
 	},
 }
 
@@ -273,46 +302,47 @@ func omicsStoreFilter(withStatus bool) func(map[string]any) error {
 var keyspaces = &Service{
 	Model: "keyspaces", Title: "Amazon Keyspaces (for Apache Cassandra)", IAMPrefix: "cassandra", Issues: []int{126},
 	Resources: []*Resource{
-		{Kind: "keyspace", Shape: "GetKeyspaceResponse", Summary: "KeyspaceSummary", ID: "name", Unique: true, Limit: 50, Cascade: true,
+		{Kind: "keyspace", Shape: "GetKeyspaceResponse", Summary: "KeyspaceSummary", ID: "name", Unique: true, Limit: keyspacesRegionLimit, Cascade: true,
 			ARN:       "arn:{partition}:cassandra:{region}:{account}:/keyspace/{name}/",
-			ARNMember: "resourceArn", NameMember: "keyspaceName", Generate: map[string]any{"replicationStrategy": "SINGLE_REGION"}},
-		{Kind: "table", Shape: "GetTableResponse", Summary: "TableSummary", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: 50,
+			ARNMember: "resourceArn", NameMember: "keyspaceName", TagOnCreate: "TagResource", Generate: map[string]any{"replicationStrategy": "SINGLE_REGION"}},
+		{Kind: "table", Shape: "GetTableResponse", Summary: "TableSummary", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: keyspacesRegionLimit,
 			ARN:       "arn:{partition}:cassandra:{region}:{account}:/keyspace/{parentName}/table/{name}",
-			ARNMember: "resourceArn", NameMember: "tableName",
+			ARNMember: "resourceArn", NameMember: "tableName", TagOnCreate: "TagResource", CheckCreate: keyspacesNewTable,
 			Generate: map[string]any{"keyspaceName": "$parentName", "status": "ACTIVE", "creationTimestamp": "$now",
 				"capacitySpecification":   map[string]any{"throughputMode": "PAY_PER_REQUEST"},
 				"encryptionSpecification": map[string]any{"type": "AWS_OWNED_KMS_KEY"},
 				"pointInTimeRecovery":     map[string]any{"status": "DISABLED"}}},
-		{Kind: "type", Shape: "GetTypeResponse", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: 50,
+		// A type has no ARN in AWS: this one is only the key of the stored row.
+		{Kind: "type", Shape: "GetTypeResponse", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: keyspacesRegionLimit,
 			ARN:        "arn:{partition}:cassandra:{region}:{account}:/keyspace/{parentName}/type/{name}",
-			NameMember: "typeName",
+			NameMember: "typeName", CheckCreate: keyspacesNewType,
 			Generate: map[string]any{"keyspaceName": "$parentName", "keyspaceArn": "$parentArn", "status": "ACTIVE", "lastModifiedTimestamp": "$now",
 				"directReferringTables": []any{}, "directParentTypes": []any{}}},
 	},
 	Ops: []Op{
 		{Name: "CreateKeyspace", Kind: Create, Resource: "keyspace", Action: "Create", From: "replicationSpecification", Check: keyspacesCreateKeyspace},
-		{Name: "GetKeyspace", Kind: Read, Resource: "keyspace", Action: "Select", Lookup: "keyspaceName"},
-		{Name: "ListKeyspaces", Kind: List, Resource: "keyspace", Action: "Select"},
-		{Name: "DeleteKeyspace", Kind: Delete, Resource: "keyspace", Action: "Drop", Lookup: "keyspaceName"},
+		{Name: "GetKeyspace", Kind: Read, Resource: "keyspace", Action: "Select", Lookup: "keyspaceName", By: "name", AuthorizeResource: keyspacesSystemTable("keyspaces")},
+		{Name: "ListKeyspaces", Kind: List, Resource: "keyspace", Action: "Select", AuthorizeResource: keyspacesSystemTable("keyspaces")},
+		{Name: "DeleteKeyspace", Kind: Delete, Resource: "keyspace", Action: "Drop", Lookup: "keyspaceName", By: "name"},
 		{Name: "CreateTable", Kind: Create, Resource: "table", Action: "Create", Parent: "keyspaceName", Check: keyspacesCreateTable},
-		{Name: "GetTable", Kind: Read, Resource: "table", Action: "Select", Parent: "keyspaceName", Lookup: "tableName"},
-		{Name: "ListTables", Kind: List, Resource: "table", Action: "Select", Parent: "keyspaceName"},
-		{Name: "UpdateTable", Kind: Update, Resource: "table", Action: "Alter", Parent: "keyspaceName", Lookup: "tableName", Check: keyspacesUpdateTable,
-			Fields: []string{"capacitySpecification", "encryptionSpecification", "pointInTimeRecovery", "ttl", "defaultTimeToLive", "clientSideTimestamps"}},
-		{Name: "DeleteTable", Kind: Delete, Resource: "table", Action: "Drop", Parent: "keyspaceName", Lookup: "tableName"},
-		{Name: "CreateType", Kind: Create, Resource: "type", Action: "Create", Parent: "keyspaceName", Check: keyspacesCreateType},
-		{Name: "GetType", Kind: Read, Resource: "type", Action: "Select", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName},
-		{Name: "ListTypes", Kind: List, Resource: "type", Action: "Select", Parent: "keyspaceName", ListValue: "typeName"},
-		{Name: "DeleteType", Kind: Delete, Resource: "type", Action: "Drop", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Action: "Select", Lookup: "resourceArn"},
+		{Name: "GetTable", Kind: Read, Resource: "table", Action: "Select", Parent: "keyspaceName", Lookup: "tableName", Handle: keyspacesGetTable},
+		{Name: "ListTables", Kind: List, Resource: "table", Action: "Select", Parent: "keyspaceName", AuthorizeResource: keyspacesSystemTable("tables")},
+		{Name: "UpdateTable", Kind: Update, Resource: "table", Action: "Alter", Parent: "keyspaceName", Lookup: "tableName", Check: keyspacesUpdateTable, Handle: keyspacesAlterTable},
+		{Name: "DeleteTable", Kind: Delete, Resource: "table", Action: "Drop", Parent: "keyspaceName", Lookup: "tableName", By: "name"},
+		{Name: "CreateType", Kind: Create, Resource: "type", Action: "Create", Parent: "keyspaceName", AuthorizeResource: keyspacesOwningKeyspace, Check: keyspacesCreateType},
+		{Name: "GetType", Kind: Read, Resource: "type", Action: "Select", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName, Handle: keyspacesGetType},
+		{Name: "ListTypes", Kind: List, Resource: "type", Action: "Select", Parent: "keyspaceName", ListValue: "typeName", AuthorizeResource: keyspacesSystemTable("types")},
+		{Name: "DeleteType", Kind: Delete, Resource: "type", Action: "Drop", Parent: "keyspaceName", Lookup: "typeName", By: "name", AuthorizeResource: keyspacesOwningKeyspace, Check: keyspacesTypeName, CheckInUse: keyspacesTypeInUse},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: keyspacesTagInput, Handle: keyspacesTag},
+		{Name: "UntagResource", Kind: Native, Check: keyspacesTagTarget, Handle: keyspacesUntag},
+		{Name: "ListTagsForResource", Kind: Native, Action: "Select", Check: keyspacesTagTarget, Handle: keyspacesListTags},
 	},
 	Bounds: []string{
-		"Keyspaces, tables and user-defined types are stored configuration records: no Cassandra data plane, CQL endpoint, row, partition or capacity exists, tables are ACTIVE at once, and RestoreTable, GetTableAutoScalingSettings, UpdateKeyspace and UntagResource return UnknownOperationException with HTTP 501. The AWS-owned system keyspaces are not listed, and creating a keyspace with one of their names (system, system_schema, system_schema_mcs, system_multiregion_info) fails with ConflictException.",
-		"Only single-Region keyspaces exist: replicationSpecification must be SINGLE_REGION (the default) without a regionList, so UpdateKeyspace, which can only add a Region, is not implemented, replicaSpecifications are refused and no replication status is reported. CreateTable and UpdateTable refuse cdcSpecification and replicaSpecifications; autoScalingSpecification and addColumns are refused because their effects cannot be stored, so a table schema cannot change after creation. UntagResource is not implemented because it takes key and value pairs and the catalog removes tags by key.",
-		"Table schemas must name at least one partition key, define every column once (names compare case-insensitively), list partition, clustering and static columns among the columns without reusing a column as both a key and a static column, and use CQL types: the scalar types of the Keyspaces data type list, or list, set, map, tuple and frozen collections of them with user-defined types only inside frozen; user-defined type names are not resolved. Capacity defaults to PAY_PER_REQUEST and PROVISIONED needs readCapacityUnits and writeCapacityUnits, a customer managed key needs kmsKeyIdentifier (stored without contacting KMS), and encryption defaults to AWS_OWNED_KMS_KEY and point-in-time recovery to DISABLED; no earliest restorable time, streams or table size are reported.",
-		"User-defined type names are 1 to 48 letters, digits and underscores starting with a letter and are stored in lowercase as documented (double-quoted names are refused); fields need distinct names and CQL types, references between types are not resolved, so directReferringTables and directParentTypes stay empty and maxNestingDepth is not reported. Keyspace and table names are stored as given, are unique per Region and keyspace, and a keyspace deletes its tables and types with it. Resource counts (50 keyspaces per Region, 50 tables and 50 types per keyspace) are local limits.",
-		"Operations are authorized as the Keyspaces IAM actions cassandra:Create, Select, Alter, Drop and TagResource on the keyspace, table or type ARN (arn:aws:cassandra:region:account:/keyspace/name/table/name), without the additional Select on the system keyspace that AWS requires for the read operations. ListTagsForResource refuses nextToken and maxResults and returns all tags.",
+		"Keyspaces, tables and user-defined types (UDTs) are stored configuration records served by the control-plane operations of the pinned model. No Cassandra data plane exists: the simulator has no CQL endpoint, no native-protocol listener on port 9142, and no row, partition, capacity or stream, so no CQL statement can be read or written and the bounded CQL read/write chain of the issue is not implemented. The pinned model has no operation that carries a CQL statement. The four AWS-owned system keyspaces are not listed or queryable, and creating a keyspace with one of their names (system, system_schema, system_schema_mcs, system_multiregion_info) fails with ConflictException. Creation, update and deletion complete at once: a table is ACTIVE when CreateTable returns and no CREATING, UPDATING or DELETING status is ever reported. RestoreTable (no backups exist), GetTableAutoScalingSettings and UpdateKeyspace return UnknownOperationException with HTTP 501.",
+		"Only single-Region keyspaces exist: replicationSpecification must be SINGLE_REGION (the default) without a regionList, so UpdateKeyspace, which only adds a Region, is not implemented and no replication status is reported. CreateTable and UpdateTable refuse replicaSpecifications, cdcSpecification and autoScalingSpecification with ValidationException. UpdateTable changes exactly one of capacitySpecification, encryptionSpecification, pointInTimeRecovery, ttl, defaultTimeToLive and clientSideTimestamps, or adds columns; a request with two of them fails with ValidationException, as the model documents one setting per operation, and a request with none is accepted and changes nothing. addColumns appends columns in request order; a name that the table already has (compared without case) fails with ValidationException. Columns cannot be removed, renamed or made static afterwards, as in the official API. Capacity defaults to PAY_PER_REQUEST and PROVISIONED needs readCapacityUnits and writeCapacityUnits; lastUpdateToPayPerRequestTimestamp is set when a PROVISIONED table changes to PAY_PER_REQUEST. A customer managed key needs kmsKeyIdentifier, stored without contacting KMS. The documented limits on how often capacity may decrease and encryption may change per day, the 40,000 unit throughput quotas, and the 350 KB table and 25 KB UDT schema size quotas are not enforced; no earliestRestorableTimestamp, stream ARN or table size is reported.",
+		"Table schemas must name at least one partition key, define every column once (names compare without case), list partition, clustering and static columns among the columns without reusing a column as both a key and a static column, and use the data types of the Keyspaces data type list: the scalar types, or list, set, map, tuple and frozen collections of them. A UDT is named by its unquoted name directly inside frozen<>, or as the whole type of a table column (the form of the developer guide's ALTER TABLE example); a UDT directly inside an unfrozen collection, and an unfrozen UDT in a UDT field, are refused with ValidationException although Cassandra's rules for them are not restated in the Keyspaces documentation. Every named UDT must already exist in the same keyspace (ValidationException otherwise; the exception AWS uses is not documented). Words are separated by <, >, commas and white space, tabs and line breaks included; a word is a collection keyword only where < follows it, after any white space, so a UDT called list, set, map, tuple or frozen is resolved like any other. Column names must be non-empty, and column and UDT field names may not contain control characters (ValidationException); field names keep the model's length of 1 to 128 characters, and no other identifier rule or length is applied to either. More than 8 nested frozen keywords in one type fail with ServiceQuotaExceededException (the documented quota of 8 nested frozen collections; how AWS counts levels is not documented). Whether a data type is allowed in a key is not checked.",
+		"UDT names are 1 to 48 letters, digits and underscores starting with a letter and are stored in lowercase as documented; double-quoted names are refused. Fields need distinct names. GetTable reports a member the table was created without as the get-table example of the developer guide does: comment with an empty message, defaultTimeToLive 0, no staticColumns and, for a table that was always PAY_PER_REQUEST, its creation time as lastUpdateToPayPerRequestTimestamp; these defaults are not stored. Earlier versions did not record a change from PROVISIONED to PAY_PER_REQUEST, so a table they changed that way also reports its creation time there. GetType computes directReferringTables and directParentTypes from the tables and UDTs of the keyspace on every read; maxNestingDepth is not reported because the documentation does not define how it is counted. DeleteType is refused with ConflictException while a table or another UDT uses the type (the API reference says only that such a type cannot be deleted; the exception is the simulator's choice). A UDT cannot be altered, as in the official API. Documented quotas are enforced with ServiceQuotaExceededException, counted in the write transaction: 256 keyspaces, 256 tables and 256 UDTs per Region across all keyspaces, 50 UDTs per table, 100 tables per UDT, 10 direct child and 10 direct parent UDTs per UDT, and 8 levels of nested UDTs (counted as the number of UDTs on the longest chain, the simulator's reading). Keyspace and table names are stored as given and are unique per Region and keyspace by exact spelling; a keyspace deletes its tables and UDTs with it. Rows stored by earlier versions stay readable: a table or UDT that names a UDT which was never created is served as stored, and the missing UDT is reported with ValidationException when columns are next added to that table. Earlier versions could store a UDT that names itself or UDTs that name each other: a UDT that names only itself can be deleted, UDTs that name each other refuse DeleteType with ConflictException until DeleteKeyspace removes them, and a new UDT that names one of them fails with ServiceQuotaExceededException because a cycle counts as deeper than 8 levels. A stored UDT may also name a UDT that did not exist yet: creating that UDT counts the stored one as a direct parent and fails with ServiceQuotaExceededException when it would close a cycle, make a chain deeper than 8 levels or give the new UDT more than 10 direct parents.",
+		"Authorization follows the service authorization reference and the API reference: Create on the keyspace ARN for CreateKeyspace and CreateType, Create on the table ARN for CreateTable, plus TagResource on the new resource when the request carries tags; Drop on the keyspace for DeleteKeyspace and DeleteType and on the table for DeleteTable; Alter on the table for UpdateTable; Alter and TagResource for TagResource, and Alter and UntagResource for UntagResource, on the tagged resource. A UDT has no ARN and is authorized on its keyspace. Reads need Select on the system keyspace, which AWS documents as the policy resource /keyspace/system*: the simulator evaluates Select on arn:aws:cassandra:region:account:/keyspace/system_schema_mcs/table/keyspaces for GetKeyspace and ListKeyspaces, .../table/tables for GetTable and ListTables, .../table/types for GetType and ListTypes and .../table/tags for ListTagsForResource (the exact resource AWS evaluates is not documented); GetTable and ListTagsForResource also need Select on the table or keyspace they name. The multi-Region actions are never evaluated. AccessDeniedException and every other modeled client error is HTTP 400, as the API reference documents. Only keyspace and table ARNs can be tagged; any other ARN fails with ValidationException. Tag keys and values take letters, white space, numbers and + - = . _ : /, a key cannot start with aws:, and a resource holds at most 50 tags (ValidationException beyond that; AWS does not document the exception). UntagResource removes the given key and value pairs and fails with ValidationException, removing nothing, when a pair is not a tag of the resource (AWS does not document this case). ListTagsForResource returns tags in key order, all of them without maxResults, with a nextToken bound to the resource and Region.",
 	},
 }
 
@@ -332,8 +362,40 @@ var (
 	keyspacesCollections = []string{"list", "set", "map", "tuple", "frozen"}
 )
 
+// keyspacesFrozenDepth is the deepest nesting of frozen keywords in a CQL type.
+func keyspacesFrozenDepth(text string) int {
+	text = strings.ToLower(text)
+	deepest, depth := 0, 0
+	var open []bool
+	word := 0
+	for i, c := range text {
+		switch c {
+		case '<':
+			frozen := strings.TrimSpace(text[word:i]) == "frozen"
+			open = append(open, frozen)
+			if frozen {
+				depth++
+				deepest = max(deepest, depth)
+			}
+			word = i + 1
+		case '>':
+			if len(open) > 0 {
+				if open[len(open)-1] {
+					depth--
+				}
+				open = open[:len(open)-1]
+			}
+			word = i + 1
+		case ',':
+			word = i + 1
+		}
+	}
+	return deepest
+}
+
 // keyspacesCQLType checks a CQL type: a scalar type, or a collection of
-// them where user-defined types are allowed only inside frozen.
+// them. A user-defined type name is accepted where frozen is set: directly
+// inside frozen, and as the whole type of a table column.
 func keyspacesCQLType(text string, frozen bool) bool {
 	text = strings.ToLower(strings.TrimSpace(text))
 	head, rest, generic := strings.Cut(text, "<")
@@ -381,6 +443,20 @@ func keyspacesCreateKeyspace(input map[string]any) error {
 			return Failure("ValidationException", "Only single-Region keyspaces are supported: use SINGLE_REGION without regionList.")
 		}
 	}
+	return keyspacesTags(input["tags"])
+}
+
+// keyspacesColumnType checks the name and the CQL type of a table column.
+func keyspacesColumnType(name, text string) error {
+	if name == "" || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return Failure("ValidationException", "A column name must be non-empty and free of control characters.")
+	}
+	if !keyspacesCQLType(text, true) {
+		return Failure("ValidationException", "The type of column "+name+" is not a supported CQL data type.")
+	}
+	if keyspacesFrozenDepth(text) > keyspacesFrozenNesting {
+		return Failure("ServiceQuotaExceededException", "The type of column "+name+" nests more than 8 frozen collections.")
+	}
 	return nil
 }
 
@@ -395,8 +471,8 @@ func keyspacesSchema(schema map[string]any) error {
 			return Failure("ValidationException", "The column "+name+" is defined twice.")
 		}
 		columns[name] = true
-		if !keyspacesCQLType(column["type"].(string), false) {
-			return Failure("ValidationException", "The type of column "+name+" is not a supported CQL data type.")
+		if err := keyspacesColumnType(name, column["type"].(string)); err != nil {
+			return err
 		}
 	}
 	keys := map[string]bool{}
@@ -428,9 +504,9 @@ func keyspacesSchema(schema map[string]any) error {
 // table operations accept, and refuses the settings that need a second Region
 // or a change stream.
 func keyspacesTableOptions(input map[string]any) error {
-	for _, member := range []string{"replicaSpecifications", "cdcSpecification"} {
+	for _, member := range []string{"replicaSpecifications", "cdcSpecification", "autoScalingSpecification"} {
 		if _, ok := input[member]; ok {
-			return Failure("ValidationException", member+" is not supported: the simulator has one Region and no change streams.")
+			return Failure("ValidationException", member+" is not supported: the simulator has one Region, no change streams and no auto scaling.")
 		}
 	}
 	if spec, ok := input["capacitySpecification"].(map[string]any); ok {
@@ -459,15 +535,40 @@ func keyspacesCreateTable(input map[string]any) error {
 	if err := keyspacesTableOptions(input); err != nil {
 		return err
 	}
+	if err := keyspacesTags(input["tags"]); err != nil {
+		return err
+	}
 	schema, _ := input["schemaDefinition"].(map[string]any)
 	return keyspacesSchema(schema)
 }
 
 func keyspacesUpdateTable(input map[string]any) error {
-	if _, ok := input["addColumns"]; ok {
-		return Failure("ValidationException", "addColumns is not supported: a table schema cannot change after creation.")
+	if err := keyspacesTableOptions(input); err != nil {
+		return err
 	}
-	return keyspacesTableOptions(input)
+	settings := 0
+	for _, member := range []string{"addColumns", "capacitySpecification", "encryptionSpecification", "pointInTimeRecovery", "ttl", "defaultTimeToLive", "clientSideTimestamps"} {
+		if _, ok := input[member]; ok {
+			settings++
+		}
+	}
+	if settings > 1 {
+		return Failure("ValidationException", "Only one table setting can be updated per UpdateTable operation.")
+	}
+	seen := map[string]bool{}
+	added, _ := input["addColumns"].([]any)
+	for _, item := range added {
+		column := item.(map[string]any)
+		name := strings.ToLower(column["name"].(string))
+		if seen[name] {
+			return Failure("ValidationException", "The column "+name+" is added twice.")
+		}
+		seen[name] = true
+		if err := keyspacesColumnType(name, column["type"].(string)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // keyspacesTypeName lowercases a type name, as Keyspaces does for unquoted names.
@@ -493,8 +594,14 @@ func keyspacesCreateType(input map[string]any) error {
 			return Failure("ValidationException", "The field "+name+" is defined twice.")
 		}
 		seen[name] = true
+		if strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			return Failure("ValidationException", "A field name must be free of control characters.")
+		}
 		if !keyspacesCQLType(field["type"].(string), false) {
-			return Failure("ValidationException", "The type of field "+name+" is not a supported CQL data type.")
+			return Failure("ValidationException", "The type of field "+name+" is not a supported CQL data type; a nested user-defined type must be frozen.")
+		}
+		if keyspacesFrozenDepth(field["type"].(string)) > keyspacesFrozenNesting {
+			return Failure("ServiceQuotaExceededException", "The type of field "+name+" nests more than 8 frozen collections.")
 		}
 	}
 	return nil
