@@ -39282,12 +39282,12 @@
       "format": "esm"
     },
     "src/managedblockchain-fabric.mjs": {
-      "bytes": 3001,
+      "bytes": 4618,
       "imports": [],
       "format": "esm"
     },
     "src/managedblockchain-fabric.jsx": {
-      "bytes": 11296,
+      "bytes": 18495,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39333,6 +39333,72 @@
           "path": "node_modules/@cloudscape-design/components/select/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/managedblockchain-fabric.mjs",
+          "kind": "import-statement",
+          "original": "./managedblockchain-fabric.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/managedblockchain-invitations.jsx": {
+      "bytes": 6613,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
         },
         {
           "path": "node_modules/@cloudscape-design/components/space-between/index.js",
@@ -45855,7 +45921,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 105980,
+      "bytes": 106324,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -45991,6 +46057,11 @@
           "path": "src/managedblockchain-fabric.jsx",
           "kind": "import-statement",
           "original": "./managedblockchain-fabric.jsx"
+        },
+        {
+          "path": "src/managedblockchain-invitations.jsx",
+          "kind": "import-statement",
+          "original": "./managedblockchain-invitations.jsx"
         },
         {
           "path": "src/managedblockchain-fabric.mjs",
@@ -50173,7 +50244,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62795
+          "bytesInOutput": 62796
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -51703,7 +51774,7 @@
           "bytesInOutput": 15588
         },
         "src/sakura-servers.jsx": {
-          "bytesInOutput": 5423
+          "bytesInOutput": 5424
         },
         "src/sakura-server-read.mjs": {
           "bytesInOutput": 1780
@@ -51715,10 +51786,10 @@
           "bytesInOutput": 212
         },
         "node_modules/@cloudscape-design/components/top-navigation/internal.js": {
-          "bytesInOutput": 4490
+          "bytesInOutput": 4491
         },
         "node_modules/@cloudscape-design/components/internal/components/menu-dropdown/index.js": {
-          "bytesInOutput": 1223
+          "bytesInOutput": 1225
         },
         "node_modules/@cloudscape-design/components/internal/components/menu-dropdown/styles.scoped.css": {
           "bytesInOutput": 0
@@ -51727,10 +51798,10 @@
           "bytesInOutput": 329
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/index.js": {
-          "bytesInOutput": 892
+          "bytesInOutput": 894
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/router.js": {
-          "bytesInOutput": 513
+          "bytesInOutput": 518
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/views/submenu.js": {
           "bytesInOutput": 781
@@ -51745,7 +51816,7 @@
           "bytesInOutput": 3042
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/menu-item.js": {
-          "bytesInOutput": 4503
+          "bytesInOutput": 4507
         },
         "node_modules/@cloudscape-design/components/top-navigation/parts/overflow-menu/views/utilities.js": {
           "bytesInOutput": 602
@@ -51802,7 +51873,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 69775
+          "bytesInOutput": 69936
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -51943,10 +52014,13 @@
           "bytesInOutput": 1285
         },
         "src/managedblockchain-fabric.jsx": {
-          "bytesInOutput": 8184
+          "bytesInOutput": 13855
         },
         "src/managedblockchain-fabric.mjs": {
-          "bytesInOutput": 1666
+          "bytesInOutput": 2525
+        },
+        "src/managedblockchain-invitations.jsx": {
+          "bytesInOutput": 4494
         },
         "src/swf-workflows.jsx": {
           "bytesInOutput": 7036
@@ -52591,7 +52665,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4322189
+      "bytes": 4333390
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
