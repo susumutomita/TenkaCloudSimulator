@@ -318,3 +318,46 @@ test('the outcome of a write that completes after another group was selected is 
   assert.equal(await kept, false);
   assert.equal(c.state().writeError, 'ScalingActivityInProgress: still cooling');
 });
+
+test('the outcome of a write for a group is shown when that group is selected again before the write completes', async () => {
+  const answers = [];
+  const later = () => { const answer = deferred(); answers.push(answer); return answer.promise; };
+  const {request} = server({DescribeAutoScalingGroups: () => reply(groupsPage(['a', 'b'])), DescribePolicies: () => reply(policiesPage([])),
+    SetDesiredCapacity: later, CreateAutoScalingGroup: later});
+  const c = createController(request, 'us-east-1');
+  await c.loadGroups();
+  await c.select('a');
+  // A failure for a that arrives after a -> b -> a belongs to the group on screen.
+  const failed = c.setDesired('9', true);
+  await c.select('b');
+  await c.select('a');
+  assert.equal(c.state().writeError, '');
+  answers.shift().resolve(failure('ScalingActivityInProgress', 'cooling'));
+  assert.equal(await failed, false);
+  assert.equal(c.state().selected, 'a');
+  assert.equal(c.state().writeError, 'ScalingActivityInProgress: cooling');
+  assert.equal(c.state().notice, '');
+  assert.equal(c.state().writing, false);
+  // So does a success.
+  const done = c.setDesired('3', false);
+  await c.select('b');
+  await c.select('a');
+  answers.shift().resolve(reply(empty('SetDesiredCapacity')));
+  assert.equal(await done, true);
+  assert.equal(c.state().notice, 'SetDesiredCapacity a');
+  assert.equal(c.state().writeError, '');
+  // A new group is created under the selection of the moment: its outcome
+  // is kept when that selection is back, and dropped when it is not.
+  const created = c.create({name: 'c', launch: 'web', min: '1', max: '2'});
+  await c.select('b');
+  await c.select('a');
+  answers.shift().resolve(failure('AlreadyExists', 'c exists'));
+  assert.equal(await created, false);
+  assert.equal(c.state().writeError, 'AlreadyExists: c exists');
+  const lost = c.create({name: 'd', launch: 'web', min: '1', max: '2'});
+  await c.select('b');
+  answers.shift().resolve(failure('AlreadyExists', 'd exists'));
+  assert.equal(await lost, false);
+  assert.equal(c.state().selected, 'b');
+  assert.equal(c.state().writeError, '');
+});

@@ -49,6 +49,8 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
+	cacheErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -97,6 +99,11 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.op.Check != nil {
 		if err := q.op.Check(q.input); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "appsync" {
+		if err := q.appSyncPreflight(); err != nil {
 			return nil, err
 		}
 	}
@@ -1181,6 +1188,16 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
+	var macieJobPlan *maciePlan
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		// The analysis runs before, and outside, the write transaction.
+		if macieJobPlan, err = q.macieAnalyze(&r, token); err != nil {
+			return nil, err
+		}
+		if q.e.macieAnalyzed != nil {
+			q.e.macieAnalyzed()
+		}
+	}
 	tx, err := q.beginMutation()
 	if err != nil {
 		return nil, err
@@ -1245,6 +1262,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	q.curDocument(r)
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		if err := q.macieCommitJob(tx, &r, macieJobPlan); err != nil {
+			return nil, err
+		}
+	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
@@ -1626,7 +1648,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "servicecatalog" || q.b.spec.Model == "macie2" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1647,7 +1669,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", mpcModel, "datapipeline", flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
+	case "kafka", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", "servicecatalog", "macie2", mpcModel, "datapipeline", flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1667,7 +1689,12 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 			return err
 		}
 		if strings.Contains(err.Error(), "exactly one") {
-			return &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			lost := &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			// AppSync models ConcurrentModificationException (HTTP 409) on its writes.
+			if q.b.spec.Model == "appsync" {
+				lost.code = "ConcurrentModificationException"
+			}
+			return lost
 		}
 		return err
 	}
@@ -2070,6 +2097,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "elasticache" {
+		q.elastiCacheView(res.Kind, doc)
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {

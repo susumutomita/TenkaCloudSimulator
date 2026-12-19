@@ -175,6 +175,28 @@ func TestAthenaEngineReadsOnlyItsOwnRows(t *testing.T) {
 	}
 }
 
+// The element limits stated in docs/aws-athena.md, written as numbers rather
+// than through the constants: 100 comparisons in WHERE, 100 entries in the
+// select list and 100 in ORDER BY are accepted, and one more of each is not.
+func TestAthenaElementLimitsAreOneHundredEach(t *testing.T) {
+	list := func(n int) string { return strings.TrimSuffix(strings.Repeat("region,", n), ",") }
+	where := func(n int) string {
+		return "SELECT order_id FROM " + athenaSales + " WHERE " + strings.TrimSuffix(strings.Repeat("quantity = 1 OR ", n), " OR ")
+	}
+	for _, c := range []struct{ name, within, over, refusal string }{
+		{"WHERE", where(100), where(101), "has more than 100 conditions"},
+		{"select list", "SELECT " + list(100) + " FROM " + athenaSales, "SELECT " + list(101) + " FROM " + athenaSales, "has more than 100 columns"},
+		{"ORDER BY", "SELECT order_id FROM " + athenaSales + " ORDER BY " + list(100), "SELECT order_id FROM " + athenaSales + " ORDER BY " + list(101), "has more than 100 columns"},
+	} {
+		if _, err := athenaParse(c.within, athenaDefaultCatalog, athenaDefaultDatabase); err != nil {
+			t.Fatalf("%s with 100 entries: %v", c.name, err)
+		}
+		if _, err := athenaParse(c.over, athenaDefaultCatalog, athenaDefaultDatabase); err == nil || !strings.Contains(err.Error(), c.refusal) {
+			t.Fatalf("%s with 101 entries: %v", c.name, err)
+		}
+	}
+}
+
 // A statement inside the length limit must never reach a depth or size the
 // embedded SQLite cannot evaluate: beyond the parser's element limits it is
 // refused with InvalidRequestException, and the store keeps answering.
