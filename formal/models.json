@@ -68198,6 +68198,145 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "TwinMakerEntityGraph",
+      "model": "formal/TwinMakerEntityGraph.tla",
+      "config": "formal/TwinMakerEntityGraph.cfg",
+      "bounds": "One workspace with two component types (abstract and required flags) and two entities (parent, one component, a value flag), a peer Region workspace, allow and deny decisions, create, update and delete of types, create, reparent and recursive or plain delete of entities, and reads.",
+      "properties": [
+        "TypeOK",
+        "RefusedWriteFrame",
+        "ComponentsValid",
+        "ParentsValid",
+        "PeerFrame",
+        "DeniedRead"
+      ],
+      "limits": "The finite model checks that a refused write changes nothing, that every stored entity component names an existing concrete component type whose required property is set (also after a component type update or delete), that every entity's parent exists and closes no cycle (also after a reparent or delete), that a write in one Region leaves the peer Region unchanged, and that a denied read discloses nothing. It abstracts data types and values, inheritance, paging, tags, quotas, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/iottwinmaker_test.go and the boto3 script test/e2e/iottwinmaker_entities.py.",
+      "source_scope": [
+        "internal/aws/catalog/iottwinmaker_model.go",
+        "internal/aws/catalog/iottwinmaker_entity.go",
+        "internal/aws/catalog/iottwinmaker_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/iottwinmaker.json",
+        "test/e2e/catalog_fixtures/iottwinmaker.json",
+        "test/e2e/iottwinmaker_entities.py",
+        "formal/TwinMakerEntityGraph.tla",
+        "formal/TwinMakerEntityGraph.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ParentOutsideDomain",
+          "edits": [
+            {
+              "old": "IN /\\ parent' = IF ok THEN [parent EXCEPT ![e] = p] ELSE parent\n     /\\ UNCHANGED <<typeOn, abstract, required, entOn, comp, valueSet, peerType, peerEnt>>",
+              "new": "IN /\\ parent' = IF ok THEN [parent EXCEPT ![e] = \"nowhere\"] ELSE parent\n     /\\ UNCHANGED <<typeOn, abstract, required, entOn, comp, valueSet, peerType, peerEnt>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "LET ok == d = \"allow\" /\\ ~typeOn[t]",
+              "new": "LET ok == ~typeOn[t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "SkipRevalidation",
+          "edits": [
+            {
+              "old": "ok == d = \"allow\" /\\ typeOn[t] /\\ Valid(typeOn, na, nr)",
+              "new": "ok == d = \"allow\" /\\ typeOn[t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComponentsValid"
+        },
+        {
+          "id": "DeleteUsedType",
+          "edits": [
+            {
+              "old": "/\\ \\A e \\in Entities : ~(entOn[e] /\\ comp[e] = t)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComponentsValid"
+        },
+        {
+          "id": "AcceptAbstractComponent",
+          "edits": [
+            {
+              "old": "t = None \\/ (ty[t] /\\ ~ab[t] /\\ (rq[t] => v))",
+              "new": "t = None \\/ (ty[t] /\\ (rq[t] => v))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComponentsValid"
+        },
+        {
+          "id": "AcceptMissingParent",
+          "edits": [
+            {
+              "old": "/\\ ~entOn[e] /\\ p # e /\\ (p = Root \\/ entOn[p])",
+              "new": "/\\ ~entOn[e] /\\ p # e",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ParentsValid"
+        },
+        {
+          "id": "AllowParentCycle",
+          "edits": [
+            {
+              "old": "(p = Root \\/ (entOn[p] /\\ parent[p] # e))",
+              "new": "(p = Root \\/ entOn[p])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ParentsValid"
+        },
+        {
+          "id": "OrphanOnPlainDelete",
+          "edits": [
+            {
+              "old": "ok == d = \"allow\" /\\ entOn[e] /\\ (recursive \\/ kids = {})\n      gone == {e} \\cup kids",
+              "new": "ok == d = \"allow\" /\\ entOn[e]\n      gone == IF recursive THEN {e} \\cup kids ELSE {e}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ParentsValid"
+        },
+        {
+          "id": "WriteToPeerRegion",
+          "edits": [
+            {
+              "old": "     /\\ UNCHANGED <<typeOn, abstract, required, peerType, peerEnt>>\n     /\\ Done(\"write\", ok)\n\n\\* With two",
+              "new": "     /\\ peerEnt' = (peerEnt \\/ ok) /\\ UNCHANGED <<typeOn, abstract, required, peerType>>\n     /\\ Done(\"write\", ok)\n\n\\* With two",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "LeakDeniedRead",
+          "edits": [
+            {
+              "old": "shown' = IF d = \"allow\" /\\ entOn[e] THEN comp[e] ELSE \"denied\"",
+              "new": "shown' = comp[e]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedRead"
+        }
+      ]
     }
   ]
 }

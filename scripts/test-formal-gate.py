@@ -3046,6 +3046,7 @@ class FormalGateTests(unittest.TestCase):
             'IoTJobExecutions',
             'AppConfigDeployments',
             'ForecastDatasetImports',
+            'TwinMakerEntityGraph',
         })
 
         for model in registry['models']:
