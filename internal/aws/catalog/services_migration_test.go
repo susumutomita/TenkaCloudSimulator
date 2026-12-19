@@ -395,7 +395,7 @@ func TestApplicationMigrationConnectorsAndTemplates(t *testing.T) {
 
 func TestApplicationMigrationUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, applicationMigration)
-	for _, path := range []string{"/StartReplication", "/StartCutover", "/DescribeSourceServers", "/InitializeService", "/AssociateApplications"} {
+	for _, path := range []string{"/StartReplication", "/StartCutover", "/StartTest", "/DescribeJobs", "/InitializeService", "/StartExport"} {
 		expect(t, h.rest("mgn", "POST", path, map[string]any{}), 501, "UnknownOperationException")
 	}
 }
