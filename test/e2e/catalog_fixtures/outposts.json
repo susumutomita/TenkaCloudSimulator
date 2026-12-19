@@ -214,6 +214,32 @@
    }
   },
   {
+   "op": "list_assets",
+   "args": {
+    "OutpostIdentifier": "${outpost}"
+   },
+   "expect": {
+    "Assets": []
+   }
+  },
+  {
+   "op": "list_asset_instances",
+   "args": {
+    "OutpostIdentifier": "${outpostArn}"
+   },
+   "expect": {
+    "AssetInstances": []
+   }
+  },
+  {
+   "op": "list_assets",
+   "args": {
+    "OutpostIdentifier": "op-00000000000000000"
+   },
+   "error": "NotFoundException",
+   "status": 404
+  },
+  {
    "op": "create_outpost",
    "args": {
     "Name": "orphan",
@@ -269,6 +295,15 @@
    },
    "expect": {
     "Address.City": "Nagoya"
+   }
+  },
+  {
+   "op": "list_assets",
+   "args": {
+    "OutpostIdentifier": "${outpostArn}"
+   },
+   "expect": {
+    "Assets": []
    }
   }
  ],

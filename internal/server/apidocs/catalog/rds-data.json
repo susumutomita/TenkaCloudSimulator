@@ -1,0 +1,333 @@
+{
+ "components": {
+  "schemas": {
+   "ArrayValue": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "arrayValues": {
+      "items": {
+       "$ref": "#/components/schemas/ArrayValue"
+      },
+      "type": "array"
+     },
+     "booleanValues": {
+      "items": {
+       "type": "boolean"
+      },
+      "type": "array"
+     },
+     "doubleValues": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "longValues": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "stringValues": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ColumnMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "arrayBaseColumnType": {
+      "type": "integer"
+     },
+     "isAutoIncrement": {
+      "type": "boolean"
+     },
+     "isCaseSensitive": {
+      "type": "boolean"
+     },
+     "isCurrency": {
+      "type": "boolean"
+     },
+     "isSigned": {
+      "type": "boolean"
+     },
+     "label": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "nullable": {
+      "type": "integer"
+     },
+     "precision": {
+      "type": "integer"
+     },
+     "scale": {
+      "type": "integer"
+     },
+     "schemaName": {
+      "type": "string"
+     },
+     "tableName": {
+      "type": "string"
+     },
+     "type": {
+      "type": "integer"
+     },
+     "typeName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Field": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "arrayValue": {
+      "$ref": "#/components/schemas/ArrayValue"
+     },
+     "blobValue": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "booleanValue": {
+      "type": "boolean"
+     },
+     "doubleValue": {
+      "type": "number"
+     },
+     "isNull": {
+      "type": "boolean"
+     },
+     "longValue": {
+      "type": "integer"
+     },
+     "stringValue": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResultSetOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "decimalReturnType": {
+      "enum": [
+       "STRING",
+       "DOUBLE_OR_LONG"
+      ],
+      "type": "string"
+     },
+     "longReturnType": {
+      "enum": [
+       "STRING",
+       "LONG"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SqlParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "typeHint": {
+      "enum": [
+       "JSON",
+       "UUID",
+       "TIMESTAMP",
+       "DATE",
+       "TIME",
+       "DECIMAL"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/Field"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS RDS DataService API (2018-08-01). Every other official operation returns HTTP 501 UnknownOperationException. ExecuteStatement runs one statement of the simulator's local SQL subset against an Amazon Aurora DB cluster of the rds model that this release created (Engine aurora-mysql or aurora-postgresql), is available, has HttpEndpointEnabled true (EnableHttpEndpoint at CreateDBCluster or ModifyDBCluster) and has an available writer instance. The subset is not MySQL or PostgreSQL: CREATE TABLE with BIGINT (INT, INTEGER), TEXT, VARCHAR(n) and BOOLEAN (BOOL) columns, NOT NULL and one PRIMARY KEY column; DROP TABLE [IF EXISTS]; INSERT INTO t [(columns)] VALUES (...)[, (...)]; SELECT * or columns FROM t [WHERE] [ORDER BY column [ASC|DESC], ...] [LIMIT n]; UPDATE t SET column = value, ... [WHERE]; DELETE FROM t [WHERE]. WHERE is comparisons (=, \u003c\u003e, !=, \u003c, \u003c=, \u003e, \u003e=) of a column with an integer, 'string', TRUE, FALSE or NULL literal or a :parameter, and IS [NOT] NULL, joined by AND. Unquoted identifiers of at most 63 characters, folded to lowercase; no joins, functions, expressions, OR, quoted identifiers, comments or other SQL. Any other text answers DatabaseErrorException. Text compares byte by byte for both engines; NULL sorts last ascending for aurora-postgresql and first for aurora-mysql. Values are typed strictly: a string is never converted to a number. Every statement runs alone in one transaction and is committed when it succeeds; a failed statement changes nothing. transactionId answers TransactionNotFoundException because BeginTransaction, CommitTransaction, RollbackTransaction, BatchExecuteStatement and ExecuteSql are not implemented (HTTP 501 UnknownOperationException). schema answers BadRequestException (\"Schema parameter isn't supported\"). parameters take name and a value of isNull, booleanValue, longValue or stringValue; doubleValue, blobValue, arrayValue and typeHint answer BadRequestException. includeResultMetadata adds columnMetadata with name, label, typeName (BIGINT, TEXT, VARCHAR or BOOLEAN), type (java.sql.Types -5, 12 or 16), nullable, isSigned and tableName; these are the simulator's values, not an engine's. resultSetOptions longReturnType STRING returns BIGINT values as stringValue; decimalReturnType is accepted and has no effect because no decimal type exists. formatRecordsAs JSON returns formattedRecords, an array of objects keyed by column name. continueAfterTimeout is accepted; no statement runs long enough to time out. numberOfRecordsUpdated counts inserted, updated or deleted rows; generatedFields is never returned. Authentication: secretArn must be the full ARN of a secret in this Region of the simulator's Secrets Manager whose current SecretString is a JSON object with string members username and password, and username must equal the cluster's MasterUsername. The password is not checked, because the simulator stores no database password. A missing secret answers SecretsErrorException, another value InvalidSecretException, another user DatabaseErrorException. database must be omitted or equal the cluster's DatabaseName. The tables belong to the DB cluster and are deleted with it; DB cluster snapshots do not hold them. Errors: a resourceArn that is not a tracked Aurora DB cluster of this account and Region, or a cluster without HttpEndpointEnabled, answers HttpEndpointNotEnabledException (the Data API troubleshooting page names this message for an ARN that does not match a cluster); a cluster that is not available answers InvalidResourceStateException; a cluster without DB instances DatabaseNotFoundException; a writer that is still creating DatabaseUnavailableException (HTTP 504); a writer of a db.t instance class InvalidResourceStateException (the Data API is not supported on T classes). IAM: rds-data:ExecuteStatement on the resourceArn and secretsmanager:GetSecretValue on the secretArn (the Data API access page: both Data API and Secrets Manager authorize the caller) are checked before anything is read; AccessDeniedException is HTTP 403. Limits: the documented 1 MiB result size (UnsupportedResultException beyond it). Simulator limits, not AWS quotas: 32 tables per DB cluster, 32 columns per table, 1000 rows per table, 16384 bytes per text value and VARCHAR length, 8 MiB of row data per DB cluster (DatabaseErrorException).",
+  "title": "Amazon RDS Data API (simulator catalog)",
+  "version": "2018-08-01"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/Execute": {
+   "post": {
+    "operationId": "rds-dataExecuteStatement",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "rds-data"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "continueAfterTimeout": {
+          "type": "boolean"
+         },
+         "database": {
+          "maxLength": 64,
+          "minLength": 0,
+          "type": "string"
+         },
+         "formatRecordsAs": {
+          "enum": [
+           "NONE",
+           "JSON"
+          ],
+          "type": "string"
+         },
+         "includeResultMetadata": {
+          "type": "boolean"
+         },
+         "parameters": {
+          "items": {
+           "$ref": "#/components/schemas/SqlParameter"
+          },
+          "type": "array"
+         },
+         "resourceArn": {
+          "maxLength": 100,
+          "minLength": 11,
+          "type": "string"
+         },
+         "resultSetOptions": {
+          "$ref": "#/components/schemas/ResultSetOptions"
+         },
+         "schema": {
+          "maxLength": 64,
+          "minLength": 0,
+          "type": "string"
+         },
+         "secretArn": {
+          "maxLength": 100,
+          "minLength": 11,
+          "type": "string"
+         },
+         "sql": {
+          "maxLength": 65536,
+          "minLength": 0,
+          "type": "string"
+         },
+         "transactionId": {
+          "maxLength": 192,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "resourceArn",
+         "secretArn",
+         "sql"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "columnMetadata": {
+           "items": {
+            "$ref": "#/components/schemas/ColumnMetadata"
+           },
+           "type": "array"
+          },
+          "formattedRecords": {
+           "type": "string"
+          },
+          "generatedFields": {
+           "items": {
+            "$ref": "#/components/schemas/Field"
+           },
+           "type": "array"
+          },
+          "numberOfRecordsUpdated": {
+           "type": "integer"
+          },
+          "records": {
+           "items": {
+            "items": {
+             "$ref": "#/components/schemas/Field"
+            },
+            "type": "array"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ExecuteStatement",
+    "tags": [
+     "Amazon RDS Data API"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS RDS DataService API (2018-08-01). Every other official operation returns HTTP 501 UnknownOperationException. ExecuteStatement runs one statement of the simulator's local SQL subset against an Amazon Aurora DB cluster of the rds model that this release created (Engine aurora-mysql or aurora-postgresql), is available, has HttpEndpointEnabled true (EnableHttpEndpoint at CreateDBCluster or ModifyDBCluster) and has an available writer instance. The subset is not MySQL or PostgreSQL: CREATE TABLE with BIGINT (INT, INTEGER), TEXT, VARCHAR(n) and BOOLEAN (BOOL) columns, NOT NULL and one PRIMARY KEY column; DROP TABLE [IF EXISTS]; INSERT INTO t [(columns)] VALUES (...)[, (...)]; SELECT * or columns FROM t [WHERE] [ORDER BY column [ASC|DESC], ...] [LIMIT n]; UPDATE t SET column = value, ... [WHERE]; DELETE FROM t [WHERE]. WHERE is comparisons (=, \u003c\u003e, !=, \u003c, \u003c=, \u003e, \u003e=) of a column with an integer, 'string', TRUE, FALSE or NULL literal or a :parameter, and IS [NOT] NULL, joined by AND. Unquoted identifiers of at most 63 characters, folded to lowercase; no joins, functions, expressions, OR, quoted identifiers, comments or other SQL. Any other text answers DatabaseErrorException. Text compares byte by byte for both engines; NULL sorts last ascending for aurora-postgresql and first for aurora-mysql. Values are typed strictly: a string is never converted to a number. Every statement runs alone in one transaction and is committed when it succeeds; a failed statement changes nothing. transactionId answers TransactionNotFoundException because BeginTransaction, CommitTransaction, RollbackTransaction, BatchExecuteStatement and ExecuteSql are not implemented (HTTP 501 UnknownOperationException). schema answers BadRequestException (\"Schema parameter isn't supported\"). parameters take name and a value of isNull, booleanValue, longValue or stringValue; doubleValue, blobValue, arrayValue and typeHint answer BadRequestException. includeResultMetadata adds columnMetadata with name, label, typeName (BIGINT, TEXT, VARCHAR or BOOLEAN), type (java.sql.Types -5, 12 or 16), nullable, isSigned and tableName; these are the simulator's values, not an engine's. resultSetOptions longReturnType STRING returns BIGINT values as stringValue; decimalReturnType is accepted and has no effect because no decimal type exists. formatRecordsAs JSON returns formattedRecords, an array of objects keyed by column name. continueAfterTimeout is accepted; no statement runs long enough to time out. numberOfRecordsUpdated counts inserted, updated or deleted rows; generatedFields is never returned. Authentication: secretArn must be the full ARN of a secret in this Region of the simulator's Secrets Manager whose current SecretString is a JSON object with string members username and password, and username must equal the cluster's MasterUsername. The password is not checked, because the simulator stores no database password. A missing secret answers SecretsErrorException, another value InvalidSecretException, another user DatabaseErrorException. database must be omitted or equal the cluster's DatabaseName. The tables belong to the DB cluster and are deleted with it; DB cluster snapshots do not hold them. Errors: a resourceArn that is not a tracked Aurora DB cluster of this account and Region, or a cluster without HttpEndpointEnabled, answers HttpEndpointNotEnabledException (the Data API troubleshooting page names this message for an ARN that does not match a cluster); a cluster that is not available answers InvalidResourceStateException; a cluster without DB instances DatabaseNotFoundException; a writer that is still creating DatabaseUnavailableException (HTTP 504); a writer of a db.t instance class InvalidResourceStateException (the Data API is not supported on T classes). IAM: rds-data:ExecuteStatement on the resourceArn and secretsmanager:GetSecretValue on the secretArn (the Data API access page: both Data API and Secrets Manager authorize the caller) are checked before anything is read; AccessDeniedException is HTTP 403. Limits: the documented 1 MiB result size (UnsupportedResultException beyond it). Simulator limits, not AWS quotas: 32 tables per DB cluster, 32 columns per table, 1000 rows per table, 16384 bytes per text value and VARCHAR length, 8 MiB of row data per DB cluster (DatabaseErrorException).",
+   "name": "Amazon RDS Data API"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/rds-data/2018-08-01/service-2.json",
+  "sha256": "da333f29462358197ba5ce165147bcbc236dd5b81f556f400814cb6430cbe09e",
+  "license": "Apache-2.0"
+ }
+}

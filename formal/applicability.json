@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "d222824163b34464371e75f476a3bdb8d822099c",
+  "base_sha": "87810caf34be08eff29d4f92f406e04931c30cc2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "59d5974d35e92f69fa119dd8b1aa0267bb158bd77199ddbc3811baded532cefd",
+      "sha256": "a2e4cd809640f731b9d6687d6b32e9281d711d9da6154bccad460b30deaccdb3",
       "disposition": "formal-infrastructure",
       "reason": "Appends the WorkMail users panel unit test to the existing native catalog service panels step; no step is added and nothing else changes (#100).",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "70c4129625ee7ddb06d1d3dd1cdfd7dff82b8147bfdef9746efd70beef50d641",
+      "sha256": "fa29ca3afbd0fb52aaaaaf52d9f15683b8f5ab4097cb0a598663a191630a6a57",
       "disposition": "documentation",
       "reason": "One line for Amazon WorkMail users and mailbox metadata (#100).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b3f65358367df4c3134989395acd29b20d3aaef7a10b4156c07ca753eb0579be",
+      "sha256": "c79e1aaa44bbf82de439b9fdf9f6f06d23b301334d4a278df9e202c56f27c477",
       "disposition": "documentation",
       "reason": "Regenerated service table: the nine user and mailbox operations are bound and the WorkMail Bounds changed (#100).",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "91c588c8e0ea699ed0525a00b6511c53a518ef2d7000cad90862cd0bdd5b3923",
+      "sha256": "a211089a84632b3f8eca84c3aedea177fa6034bd2cf3ab93c713752c4a3dccb8",
       "disposition": "documentation",
       "reason": "One Japanese paragraph on WorkMail users and mailboxes (#100).",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "2de2dae886379be2999428bb6a6cdf3b1f8506a736f948598d75a7bdc25e4b35",
+      "sha256": "176d153721a5226ce27a35f7d65fdb0fa8eb1bace2b3368b68102295c8a23837",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkMailMailboxes model with its properties, limits, source scope and ten mutants; other entries are unchanged (#100).",
       "models": []
@@ -131,7 +131,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "9e0d4b365e3ceba5bf72a9ff610d5c522a2fa9fa5dd9043cd9fc43fb08c92211",
+      "sha256": "df90e54ec3044c6d672c2f82a1850335a85b9de284f3178403081e2cc68e5a55",
       "disposition": "modeled",
       "reason": "Regenerated: binds the nine WorkMail user and mailbox operations. (#100)",
       "models": [
@@ -1160,7 +1160,7 @@
     },
     {
       "path": "internal/aws/catalog/services_business.go",
-      "sha256": "1d9c8fbf2ab413739a02d563b68d74b7ba664c6f02ba9f24dca3d1a525716b1b",
+      "sha256": "add656cb93245d2ed0052c6a8f7fcbba817d3b36f4a4c7d81315be3288b00a9a",
       "disposition": "modeled",
       "reason": "Binds the user and mailbox operations to the native handler, makes a new organization Active with its test mail domain, deletes users with their organization, and states the behaviour in Bounds. (#100)",
       "models": [
@@ -1234,7 +1234,7 @@
     },
     {
       "path": "internal/aws/catalog/services_business_test.go",
-      "sha256": "be107842fdae5975387e0deabd6fc4dbf7f3f1727c0fbf4f1637897006fb2502",
+      "sha256": "7e29ba132883262c0462784ad5df4595dcfa2f9c37fcd4fa6970111e96a2a0dc",
       "disposition": "modeled",
       "reason": "The existing WorkMail lifecycle test expects an Active organization with its test mail domain and no longer expects 501 from CreateUser and RegisterToWorkMail. (#100)",
       "models": [
@@ -1322,7 +1322,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "89754b2cc8f9c09512b31c88026bf91a67f1bd91900b2c2d26b5cfa3e4f789e4",
+      "sha256": "79484ba4055224d0733b1c7a0c094a3fdf5a933900b3999e0fa7886d771a7be6",
       "disposition": "modeled",
       "reason": "Regenerated reference index: the WorkMail entry lists the nine new operations. (#100)",
       "models": [
@@ -1603,7 +1603,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "125467b43f5b180051e60d315151d34c6f966812e154bc14457e09d10b095962",
+      "sha256": "c88e485e8a2afad1a33b38a75bb07a611f75bfd832ddb64228c806bb02eca74d",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the WorkMail users panel. (#100)",
       "models": [
@@ -3136,14 +3136,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "49b61b511a87fd3a973ce66854e633e9004dbcaff9f09febcfcecae512e1a734",
+      "sha256": "df3b4651ca7428a333f1850e63c1e82f43e32d69e8693d7136b33936cdf35001",
       "disposition": "formal-infrastructure",
       "reason": "Adds the WorkMailMailboxes base model, invariants, mutants and source scope to the gate; other models are unchanged (#100).",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b00a5ac9f8481a80468ddd027ff3ea6bf4667ce29b257ada6202f951b914991d",
+      "sha256": "fd1861cd7cf60f20270eec9fd27ba86a8049638e76015c4626af2dd62863edb4",
       "disposition": "formal-infrastructure",
       "reason": "Adds WorkMailMailboxes to the explicit set of registered model ids (#100).",
       "models": []
@@ -3216,7 +3216,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "9a199526369878eb675b8c663d88808d2d9b5ca83075821fea4e44ee48671e2c",
+      "sha256": "41f5b124ba03c42eace2bf2a15356bb0ef292e1d3bb840075b387723624b58a8",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests for the new panel. (#100)",
       "models": [
@@ -4020,7 +4020,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "af1dbc7715f90c18e6f263c3a0fb914a87cb1c734c211729b8310c1e4f65fc5f",
+      "sha256": "408458cbbcf2725d3d3c8e478659b4e4eff6a2a0e7e728b3c4843fd3cd238264",
       "disposition": "modeled",
       "reason": "Rebuilt bundle inputs for the new panel. (#100)",
       "models": [
@@ -4824,7 +4824,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3308c8baa71d74140425e45ca0d8e60701a4dffcd85e8c2c9cab0b07d8a4bb03",
+      "sha256": "be731d5a0be5b4758f869099eba0fa52b5a8e1c946ed163b79f70f2b63288c7e",
       "disposition": "modeled",
       "reason": "Shows the WorkMail users panel when its operations are served. (#100)",
       "models": [

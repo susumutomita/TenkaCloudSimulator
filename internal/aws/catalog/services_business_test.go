@@ -312,7 +312,7 @@ func TestConnectLifecycleOfEveryResource(t *testing.T) {
 	}
 	expect(t, call("PUT", "/instance", map[string]any{"IdentityManagementType": "CONNECT_MANAGED", "InstanceAlias": "fixture-center", "InboundCallsEnabled": true, "OutboundCallsEnabled": true}), 400, "")
 	described := call("GET", "/instance/"+instanceID, nil).body["Instance"].(map[string]any)
-	if described["InstanceStatus"] != "CREATION_IN_PROGRESS" || described["InstanceAccessUrl"] != nil || described["ServiceRole"] != nil || described["InstanceAlias"] != "fixture-center" {
+	if described["InstanceStatus"] != "ACTIVE" || described["InstanceAccessUrl"] != nil || described["ServiceRole"] != nil || described["InstanceAlias"] != "fixture-center" {
 		t.Fatalf("instance %v", described)
 	}
 	listed := items(t, call("GET", "/instance", nil), "InstanceSummaryList")

@@ -347,6 +347,19 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			}
 		}
 	}
+	// A REST payload structure is the whole body, so its list member is a
+	// top-level key of the response (Pinpoint GetApps returns Item there).
+	if output := b.model.Shapes[official.Output]; op.Kind == List && od.Items == "" && output != nil && output.Payload != "" {
+		payload := b.model.shape(output.Members[output.Payload].Shape)
+		for _, name := range payload.sortedMembers() {
+			member := payload.Members[name]
+			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {
+				od.Items = member.wire(name)
+				item := b.model.shape(shape.Member.Shape)
+				od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+			}
+		}
+	}
 	if op.Kind == List && od.Items == "" && op.ListValue != "" {
 		if output := b.model.Shapes[official.Output]; output != nil {
 			for _, name := range output.sortedMembers() {
