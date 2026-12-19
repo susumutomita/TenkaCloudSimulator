@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-datazone.md",
-      "sha256": "3a07d79bd253afa0d119c665ec9ffd09d780f84cf6ba6bb8ee3faf6ba8e4d4af",
+      "sha256": "945736fecb37249a2a518221ae4770477ad3b9aad9ff613721c625363835fad8",
       "disposition": "documentation",
       "reason": "#67: Amazon DataZone operations, membership, limits, IAM, errors and what could not be checked.",
       "models": []
@@ -91,7 +91,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "dc47a422ed9bb985fb2afe3a8a95884768fdb6b0821df62c28f0b9f57f98c7ff",
+      "sha256": "38ed3adad43c0c7b8f2d0ad29c69420dfdeb38d03dec1149bbdae2be31fb548d",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DataZoneSubscriptions model, its properties, limits, source scope and mutants.",
       "models": []
@@ -176,7 +176,7 @@
     },
     {
       "path": "internal/aws/catalog/datazone_rules_test.go",
-      "sha256": "a4d44f29731a389db6768239e3775c7152575ebbdf755919088038e1a1e68af4",
+      "sha256": "717e34b7497c3f01f2cb2b393b3f897d32de4dc9513d91f06a421068e0569a07",
       "disposition": "modeled",
       "reason": "#67: IAM, membership, Region, restart, upgrade, token, limit, concurrency, 501 and storage fault tests.",
       "models": [
@@ -1790,6 +1790,260 @@
             "TokenOnce"
           ],
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "DataZoneSubscriptions",
+          "properties": [
+            "TypeOK",
+            "AcceptedHasSubscription",
+            "DecidedByPublisher",
+            "RevokedByPublisher",
+            "FreshAcceptance",
+            "NoSelfSubscription",
+            "RequesterOwnsSubscriber",
+            "OnePendingPerProject",
+            "OneApprovedPerProject",
+            "RevokeBeforeDelete",
+            "NoOrphans",
+            "AuthorizedChange"
+          ],
+          "limits": "The finite model checks that only the owner of the publishing project accepts, rejects and revokes, that an accepted request and its subscription are written together and only for the listing revision requested, that a requester owns the subscribing project, which differs from the publishing one, that a project holds at most one pending request and one approved subscription per listing, that the requester who owns both projects is approved at once, that an asset is deleted only after its subscriptions are revoked and pending requests decided, with its listing and history, and that only authorized writes change state. It abstracts the HTTP wire, SQLite, asset types, asset revisions beyond the listed one, search, pagination, client tokens, Region isolation, limits and the console, which native Go tests and the boto3 script exercise. It is not a proof of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "01df21442273877f976d9175c7c3e400b804cde4f1ee355d23d55b0cfa9e8f4c",
+      "disposition": "modeled",
+      "reason": "Requires the X-Simulator-Service routing header in the DataZone reference so Scalar Send reaches DataZone.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "RestoreReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence, atomic moves between current and detached answers, and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, the panel unit test and the by-hand SDK, browser and Scalar script test/e2e/ssm_incidents_workflow.py exercise."
+        },
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "MediaTailorSessions",
+          "properties": [
+            "TypeOK",
+            "ServedOnlyCurrent",
+            "WithinQuota",
+            "FreshSequence",
+            "RefusedFrame",
+            "ClockFrame"
+          ],
+          "limits": "The finite model checks that a playlist is served only for a session that is live, not expired and started under the configuration as it now exists (a re-created configuration never adopts an older session), that the live-session quota holds with expired sessions removed first, that sequence numbers only grow, that a refused or denied request changes nothing and that the clock moves alone. It scales the ten-times-duration expiry to the duration and abstracts manifest parsing and rewriting, origin URL resolution, the S3 store, client-side and server-side reporting, tracking, paging, the HTTP wire and SQLite, which the native Go tests, the composition test and the boto3 script exercise. It is not a proof of the implementation."
+        },
+        {
+          "id": "AWSLicenseManagerAssociations",
+          "properties": [
+            "TypeOK",
+            "FailedUpdateFrame",
+            "NoOrphanAssociation",
+            "SameRegion",
+            "CountableInstances",
+            "PerResourceQuota",
+            "HardLimitAdmission",
+            "DisabledServesNoInstance",
+            "DurableRestart"
+          ],
+          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        },
+        {
+          "id": "FraudDetectorVersions",
+          "properties": [
+            "TypeOK",
+            "OneActive",
+            "HeldRulesExist",
+            "VersionHasRule",
+            "DocumentedStatusChange",
+            "ActiveVersionKept",
+            "RefusedWriteFrame",
+            "EvaluatedRulesExist",
+            "FirstMatchedStops",
+            "AllMatchedComplete"
+          ],
+          "limits": "The finite model checks the single ACTIVE version, the documented status changes, the deletion guards of rule versions and detector versions, the frame of a refused write and the selection of matched rules by execution mode. It abstracts the rule expression language, event types, variables, outcomes, models, Regions, IAM resources, the HTTP wire and SQLite, which are exercised by native tests and SDK clients; it is not a proof of the Go code."
+        },
+        {
+          "id": "KeyspacesTypeUse",
+          "properties": [
+            "TypeOK",
+            "NoDanglingReference",
+            "FreedOnDelete",
+            "NestingBound",
+            "ChildBound",
+            "ParentBound",
+            "TypesPerTableBound",
+            "TablesPerTypeBound",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that type references stay resolvable, that a deleted table or type frees its references, the scaled-down type quotas, and that a denied, invalid or failed write changes nothing. It does not model Regions, tags, table settings, IAM resources, pagination, rows stored by earlier versions, the HTTP wire, SQLite or the console, which the Go tests and the boto3 fixtures exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "DataZoneSubscriptions",
@@ -4335,7 +4589,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/datazone.json",
-      "sha256": "9d0ed2e74944828903cc8214cb4e6cbaa5e0823cae5752e4dcba01de3880e606",
+      "sha256": "8b64c03e66afebc82c3811dcc2cf85d93d5d554ee968cb11d086f00f348fc2f0",
       "disposition": "presentation",
       "reason": "Generated local Scalar reference for the Amazon DataZone operations now bound.",
       "models": []
@@ -6370,7 +6624,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "e0aaedcac5368641eeaa2240d0a9e67f6614b671700e163ab175c4758f51d754",
+      "sha256": "e8e2b480d68f8a4378cf156207f125c5dde0eacb87c35b98001de800db2c7071",
       "disposition": "formal-infrastructure",
       "reason": "Registers DataZoneSubscriptions in the gate: base invariants, required mutants and source scope.",
       "models": []
