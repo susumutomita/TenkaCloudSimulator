@@ -1664,14 +1664,23 @@
     "UpdateGameSessionQueue"
   ],
   "gameliftstreams": [
+    "AddStreamGroupLocations",
+    "AssociateApplications",
     "CreateApplication",
+    "CreateStreamGroup",
     "DeleteApplication",
+    "DeleteStreamGroup",
+    "DisassociateApplications",
     "GetApplication",
+    "GetStreamGroup",
     "ListApplications",
+    "ListStreamGroups",
     "ListTagsForResource",
+    "RemoveStreamGroupLocations",
     "TagResource",
     "UntagResource",
-    "UpdateApplication"
+    "UpdateApplication",
+    "UpdateStreamGroup"
   ],
   "glacier": [
     "CreateVault",

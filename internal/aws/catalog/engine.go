@@ -73,6 +73,9 @@ type Config struct {
 	DataSyncS3 *DataSyncObjects
 	// ForecastS3 is the trusted local IAM and S3 bridge for Forecast dataset imports.
 	ForecastS3 *ForecastObjects
+	// GameLiftStreamsContent finds a GameLift Streams application's
+	// executable in the local S3 store inside the create transaction.
+	GameLiftStreamsContent GameLiftStreamsContent
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.

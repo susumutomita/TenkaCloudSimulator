@@ -14498,3 +14498,58 @@ REQUIRED_SOURCE_SCOPES['GreengrassDeployments'] = {
     'formal/GreengrassDeployments.tla',
     'formal/GreengrassDeployments.cfg',
 }
+
+
+# Amazon GameLift Streams stream groups and application associations: both-sided links, defaults, READY-only, refusal frames, authorization, age and Region isolation.
+BASE_MODELS.add('GameLiftStreamsAssociations')
+BASE_INVARIANTS['GameLiftStreamsAssociations'] = {
+    'TypeOK',
+    'BothSides',
+    'DefaultAssociated',
+    'AssociatedExist',
+    'AssociatedReady',
+    'PrimaryKept',
+    'NoGroupNoLinks',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'NoLateAssociation',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['GameLiftStreamsAssociations'] = {
+    'UnknownLocation',
+    'OneSidedAssociate',
+    'KeepRemovedDefault',
+    'NoDefaultOnFirst',
+    'DeleteLinkedApplication',
+    'AssociateErrorApplication',
+    'RemovePrimary',
+    'KeepLinksOnGroupDelete',
+    'WriteOnRefusal',
+    'IgnoreGroupDenial',
+    'IgnoreApplicationDenial',
+    'IgnoreDefaultAssociateDenial',
+    'AssociateOldGroup',
+    'WritePeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
+    'internal/aws/catalog/gameliftstreams.go',
+    'internal/aws/catalog/gameliftstreams_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/models/gameliftstreams.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/gameliftstreams_s3.go',
+    'internal/aws/gameliftstreams_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/gameliftstreams.json',
+    'test/e2e/gameliftstreams_control.py',
+    'tools/console/src/gameliftstreams-groups.jsx',
+    'tools/console/src/gameliftstreams-groups.mjs',
+    'tools/console/test/gameliftstreams-groups.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

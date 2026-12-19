@@ -39453,6 +39453,82 @@
       ],
       "format": "esm"
     },
+    "src/gameliftstreams-groups.mjs": {
+      "bytes": 4549,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/gameliftstreams-groups.jsx": {
+      "bytes": 10276,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gameliftstreams-groups.mjs",
+          "kind": "import-statement",
+          "original": "./gameliftstreams-groups.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/backup-recovery.mjs": {
       "bytes": 9011,
       "imports": [],
@@ -49178,7 +49254,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 119863,
+      "bytes": 120324,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49344,6 +49420,11 @@
           "path": "src/tnb-packages.jsx",
           "kind": "import-statement",
           "original": "./tnb-packages.jsx"
+        },
+        {
+          "path": "src/gameliftstreams-groups.jsx",
+          "kind": "import-statement",
+          "original": "./gameliftstreams-groups.jsx"
         },
         {
           "path": "src/backup-recovery.jsx",
@@ -54907,16 +54988,16 @@
           "bytesInOutput": 8281
         },
         "src/ec2-network-acls.mjs": {
-          "bytesInOutput": 11843
+          "bytesInOutput": 11851
         },
         "src/ec2-route-table-pages.mjs": {
           "bytesInOutput": 2299
         },
         "src/ec2-route-tables.mjs": {
-          "bytesInOutput": 1019
+          "bytesInOutput": 1023
         },
         "src/ec2-route-table-console.mjs": {
-          "bytesInOutput": 2480
+          "bytesInOutput": 2484
         },
         "src/ec2-security-groups.mjs": {
           "bytesInOutput": 924
@@ -54973,7 +55054,7 @@
           "bytesInOutput": 9963
         },
         "src/ec2-vpc-route-tables.jsx": {
-          "bytesInOutput": 7282
+          "bytesInOutput": 7284
         },
         "src/ec2-vpc-native-route-tables.jsx": {
           "bytesInOutput": 27286
@@ -55480,7 +55561,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 77252
+          "bytesInOutput": 77590
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -55634,6 +55715,12 @@
         },
         "src/tnb-packages.mjs": {
           "bytesInOutput": 2643
+        },
+        "src/gameliftstreams-groups.jsx": {
+          "bytesInOutput": 8191
+        },
+        "src/gameliftstreams-groups.mjs": {
+          "bytesInOutput": 2143
         },
         "src/backup-recovery.jsx": {
           "bytesInOutput": 12964
@@ -56536,7 +56623,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4823879
+      "bytes": 4834569
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
