@@ -133,8 +133,9 @@ type iamManagedRecord struct {
 func iamManagedRead(ctx context.Context, tx *sql.Tx, arn string) (iamManagedRecord, error) {
 	var p iamManagedRecord
 	name, e := iamManagedARNName(arn)
-	if arn == iamSSMCoreARN {
-		name, e = iamSSMCoreKey, nil
+	pin, builtin := iamBuiltinByARN(arn)
+	if builtin {
+		name, e = pin.key, nil
 	}
 	if e != nil {
 		return p, e
@@ -159,7 +160,7 @@ func iamManagedRead(ctx context.Context, tx *sql.Tx, arn string) (iamManagedReco
 		return p, iamManagedBad()
 	}
 	p.UpdateDate, e = time.Parse(time.RFC3339Nano, updated)
-	if e != nil || deleted != 0 || !(iamManagedName.MatchString(p.PolicyName) || arn == iamSSMCoreARN && p.PolicyName == iamSSMCoreKey) || !iamManagedID.MatchString(p.PolicyID) || p.Path != "/" || !iamManagedText(p.Description, 1000) || p.UpdateDate.Before(p.CreateDate) || p.defaultNumber < 1 || p.next <= p.defaultNumber {
+	if e != nil || deleted != 0 || !(iamManagedName.MatchString(p.PolicyName) || builtin && p.PolicyName == pin.key) || !iamManagedID.MatchString(p.PolicyID) || p.Path != "/" || !iamManagedText(p.Description, 1000) || p.UpdateDate.Before(p.CreateDate) || p.defaultNumber < 1 || p.next <= p.defaultNumber {
 		return p, iamManagedBad()
 	}
 	rows, e := tx.QueryContext(ctx, `SELECT version_number,document,created FROM aws_iam_managed_policy_versions WHERE policy_name=? AND policy_id=? ORDER BY version_number`, p.PolicyName, p.PolicyID)
@@ -220,11 +221,11 @@ func iamManagedRead(ctx context.Context, tx *sql.Tx, arn string) (iamManagedReco
 	if p.AttachmentCount > 1000 {
 		return p, iamManagedBad()
 	}
-	if arn == iamSSMCoreARN {
-		if p.PolicyName != iamSSMCoreKey || p.PolicyID != iamSSMCoreID || p.Description != iamSSMCoreDescription || created != iamSSMCoreCreated || updated != iamSSMCoreUpdated || p.defaultNumber != 2 || p.next != 3 || len(p.versions) != 1 || p.versions[0].Document != iamSSMCoreDocument || p.versions[0].CreateDate.Format(time.RFC3339) != iamSSMCoreUpdated {
+	if builtin {
+		if p.PolicyName != pin.key || p.PolicyID != pin.id || p.Description != pin.description || created != pin.created || updated != pin.updated || p.defaultNumber != pin.version || p.next != pin.version+1 || len(p.versions) != 1 || p.versions[0].Document != pin.document || p.versions[0].CreateDate.Format(time.RFC3339) != pin.updated {
 			return p, iamManagedBad()
 		}
-		p.PolicyName = iamSSMCoreName
+		p.PolicyName = pin.name
 	}
 	return p, nil
 }
@@ -708,7 +709,7 @@ func iamManagedAttachmentTx(ctx context.Context, tx *sql.Tx, roleName, arn strin
 	return nil
 }
 func (s *IAMRoleStore) AttachedRolePolicies(ctx context.Context, roleName, afterName string, limit int, expectedRoleID ...string) (IAMRole, []IAMAttachedPolicy, error) {
-	if limit < 1 || limit > 1001 || afterName != "" && !iamManagedName.MatchString(afterName) && afterName != strings.ToLower(iamSSMCoreKey) {
+	if limit < 1 || limit > 1001 || afterName != "" && !iamManagedName.MatchString(afterName) && !iamBuiltinMarker(afterName) {
 		return IAMRole{}, nil, ssmFailure{"InvalidInput", "Use a bounded attached-policy page."}
 	}
 	tx, e := s.db.BeginTx(ctx, nil)

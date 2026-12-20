@@ -112,10 +112,13 @@ func compileStackNativeIAM(stackName, stackID, logical, kind, capability string,
 	if raw, exists := p["ManagedPolicyArns"]; exists {
 		list, ok := raw.([]any)
 		if !ok || len(list) > 1 {
-			return fail("Native CFN roles support only one pinned AmazonSSMManagedInstanceCore attachment.")
+			return fail("Native CFN roles support at most one pinned AWS-managed policy attachment.")
 		}
-		if len(list) == 1 && list[0] != iamSSMCoreARN {
-			return fail("Unsupported native managed policy ARN.")
+		if len(list) == 1 {
+			arn, _ := list[0].(string)
+			if _, ok := iamBuiltinByARN(arn); !ok {
+				return fail("Unsupported native managed policy ARN.")
+			}
 		}
 	}
 	trust, err := json.Marshal(p["AssumeRolePolicyDocument"])
@@ -641,8 +644,8 @@ func stackIAMRequestedManaged(ctx context.Context, tx *sql.Tx, role IAMRole, r S
 	// Requested builtin pins outlive the role's attachments and retirement.
 	// Check them even at final cleanup ACK, after stack/event/history writes.
 	for _, raw := range requested {
-		arn, ok := raw.(string)
-		if !ok || arn != iamSSMCoreARN {
+		arn, _ := raw.(string)
+		if _, ok := iamBuiltinByARN(arn); !ok {
 			return iamManagedBad()
 		}
 		if _, err := iamManagedRead(ctx, tx, arn); err != nil {
@@ -659,7 +662,7 @@ func stackIAMRequestedManaged(ctx context.Context, tx *sql.Tx, role IAMRole, r S
 		return ssmFailure{"DeleteConflict", "Native IAM managed attachments differ from the requested stack state."}
 	}
 	for i, p := range all {
-		if p.Arn != iamSSMCoreARN || stringValue(requested[i]) != p.Arn {
+		if stringValue(requested[i]) != p.Arn {
 			return iamManagedBad()
 		}
 	}

@@ -209,6 +209,10 @@ explicit role permissions. See [Lambda APIs, ZIP limits and SDK bridge](docs/lam
 
 ## Find a service guide
 
+Native IAM recognizes the pinned AWS-managed CloudWatch Lambda Insights policy
+for role attachment, including native CloudFormation role creation. This
+does not install or run the Lambda Insights extension.
+
 Each guide lists the supported operations and limits. An API does not imply a
 console, CloudFormation adapter or Challenge integration.
 

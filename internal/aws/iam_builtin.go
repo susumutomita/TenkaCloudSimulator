@@ -5,6 +5,7 @@ package aws
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 // Pinned from the official AWS reference on 2026-11-09; see docs/iam-ssm-managed-policy.md.
@@ -21,27 +22,65 @@ const iamSSMCoreUpdated = "2019-05-23T16:54:00Z"
 const iamSSMCoreDescription = "The policy for Amazon EC2 Role to enable AWS Systems Manager service core functionality."
 const iamSSMCoreDocument = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ssm:DescribeAssociation","ssm:GetDeployablePatchSnapshotForInstance","ssm:GetDocument","ssm:DescribeDocument","ssm:GetManifest","ssm:GetParameter","ssm:GetParameters","ssm:ListAssociations","ssm:ListInstanceAssociations","ssm:PutInventory","ssm:PutComplianceItems","ssm:PutConfigurePackageResult","ssm:UpdateAssociationStatus","ssm:UpdateInstanceAssociationStatus","ssm:UpdateInstanceInformation"],"Resource":"*"},{"Effect":"Allow","Action":["ssmmessages:CreateControlChannel","ssmmessages:CreateDataChannel","ssmmessages:OpenControlChannel","ssmmessages:OpenDataChannel"],"Resource":"*"},{"Effect":"Allow","Action":["ec2messages:AcknowledgeMessage","ec2messages:DeleteMessage","ec2messages:FailMessage","ec2messages:GetEndpoint","ec2messages:GetMessages","ec2messages:SendReply"],"Resource":"*"}]}`
 
+// AWS-managed policies are immutable, explicit pins. Never accept an AWS ARN
+// merely because it has a recognized prefix.
+type iamBuiltinPolicy struct {
+	arn, name, key, id, description, created, updated, document string
+	version                                                     int64
+}
+
+// AWS Managed Policy Reference: CloudWatchLambdaInsightsExecutionRolePolicy (v1).
+const iamLambdaInsightsARN = "arn:aws:iam::aws:policy/CloudWatchLambdaInsightsExecutionRolePolicy"
+const iamLambdaInsightsName = "CloudWatchLambdaInsightsExecutionRolePolicy"
+const iamLambdaInsightsDocument = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"logs:CreateLogGroup","Resource":"*"},{"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":"arn:aws:logs:*:*:log-group:/aws/lambda-insights:*"}]}`
+
+var iamBuiltinPolicies = [...]iamBuiltinPolicy{
+	{arn: iamSSMCoreARN, name: iamSSMCoreName, key: iamSSMCoreKey, id: iamSSMCoreID, description: iamSSMCoreDescription, created: iamSSMCoreCreated, updated: iamSSMCoreUpdated, document: iamSSMCoreDocument, version: 2},
+	{arn: iamLambdaInsightsARN, name: iamLambdaInsightsName, key: "/aws/" + iamLambdaInsightsName, id: "ANPA0000000000000002", description: "Policy required for the Lambda Insights Extension", created: "2020-10-07T19:27:00Z", updated: "2020-10-07T19:27:00Z", document: iamLambdaInsightsDocument, version: 1},
+}
+
+func iamBuiltinByARN(arn string) (iamBuiltinPolicy, bool) {
+	for _, pin := range iamBuiltinPolicies {
+		if pin.arn == arn {
+			return pin, true
+		}
+	}
+	return iamBuiltinPolicy{}, false
+}
+
+func iamBuiltinMarker(key string) bool {
+	for _, pin := range iamBuiltinPolicies {
+		if strings.ToLower(pin.key) == key {
+			return true
+		}
+	}
+	return false
+}
+
 func iamManagedKey(p iamManagedRecord) string {
-	if p.Arn == iamSSMCoreARN {
-		return iamSSMCoreKey
+	if pin, ok := iamBuiltinByARN(p.Arn); ok {
+		return pin.key
 	}
 	return p.PolicyName
 }
+
 func iamManagedKeyARN(key string) string {
-	if key == iamSSMCoreKey {
-		return iamSSMCoreARN
+	for _, pin := range iamBuiltinPolicies {
+		if key == pin.key {
+			return pin.arn
+		}
 	}
 	return iamManagedPrefix + key
 }
+
 func iamManagedReadOnly(arn string) error {
-	if arn == iamSSMCoreARN {
+	if _, ok := iamBuiltinByARN(arn); ok {
 		return ssmFailure{"UnmodifiableEntity", "The pinned AWS-managed policy is read-only."}
 	}
 	return nil
 }
 
-// Initialize once, never repair or overwrite existing builtin state. Reads
-// validate its exact pin; persisted corruption must fail rather than grant.
+// Initialize missing pins atomically without repairing invalid persisted state.
 func iamBuiltinSchema(db *sql.DB) error {
 	ctx := context.Background()
 	tx, err := db.BeginTx(ctx, nil)
@@ -49,20 +88,22 @@ func iamBuiltinSchema(db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	var count int
-	if err = tx.QueryRow("SELECT count(*) FROM aws_iam_managed_policies WHERE name=?", iamSSMCoreKey).Scan(&count); err != nil {
-		return err
-	}
-	if count == 0 {
-		if err = iamExactlyOne(tx.Exec(`INSERT INTO aws_iam_managed_policies VALUES(?,?,?,?,?,?,2,3,0)`, iamSSMCoreKey, iamSSMCoreID, "/", iamSSMCoreDescription, iamSSMCoreCreated, iamSSMCoreUpdated)); err != nil {
+	for _, pin := range iamBuiltinPolicies {
+		var count int
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_iam_managed_policies WHERE name=?", pin.key).Scan(&count); err != nil {
 			return err
 		}
-		if err = iamExactlyOne(tx.Exec(`INSERT INTO aws_iam_managed_policy_versions VALUES(?,?,2,?,?)`, iamSSMCoreKey, iamSSMCoreID, iamSSMCoreDocument, iamSSMCoreUpdated)); err != nil {
+		if count == 0 {
+			if err = iamExactlyOne(tx.ExecContext(ctx, `INSERT INTO aws_iam_managed_policies VALUES(?,?,?,?,?,?,?,?,0)`, pin.key, pin.id, "/", pin.description, pin.created, pin.updated, pin.version, pin.version+1)); err != nil {
+				return err
+			}
+			if err = iamExactlyOne(tx.ExecContext(ctx, `INSERT INTO aws_iam_managed_policy_versions VALUES(?,?,?,?,?)`, pin.key, pin.id, pin.version, pin.document, pin.updated)); err != nil {
+				return err
+			}
+		}
+		if _, err = iamManagedRead(ctx, tx, pin.arn); err != nil {
 			return err
 		}
-	}
-	if _, err = iamManagedRead(ctx, tx, iamSSMCoreARN); err != nil {
-		return err
 	}
 	return tx.Commit()
 }
