@@ -10,8 +10,8 @@ const host = 'http://127.0.0.1:' + port;
 const pause = () => new Promise(resolve => setTimeout(resolve, 12));
 const button = (d, label) => [...d.querySelectorAll('button')].find(node =>
   node.textContent.trim() === label || [...node.children].some(part => part.textContent.trim() === label));
-const openLabel = 'Create instance stack', previewLabel = 'Preview CloudFormation template';
-const confirmLabel = 'Create local instance stack';
+const openLabel = 'Launch instances', previewLabel = 'Preview CloudFormation template';
+const confirmLabel = 'Launch instance';
 const wait = async (check, note) => {
   for (let deadline = Date.now() + 7000; Date.now() < deadline;) {
     const result = check();
@@ -99,7 +99,7 @@ async function browser(cookie, check, fixture = '') {
       return res;
     };
     w.eval(bundle);
-    const dialog = () => d.querySelector('[aria-label="Close instance stack form"]')?.closest('[role="dialog"]');
+    const launchForm = () => d.querySelector('form[aria-label="Launch an instance"]') || undefined;
     const fill = (input, text) => {
       Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(input, text);
       input.dispatchEvent(new w.Event('input', {bubbles:true}));
@@ -109,29 +109,30 @@ async function browser(cookie, check, fixture = '') {
       assert.notEqual(launch.getAttribute('aria-disabled'), 'true');
       assert.ok(!launch.disabled);
       launch.click();
-      const modal = await wait(dialog, 'missing launch dialog');
-      const inputs = [...modal.querySelectorAll('input[type="text"]')];
+      const form = await wait(launchForm, 'missing launch form');
+      const inputs = [...form.querySelectorAll('input[type="text"]')];
       assert.equal(inputs.length, 2);
+      assert.match(form.textContent, /Name and tags.*Application and OS Images.*Instance type.*Network settings.*Summary/s);
       fill(inputs[0], 'console-private-instance');
       assert.equal(inputs[1].value, 'ami-0123456789abcdef0');
       fill(inputs[1], 'ami-00000000');
-      const go = () => button(dialog(), confirmLabel);
+      const go = () => button(launchForm(), confirmLabel);
       await wait(() => go()?.disabled, 'missing required IAM acknowledgement');
-      modal.querySelector('input[type="checkbox"]').click();
+      form.querySelector('input[type="checkbox"]').click();
       return wait(() => go() && !go().disabled && go(), 'valid bounded form does not enable submit');
     };
-    await check({d, calls, dialog, prepare, discoveryReads:()=>discoveryReads});
+    await check({d, calls, launchForm, prepare, discoveryReads:()=>discoveryReads});
   } finally { w.close(); }
 }
 
 (async () => {
-  await browser(operator, async ({d, calls, dialog}) => {
+  await browser(operator, async ({d, calls, launchForm}) => {
     const create = await wait(() => button(d, openLabel), 'missing default admin control').catch(error => {
       throw Error(error.message + ': ' + [...d.querySelectorAll('button')].map(b => b.textContent.trim()).slice(-8).join(' | '));
     });
     assert.ok(create.disabled || create.getAttribute('aria-disabled') === 'true');
     create.click();
-    assert.equal(dialog(), undefined);
+    assert.equal(launchForm(), undefined);
     assert.ok(button(d, previewLabel));
     assert.match(d.body.textContent, /Instance creation requires the opt-in local VM runtime/);
     assert.equal(calls.filter(([a]) => a !== 'DescribeInstances').length, 0);
@@ -141,28 +142,28 @@ async function browser(cookie, check, fixture = '') {
     assert.equal(button(d, openLabel), undefined);
     assert.equal(calls.filter(([a]) => a !== 'DescribeInstances').length, 0);
   });
-  await browser(operator, async ({calls, dialog, prepare, discoveryReads}) => {
+  await browser(operator, async ({calls, launchForm, prepare, discoveryReads}) => {
     (await prepare()).click();
-    await wait(() => dialog()?.textContent.includes('No create request was sent.'), 'missing stale availability refusal');
+    await wait(() => launchForm()?.textContent.includes('No create request was sent.'), 'missing stale availability refusal');
     assert.equal(discoveryReads(), 2);
     assert.equal(calls.filter(([a]) => a !== 'DescribeInstances').length, 0);
   }, 'revoked');
-  await browser(operator, async ({calls, dialog, prepare, discoveryReads}) => {
+  await browser(operator, async ({calls, launchForm, prepare, discoveryReads}) => {
     (await prepare()).click();
-    await wait(() => dialog()?.textContent.includes('nothing was retried.'), 'missing explicit uncertain create result');
+    await wait(() => launchForm()?.textContent.includes('nothing was retried.'), 'missing explicit uncertain create result');
     assert.equal(discoveryReads(), 2);
     assert.deepEqual(calls.filter(([a]) => a !== 'DescribeInstances'), [['CreateStack', 501]]);
-    assert.ok(button(dialog(), confirmLabel).disabled);
-    assert.doesNotMatch(dialog().textContent, /CloudFormation request accepted|Stack complete and instance record confirmed/);
+    assert.ok(button(launchForm(), confirmLabel).disabled);
+    assert.doesNotMatch(launchForm().textContent, /CloudFormation request accepted|Stack complete and instance record confirmed/);
   }, 'advertised');
-  await browser(operator, async ({calls, dialog, prepare}) => {
+  await browser(operator, async ({calls, launchForm, prepare}) => {
     (await prepare()).click();
-    await wait(() => dialog()?.textContent.includes('Could not confirm both stack completion'), 'in-progress stack was not held');
-    assert.match(dialog().textContent, /CloudFormation request accepted/);
-    assert.doesNotMatch(dialog().textContent, /Stack complete and instance record confirmed/);
-    button(dialog(), 'Check stack and instance status').click();
-    await wait(() => dialog()?.textContent.includes('Stack complete and instance record confirmed'), 'exact saved readback did not render');
-    assert.match(dialog().textContent, /Current guest liveness was not checked/);
+    await wait(() => launchForm()?.textContent.includes('Could not confirm both stack completion'), 'in-progress stack was not held');
+    assert.match(launchForm().textContent, /CloudFormation request accepted/);
+    assert.doesNotMatch(launchForm().textContent, /Stack complete and instance record confirmed/);
+    button(launchForm(), 'Check stack and instance status').click();
+    await wait(() => launchForm()?.textContent.includes('Stack complete and instance record confirmed'), 'exact saved readback did not render');
+    assert.match(launchForm().textContent, /Current guest liveness was not checked/);
     assert.deepEqual(calls.filter(([a]) => a !== 'DescribeInstances'), [['CreateStack',200],['DescribeStacks',200],['DescribeStacks',200]]);
   }, 'synthetic-readback');
   console.log('PASS embedded EC2 form: real default/participant restrictions and native 501; synthetic expiry and readback, no replay or liveness claim (JSDOM, no VM).');

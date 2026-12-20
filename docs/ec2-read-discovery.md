@@ -93,7 +93,7 @@ network behavior.
 ### Instance launch: preview is not a launch
 
 Default simulator startup does not configure an instance runtime, and the
-operator’s **Create instance stack** button is disabled with that explanation.
+operator’s **Launch instances** button is disabled with that explanation.
 Native `RunInstances` and `DescribeImages`
 are unsupported. A signed-in caller with `cloudformation:ValidateTemplate` can
 preview the declaration of a stack containing one instance and a same-stack
@@ -131,7 +131,7 @@ participant visibility and a genuine local CloudFormation refusal, with
 explicitly synthetic responses for the successful readback UI. Neither
 fixture proves a guest boot.
 
-The separate **EC2 instances → Create instance stack** form appears only for
+The separate **EC2 instances → Launch instances** form appears only for
 the authenticated local operator with the administrator exercise identity and
 no scoped handoff. To enable it, start with the [explicit Battle runtime](start.md#explicit-battle-runtime-linux-and-macos)
 and an independently trusted pinned bundle. The live discovery flag says the

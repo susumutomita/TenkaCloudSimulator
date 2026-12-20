@@ -30396,8 +30396,44 @@
       ],
       "format": "esm"
     },
+    "node_modules/@cloudscape-design/components/grid/index.js": {
+      "bytes": 1053,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/base-component/index.js",
+          "kind": "import-statement",
+          "original": "../internal/base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/container-queries/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/container-queries"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-base-component/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/apply-display-name.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/apply-display-name"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/grid/internal.js",
+          "kind": "import-statement",
+          "original": "./internal"
+        }
+      ],
+      "format": "esm"
+    },
     "src/ec2-instance-stack-launch.mjs": {
-      "bytes": 8576,
+      "bytes": 8653,
       "imports": [
         {
           "path": "src/ec2-response.mjs",
@@ -30408,7 +30444,7 @@
       "format": "esm"
     },
     "src/ec2-instance-stack-launch.jsx": {
-      "bytes": 7994,
+      "bytes": 9803,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -30446,9 +30482,29 @@
           "original": "@cloudscape-design/components/input"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/modal"
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/content-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/grid/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/grid"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
         },
         {
           "path": "node_modules/@cloudscape-design/components/space-between/index.js",
@@ -31120,7 +31176,7 @@
       "format": "esm"
     },
     "src/ec2-readonly.jsx": {
-      "bytes": 27003,
+      "bytes": 26835,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -34061,7 +34117,7 @@
       "format": "esm"
     },
     "src/cloudformation-create.jsx": {
-      "bytes": 7455,
+      "bytes": 10537,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -34094,9 +34150,24 @@
           "original": "@cloudscape-design/components/input"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/modal"
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/wizard/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/wizard"
         },
         {
           "path": "node_modules/@cloudscape-design/components/space-between/index.js",
@@ -34132,7 +34203,7 @@
       "format": "esm"
     },
     "src/cloudformation-events.jsx": {
-      "bytes": 7413,
+      "bytes": 7395,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -53042,7 +53113,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 84053,
+      "bytes": 84065,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -55360,7 +55431,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 63656
+          "bytesInOutput": 63666
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -56326,7 +56397,7 @@
           "bytesInOutput": 20355
         },
         "node_modules/@codemirror/autocomplete/dist/index.js": {
-          "bytesInOutput": 35397
+          "bytesInOutput": 35405
         },
         "node_modules/@codemirror/lint/dist/index.js": {
           "bytesInOutput": 11257
@@ -56359,7 +56430,7 @@
           "bytesInOutput": 237
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19980
+          "bytesInOutput": 19629
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7193
@@ -56458,10 +56529,13 @@
           "bytesInOutput": 4174
         },
         "src/ec2-instance-stack-launch.jsx": {
-          "bytesInOutput": 7254
+          "bytesInOutput": 8463
+        },
+        "node_modules/@cloudscape-design/components/grid/index.js": {
+          "bytesInOutput": 277
         },
         "src/ec2-instance-stack-launch.mjs": {
-          "bytesInOutput": 5120
+          "bytesInOutput": 5133
         },
         "src/ec2-vpc-security-groups.jsx": {
           "bytesInOutput": 22294
@@ -56641,10 +56715,10 @@
           "bytesInOutput": 5345
         },
         "src/cloudformation-create.jsx": {
-          "bytesInOutput": 5236
+          "bytesInOutput": 8144
         },
         "src/cloudformation-events.jsx": {
-          "bytesInOutput": 6309
+          "bytesInOutput": 6291
         },
         "src/cloudformation-events.mjs": {
           "bytesInOutput": 1752
@@ -58156,7 +58230,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5018450
+      "bytes": 5022506
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

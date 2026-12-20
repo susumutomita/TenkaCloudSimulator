@@ -52,30 +52,33 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     def button(name):
         return page.get_by_role('button', name=name, exact=True)
     button('Create stack').click()
-    dialog = page.get_by_role('dialog')
-    dialog.get_by_label('Stack name', exact=True).fill('console-network')
-    editor = dialog.get_by_role('textbox', name='Template body (JSON or YAML)')
+    editor = page.get_by_role('textbox', name='Template body (JSON or YAML)')
     editor.fill('Resources: {}')
-    button('Validate template').click()
-    expect(dialog.get_by_text('ValidationError:', exact=False)).to_be_visible()
-    dialog.locator('input[type=file]').set_input_files({
+    button('Next').click()
+    expect(page.get_by_text('ValidationError: Require 1–100 supported resources.', exact=True)).to_be_visible()
+    page.locator('input[type=file]').set_input_files({
         'name': 'oversized.yaml', 'mimeType': 'text/yaml', 'buffer': b'x' * 51201})
-    expect(dialog.get_by_text('Maximum file size is 51,200 bytes.')).to_be_visible()
+    expect(page.get_by_text('Maximum file size is 51,200 bytes.', exact=True)).to_be_visible()
     expect(editor).to_have_value('Resources: {}')
     editor.fill('')
     button('Use VPC example').click()
-    button('Validate template').click()
-    expect(dialog.get_by_role('button', name='Create stack')).to_be_enabled()
+    button('Next').click()
+    page.get_by_label('Stack name', exact=True).fill('console-network')
+    button('Previous').click()
     editor.fill(json.dumps({
         'Parameters': {'NetworkRange': {'Type': 'String'}, 'Note': {'Type': 'String'}},
         'Resources': {'Network': {'Type': 'AWS::EC2::VPC',
                                   'Properties': {'CidrBlock': {'Ref': 'NetworkRange'}}}},
         'Outputs': {'VpcId': {'Value': {'Ref': 'Network'}}, 'Note': {'Value': {'Ref': 'Note'}}},
     }))
-    button('Validate template').click()
-    dialog.get_by_label('NetworkRange', exact=True).fill('10.92.0.0/16')
-    dialog.get_by_label('Note', exact=True).fill('first\nsecond')
-    dialog.get_by_role('button', name='Create stack').click()
+    button('Next').click()
+    page.get_by_label('NetworkRange', exact=True).fill('10.92.0.0/16')
+    page.get_by_label('Note', exact=True).fill('first\nsecond')
+    button('Next').click()
+    expect(page.get_by_text('No IAM capabilities required.')).to_be_visible()
+    button('Next').click()
+    expect(page.get_by_text('console-network', exact=True)).to_be_visible()
+    button('Submit').click()
     expect(table()).to_be_visible()
     created = cfn.describe_stacks(StackName='console-network')['Stacks'][0]
     assert created['StackStatus'] == 'CREATE_COMPLETE'
@@ -92,7 +95,7 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     button('Close stack details').click()
     page.get_by_role('radio', name='Select console-network').check()
     button('Delete').click()
-    dialog.get_by_role('textbox').fill('console-network')
+    page.get_by_role('dialog').get_by_role('textbox').fill('console-network')
     button('Delete permanently').click()
     expect(page.get_by_role('link', name='console-network', exact=True)).to_have_count(0)
     assert all(stack['StackName'] != 'console-network' for stack in cfn.describe_stacks()['Stacks'])
