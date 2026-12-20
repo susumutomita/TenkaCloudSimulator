@@ -49,6 +49,49 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     def table(): return page.get_by_role('table', name='Stack events', exact=True)
     def event_ids(): return table().locator('tbody tr td:last-child').all_text_contents()
     page.goto(endpoint+'/_simulator/console/#/cfn')
+    def button(name):
+        return page.get_by_role('button', name=name, exact=True)
+    button('Create stack').click()
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_label('Stack name', exact=True).fill('console-network')
+    editor = dialog.get_by_role('textbox', name='Template body (JSON or YAML)')
+    editor.fill('Resources: {}')
+    button('Validate template').click()
+    expect(dialog.get_by_text('ValidationError:', exact=False)).to_be_visible()
+    editor.fill('')
+    button('Use VPC example').click()
+    button('Validate template').click()
+    expect(dialog.get_by_role('button', name='Create stack')).to_be_enabled()
+    editor.fill(json.dumps({
+        'Parameters': {'NetworkRange': {'Type': 'String'}},
+        'Resources': {'Network': {'Type': 'AWS::EC2::VPC',
+                                  'Properties': {'CidrBlock': {'Ref': 'NetworkRange'}}}},
+        'Outputs': {'VpcId': {'Value': {'Ref': 'Network'}}},
+    }))
+    button('Validate template').click()
+    dialog.get_by_label('NetworkRange', exact=True).fill('10.92.0.0/16')
+    dialog.get_by_role('button', name='Create stack').click()
+    expect(table()).to_be_visible()
+    created = cfn.describe_stacks(StackName='console-network')['Stacks'][0]
+    assert created['StackStatus'] == 'CREATE_COMPLETE'
+    assert created['Outputs'][0]['OutputValue'].startswith('vpc-')
+    ec2 = boto3.client('ec2', endpoint_url=endpoint, region_name='us-east-1',
+        aws_access_key_id='TCSIMLOCAL', aws_secret_access_key='dummy', config=Config(retries={'max_attempts':0}))
+    ec2.meta.events.register('before-sign.ec2', lambda request, **kwargs:
+        request.headers.add_header('X-Simulator-Token', operator))
+    vpc_id = created['Outputs'][0]['OutputValue']
+    def vpc_ranges():
+        return {vpc['VpcId']: vpc['CidrBlock'] for vpc in ec2.describe_vpcs()['Vpcs']}
+    assert vpc_ranges()[vpc_id] == '10.92.0.0/16'
+    button('Close stack details').click()
+    page.get_by_role('radio', name='Select console-network').check()
+    button('Delete').click()
+    dialog.get_by_role('textbox').fill('console-network')
+    button('Delete permanently').click()
+    expect(page.get_by_role('link', name='console-network', exact=True)).to_have_count(0)
+    assert all(stack['StackName'] != 'console-network' for stack in cfn.describe_stacks()['Stacks'])
+    assert vpc_id not in vpc_ranges()
+    requests.clear()
     page.get_by_role('link', name='console-events-paged', exact=True).click()
     expect(table().locator('tbody tr')).to_have_count(100)
     assert event_ids() == expected_ids[:100]

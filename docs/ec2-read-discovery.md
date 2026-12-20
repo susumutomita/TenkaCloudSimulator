@@ -136,7 +136,9 @@ the authenticated local operator with the administrator exercise identity and
 no scoped handoff. To enable it, start with the [explicit Battle runtime](start.md#explicit-battle-runtime-linux-and-macos)
 and an independently trusted pinned bundle. The live discovery flag says the
 runtime is configured to accept attempts, not that a particular image or guest
-is healthy. The form sends one regional `CreateStack` with one private
+is healthy. For eligible operators, the first configured image ID appears in
+`instanceStackImageId` and fills the editable AMI field. **Create VPC** opens
+the regional VPC form even without a guest runtime. The form sends one regional `CreateStack` with one private
 `t3.micro`, the selected configured AMI alias, same-stack VPC/subnet and a
 security group without ingress rules, and an automatically named stack-owned IAM role/profile.
 `CAPABILITY_IAM` explicitly acknowledges those resources, not an IAM grant.

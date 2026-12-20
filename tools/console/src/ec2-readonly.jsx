@@ -68,7 +68,7 @@ export function VPCDetailsTabs({vpc,region,request,capabilities,authenticationRe
 
 // The instance list is saved state. Opt-in local launches use CloudFormation,
 // never native RunInstances. VPC deletion applies only to EC2-owned VPCs.
-export default function EC2Readonly({kind,region,request,sessionInstance,onSession,instanceStackLaunchVisible=false,instanceStackLaunchAllowed=false,vpcLifecycle=false,vpcSubnet=false,vpcNativeSubnets=false,vpcNativeSubnetPublicIPv4=false,vpcSecurityGroups=false,vpcNativeSecurityGroups=false,vpcNativeSecurityGroupRules=false,vpcNetworkACLs=false,vpcRouteTables=false,vpcNativeRouteTables=false,vpcNativeRouteAssociations=false,vpcNativeRouteReplacement=false,vpcNativeIPv4RouteLimit=0,vpcInternetGateways=false,vpcDetailsCapabilities,vpcDetailsAuthenticationRequired=false,onSaving=()=>{},onVpcCreateView=()=>{},initialVpcCreate=false,initialVpcId=''}) {
+export default function EC2Readonly({kind,region,request,sessionInstance,onSession,defaultImage,onCreateVpc,instanceStackLaunchVisible=false,instanceStackLaunchAllowed=false,vpcLifecycle=false,vpcSubnet=false,vpcNativeSubnets=false,vpcNativeSubnetPublicIPv4=false,vpcSecurityGroups=false,vpcNativeSecurityGroups=false,vpcNativeSecurityGroupRules=false,vpcNetworkACLs=false,vpcRouteTables=false,vpcNativeRouteTables=false,vpcNativeRouteAssociations=false,vpcNativeRouteReplacement=false,vpcNativeIPv4RouteLimit=0,vpcInternetGateways=false,vpcDetailsCapabilities,vpcDetailsAuthenticationRequired=false,onSaving=()=>{},onVpcCreateView=()=>{},initialVpcCreate=false,initialVpcId=''}) {
   const {t}=useLocale();
   const instance=kind==='ec2',manage=!instance&&vpcLifecycle;
   const [items,setItems]=useState([]),[loading,setLoading]=useState(false),[error,setError]=useState('');
@@ -214,8 +214,8 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
       :<Alert type="info">{instance?t('Instances are managed through CloudFormation. This list shows saved state, not guest health. There are no direct start, stop or network-edit controls.','インスタンスは CloudFormation で管理されます。ここに表示されるのは保存済みの状態で、ゲストの稼働確認ではありません。直接の起動・停止、ネットワーク編集には対応していません。')
         :t('Read-only resources managed through CloudFormation. Create, start, stop and network edits are not supported here. Reported state is not a health check of the guest.','CloudFormation で管理されるリソースの読み取り専用画面です。この画面から作成・起動・停止・ネットワーク編集はできません。表示された状態はゲストの稼働確認ではありません。')}</Alert>}
     {instance&&instanceStackLaunchVisible&&!instanceStackLaunchAllowed&&<Alert type="info">{t(
-      'Instance creation requires the opt-in local VM runtime (--battle-runtime-config). With the default startup you can only preview a template.',
-      'インスタンスの作成には、明示的に設定したローカル VM 実行環境（--battle-runtime-config）が必要です。既定の起動ではテンプレートのプレビューのみ利用できます。')}</Alert>}
+      'Instance creation requires the opt-in local VM runtime (--battle-runtime-config). You can preview a template or create a VPC without a VM.',
+      'インスタンスの作成には、明示的に設定したローカル VM 実行環境（--battle-runtime-config）が必要です。VM なしでもテンプレートのプレビューと VPC の作成ができます。')}</Alert>}
     {notice&&<Alert type="success" dismissible dismissAriaLabel={t('Dismiss','閉じる')} onDismiss={()=>setNotice('')}>{notice}</Alert>}
     {error&&<Alert type="error" header={t('Could not load resources','リソースを読み込めませんでした')}>{error}</Alert>}
     <Table trackBy="id" selectionType="single" selectedItems={selected} onSelectionChange={({detail})=>{if(!selectionLocked())setSelected(detail.selectedItems);}}
@@ -223,6 +223,7 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
       loading={loading} loadingText={t('Loading resources','リソースを読み込み中')}
       items={filtered.slice((page-1)*20,page*20)} columnDefinitions={fields.slice(0,instance?5:4).map(([id,en,ja])=>({id,header:t(en,ja),cell:item=>idCell(display(id,item))}))}
       header={<Header counter={'('+items.length+')'} actions={<SpaceBetween direction="horizontal" size="xs">{sessionInstance&&<Button variant="primary" disabled={selected[0]?.id!==sessionInstance} onClick={onSession}>{t('Connect with Session Manager','Session Manager で接続')}</Button>}<Button iconName="refresh" loading={loading} disabled={saving} onClick={()=>load(detail?.id||initialVpcId)}>{t('Refresh','更新')}</Button>
+        {instance&&!sessionInstance&&vpcLifecycle&&<Button disabled={saving} onClick={onCreateVpc}>{t('Create VPC','VPC を作成')}</Button>}
         {instance&&!sessionInstance&&instanceStackLaunchVisible&&<Button variant="primary" disabled={saving||!instanceStackLaunchAllowed}
           disabledReason={!instanceStackLaunchAllowed?t('Configure the local VM runtime first.','ローカル VM 実行環境を先に設定してください。'):undefined}
           onClick={()=>setLaunchOpen(true)}>{t('Create instance stack','インスタンスのスタックを作成')}</Button>}
@@ -266,7 +267,7 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
     </Container>}
     {!instance&&vpcInternetGateways&&<VPCInternetGateways request={request} region={region}
       writeBlocked={siblingBusy('igw')} acquireWrite={()=>acquireNetworkWrite('igw')}/>}
-    {instance&&!sessionInstance&&instanceStackLaunchAllowed&&launchOpen&&<EC2InstanceStackLaunch
+    {instance&&!sessionInstance&&instanceStackLaunchAllowed&&launchOpen&&<EC2InstanceStackLaunch defaultImage={defaultImage}
       region={region} request={request} onSaving={setBusy} onDismiss={()=>setLaunchOpen(false)} onConfirmed={id=>{setFilter('');void load(id);}}/>}
     {instance&&!sessionInstance&&preview&&<EC2TemplatePreview region={region} request={request} onDismiss={()=>setPreview(false)}/>}
     {manage&&<Modal visible={!!deleting} size={deleteAccess.cascade?'medium':undefined} onDismiss={closeDelete} header={t('Delete VPC','VPC を削除')} closeAriaLabel={t('Close dialog','ダイアログを閉じる')}>

@@ -30397,7 +30397,7 @@
       "format": "esm"
     },
     "src/ec2-instance-stack-launch.mjs": {
-      "bytes": 8569,
+      "bytes": 8576,
       "imports": [
         {
           "path": "src/ec2-response.mjs",
@@ -30408,7 +30408,7 @@
       "format": "esm"
     },
     "src/ec2-instance-stack-launch.jsx": {
-      "bytes": 7965,
+      "bytes": 7994,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31120,7 +31120,7 @@
       "format": "esm"
     },
     "src/ec2-readonly.jsx": {
-      "bytes": 26806,
+      "bytes": 27003,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -34056,6 +34056,72 @@
           "path": "src/cloudwatch-ai-ops.mjs",
           "kind": "import-statement",
           "original": "./cloudwatch-ai-ops.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/cloudformation-create.jsx": {
+      "bytes": 6740,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/ec2-template-preview.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-template-preview.mjs"
+        },
+        {
+          "path": "src/ec2-instance-stack-launch.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-instance-stack-launch.mjs"
         }
       ],
       "format": "esm"
@@ -52976,7 +53042,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 83020,
+      "bytes": 84053,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -53332,6 +53398,11 @@
           "path": "src/cloudwatch-ai-ops.mjs",
           "kind": "import-statement",
           "original": "./cloudwatch-ai-ops.mjs"
+        },
+        {
+          "path": "src/cloudformation-create.jsx",
+          "kind": "import-statement",
+          "original": "./cloudformation-create.jsx"
         },
         {
           "path": "src/cloudformation-events.jsx",
@@ -55289,7 +55360,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62810
+          "bytesInOutput": 63656
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -56255,13 +56326,13 @@
           "bytesInOutput": 20355
         },
         "node_modules/@codemirror/autocomplete/dist/index.js": {
-          "bytesInOutput": 35383
+          "bytesInOutput": 35397
         },
         "node_modules/@codemirror/lint/dist/index.js": {
           "bytesInOutput": 11257
         },
         "node_modules/codemirror/dist/index.js": {
-          "bytesInOutput": 214
+          "bytesInOutput": 215
         },
         "node_modules/@lezer/lr/dist/index.js": {
           "bytesInOutput": 27040
@@ -56288,7 +56359,7 @@
           "bytesInOutput": 237
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19825
+          "bytesInOutput": 19980
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7193
@@ -56381,13 +56452,13 @@
           "bytesInOutput": 1377
         },
         "src/ec2-template-preview.jsx": {
-          "bytesInOutput": 5041
+          "bytesInOutput": 5039
         },
         "src/ec2-template-preview.mjs": {
-          "bytesInOutput": 4180
+          "bytesInOutput": 4174
         },
         "src/ec2-instance-stack-launch.jsx": {
-          "bytesInOutput": 7237
+          "bytesInOutput": 7254
         },
         "src/ec2-instance-stack-launch.mjs": {
           "bytesInOutput": 5120
@@ -56568,6 +56639,9 @@
         },
         "src/cloudwatch-ai-ops.mjs": {
           "bytesInOutput": 5345
+        },
+        "src/cloudformation-create.jsx": {
+          "bytesInOutput": 4818
         },
         "src/cloudformation-events.jsx": {
           "bytesInOutput": 6309
@@ -58082,7 +58156,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5012189
+      "bytes": 5018032
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -72,7 +72,7 @@ function result(doc, action) {
   return one(root, action + 'Result');
 }
 const stackPrefix = (region, stackName) => 'arn:aws:cloudformation:' + region + ':000000000000:stack/' + stackName + '/';
-function parseStackReceipt(doc, region, stackName) {
+export function parseStackReceipt(doc, region, stackName) {
   const stackId = value(result(doc, 'CreateStack'), 'StackId'), prefix = stackPrefix(region, stackName);
   if (!stackId.startsWith(prefix) || !/^[0-9a-f]{32}$/.test(stackId.slice(prefix.length))) invalid();
   return stackId;

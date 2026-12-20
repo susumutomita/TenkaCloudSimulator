@@ -1,55 +1,230 @@
 {
   "version": 1,
-  "base_sha": "9ef725a2c32f09b2344799164d5f500006fb8613",
+  "base_sha": "2f5f3fb18152507f5be47f39568d39e14294655c",
   "changes": [
     {
-      "path": ".github/workflows/formal.yml",
-      "sha256": "82e2e54251b197ed3a14fdbe2675220b5a03aeaa387c87c4b72c814422c43e65",
-      "disposition": "formal-infrastructure",
-      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
-      "models": []
-    },
-    {
-      "path": ".github/workflows/release.yml",
-      "sha256": "22502f7bcd779cca8f9e435288db9cf7c4ca3b7937153a0fc6e8b9bb8f2b20f7",
-      "disposition": "formal-infrastructure",
-      "reason": "Preserves the full formal profile for tagged and manually built release candidates; no runtime change.",
-      "models": []
-    },
-    {
-      "path": "formal/README.md",
-      "sha256": "72ec20e4151c1f9fa36b75999e5d76795f5a1dd5cff7a01617880384002b2b10",
+      "path": "README.md",
+      "sha256": "ddb4b8e3e477317471b53771827516c72c8df4edef302c30bd9ff8c662cb37c7",
       "disposition": "documentation",
-      "reason": "Documents scope, limits, and unchanged full qualification.",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
     },
     {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "16e9847434adb88fb8e9e0316e14f975494149d125cc72f616a8c9acd2bb8544",
-      "disposition": "formal-infrastructure",
-      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "1475b7fdb9b4eaaa99c7bcb9f0ee7ad1de376e7b451c45b19cf0d4f6c18a2620",
+      "disposition": "documentation",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
     },
     {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "6ba37da89e1e617958dc676cdb1df77d845dd7e9cb8b3554561efbd3d7c4c7a2",
-      "disposition": "formal-infrastructure",
-      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
+      "path": "docs/ec2-read-discovery.md",
+      "sha256": "06e54d1dc6fa78f9b252bf95b7147f493c9fad5d621188b9650467bb71dfd164",
+      "disposition": "documentation",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
       "models": []
     },
     {
-      "path": "test/ci/release_pipeline.py",
-      "sha256": "3dc61811c7aae3f853939118fe3dce52741a5225561f360b91668fa7ea3e8b8d",
+      "path": "internal/server/battle_runtime_unix.go",
+      "sha256": "3f0aa0ed6133adefe78a1aee3ad611f083f74e8886de6a7cde44f6c38bb5f7e1",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/ec2_instance_stack_launch.go",
+      "sha256": "a9359ca719a9f96edc26bc8750b3678749ed27d646d8c2e967a5330883a039bf",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/ec2_instance_stack_launch_linux_test.go",
+      "sha256": "f62b7bd3ef589b488051dea1ae53f0e3902a382eb9ac796a9d7def8c7ebcecad",
       "disposition": "test-support",
-      "reason": "Exercises full release profile selection and fail-closed shard aggregation in CI; no simulator runtime change.",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
       "models": []
     },
     {
-      "path": "test/ci/tla_download.py",
-      "sha256": "a5c0f2d1f8c9b08bc3d59d05eead07e14b25b2e82ebf812a55752aed31a4138d",
+      "path": "internal/server/ec2_instance_stack_launch_test.go",
+      "sha256": "b83341aa258ca3ced239324368572b019010961b73329019e099c4486d5cfab8",
       "disposition": "test-support",
-      "reason": "Binds the real downloader test to the new explicit profile and shard count; no simulator runtime state.",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
       "models": []
+    },
+    {
+      "path": "internal/server/sakura_provider.go",
+      "sha256": "68fb2989b42e103ece4bfdd51df19d6088540222014557c96d35370f3064a4de",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "4425550657a3762be4a348c0c1f2e5a191248920b93fe1967a0504dd1e48ce97",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "test/console/ec2_instance_stack_launch_dom.cjs",
+      "sha256": "e74c49d56c417aa1ba94267c10d4a9ba08e16859029bf93187be37cd19075949",
+      "disposition": "test-support",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cloudformation_events_console.py",
+      "sha256": "cc60f3c92f828019b20c8b8876f7c562262f76bcdb1a627f040e7ac45fe41ad7",
+      "disposition": "test-support",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "b4c33975fd015731574f3a2b9d8597129f729bd4d5dd6654e06bc89649194f2a",
+      "disposition": "modeled",
+      "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "SingleWriter",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Preserves shared console catalog write and response isolation. The bundle inventory, native stack form and generated code require separate build and browser checks."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "e90d6ac0b8bb89898e18b63bbe3641da5b0a1cc21c339b671e5a76c09c096299",
+      "disposition": "modeled",
+      "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "SingleWriter",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Preserves shared console catalog write and response isolation. The bundle inventory, native stack form and generated code require separate build and browser checks."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cloudformation-create.jsx",
+      "sha256": "988638ebff4adcbc7a6cc27e874a05876f8d3ae1849ef762bf26958f0422bcca",
+      "disposition": "presentation",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/ec2-instance-stack-launch.jsx",
+      "sha256": "e224919e013d9c36d1e4f3db4b4a87480f7a1aba0fad3675ea4fd4f69eb4361d",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-instance-stack-launch.mjs",
+      "sha256": "a5319055fcb451a41759e1b47130a19465acb245b0fcc7692da961a719554ff5",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-readonly.jsx",
+      "sha256": "5b1f7af4000735a00c0a6f0ba29a99ada90c6463c58489d8174ae65e19d1ef9a",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "f7f296b380d64e8a65461ee008a1c7b9a94d0fe8744e6fd939bd309a3be79603",
+      "disposition": "modeled",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
     }
   ]
 }

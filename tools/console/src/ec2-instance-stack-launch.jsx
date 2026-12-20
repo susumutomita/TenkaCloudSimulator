@@ -10,9 +10,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import {useLocale} from './i18n.jsx';
 import {confirmInstanceStack, instanceStackInputProblem, submitInstanceStack} from './ec2-instance-stack-launch.mjs';
 
-export default function EC2InstanceStackLaunch({request, region, onDismiss, onSaving, onConfirmed}) {
+export default function EC2InstanceStackLaunch({request, region, defaultImage = '', onDismiss, onSaving, onConfirmed}) {
   const {t} = useLocale();
-  const [form, setForm] = useState({stackName: '', imageId: '', acknowledge: false});
+  const [form, setForm] = useState({stackName: '', imageId: defaultImage, acknowledge: false});
   const [progress, setProgress] = useState('idle');
   const [receipt, setReceipt] = useState(null);
   const [instance, setInstance] = useState(null);

@@ -79,6 +79,7 @@ async function browser(cookie, check, fixture = '') {
           const cap = await res.json();
           assert.equal(cap.services.ec2.instanceStackLaunch, undefined, 'fixture is on unconfigured default');
           cap.services.ec2.instanceStackLaunch = 'CloudFormation/CreateStack';
+          cap.services.ec2.instanceStackImageId = 'ami-0123456789abcdef0';
           return new Response(JSON.stringify(cap), {status:res.status, headers:res.headers});
         }
         return res;
@@ -112,6 +113,7 @@ async function browser(cookie, check, fixture = '') {
       const inputs = [...modal.querySelectorAll('input[type="text"]')];
       assert.equal(inputs.length, 2);
       fill(inputs[0], 'console-private-instance');
+      assert.equal(inputs[1].value, 'ami-0123456789abcdef0');
       fill(inputs[1], 'ami-00000000');
       const go = () => button(dialog(), confirmLabel);
       await wait(() => go()?.disabled, 'missing required IAM acknowledgement');

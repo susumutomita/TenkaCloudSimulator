@@ -5,6 +5,8 @@ English | [日本語](README.ja.md)
 An independent learning simulator for cloud APIs and console workflows, without a cloud account.
 AWS is the main focus, with limited Google Cloud, Azure and optional Sakura support.
 Supported console actions and APIs share the same SQLite state.
+In CloudFormation, choose **Create stack** to paste or upload YAML or JSON, validate it, supply parameters and acknowledge any required IAM capability. The VPC example runs with default settings. Open a stack for events and outputs, or select it to delete its managed resources. Updates and change sets are unsupported.
+EC2 offers **Create VPC** and, for local administrators using the [VM runtime](docs/start.md#explicit-battle-runtime-linux-and-macos), **Create instance stack** with the first configured AMI prefilled.
 New EC2-owned VPCs have one [main route table and a read-only IPv4 `local` route](docs/ec2-read-discovery.md#native-vpc-lifecycle). The VPC console shows which subnets use the main table without an explicit association. [Route table reads](docs/ec2-read-discovery.md#route-table-readback) support bounded regional pages and an explicit-only subnet association filter. There is no automatic migration. An operator can [repair one legacy native VPC on a stopped copy](docs/ec2-legacy-native-main-repair.md); CloudFormation ownership is unchanged. Native subnet [settings](docs/ec2-native-subnet.md) save the public IPv4 auto-assign preference without allocating an address or forwarding traffic.
 
 One Go binary includes the consoles, API reference, SQLite and Python Lambda runtime.
