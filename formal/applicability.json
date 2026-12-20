@@ -1,55 +1,146 @@
 {
   "version": 1,
-  "base_sha": "9ef725a2c32f09b2344799164d5f500006fb8613",
+  "base_sha": "2f5f3fb18152507f5be47f39568d39e14294655c",
   "changes": [
     {
-      "path": ".github/workflows/formal.yml",
-      "sha256": "82e2e54251b197ed3a14fdbe2675220b5a03aeaa387c87c4b72c814422c43e65",
-      "disposition": "formal-infrastructure",
-      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
-      "models": []
-    },
-    {
-      "path": ".github/workflows/release.yml",
-      "sha256": "22502f7bcd779cca8f9e435288db9cf7c4ca3b7937153a0fc6e8b9bb8f2b20f7",
-      "disposition": "formal-infrastructure",
-      "reason": "Preserves the full formal profile for tagged and manually built release candidates; no runtime change.",
-      "models": []
-    },
-    {
-      "path": "formal/README.md",
-      "sha256": "72ec20e4151c1f9fa36b75999e5d76795f5a1dd5cff7a01617880384002b2b10",
+      "path": "README.md",
+      "sha256": "6c356d1b0b6e758063a743288db244796f5c83b57d7f636f9aa67acb4d7657c6",
       "disposition": "documentation",
-      "reason": "Documents scope, limits, and unchanged full qualification.",
+      "reason": "Document Amazon MQ configuration and broker console support.",
       "models": []
     },
     {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "16e9847434adb88fb8e9e0316e14f975494149d125cc72f616a8c9acd2bb8544",
-      "disposition": "formal-infrastructure",
-      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
+      "path": "docs/aws-mq.md",
+      "sha256": "619e4591a1bcbd4c2bcbea86acf88d45c055a05dba76bbe1bd5c95fe5d6f1d54",
+      "disposition": "documentation",
+      "reason": "Document Amazon MQ configuration and broker console support.",
       "models": []
     },
     {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "6ba37da89e1e617958dc676cdb1df77d845dd7e9cb8b3554561efbd3d7c4c7a2",
-      "disposition": "formal-infrastructure",
-      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "cd7e236966c7a3e37e2b760a97bcbfd37fc9276d702fd73a4b39d3f45734b41e",
+      "disposition": "documentation",
+      "reason": "Document Amazon MQ configuration and broker console support.",
       "models": []
     },
     {
-      "path": "test/ci/release_pipeline.py",
-      "sha256": "3dc61811c7aae3f853939118fe3dce52741a5225561f360b91668fa7ea3e8b8d",
+      "path": "internal/aws/catalog/services_data.go",
+      "sha256": "c9d88b4ef4dd78c758be5d7eccfdc273469dc64b1f4847b77384fd25d5ca5ebf",
+      "disposition": "modeled",
+      "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "ConfigurationInUse",
+            "PendingAppliedAtReboot"
+          ],
+          "limits": "The model covers broker lifecycle and configuration references. Browser navigation and REST serialization are verified in Chromium."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "d4377a2c6959883f932d520a4ba79ddb134743ec7fceae65eaa73e346f0a9c4d",
+      "disposition": "modeled",
+      "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "ConfigurationInUse",
+            "PendingAppliedAtReboot"
+          ],
+          "limits": "The model covers broker lifecycle and configuration references. Browser navigation and REST serialization are verified in Chromium."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "SingleWriter",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Abstract requests omit Cloudscape rendering and per-operation field shapes."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/aws_catalog_console.py",
+      "sha256": "432ed9b80aaa26dbd4d9373c6d209fa508eab915e3d5b1b489cc54f7a287e6fc",
       "disposition": "test-support",
-      "reason": "Exercises full release profile selection and fail-closed shard aggregation in CI; no simulator runtime change.",
+      "reason": "Verify SDK and browser configuration parity through the Configurations tab.",
       "models": []
     },
     {
-      "path": "test/ci/tla_download.py",
-      "sha256": "a5c0f2d1f8c9b08bc3d59d05eead07e14b25b2e82ebf812a55752aed31a4138d",
-      "disposition": "test-support",
-      "reason": "Binds the real downloader test to the new explicit profile and shard count; no simulator runtime state.",
-      "models": []
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "dff31d7ac35a5cd33cc198ad357871d3ed7b567a5a45d04775511d661538fb5c",
+      "disposition": "modeled",
+      "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "ConfigurationInUse",
+            "PendingAppliedAtReboot"
+          ],
+          "limits": "The model covers broker lifecycle and configuration references. Browser navigation and REST serialization are verified in Chromium."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "SingleWriter",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Abstract requests omit Cloudscape rendering and per-operation field shapes."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "26e0d47fd35e6abcdab7225a53aebf43700ff68514de08470b6aecbe9ae38002",
+      "disposition": "modeled",
+      "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "ConfigurationInUse",
+            "PendingAppliedAtReboot"
+          ],
+          "limits": "The model covers broker lifecycle and configuration references. Browser navigation and REST serialization are verified in Chromium."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "SingleWriter",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Abstract requests omit Cloudscape rendering and per-operation field shapes."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "1a4056b27c4bec87fa969b088ae5574d011e4277c0180581d16c984ecada4810",
+      "disposition": "modeled",
+      "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "ConfigurationInUse",
+            "PendingAppliedAtReboot"
+          ],
+          "limits": "The model covers broker lifecycle and configuration references. Browser navigation and REST serialization are verified in Chromium."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "SingleWriter",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Abstract requests omit Cloudscape rendering and per-operation field shapes."
+        }
+      ]
     }
   ]
 }

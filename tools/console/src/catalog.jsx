@@ -416,7 +416,7 @@ function resourceGroupDetail(service, resource, detail, region) {
 
 export function catalogResource(service,kind){
  const resources=service?.resources||[];
- const selected=kind||(service?.model==='appstream'?'appBlock':'');
+ const selected=kind||(service?.model==='mq'?'broker':service?.model==='appstream'?'appBlock':'');
  return resources.find(r=>r.kind===selected)||resources[0];
 }
 
@@ -1260,8 +1260,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <LaunchWizard key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
-    <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
-    <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='sagemaker-a2i-runtime' && a2iOperations.every(op=>service.operations.includes(op)) ?
+    <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='sagemaker-a2i-runtime' && a2iOperations.every(op=>service.operations.includes(op)) ?
     <A2IHumanLoops key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
     <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='efs' && ['DescribeFileSystems','DescribeAccessPoints','DescribeMountTargets'].every(op=>service.operations.includes(op)) ?
     <EFSFileSystems key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='redshift-data' && redshiftDataOperations.every(op=>service.operations.includes(op)) ?
@@ -1280,6 +1279,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model==='eks' ? null : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
+   {service.model==='mq' && resource.kind==='broker' ?
+    <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : <>
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
    {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
@@ -1314,6 +1315,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      :<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No ','')+phrase(many)+t('','はありません')}</b>{createOp&&<Button disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>}</SpaceBetween></Box>}
     noMatch={<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No matches','一致する項目はありません')}</b><Button onClick={()=>setFilter('')}>{t('Clear filter','絞り込みを解除')}</Button></SpaceBetween></Box>}/>}
    {confirmModal}{batchModal}
+   </>}
    </>}
   </SpaceBetween>
  </ContentLayout>;

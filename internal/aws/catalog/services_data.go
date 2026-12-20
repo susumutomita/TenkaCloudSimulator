@@ -591,9 +591,9 @@ var amazonMQ = &Service{
 			ARNMember: "BrokerArn", NameMember: "BrokerName", IDMember: "BrokerId", Limit: 50},
 	},
 	Ops: []Op{
-		{Name: "CreateConfiguration", Kind: Native, Handle: mqCreateConfiguration},
-		{Name: "DescribeConfiguration", Kind: Native, Handle: mqDescribeConfiguration},
-		{Name: "ListConfigurations", Kind: Native, Handle: mqListConfigurations},
+		{Name: "CreateConfiguration", Kind: Create, Resource: "configuration", Handle: mqCreateConfiguration, Described: true},
+		{Name: "DescribeConfiguration", Kind: Read, Resource: "configuration", Lookup: "ConfigurationId", Handle: mqDescribeConfiguration, Described: true},
+		{Name: "ListConfigurations", Kind: List, Resource: "configuration", Handle: mqListConfigurations, Described: true},
 		{Name: "UpdateConfiguration", Kind: Native, Handle: mqUpdateConfiguration},
 		{Name: "DescribeConfigurationRevision", Kind: Native, Handle: mqDescribeConfigurationRevision},
 		{Name: "ListConfigurationRevisions", Kind: Native, Handle: mqListConfigurationRevisions},
