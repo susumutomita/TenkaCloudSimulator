@@ -140,15 +140,12 @@ CFNPhysicalResourceACK adds five properties and seven controls for selected SSM/
 ## Aggregate CI execution capacity
 
 On pull requests and main pushes the required `Formal validation` job checks
-exact-blob applicability only. Release tags and manual runs also start the gate
-job and ten TLC shard jobs, 30 minutes each; the gate job runs the negative
-controls in four processes, each shard runs every tenth case of the registry
-serially, and the `Formal validation` job (10 minutes) accepts them only as one full run.
-Each TLC case retains its 60-second default deadline and existing per-model
-settings; all 531 combined baseline/counterexample runs and failure requirements
-remain mandatory: the preserved 505 public-base checks, nine STS checks and
-seventeen event/history checks. This is an aggregate execution budget, not a model-bound,
-acceptance, permission or per-case timeout change.
+exact-blob applicability only. Manual runs default to four TLC shards over
+the security profile. Release tags and explicit full manual runs start ten
+TLC shards over the complete registry. Each shard visits every Nth case in
+its profile and keeps the existing 60-second default per-case deadline. The
+aggregation job requires a complete run of the requested profile and exact
+HEAD; a security receipt cannot satisfy a full run.
 
 The earlier 15-minute job on `8bb8a3d` ended cancelled after roughly 15 minutes;
 the returned log did not identify its cancellation actor or definitive reason.
@@ -165,6 +162,23 @@ today's registry. The combined catalog/login inventory above requires 53 models 
 results do not substitute for combined acceptance.
 
 `ObjectStore.tla` models two buckets and two keys, shared object ownership, create/put/delete transitions, and an abstract identity decision `allow /\ ~deny`. `ObjectStore.cfg` checks type correctness, no orphan objects, no unauthorized mutation, and explicit-deny precedence.
+
+**Security profile.** Manual workflow runs default to the named security
+profile. This profile is defined by explicit invariant and counterexample
+requirements for authentication, session revocation, role/grant authority,
+secret redaction, and authenticated routing. It runs all registered controls
+for those models; it is not a proof of implementation security or of models
+outside the selection. An explicit `full_suite` manual run and release runs
+keep the full inventory and full tooling regression suite. A security-only run
+still tests profile selection, immutable input snapshots, shard aggregation
+and exact-blob applicability with negative controls, without running unrelated
+service-model tooling tests. The PR-required check still validates exact-blob
+applicability without running the TLC matrix. Its input inspection batches Git
+blob reads without dropping any file or mode checks.
+
+To run only the security profile locally use
+`TLA_JAR=/path/to/tla2tools.jar python3 scripts/check-formal.py --profile security`.
+Scoped evidence cannot satisfy the full profile's evidence combiner.
 
 Run `TLA_JAR=/path/to/tla2tools.jar make formal`. The jar is TLC 1.7.4 from the official tlaplus/tlaplus release and checked against `tla2tools.sha256`. The script also removes the nonempty-delete guard in a temporary mutant and requires TLC to detect a NoOrphans violation. No Java/TLC dependency is needed at application runtime.
 
