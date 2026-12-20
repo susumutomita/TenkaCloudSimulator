@@ -11,6 +11,11 @@ on:
         type: boolean
         default: false
   workflow_call:
+    inputs:
+      full_suite:
+        description: Run all bounded models and controls instead of the security profile
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:

@@ -4,14 +4,21 @@
   "changes": [
     {
       "path": ".github/workflows/formal.yml",
-      "sha256": "640c42d2b6cdfea5bc2c8755c70a38d3e9d52725035af726e60be90604d11ffa",
+      "sha256": "82e2e54251b197ed3a14fdbe2675220b5a03aeaa387c87c4b72c814422c43e65",
       "disposition": "formal-infrastructure",
       "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
       "models": []
     },
     {
+      "path": ".github/workflows/release.yml",
+      "sha256": "22502f7bcd779cca8f9e435288db9cf7c4ca3b7937153a0fc6e8b9bb8f2b20f7",
+      "disposition": "formal-infrastructure",
+      "reason": "Preserves the full formal profile for tagged and manually built release candidates; no runtime change.",
+      "models": []
+    },
+    {
       "path": "formal/README.md",
-      "sha256": "95fe752e2e3738002b004474af5ddeb336d99560b223752a812fb41295d88412",
+      "sha256": "72ec20e4151c1f9fa36b75999e5d76795f5a1dd5cff7a01617880384002b2b10",
       "disposition": "documentation",
       "reason": "Documents scope, limits, and unchanged full qualification.",
       "models": []
@@ -32,7 +39,7 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "2f072512ef11a0ea5333b0764a23d9b936ade86a696a73364d7d871430563650",
+      "sha256": "3dc61811c7aae3f853939118fe3dce52741a5225561f360b91668fa7ea3e8b8d",
       "disposition": "test-support",
       "reason": "Exercises full release profile selection and fail-closed shard aggregation in CI; no simulator runtime change.",
       "models": []

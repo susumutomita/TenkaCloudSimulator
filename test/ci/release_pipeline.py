@@ -382,9 +382,15 @@ class WorkflowTests(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
         self.assertIn('needs: [validate, formal, build, smoke]', workflow)
         self.assertIn('uses: ./.github/workflows/ci.yml', workflow)
-        self.assertIn('uses: ./.github/workflows/formal.yml', workflow)
+        release_formal = workflow.split('\n  formal:\n', 1)[1].split('\n  build:\n', 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request'", release_formal)
+        self.assertIn('uses: ./.github/workflows/formal.yml\n    with:\n      full_suite: true',
+                      release_formal)
         self.assertIn("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", workflow)
-        self.assertIn('  workflow_call:', (ROOT / '.github/workflows/formal.yml').read_text())
+        called_inputs = (ROOT / '.github/workflows/formal.yml').read_text().split(
+            '\n  workflow_call:\n', 1)[1].split('\npermissions:', 1)[0]
+        self.assertIn('    inputs:\n      full_suite:', called_inputs)
+        self.assertIn('type: boolean', called_inputs)
         self.assertIn('--draft ', workflow)
         self.assertEqual(workflow.count('scripts/verify-release-tag.py --repository'), 2)
         self.assertLess(workflow.index('--draft '), workflow.index('--draft=false'))

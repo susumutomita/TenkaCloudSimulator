@@ -141,8 +141,9 @@ CFNPhysicalResourceACK adds five properties and seven controls for selected SSM/
 
 On pull requests and main pushes the required `Formal validation` job checks
 exact-blob applicability only. Manual runs default to four TLC shards over
-the security profile. Release tags and explicit full manual runs start ten
-TLC shards over the complete registry. Each shard visits every Nth case in
+the security profile. The release workflow (both tagged and manual candidate
+builds) and explicit full manual **Formal validation** runs start ten TLC
+shards over the complete registry. Each shard visits every Nth case in
 its profile and keeps the existing 60-second default per-case deadline. The
 aggregation job requires a complete run of the requested profile and exact
 HEAD; a security receipt cannot satisfy a full run.
