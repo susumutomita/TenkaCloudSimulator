@@ -58,6 +58,10 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     editor.fill('Resources: {}')
     button('Validate template').click()
     expect(dialog.get_by_text('ValidationError:', exact=False)).to_be_visible()
+    dialog.locator('input[type=file]').set_input_files({
+        'name': 'oversized.yaml', 'mimeType': 'text/yaml', 'buffer': b'x' * 51201})
+    expect(dialog.get_by_text('Maximum file size is 51,200 bytes.')).to_be_visible()
+    expect(editor).to_have_value('Resources: {}')
     editor.fill('')
     button('Use VPC example').click()
     button('Validate template').click()

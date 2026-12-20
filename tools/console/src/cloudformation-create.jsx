@@ -66,7 +66,7 @@ export default function CreateStack({request, region, cfn, acquireWrite, onDismi
     }
   }
   async function readFile(file) {
-    edit('');
+    // Keep the last draft intact unless the replacement decodes successfully.
     if (file.size > templatePreviewByteLimit) throw Error(t('Maximum file size is 51,200 bytes.', 'ファイルは 51,200 バイトまでです。'));
     edit(new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()));
   }
