@@ -34061,7 +34061,7 @@
       "format": "esm"
     },
     "src/cloudformation-create.jsx": {
-      "bytes": 6740,
+      "bytes": 7455,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -56641,7 +56641,7 @@
           "bytesInOutput": 5345
         },
         "src/cloudformation-create.jsx": {
-          "bytesInOutput": 4818
+          "bytesInOutput": 5236
         },
         "src/cloudformation-events.jsx": {
           "bytesInOutput": 6309
@@ -58156,7 +58156,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5018032
+      "bytes": 5018450
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

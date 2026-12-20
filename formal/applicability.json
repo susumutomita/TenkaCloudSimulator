@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4425550657a3762be4a348c0c1f2e5a191248920b93fe1967a0504dd1e48ce97",
+      "sha256": "df936a69af54ab859e224662c468c26de89206a90e4fdd50cd77bc0debda24fb",
       "disposition": "modeled",
       "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
       "models": [
@@ -114,14 +114,14 @@
     },
     {
       "path": "test/e2e/cloudformation_events_console.py",
-      "sha256": "cc60f3c92f828019b20c8b8876f7c562262f76bcdb1a627f040e7ac45fe41ad7",
+      "sha256": "32cd083411124a9ce00b83ce04ed4c10f68aee7e6bbe2075c23d4d207a5f5fda",
       "disposition": "test-support",
       "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b4c33975fd015731574f3a2b9d8597129f729bd4d5dd6654e06bc89649194f2a",
+      "sha256": "2a3e6fd78a2025c66a94d47d4d70430a1a4b30039f968f4a7d425da476d2a4a9",
       "disposition": "modeled",
       "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
       "models": [
@@ -137,7 +137,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e90d6ac0b8bb89898e18b63bbe3641da5b0a1cc21c339b671e5a76c09c096299",
+      "sha256": "726030a657b068a41ee113111d3ef98fff06ab61d6d24dbaa186b0620a8ee114",
       "disposition": "modeled",
       "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
       "models": [
@@ -153,7 +153,7 @@
     },
     {
       "path": "tools/console/src/cloudformation-create.jsx",
-      "sha256": "988638ebff4adcbc7a6cc27e874a05876f8d3ae1849ef762bf26958f0422bcca",
+      "sha256": "7aba57b2bbcb194400a754133cec0ad2ea02ee225de4a0c72356c4130834da43",
       "disposition": "presentation",
       "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
