@@ -1,5 +1,93 @@
 {
   "version": 1,
-  "base_sha": "dbf8772756747139d72bf3ff01ebb08714e76dea",
-  "changes": []
+  "base_sha": "b55a2faceaa3f74f7c5e6a32e8404d8c26235e8e",
+  "changes": [
+    {
+      "path": "README.md",
+      "sha256": "0ff421ea2c4b2a18a5e8aea10693a6fcde184b12c058a5832f852a54a90e991d",
+      "disposition": "documentation",
+      "reason": "Describes the observable policy boundary and limits without changing state.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "9850818efb25f5539b8fab03bfcb2ab2f04f02c61e6e13458bce347dcdc2ccc7",
+      "disposition": "documentation",
+      "reason": "Describes the observable policy boundary and limits without changing state.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/iam_builtin.go",
+      "sha256": "c10457d5346315d363b9d97aba3443e9a2c73b418eb1b971ab37cc8f22e8d948",
+      "disposition": "modeled",
+      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
+      "models": [
+        {
+          "id": "IAMBuiltinPinTransaction",
+          "properties": [
+            "PinPreserved",
+            "CustomerFrame"
+          ],
+          "limits": "The abstract transaction covers preservation and isolation of a known pin, not multiple catalog entries or AWS document accuracy."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/iam_cloudformation.go",
+      "sha256": "16af032984b0d7f2f17ff088cf264a02910837348e811aea3a1d5a653af038ab",
+      "disposition": "modeled",
+      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
+      "models": [
+        {
+          "id": "IAMBuiltinPinTransaction",
+          "properties": [
+            "RequestedAttachmentACK",
+            "FailureAtomic",
+            "RetiredRoleFinalACK"
+          ],
+          "limits": "The model covers the existing one-pin role transaction; it does not execute Go, parse templates, or prove cloud interoperability."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/iam_lambda_insights_test.go",
+      "sha256": "12974edb805a0b28f30751fb60ce018ca83eed35eec7734fead5b35b62a84a45",
+      "disposition": "test-support",
+      "reason": "Exercises native IAM authorization, stack attachment lifecycle and API pagination without changing production behavior.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/iam_managed.go",
+      "sha256": "05a1802e6bd9157b8c22bf8f1e5d9a61470e6efc4c9d19abbcfdb37aba71bf4a",
+      "disposition": "modeled",
+      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
+      "models": [
+        {
+          "id": "IAMBuiltinPinTransaction",
+          "properties": [
+            "AggregateExact",
+            "PinPreserved",
+            "CustomerFrame"
+          ],
+          "limits": "The model covers immutable pin and effective role invariants, not the registry enumeration, SQL decoder or AWS policy bytes."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/iam_managed_query.go",
+      "sha256": "3b87e682ea50362a78a780fea4d6a4b2fcdbebcfeaebafbdcb10f3aa33de48ef",
+      "disposition": "modeled",
+      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
+      "models": [
+        {
+          "id": "IAMManagedPolicies",
+          "properties": [
+            "RoleViewsExact",
+            "AttachmentAuthority"
+          ],
+          "limits": "The model covers view correctness and attachment authority, not wire serialization or cursor encoding; the query tests cover those."
+        }
+      ]
+    }
+  ]
 }
