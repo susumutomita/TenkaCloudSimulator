@@ -64,6 +64,10 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     button('Use VPC example').click()
     button('Next').click()
     page.get_by_label('Stack name', exact=True).fill('console-network')
+    button('Account menu').click()
+    page.get_by_role('menuitem', name='Choose identity', exact=True).click()
+    page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True).click()
+    expect(page.get_by_label('Stack name', exact=True)).to_have_value('console-network')
     button('Previous').click()
     editor.fill(json.dumps({
         'Parameters': {'NetworkRange': {'Type': 'String'}, 'Note': {'Type': 'String'}},

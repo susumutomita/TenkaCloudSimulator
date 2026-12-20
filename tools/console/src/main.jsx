@@ -257,8 +257,9 @@ export function Console({ transport = standaloneTransport } = {}){
 
   const [showVersions,setShowVersions]=useState(false),[bucketTab,setBucketTab]=useState("objects");
   const change=(key,v)=>setForm(old=>({...old,[key]:v}));
-  const close=()=>{if(modal==='parameter')setForm({});setModal(null);requestAnimationFrame(()=>{const previous=opener.current;if(!previous)return;if(previous.node.isConnected){previous.node.focus();return}const match=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===previous.label&&!b.disabled&&b.getClientRects().length);match?.focus()})};
-  const open=(kind,values={})=>{if(saving)return;opener.current={node:document.activeElement,label:document.activeElement?.getAttribute('aria-label')||document.activeElement?.textContent.trim()};setModalError('');setForm(values);file.current=null;setModal(kind)};
+  const stackOverlay = (modal==='identity'||modal==='policy') && form.returnToStack;
+  const close=()=>{if(modal==='parameter')setForm({});setModal(stackOverlay?'create-stack':null);requestAnimationFrame(()=>{const previous=opener.current;if(!previous)return;if(previous.node.isConnected){previous.node.focus();return}const match=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===previous.label&&!b.disabled&&b.getClientRects().length);match?.focus()})};
+  const open=(kind,values={})=>{if(saving)return;opener.current={node:document.activeElement,label:document.activeElement?.getAttribute('aria-label')||document.activeElement?.textContent.trim()};setModalError('');setForm(modal==='create-stack'?{...values,returnToStack:true}:values);file.current=null;setModal(kind)};
   const request=useCallback(async(path,options={},identity=principal)=>{
     const r=await wire(path,{...options,headers:{'X-Simulator-Principal':identity,...options.headers}});
     if(r.status===401){onAuthenticationRequired();throw Error('Sign in to continue.');}
@@ -484,13 +485,13 @@ export function Console({ transport = standaloneTransport } = {}){
         if(form.confirmation!==form.name)throw Error('Enter the exact name to confirm deletion.');if(service==='s3')await request(bucket?keyPath(bucket,form.name)+(form.versionId?'?versionId='+encodeURIComponent(form.versionId):''):'/'+form.name,{method:'DELETE'});else if(service==='ssm'){await ssm('DeleteParameter',{Name:form.name});history.replaceState(null,'','#/parameters?'+new URLSearchParams({region}).toString())}else await cfn('DeleteStack',{StackName:form.name});setDetail(null);setMessage('Resource deleted.');
       }else if(modal==='object'){
         const r=await request(keyPath(bucket,form.name)+(form.versionId?'?versionId='+encodeURIComponent(form.versionId):''));const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=form.name.split('/').pop()||'object';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setModal(null);return;
-      }else if(modal==='identity'){if(!/^[a-zA-Z0-9_-]{1,64}$/.test(form.principal||''))throw Error('Use a 1–64 character principal name.');if(form.principal!==principal){setDNSEpoch(epoch=>epoch+1);setPrincipal(form.principal);}setModal(null);return;
+      }else if(modal==='identity'){if(!/^[a-zA-Z0-9_-]{1,64}$/.test(form.principal||''))throw Error('Use a 1–64 character principal name.');if(form.principal!==principal){setDNSEpoch(epoch=>epoch+1);setPrincipal(form.principal);}setModal(stackOverlay && form.principal===principal?'create-stack':null);return;
       }else if(modal==='policy'){
         let document;try{document=JSON.parse(form.policy)}catch{throw Error('Enter valid JSON.');}await request('/_simulator/v1/iam/principals/'+encodeURIComponent(form.principal)+'/policy',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(document)},'simulator-admin');setMessage('Identity policy saved.');
       }else if(modal==='parameter'){
         await ssm('PutParameter',{Name:form.name,Type:form.type||'String',Value:form.value||'',Overwrite:!!form.overwrite,...(Object.hasOwn(form,'description')?{Description:form.description}:{})});setForm({});setDetail(null);setMessage('Parameter saved.');
       }
-      setModal(null);await load();
+      setModal(stackOverlay?'create-stack':null);await load();
     }catch(e){setModalError(e.message)}finally{setSaving(false)}
   }
   const cloudWatchPages=cloudWatchSections(capabilities,region,cloudWatchSession);
@@ -556,7 +557,7 @@ export function Console({ transport = standaloneTransport } = {}){
     identitySelection={identitySelection} onIdentity={()=>open('identity',{principal})} onSignOut={signOut}
     region={fixedAWSRegion||region} regions={fixedAWSRegion?[fixedAWSRegion]:capabilities?.consoleScope?[capabilities.consoleScope.region]:regions} onRegion={fixedAWSRegion?()=>{}:changeRegion} sessionError={feedback(accessError)}/>;
   const unavailable=<ContentLayout header={<Header variant="h1">{t('Console unavailable','コンソールは利用できません')}</Header>}><Alert type="info">{t('Choose an implemented service from Services. The requested console or provider scope is not available.','サービスから実装済みの機能を選択してください。指定されたコンソールまたはプロバイダー設定は利用できません。')}</Alert></ContentLayout>;
-  const awsContent=service==='cfn'&&modal==='create-stack'?<CreateStack key={JSON.stringify([region,principal,navigationVersion])}
+  const awsContent=service==='cfn'&&(modal==='create-stack'||stackOverlay)?<CreateStack key={JSON.stringify([region,principal,navigationVersion])}
       request={request} region={region} cfn={cfn} acquireWrite={acquireServiceWrite} onDismiss={close}
       onCreated={name=>{
         close();
