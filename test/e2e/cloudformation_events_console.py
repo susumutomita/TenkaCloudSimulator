@@ -63,23 +63,25 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     button('Validate template').click()
     expect(dialog.get_by_role('button', name='Create stack')).to_be_enabled()
     editor.fill(json.dumps({
-        'Parameters': {'NetworkRange': {'Type': 'String'}},
+        'Parameters': {'NetworkRange': {'Type': 'String'}, 'Note': {'Type': 'String'}},
         'Resources': {'Network': {'Type': 'AWS::EC2::VPC',
                                   'Properties': {'CidrBlock': {'Ref': 'NetworkRange'}}}},
-        'Outputs': {'VpcId': {'Value': {'Ref': 'Network'}}},
+        'Outputs': {'VpcId': {'Value': {'Ref': 'Network'}}, 'Note': {'Value': {'Ref': 'Note'}}},
     }))
     button('Validate template').click()
     dialog.get_by_label('NetworkRange', exact=True).fill('10.92.0.0/16')
+    dialog.get_by_label('Note', exact=True).fill('first\nsecond')
     dialog.get_by_role('button', name='Create stack').click()
     expect(table()).to_be_visible()
     created = cfn.describe_stacks(StackName='console-network')['Stacks'][0]
     assert created['StackStatus'] == 'CREATE_COMPLETE'
-    assert created['Outputs'][0]['OutputValue'].startswith('vpc-')
+    outputs = {entry['OutputKey']: entry['OutputValue'] for entry in created['Outputs']}
+    assert outputs['Note'] == 'first\nsecond'
     ec2 = boto3.client('ec2', endpoint_url=endpoint, region_name='us-east-1',
         aws_access_key_id='TCSIMLOCAL', aws_secret_access_key='dummy', config=Config(retries={'max_attempts':0}))
     ec2.meta.events.register('before-sign.ec2', lambda request, **kwargs:
         request.headers.add_header('X-Simulator-Token', operator))
-    vpc_id = created['Outputs'][0]['OutputValue']
+    vpc_id = outputs['VpcId']
     def vpc_ranges():
         return {vpc['VpcId']: vpc['CidrBlock'] for vpc in ec2.describe_vpcs()['Vpcs']}
     assert vpc_ranges()[vpc_id] == '10.92.0.0/16'

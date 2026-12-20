@@ -128,11 +128,26 @@ export default function CreateStack({request, region, cfn, acquireWrite, onDismi
         <Textarea rows={10} disabled={busy} value={body} onChange={({detail}) => edit(detail.value)}/>
       </FormField>
       {declaration && <Alert type="success">{t('Template validated. Leave parameters blank to use template defaults.', 'テンプレートを検証しました。空欄のパラメーターにはテンプレートの既定値を使用します。')}</Alert>}
-      {declaration?.parameters.map(({name: key, noEcho}) =>
-        <FormField key={key} label={key}>
-          <Input disabled={busy} type={noEcho ? 'password' : 'text'} value={Object.hasOwn(values, key) ? values[key] : ''}
-            onChange={({detail}) => setValues({...values, [key]: detail.value})}/>
-        </FormField>)}
+      {declaration?.parameters.map(({name: key, noEcho}) => {
+        const props = {
+          disabled: busy,
+          value: Object.hasOwn(values, key) ? values[key] : '',
+          onChange: ({detail}) => setValues({...values, [key]: detail.value}),
+        };
+        // Password inputs silently remove line breaks on paste.
+        function checkMaskedInput(event) {
+          const transfer = event.clipboardData || event.dataTransfer;
+          if (noEcho && /[\r\n]/.test(transfer.getData('text/plain'))) {
+            event.preventDefault();
+            setError(t('Masked parameters require a single line.', 'マスクされたパラメーターは1行で入力してください。'));
+          }
+        }
+        return <div key={key} onPaste={checkMaskedInput} onDrop={checkMaskedInput}>
+          <FormField label={key}>
+            {noEcho ? <Input type="password" {...props}/> : <Textarea rows={2} {...props}/>}
+          </FormField>
+        </div>;
+      })}
       {declaration?.acknowledgement && <Checkbox checked={approved} disabled={busy}
         onChange={({detail}) => setApproved(detail.checked)}>
         {t('Allow creation of IAM resources','IAM リソースの作成を許可')} ({declaration.acknowledgement})
