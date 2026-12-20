@@ -31,6 +31,13 @@
       "models": []
     },
     {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "2f072512ef11a0ea5333b0764a23d9b936ade86a696a73364d7d871430563650",
+      "disposition": "test-support",
+      "reason": "Exercises full release profile selection and fail-closed shard aggregation in CI; no simulator runtime change.",
+      "models": []
+    },
+    {
       "path": "test/ci/tla_download.py",
       "sha256": "a5c0f2d1f8c9b08bc3d59d05eead07e14b25b2e82ebf812a55752aed31a4138d",
       "disposition": "test-support",

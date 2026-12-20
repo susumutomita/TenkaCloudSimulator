@@ -423,7 +423,29 @@ class WorkflowTests(unittest.TestCase):
         check = final[final.index('Validate exact changed blobs'):final.index('Require the gate tests')]
         self.assertNotIn('if:', check)
         self.assertIn('check-formal-applicability.py check --base "$base"', check)
-        self.assertEqual(final.count("if: env.FULL == 'true'"), 3)
+        # A release tag must select the full model set even without dispatch inputs.
+        full_selection = "(startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true)"
+        profile = "TLC_PROFILE: ${{ " + full_selection + " && 'full' || 'security' }}"
+        for job in (gate, tlc, final):
+            self.assertIn(profile, job)
+        self.assertIn("shard: ${{ fromJSON(" + full_selection
+                      + " && '[0,1,2,3,4,5,6,7,8,9]' || '[0,1,2,3]') }}", tlc)
+        self.assertIn("SHARD_COUNT: ${{ " + full_selection + " && '10' || '4' }}", tlc)
+        self.assertIn('RUN_TLC: ${{ ' + release_only.strip().removeprefix('if: ') + ' }}', final)
+
+        steps = final.split('\n      - ')
+        guarded = "if: env.RUN_TLC == 'true'"
+        required = next(step for step in steps if step.startswith('name: Require the gate tests'))
+        self.assertIn(guarded, required)
+        self.assertIn('test "$GATE_TESTS" = success && test "$TLC" = success', required)
+        download = next(step for step in steps if 'uses: actions/download-artifact@' in step)
+        self.assertIn(guarded, download)
+        self.assertIn('pattern: formal-shard-*-', download)
+        combine = next(step for step in steps if '--combine reports/formal/shards/' in step)
+        self.assertIn(guarded, combine)
+        self.assertIn('--profile "$TLC_PROFILE"', combine)
+        self.assertTrue(final.index(required) < final.index(download) < final.index(combine))
+        self.assertNotIn('continue-on-error:', final)
 
 
 class BuildTests(unittest.TestCase):
