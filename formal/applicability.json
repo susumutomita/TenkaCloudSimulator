@@ -1,93 +1,55 @@
 {
   "version": 1,
-  "base_sha": "b55a2faceaa3f74f7c5e6a32e8404d8c26235e8e",
+  "base_sha": "9ef725a2c32f09b2344799164d5f500006fb8613",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "0ff421ea2c4b2a18a5e8aea10693a6fcde184b12c058a5832f852a54a90e991d",
-      "disposition": "documentation",
-      "reason": "Describes the observable policy boundary and limits without changing state.",
+      "path": ".github/workflows/formal.yml",
+      "sha256": "82e2e54251b197ed3a14fdbe2675220b5a03aeaa387c87c4b72c814422c43e65",
+      "disposition": "formal-infrastructure",
+      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
       "models": []
     },
     {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9850818efb25f5539b8fab03bfcb2ab2f04f02c61e6e13458bce347dcdc2ccc7",
-      "disposition": "documentation",
-      "reason": "Describes the observable policy boundary and limits without changing state.",
+      "path": ".github/workflows/release.yml",
+      "sha256": "22502f7bcd779cca8f9e435288db9cf7c4ca3b7937153a0fc6e8b9bb8f2b20f7",
+      "disposition": "formal-infrastructure",
+      "reason": "Preserves the full formal profile for tagged and manually built release candidates; no runtime change.",
       "models": []
     },
     {
-      "path": "internal/aws/iam_builtin.go",
-      "sha256": "c10457d5346315d363b9d97aba3443e9a2c73b418eb1b971ab37cc8f22e8d948",
-      "disposition": "modeled",
-      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
-      "models": [
-        {
-          "id": "IAMBuiltinPinTransaction",
-          "properties": [
-            "PinPreserved",
-            "CustomerFrame"
-          ],
-          "limits": "The abstract transaction covers preservation and isolation of a known pin, not multiple catalog entries or AWS document accuracy."
-        }
-      ]
+      "path": "formal/README.md",
+      "sha256": "72ec20e4151c1f9fa36b75999e5d76795f5a1dd5cff7a01617880384002b2b10",
+      "disposition": "documentation",
+      "reason": "Documents scope, limits, and unchanged full qualification.",
+      "models": []
     },
     {
-      "path": "internal/aws/iam_cloudformation.go",
-      "sha256": "16af032984b0d7f2f17ff088cf264a02910837348e811aea3a1d5a653af038ab",
-      "disposition": "modeled",
-      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
-      "models": [
-        {
-          "id": "IAMBuiltinPinTransaction",
-          "properties": [
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "RetiredRoleFinalACK"
-          ],
-          "limits": "The model covers the existing one-pin role transaction; it does not execute Go, parse templates, or prove cloud interoperability."
-        }
-      ]
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "16e9847434adb88fb8e9e0316e14f975494149d125cc72f616a8c9acd2bb8544",
+      "disposition": "formal-infrastructure",
+      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
+      "models": []
     },
     {
-      "path": "internal/aws/iam_lambda_insights_test.go",
-      "sha256": "12974edb805a0b28f30751fb60ce018ca83eed35eec7734fead5b35b62a84a45",
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "6ba37da89e1e617958dc676cdb1df77d845dd7e9cb8b3554561efbd3d7c4c7a2",
+      "disposition": "formal-infrastructure",
+      "reason": "Changes the formal driver, its tests, or the CI entry point; no registry properties are removed and existing simulator runtime is unchanged.",
+      "models": []
+    },
+    {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "3dc61811c7aae3f853939118fe3dce52741a5225561f360b91668fa7ea3e8b8d",
       "disposition": "test-support",
-      "reason": "Exercises native IAM authorization, stack attachment lifecycle and API pagination without changing production behavior.",
+      "reason": "Exercises full release profile selection and fail-closed shard aggregation in CI; no simulator runtime change.",
       "models": []
     },
     {
-      "path": "internal/aws/iam_managed.go",
-      "sha256": "05a1802e6bd9157b8c22bf8f1e5d9a61470e6efc4c9d19abbcfdb37aba71bf4a",
-      "disposition": "modeled",
-      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
-      "models": [
-        {
-          "id": "IAMBuiltinPinTransaction",
-          "properties": [
-            "AggregateExact",
-            "PinPreserved",
-            "CustomerFrame"
-          ],
-          "limits": "The model covers immutable pin and effective role invariants, not the registry enumeration, SQL decoder or AWS policy bytes."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/iam_managed_query.go",
-      "sha256": "3b87e682ea50362a78a780fea4d6a4b2fcdbebcfeaebafbdcb10f3aa33de48ef",
-      "disposition": "modeled",
-      "reason": "Routes a second immutable policy through the existing IAM and CloudFormation invariants; no new ordering claim.",
-      "models": [
-        {
-          "id": "IAMManagedPolicies",
-          "properties": [
-            "RoleViewsExact",
-            "AttachmentAuthority"
-          ],
-          "limits": "The model covers view correctness and attachment authority, not wire serialization or cursor encoding; the query tests cover those."
-        }
-      ]
+      "path": "test/ci/tla_download.py",
+      "sha256": "a5c0f2d1f8c9b08bc3d59d05eead07e14b25b2e82ebf812a55752aed31a4138d",
+      "disposition": "test-support",
+      "reason": "Binds the real downloader test to the new explicit profile and shard count; no simulator runtime state.",
+      "models": []
     }
   ]
 }

@@ -5,7 +5,17 @@ on:
   pull_request:
   merge_group:
   workflow_dispatch:
+    inputs:
+      full_suite:
+        description: Run all bounded models and controls instead of the security profile
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      full_suite:
+        description: Run all bounded models and controls instead of the security profile
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,20 +33,38 @@ jobs:
       - name: Exercise applicability and gate negative controls
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
-          FORMAL_GATE_TEST_WORKERS: '4'
+          TLC_PROFILE: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true) && 'full' || 'security' }}
         run: |
-          python3 scripts/test-formal-gate.py
-          python3 scripts/test-formal-applicability.py
+          case "$TLC_PROFILE" in
+            security)
+              python3 scripts/test-formal-gate.py \
+                SecurityProfileTests \
+                FormalGateTests.test_merge_mode_uses_head_snapshots_and_rejects_changes_during_run \
+                FormalGateTests.test_invalid_formal_shards_are_rejected_before_tlc \
+                FormalGateTests.test_combined_shards_cover_every_case_once_and_reject_gaps
+              python3 scripts/test-formal-applicability.py \
+                ApplicabilityTests.test_exact_modeled_change_and_known_documentation \
+                ApplicabilityTests.test_stale_blob_base_missing_and_extra_entries_fail
+              ;;
+            full)
+              FORMAL_GATE_TEST_WORKERS=4 python3 scripts/test-formal-gate.py
+              python3 scripts/test-formal-applicability.py
+              ;;
+            *)
+              echo "Unknown formal profile: $TLC_PROFILE" >&2
+              exit 1
+              ;;
+          esac
   tlc:
     name: Formal TLC shard ${{ matrix.shard }}
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    # Each shard runs every tenth registered case serially with the unchanged 60s per-case cap.
+    # Release or explicit full run: ten shards. Manual security profile: four.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true) && '[0,1,2,3,4,5,6,7,8,9]' || '[0,1,2,3]') }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -46,10 +74,12 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
           SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true) && '10' || '4' }}
+          TLC_PROFILE: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true) && 'full' || 'security' }}
         run: |
           python3 test/ci/tla_download.py
           timeout --kill-after=5s 95s curl --fail --location --retry 3 --retry-delay 2 --retry-max-time 60 --connect-timeout 10 --max-time 30 https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar --output /tmp/tla2tools.jar
-          TLA_JAR=/tmp/tla2tools.jar python3 scripts/check-formal.py --merge-gate --shard "$SHARD/10" --reports "reports/formal/shard-$SHARD"
+          TLA_JAR=/tmp/tla2tools.jar python3 scripts/check-formal.py --merge-gate --profile "$TLC_PROFILE" --shard "$SHARD/$SHARD_COUNT" --reports "reports/formal/shard-$SHARD"
       - name: Retain this shard's formal evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -66,7 +96,8 @@ jobs:
     timeout-minutes: 10
     env:
       # Pull requests and main pushes check applicability only; releases and manual runs also run TLC.
-      FULL: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
+      RUN_TLC: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
+      TLC_PROFILE: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true) && 'full' || 'security' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -80,23 +111,23 @@ jobs:
           base=$(python3 scripts/check-formal-applicability.py event-base --event "$GITHUB_EVENT_PATH")
           python3 scripts/check-formal-applicability.py check --base "$base"
       - name: Require the gate tests and every TLC shard to succeed
-        if: env.FULL == 'true'
+        if: env.RUN_TLC == 'true'
         env:
           GATE_TESTS: ${{ needs.gate-tests.result }}
           TLC: ${{ needs.tlc.result }}
         run: |
           echo "gate-tests=$GATE_TESTS tlc=$TLC"
           test "$GATE_TESTS" = success && test "$TLC" = success
-      - if: env.FULL == 'true'
+      - if: env.RUN_TLC == 'true'
         uses: actions/download-artifact@v8.0.2
         with:
           pattern: formal-shard-*-${{ github.event.pull_request.head.sha || github.sha }}
           path: reports/formal/shards
-      - name: Accept the shards only as one full merge-gate run of this head
-        if: env.FULL == 'true'
+      - name: Accept the shards only as one matching-profile run of this head
+        if: env.RUN_TLC == 'true'
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
-        run: python3 scripts/check-formal.py --combine reports/formal/shards/*/evidence.json --reports reports/formal/combined
+        run: python3 scripts/check-formal.py --profile "$TLC_PROFILE" --combine reports/formal/shards/*/evidence.json --reports reports/formal/combined
       - name: Retain exact formal evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2

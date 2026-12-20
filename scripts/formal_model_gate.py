@@ -7939,6 +7939,36 @@ def validate_result(returncode, text, expected=None):
         require(returncode == 12 and f'Invariant {expected} is violated' in text, 'mutation did not produce its required invariant counterexample')
 
 
+# Motivation for each security selection is an explicit checked property, not
+# a model's name or a judgment about implementation/refinement coverage.
+SECURITY_PROPERTIES = {
+    'AWSServiceRouting': {'Authenticated', 'AuthorizedSource'},
+    'BrowserSessions': {'RevokedCookiesDenied', 'NoRawSDKCookie'},
+    'DelegatedRoleRouting': {'ExactLiveGrant', 'NoFallback'},
+    'IAMBuiltinPinTransaction': {'AdmissionSound', 'PinPreserved'},
+    'IAMConditionEvaluation': {'TrustedContextRequired', 'ExplicitDenyPrecedence'},
+    'KMSRoleGrantLifecycle': {'GrantToLiveRole', 'ExplicitDenyWins'},
+    'LambdaExecutionRoleBridge': {'NoCallerEscalation', 'CanceledNotDispatched'},
+    'SecretsDisclosureChannels': {'DeniedNoRaw', 'MetadataLogErrorRedacted'},
+    'STSSessionLifecycle': {'IssueRequiresAllGuards', 'UseRequiresAllGuards'},
+}
+
+
+def profile_models(registry, profile):
+    require(profile in ('full', 'security'), 'invalid formal profile')
+    if profile == 'full':
+        return registry['models']
+    selected = [model for model in registry['models'] if model['id'] in SECURITY_PROPERTIES]
+    require({model['id'] for model in selected} == set(SECURITY_PROPERTIES),
+            'required security model missing')
+    for model in selected:
+        required = SECURITY_PROPERTIES[model['id']]
+        require(required <= set(model['properties']), 'security property missing: ' + model['id'])
+        require(required <= {case['expect_invariant'] for case in model['mutants']},
+                'required security counterexample missing: ' + model['id'])
+    return selected
+
+
 def exact_head_inputs(root):
     """Reject dirty index/tree and undeclared executable/model inputs for merge evidence."""
     root = Path(root)
@@ -7952,31 +7982,55 @@ def exact_head_inputs(root):
     require(not git('ls-files', '--others', '--exclude-standard', '-z'), 'untracked files cannot be merge evidence')
     ignored = git('ls-files', '--others', '--ignored', '--exclude-standard', '-z').decode().split('\0')
     require(not any(p and (p.startswith('formal/') or p.startswith('scripts/') and not p.endswith('.md')) for p in ignored), 'ignored model/policy input cannot be merge evidence; use an external Python cache')
-    tracked = git('ls-tree', '-r', '--name-only', '-z', head).decode().split('\0')
+    tracked = {}
+    for entry in git('ls-tree', '-r', '-z', head).split(b'\0'):
+        if not entry:
+            continue
+        descriptor, name = entry.split(b'\t', 1)
+        mode, kind, oid = descriptor.split()
+        tracked[name.decode()] = (mode, kind, oid)
     registry = load_json(git('show', head + ':formal/models.json'))
     scope = {p for model in registry['models'] for p in model['source_scope']}
     module_inputs = {'go.mod', 'go.sum'}
-    require(module_inputs <= set(tracked), 'module/checksum inputs must exist in immutable HEAD')
-    paths = {p for p in tracked if p and (p.startswith(('formal/', 'scripts/', '.github/')) or p == 'Makefile' or p in scope or p in module_inputs)}
+    require(module_inputs <= tracked.keys(), 'module/checksum inputs must exist in immutable HEAD')
+    paths = {p for p in tracked if p.startswith(('formal/', 'scripts/', '.github/')) or p == 'Makefile' or p in scope or p in module_inputs}
     content, hashes = {}, {}
-    for path in sorted(paths):
-        expected = git('show', head + ':' + path)
-        actual_path = asset(root, path)
-        if path in module_inputs:
-            entry = git('ls-tree', head, '--', path).decode().split()
-            require(entry and entry[0] == '100644', 'module input HEAD mode must be regular nonexecutable: ' + path)
-            current_mode = actual_path.lstat().st_mode
-            require(stat.S_ISREG(current_mode) and not current_mode & 0o111, 'module input working mode must be regular nonexecutable: ' + path)
-        actual = actual_path.read_bytes()
-        require(actual == expected, 'working input differs from HEAD: ' + path)
-        content[path], hashes[path] = expected, digest(expected)
+    # Read precisely the same immutable blob IDs as per-path git show, but do
+    # not start thousands of Git processes twice on every PR.
+    with subprocess.Popen(['git', '-C', str(root), 'cat-file', '--batch'],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
+        try:
+            for path in sorted(paths):
+                mode, kind, oid = tracked[path]
+                require(kind == b'blob', 'immutable input must be a Git blob: ' + path)
+                reader.stdin.write(oid + b'\n')
+                reader.stdin.flush()
+                header = reader.stdout.readline().split()
+                require(len(header) == 3 and header[:2] == [oid, b'blob'] and header[2].isdigit(),
+                        'immutable Git blob unavailable: ' + path)
+                size = int(header[2])
+                expected = reader.stdout.read(size)
+                require(len(expected) == size and reader.stdout.read(1) == b'\n',
+                        'incomplete immutable Git blob: ' + path)
+                actual_path = asset(root, path)
+                if path in module_inputs:
+                    require(mode == b'100644', 'module input HEAD mode must be regular nonexecutable: ' + path)
+                    current_mode = actual_path.lstat().st_mode
+                    require(stat.S_ISREG(current_mode) and not current_mode & 0o111, 'module input working mode must be regular nonexecutable: ' + path)
+                actual = actual_path.read_bytes()
+                require(actual == expected, 'working input differs from HEAD: ' + path)
+                content[path], hashes[path] = expected, digest(expected)
+        finally:
+            reader.stdin.close()
+            reader.stdout.close()
+            require(reader.wait() == 0, 'immutable Git object reader failed')
     return {'head': head, 'content': content, 'hashes': hashes}
 
 
-def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60, merge_gate=False, shard=None):
+def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60, merge_gate=False, shard=None, profile='full'):
     root, reports = Path(root), Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
-    evidence = {'kind': 'bounded-tlc-not-go-refinement', 'success': False, 'runs': []}
+    evidence = {'kind': 'bounded-tlc-not-go-refinement', 'profile': profile, 'success': False, 'runs': []}
     try:
         if shard is not None:
             # A shard runs every count-th case in registry order, so heavy models spread out.
@@ -8004,7 +8058,7 @@ def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60
             pinned_jar = temp / 'tla2tools.jar'
             pinned_jar.write_bytes(jar_bytes)
             position = -1
-            for model in registry['models']:
+            for model in profile_models(registry, profile):
                 source = snapshot['content'][model['model']].decode() if snapshot else asset(root, model['model']).read_text()
                 config = snapshot['content'][model['config']].decode() if snapshot else asset(root, model['config']).read_text()
                 cases = [(model['id'], source, None)] + [(*apply_mutant(source, model['id'], m), m['expect_invariant']) for m in model['mutants']]
@@ -8081,12 +8135,12 @@ def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60
         (reports / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
 
 
-def combine_shards(root, evidence_paths, reports, registry_path='formal/models.json'):
+def combine_shards(root, evidence_paths, reports, registry_path='formal/models.json', profile='full'):
     """Accept shard evidence only if together it is one full merge-gate run of this HEAD."""
     from formal_seed_replay import SPECS
     root, reports = Path(root), Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
-    combined = {'kind': 'bounded-tlc-not-go-refinement', 'success': False, 'runs': []}
+    combined = {'kind': 'bounded-tlc-not-go-refinement', 'profile': profile, 'success': False, 'runs': []}
     try:
         snapshot = exact_head_inputs(root)
         registry = load_registry(root, registry_path)
@@ -8100,11 +8154,12 @@ def combine_shards(root, evidence_paths, reports, registry_path='formal/models.j
         require(sorted(s['shard'].get('index') for s in shards) == list(range(count)) and all(s['shard'].get('count') == count for s in shards),
                 'formal shards are missing, repeated or from another layout')
         order = []
-        for model in registry['models']:
+        for model in profile_models(registry, profile):
             source = snapshot['content'][model['model']].decode()
             order += [model['id']] + [apply_mutant(source, model['id'], m)[0] for m in model['mutants']]
         for evidence in sorted(shards, key=lambda s: s['shard']['index']):
             index = evidence['shard']['index']
+            require(evidence.get('profile', 'full') == profile, 'formal shard checked a different profile')
             require(evidence.get('success') is True and evidence.get('input_mode') == 'immutable-head', 'formal shard did not pass in merge mode')
             require(evidence.get('head_sha') == snapshot['head'] and evidence.get('input_sha256') == snapshot['hashes']
                     and evidence.get('registry_sha256') == registry['_digest'] and evidence.get('tool_sha256') == registry['_checksum'],
@@ -8141,6 +8196,7 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--registry', default='formal/models.json')
+    parser.add_argument('--profile', choices=('full', 'security'), default='full')
     parser.add_argument('--reports', default='reports/formal')
     parser.add_argument('--merge-gate', action='store_true', help='require immutable HEAD inputs before/after TLC; required in CI')
     parser.add_argument('--shard', help='INDEX/COUNT: run only this deterministic share of the registered models')
@@ -8149,11 +8205,11 @@ def main():
     try:
         if options.combine:
             require(options.shard is None and not options.merge_gate, '--combine takes no other run options')
-            combine_shards(Path.cwd(), options.combine, options.reports, options.registry)
+            combine_shards(Path.cwd(), options.combine, options.reports, options.registry, profile=options.profile)
             return
         require(bool(os.environ.get('TLA_JAR')), 'TLA_JAR must identify the pinned TLC jar')
         shard = parse_shard(options.shard) if options.shard is not None else None
-        run_suite(Path.cwd(), os.environ['TLA_JAR'], options.reports, options.registry, merge_gate=options.merge_gate, shard=shard)
+        run_suite(Path.cwd(), os.environ['TLA_JAR'], options.reports, options.registry, merge_gate=options.merge_gate, shard=shard, profile=options.profile)
     except GateError as error:
         parser.exit(1, 'Formal validation failed: ' + str(error) + '\n')
 

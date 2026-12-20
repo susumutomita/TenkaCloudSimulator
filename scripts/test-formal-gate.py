@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from formal_model_gate import validate_guesttcp_module_pins, require, BASE_MODELS, REQUIRED_MUTANTS, GateError, apply_mutant, load_registry, run_suite, validate_result, invariants, exact_head_inputs, combine_shards, parse_shard
+from formal_model_gate import validate_guesttcp_module_pins, require, BASE_MODELS, REQUIRED_MUTANTS, GateError, apply_mutant, load_registry, run_suite, validate_result, invariants, exact_head_inputs, combine_shards, parse_shard, profile_models, SECURITY_PROPERTIES
 
 from formal_seed_replay import SPECS, prepare_seed_replays, run_seed_replays
 
@@ -30,6 +30,29 @@ PROBE_MUTANTS = ['RebindScope', 'EvictSettledHandle', 'OmitHandleBudget', 'Retai
 PROBE_SCOPES = ['internal/workload/guesttcp/http_probe_operation.go', 'internal/workload/guesttcp/http_probe_operation_test.go', 'internal/workload/guesttcp/http_probe_scope.go', 'internal/workload/guesttcp/http_probe_scope_test.go', 'internal/workload/guesttcp/http_probe_wire.go', 'internal/workload/guesttcp/http_probe_wire_test.go', 'internal/workload/guesttcp/http_probe_observation.go', 'internal/workload/guesttcp/http_probe_observation_test.go', 'internal/workload/guesttcp/http_probe_context_test.go', 'docs/private-http-probe-operations.md']
 PROBE_BOUNDS = 'Three nonzero keys plus invalid zero; two opaque scope-owner labels and two service targets; two symbolic backend deadlines; per-NIC retained-handle bound2 and independent worker bound1;22 replay-verified reachable seeds with all three-transition suffixes; separate per-key monotonic Host expiry. Dispatch counts one observer/Dial invocation, not packets/SYN retransmissions.'
 PROBE_SEEDS = 'SeedTargets == <<EmptyState, Sealed, One, ScopedOne, Worker, Routed, Dispatched,\n TimedOut, Ended, Published, Settled, Rejected, FailedEnded, FailedSettled,\n WireSuccess, WireFailure, PoisonedSuccess, ExpiredSuccess, FullRetired, BusySecond, ExpiredRetained,\n ScopedRetired>>\n'
+
+
+class SecurityProfileTests(unittest.TestCase):
+    def test_preserves_selected_controls_and_full_inventory(self):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        models = profile_models(registry, 'security')
+        self.assertEqual({model['id'] for model in models}, set(SECURITY_PROPERTIES))
+        self.assertTrue(all(model['mutants'] for model in models))
+        self.assertEqual(profile_models(registry, 'full'), registry['models'])
+        self.assertLess(len(models), len(registry['models']))
+
+    def test_missing_security_model_or_control_fails_closed(self):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == 'BrowserSessions')
+        model['mutants'] = [case for case in model['mutants']
+                            if case['expect_invariant'] != 'RevokedCookiesDenied']
+        with self.assertRaisesRegex(GateError, 'security counterexample missing'):
+            profile_models(registry, 'security')
+        registry['models'].remove(model)
+        with self.assertRaisesRegex(GateError, 'security model missing'):
+            profile_models(registry, 'security')
+        with self.assertRaisesRegex(GateError, 'invalid formal profile'):
+            profile_models(registry, 'unknown')
 
 
 class EC2LegacyNativeMainRepairRegistryTests(unittest.TestCase):
