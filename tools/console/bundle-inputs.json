@@ -34117,7 +34117,7 @@
       "format": "esm"
     },
     "src/cloudformation-create.jsx": {
-      "bytes": 10537,
+      "bytes": 10671,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -53113,7 +53113,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 84065,
+      "bytes": 84334,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -55431,7 +55431,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 63666
+          "bytesInOutput": 63843
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -56397,7 +56397,7 @@
           "bytesInOutput": 20355
         },
         "node_modules/@codemirror/autocomplete/dist/index.js": {
-          "bytesInOutput": 35405
+          "bytesInOutput": 35409
         },
         "node_modules/@codemirror/lint/dist/index.js": {
           "bytesInOutput": 11257
@@ -56715,7 +56715,7 @@
           "bytesInOutput": 5345
         },
         "src/cloudformation-create.jsx": {
-          "bytesInOutput": 8144
+          "bytesInOutput": 8151
         },
         "src/cloudformation-events.jsx": {
           "bytesInOutput": 6291
@@ -58230,7 +58230,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5022506
+      "bytes": 5022694
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

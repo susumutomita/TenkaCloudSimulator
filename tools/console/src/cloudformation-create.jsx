@@ -115,7 +115,12 @@ export default function CreateStack({request, region, cfn, acquireWrite, onDismi
         return run(validate);
       }
       if (step === 1 && !validName) return setError(t('Enter a valid stack name.', '有効なスタック名を入力してください。'));
-      if (step === 2 && needsApproval) return setError(t('Acknowledge IAM resource creation to continue.', 'IAM リソースの作成を承認してください。'));
+      // Cloudscape keeps previously visited steps clickable after template changes.
+      if (target === 3 && needsApproval) {
+        setStep(2);
+        setError(t('Acknowledge IAM resource creation to continue.', 'IAM リソースの作成を承認してください。'));
+        return;
+      }
     }
     setStep(target);
   }

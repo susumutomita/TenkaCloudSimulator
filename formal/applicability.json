@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "76fa80875cb50c4c89f63fbe293efa063fbfb2d132b0f77ff1702f42808c4519",
+      "sha256": "02bc95f8cdb786f3431ee8bebff1514b0af0322c28daedd518e75c75764986a4",
       "disposition": "modeled",
       "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
       "models": [
@@ -114,7 +114,7 @@
     },
     {
       "path": "test/e2e/cloudformation_events_console.py",
-      "sha256": "2a9c1da72a7506bfb1926c80b0154b98d635a7365153a1a97900b96c81ca2e31",
+      "sha256": "1b3d98df7f64398011e9757f72785f4b3a7d4d0be384b7c63e652d621eca6b5d",
       "disposition": "test-support",
       "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
       "models": []
@@ -128,7 +128,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "35aa0e7a2af0de3c72afa966059a6639a4a61518abccf6c63e05e8f53a7869cc",
+      "sha256": "060f97eefab580310c1d119a96db1368c9b333d6ba83f379c523b0f55efa6945",
       "disposition": "modeled",
       "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
       "models": [
@@ -144,7 +144,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5c0588daa71f29000daf4ad5121f5fde38c0a058e54ee32ac2b7186fadf90963",
+      "sha256": "788b1167cb7193c25c5ac4129e2c29d9c06253a0dbfa802ec8301030992c3dc2",
       "disposition": "modeled",
       "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
       "models": [
@@ -160,7 +160,7 @@
     },
     {
       "path": "tools/console/src/cloudformation-create.jsx",
-      "sha256": "0e0dcb7a440fc0e7210fbdea59827ad5a64072252b22ffa73e74201dddd6f7c1",
+      "sha256": "0f1139ba844296f1066d13382b92cab9be94ecd50114eb2ef4eafcb23f81fe44",
       "disposition": "presentation",
       "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
@@ -225,7 +225,7 @@
     },
     {
       "path": "tools/console/src/main.jsx",
-      "sha256": "38c42a1e276426285338afeb2febae70b04ad1cba2cdd25fbeac63d8037df755",
+      "sha256": "246cc5f68421fdd5bd310eb34896cc2b5597e59ea6d25041bcb731cdbdde3876",
       "disposition": "modeled",
       "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": [

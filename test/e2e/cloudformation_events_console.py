@@ -68,6 +68,21 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     page.get_by_role('menuitem', name='Choose identity', exact=True).click()
     page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True).click()
     expect(page.get_by_label('Stack name', exact=True)).to_have_value('console-network')
+    button('Next').click()
+    button('Next').click()
+    expect(button('Submit')).to_be_visible()
+    page.get_by_text('Create stack', exact=True).first.click()
+    editor.fill(json.dumps({'Resources': {'Role': {
+        'Type': 'AWS::IAM::Role',
+        'Properties': {'AssumeRolePolicyDocument': {
+            'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': 'sts:AssumeRole',
+                                                    'Principal': {'Service': 'ec2.amazonaws.com'}}]}}}}}))
+    button('Next').click()
+    expect(page.get_by_label('Stack name', exact=True)).to_be_visible()
+    page.get_by_text('Review and create', exact=True).first.click()
+    expect(page.get_by_role('checkbox', name='I acknowledge')).to_be_visible()
+    expect(button('Submit')).to_have_count(0)
+    button('Previous').click()
     button('Previous').click()
     editor.fill(json.dumps({
         'Parameters': {'NetworkRange': {'Type': 'String'}, 'Note': {'Type': 'String'}},
