@@ -184,6 +184,27 @@ func TestMQUpdateIsPendingUntilRebootAndConfigurationsAreChecked(t *testing.T) {
 	}
 }
 
+func TestMQConfigurationAuthentication(t *testing.T) {
+	l := newMQLab(t)
+	for _, strategy := range []string{"LDAP", "CONFIG_MANAGED"} {
+		expect(t, l.call("POST", "/v1/configurations", map[string]any{
+			"name": "unsupported", "engineType": "ACTIVEMQ", "authenticationStrategy": strategy,
+		}), 400, "BadRequestException")
+	}
+	if configs := l.call("GET", "/v1/configurations", nil).body["configurations"].([]any); len(configs) != 0 {
+		t.Fatal(configs)
+	}
+	for _, name := range []string{"default", "explicit"} {
+		input := map[string]any{"name": name, "engineType": "ACTIVEMQ"}
+		if name == "explicit" {
+			input["authenticationStrategy"] = "SIMPLE"
+		}
+		if result := l.call("POST", "/v1/configurations", input); result.body["authenticationStrategy"] != "SIMPLE" {
+			t.Fatal(result.body)
+		}
+	}
+}
+
 func TestMQConfigurationRevisionsValidateEveryEngineDocument(t *testing.T) {
 	l := newMQLab(t)
 	active := str(l.call("POST", "/v1/configurations", map[string]any{"name": "a.b_c~d-1", "engineType": "ACTIVEMQ"}).body["id"])

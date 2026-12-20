@@ -24,6 +24,36 @@
       "models": []
     },
     {
+      "path": "internal/aws/catalog/mq_config.go",
+      "sha256": "1211b5f4b00e33e91daaf428a290854fe2eeba47476f964c6dd18f521ab27f65",
+      "reason": "Reject unsupported configuration authentication before saving a configuration and verify refusal leaves the list empty.",
+      "disposition": "modeled",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "RefusedWriteFrame"
+          ],
+          "limits": "Broker refusal is modeled abstractly. Configuration authentication values and HTTP error responses are covered by Go tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/mq_test.go",
+      "sha256": "ab76e51705f5b9fc8828db72893c7c043d30108611697ca2647f54a0dd0fef77",
+      "reason": "Reject unsupported configuration authentication before saving a configuration and verify refusal leaves the list empty.",
+      "disposition": "modeled",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "RefusedWriteFrame"
+          ],
+          "limits": "Broker refusal is modeled abstractly. Configuration authentication values and HTTP error responses are covered by Go tests."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/services_data.go",
       "sha256": "c9d88b4ef4dd78c758be5d7eccfdc273469dc64b1f4847b77384fd25d5ca5ebf",
       "disposition": "modeled",
