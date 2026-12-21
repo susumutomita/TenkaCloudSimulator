@@ -256,7 +256,10 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 				{"RoleARN", "arn:aws:iam::123456789012:role/survey"},
 				{"TemplateURL", "https://example.invalid/template.json"},
 				{"OnFailure", "DO_NOTHING"},
-				{"ClientRequestToken", rand.Text()},
+				{"ClientRequestToken", ""},
+				{"ClientRequestToken", "-bad"},
+				{"ClientRequestToken", "bad_token"},
+				{"ClientRequestToken", strings.Repeat("a", 129)},
 				{"UsePreviousTemplate", "true"},
 				{"EnableTerminationProtection", "true"},
 			} {

@@ -249,6 +249,14 @@ clients only after the stack completes. Check the MFA configuration with
 `aws cognito-idp get-user-pool-mfa-config --user-pool-id "$POOL_ID"`.
 The original MFA properties remain available through `GetTemplate`.
 
+For direct [CreateStack](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_CreateStack.html)
+with a `ClientRequestToken`, the router first requires a complete, unpaginated
+`DescribeStacks` inventory to rule out an existing stack with the same name.
+It forwards the token unchanged. During the same router session, an exact
+retry of a successful creation returns the original stack ID only after
+rechecking the live stack, physical pool IDs and MFA settings. A retry
+cannot change the template or reapply the policy.
+
 Use a single writer and a disposable backend accessible only through the
 router. In-process coordination ends when the router stops. Avoid external
 writers and direct access to the backend during provisioning. A failed

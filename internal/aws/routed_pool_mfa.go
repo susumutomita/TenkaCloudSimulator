@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"io"
 	"maps"
@@ -19,9 +20,10 @@ import (
 const routedPoolType = "AWS::Cognito::UserPool"
 
 var (
-	errPoolPlan = errors.New("unsupported software token user pool template")
-	errPoolMFA  = errors.New("cannot verify software token MFA on the new pool")
-	poolSuffix  = regexp.MustCompile(`^[a-zA-Z0-9]{1,55}$`)
+	errPoolPlan     = errors.New("unsupported software token user pool template")
+	errPoolMFA      = errors.New("cannot verify software token MFA on the new pool")
+	poolCreateToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,127}$`)
+	poolSuffix      = regexp.MustCompile(`^[a-zA-Z0-9]{1,55}$`)
 )
 
 // CreateUserPool interprets ON/OPTIONAL as SMS. CloudFormation's
@@ -112,6 +114,62 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 	return string(body), modes, nil
 }
 
+// In a single-writer backend a token can outlive the router. Never adopt
+// (or roll back) a prior stack returned for a replayed provider request.
+func (p *routedPlan) newPoolStack(ctx context.Context, e *localEmulator) bool {
+	if !stackCreateName.MatchString(p.name) {
+		return false
+	}
+	q := cfnFields("DescribeStacks", "")
+	q.Del("StackName")
+	data, status, err := e.stackQuery(ctx, p.region, q)
+	if err != nil || status != http.StatusOK {
+		return false
+	}
+	inventory, err := routedResponse("DescribeStacks", data)
+	var envelope struct {
+		Lists []struct {
+			Items []struct{} `xml:",any"`
+		} `xml:"DescribeStacksResult>Stacks"`
+	}
+	if err != nil || xml.Unmarshal(data, &envelope) != nil || len(envelope.Lists) != 1 || len(envelope.Lists[0].Items) != len(inventory.Stacks) {
+		return false
+	}
+	for _, item := range inventory.Stacks {
+		owner := routedPlan{region: p.region, name: item.Name, poolMFA: p.poolMFA}
+		if !stackCreateName.MatchString(item.Name) || item.Name == p.name || !owner.accept(item.ID, "") {
+			return false
+		}
+	}
+	return true
+}
+
+// A retry may only read previously committed identities. Never reapply a
+// policy or run creation rollback against a stack in use.
+func (p *routedPlan) verifyPoolRetry(ctx context.Context, e *localEmulator) bool {
+	if p.created == "" || len(p.poolMFA) == 0 {
+		return false
+	}
+	for _, op := range []string{"DescribeStacks", "DescribeStackResources"} {
+		result, err := p.query(ctx, e, op)
+		if err != nil || p.verifyRead(op, result) != nil {
+			return false
+		}
+	}
+	for logical, mode := range p.poolMFA {
+		result, err := e.poolOperation(ctx, p.region, "GetUserPoolMfaConfig", map[string]any{"UserPoolId": p.physical[logical]})
+		if err != nil || !matchesPoolMFA(result, mode) {
+			return false
+		}
+	}
+	return true
+}
+
+func matchesPoolMFA(result map[string]any, mode string) bool {
+	totp := object(result["SoftwareTokenMfaConfiguration"])
+	return len(result) == 2 && result["MfaConfiguration"] == mode && len(totp) == 1 && totp["Enabled"] == true
+}
+
 func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 	ids := slices.Sorted(maps.Keys(p.poolMFA))
 	seen := make(map[string]bool, len(ids))
@@ -137,8 +195,7 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 				in["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
 			}
 			result, err := e.poolOperation(ctx, p.region, op, in)
-			totp := object(result["SoftwareTokenMfaConfiguration"])
-			if err != nil || len(result) != 2 || result["MfaConfiguration"] != mode || len(totp) != 1 || totp["Enabled"] != true {
+			if err != nil || !matchesPoolMFA(result, mode) {
 				return errPoolMFA
 			}
 		}
