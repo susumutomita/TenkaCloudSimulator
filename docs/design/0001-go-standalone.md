@@ -737,5 +737,9 @@ customer-managed policy state. Role attachment, version retrieval, pagination
 and native CloudFormation role creation use the same catalog. Unknown AWS ARNs
 are not accepted on trust. Existing attachment and role-incarnation checks apply
 to both namespaces. Native CloudFormation's limit of one pinned attachment is
-unchanged. A policy pin grants only the documented API actions; it does not add
-a runtime layer or execute the Lambda Insights extension.
+unchanged. A service role with a catalog attachment uses native IAM even
+when it also declares inline policies. The stack checks both write permissions
+and records the role generation in the same transaction. With delegated IAM,
+native creation, replay and deletion of these attachments fail before writing.
+Delegated CloudFormation retains its own resource operations. The policy
+does not install a runtime layer or execute the Lambda Insights extension.

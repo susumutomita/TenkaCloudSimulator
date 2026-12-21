@@ -1,305 +1,164 @@
 {
   "version": 1,
-  "base_sha": "71444e01fc4c56ebc7e82683d427d57c1787bf74",
+  "base_sha": "4a7e4ab970e5da5a74161498c2d0e88945c6f8fc",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "db9c9dec7016b59b6b76df5daba172aaef645400e21aff67fa07b037448e9508",
+      "sha256": "fb67b6738d70817efd72aa2e05aa95f969452a9eb74425c69796de6143defe03",
       "disposition": "documentation",
-      "reason": "Documents the receipt, supported label update and limits of lookup checks.",
+      "reason": "Documents the supported request forms and the limits of provider ownership.",
       "models": []
     },
     {
-      "path": "cmd/simulator/entra_graph.go",
-      "sha256": "660c6cc309abe9d87a95d4977fd5c79f1c4ffa2e7453d190881e192997ce1968",
-      "disposition": "modeled",
-      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/entra_graph_saml.go",
-      "sha256": "a8b85e99630c079ae63c5c887683e1453339c56f5ce168d70f334a2da4d14eb8",
-      "disposition": "modeled",
-      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/entra_graph_saml_test.go",
-      "sha256": "4c97e7b07836b08f5ce0a4d038b1e78b33901374bd19241e945fc9d4b115d8a3",
-      "disposition": "test-support",
-      "reason": "Exercises registration identity, denied updates and sign-in across a label change.",
-      "models": []
-    },
-    {
-      "path": "docs/azure-entra-graph.md",
-      "sha256": "726d5103fb93749ef252be399d2d6d61e6cadec3c9f8791b530d6b1f1647d7ee",
+      "path": "docs/aws-service-routing.md",
+      "sha256": "e6f6d1181ee4de94a511f6bcddbb45e6b786fab31f4c601a4b373740946d0336",
       "disposition": "documentation",
-      "reason": "Documents the receipt, supported label update and limits of lookup checks.",
+      "reason": "Documents the supported request forms and the limits of provider ownership.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "200ea742432eca0bf0ddef408c51cd33f3b0c42de2bb2ac00a422a193fbc2102",
+      "sha256": "69003d88978208e961d327bf930d59fb2ef145476dbb8a4621b8c8668df3db14",
       "disposition": "documentation",
-      "reason": "Documents the receipt, supported label update and limits of lookup checks.",
+      "reason": "Documents the supported request forms and the limits of provider ownership.",
       "models": []
     },
     {
-      "path": "formal/EntraDirectorySAML.cfg",
-      "sha256": "4a4860eeee34d59ac43fd25bf800e75ed7a9794ee75e23a872a80763ccbd6f0b",
+      "path": "internal/aws/cloudformation.go",
+      "sha256": "08c6cfcf5e4d24a163a30d108bacc17924e066a4c5381d22cce1b0a9cc341db3",
       "disposition": "modeled",
-      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
+      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
       "models": [
         {
-          "id": "EntraDirectorySAML",
+          "id": "IAMBuiltinPinTransaction",
           "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
+            "PinPreserved",
+            "RequestedAttachmentACK",
+            "FailureAtomic",
+            "CustomerFrame"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "formal/EntraDirectorySAML.tla",
-      "sha256": "9abb1a066a062d046a9e6590b404f2251fa1868f4c558e206fe14fa68f3b798c",
-      "disposition": "modeled",
-      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "formal/models.json",
-      "sha256": "b622fa71d59693731e9b2a67061d155b03c52c4c0f15079a4ae2ff78ca73d070",
-      "disposition": "formal-infrastructure",
-      "reason": "Requires the rename and receipt invariants and their negative controls alongside existing directory checks.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entragraph/graph.go",
-      "sha256": "9549f3d3a0238bded8b662e93f3ec771805a461339acf031fa7c758a9ba122bd",
-      "disposition": "modeled",
-      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
+          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
         },
         {
-          "id": "EntraDirectorySAML",
+          "id": "CFNNativeIAMTransaction",
           "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
+            "AdmissionSound",
+            "RequestedStateACK",
+            "FailureAtomic"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
         }
       ]
     },
     {
-      "path": "internal/azure/entragraph/saml_test.go",
-      "sha256": "5ecff4258b7d3cea00f654a3d35c718588ad10a25a56816dbaf664c14e485ecf",
+      "path": "internal/aws/iam_cfn_pinned_inline_test.go",
+      "sha256": "f5f00209adc6133205e500664443ef4854b5fa428313f1b3918f4115c5c05e48",
       "disposition": "test-support",
-      "reason": "Exercises registration identity, denied updates and sign-in across a label change.",
+      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
       "models": []
     },
     {
-      "path": "internal/azure/entragraph/state.go",
-      "sha256": "f922e536a4f37598d657f265cfae2c033d7a0f84919bb83b149c6ce40b4b33b1",
+      "path": "internal/aws/iam_cloudformation.go",
+      "sha256": "3070d2501d8a0e006498c3d17a07ae11992044ac42f0ea33a79d176130e7305e",
       "disposition": "modeled",
-      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
+      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
       "models": [
         {
-          "id": "EntraDirectorySAML",
+          "id": "IAMBuiltinPinTransaction",
           "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
+            "PinPreserved",
+            "RequestedAttachmentACK",
+            "FailureAtomic",
+            "CustomerFrame"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/templates.go",
-      "sha256": "356bb59c4daee4b173d87b0a67d31fdfdd82f8aba244fb487e42efdb6d3e2448",
-      "disposition": "modeled",
-      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
+          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
         },
         {
-          "id": "EntraDirectorySAML",
+          "id": "CFNNativeIAMTransaction",
           "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
+            "AdmissionSound",
+            "RequestedStateACK",
+            "FailureAtomic"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
         }
       ]
     },
     {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "70691c6406c6b487fb9dfd7868c8b3340edc160ea1aab39027bbb2de17ed07a3",
-      "disposition": "formal-infrastructure",
-      "reason": "Requires the rename and receipt invariants and their negative controls alongside existing directory checks.",
+      "path": "internal/aws/routed_pool_mfa.go",
+      "sha256": "d1a1de40db2136aec764fd1910e1116989795341bcc4c27841b8bf68a6c1f009",
+      "disposition": "modeled",
+      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
+      "models": [
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback"
+          ],
+          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_pool_mfa_test.go",
+      "sha256": "079194074630f336ca56e31168b6476f44290143fe167f415896986e7c8f50eb",
+      "disposition": "test-support",
+      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
       "models": []
+    },
+    {
+      "path": "internal/aws/routed_pool_retry_test.go",
+      "sha256": "286c2aaecc4e768b53c4a4d3494bb40d3c519bd0b02e82a79ccdc39bb8ccd4ff",
+      "disposition": "test-support",
+      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/routed_stacks.go",
+      "sha256": "578f65b5d2e521ef4e0ed8e95e0b9af78d93855a9f10ddc2dc474d70de94ee66",
+      "disposition": "modeled",
+      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
+      "models": [
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback"
+          ],
+          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
+        },
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "ReadyPhysicalBindings",
+            "NoCrossAdoption"
+          ],
+          "limits": "The model constrains ownership. It does not model in-memory create token retention or encode the specific retry protocol."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/server.go",
+      "sha256": "598bad45b318f200afaef8e5865e7160ee65ff1f905be665b63b42ff28674126",
+      "disposition": "modeled",
+      "reason": "Passes the existing service selection to the stack store so attachment operations honor the selected IAM owner.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce",
+            "AuthorizedSource"
+          ],
+          "limits": "The model captures provider selection. Constructor plumbing and the stack store guard are checked in Go."
+        }
+      ]
     }
   ]
 }
