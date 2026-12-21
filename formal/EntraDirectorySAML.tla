@@ -19,7 +19,17 @@ SelectedPin == keyState = "selected"
 PrivateEnrollment(owner, local) == owner = "operator" /\ local
 CanLink(writeApp,readPolicy) == writeApp /\ readPolicy
 CanMap(safe) == safe
+CanRename(c) == c \in {"writer", "operator"}
+ReceiptMatches(sameTenant, samePair, unique) == sameTenant /\ samePair /\ unique
 Next ==
+    \/ \E actor \in Actors :
+        /\ CanRename(actor)
+        /\ UNCHANGED <<configured, assigned, pending, keyState>>
+        /\ last' = Record("rename", actor, TRUE)
+    \/ \E sameTenant, samePair, unique \in BOOLEAN :
+        /\ ReceiptMatches(sameTenant, samePair, unique)
+        /\ UNCHANGED <<configured, assigned, pending, keyState>>
+        /\ last' = Record("receipt", "operator", sameTenant /\ samePair /\ unique)
     \/ \E writeApp, readPolicy, safe \in BOOLEAN :
         /\ CanLink(writeApp,readPolicy) /\ CanMap(safe)
         /\ UNCHANGED <<configured,assigned,pending,keyState>>
@@ -69,6 +79,8 @@ TypeOK ==
     /\ last.actor \in Actors /\ last.valid \in BOOLEAN
 TrustedEnrollment == last.kind = "begin" => (last.actor = "operator" /\ last.valid)
 PatchAuthority == last.kind = "patch" => last.actor \in {"writer", "operator"}
+RenameAuthority == last.kind = "rename" => last.actor \in {"writer", "operator"}
+ReceiptIdentity == last.kind = "receipt" => last.valid
 AssignmentAuthority == last.kind = "assignment" => last.actor \in {"assigner", "operator"}
 ResourceBinding == last.kind = "assignment" => last.valid
 SignCurrent == last.kind = "sign" => last.valid

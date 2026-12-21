@@ -62,6 +62,17 @@ func TestSAMLDirectoryOwnership(t *testing.T) {
 	}
 	other, admin := New()
 	foreign := operator{t, other, admin}
+	appPath := "/v1.0/applications/" + app["id"].(string)
+	rename := map[string]string{"displayName": "Storm Watch"}
+	foreign.call(rw, "PATCH", appPath, rename, 401)
+	foreign.call(admin, "PATCH", appPath, rename, 404)
+	c.call(ro, "PATCH", appPath, rename, 403)
+	c.call(rw, "PATCH", appPath, `{"displayName":"Other","appId":"changed"}`, 400)
+	c.call(rw, "PATCH", appPath, `{"displayName":"A","displayName":"B"}`, 400)
+	if c.call(ro, "GET", appPath, nil, 200)["displayName"] != "Weather" {
+		t.Fatal("partial update before authorization or validation")
+	}
+	c.call(rw, "PATCH", appPath, rename, 204)
 	foreign.call(rw, "PATCH", path, config, 401)
 	foreign.call(admin, "PATCH", path, config, 404)
 	if _, err := other.BindSAML(sp); err == nil {
@@ -112,6 +123,10 @@ func TestSAMLDirectoryOwnership(t *testing.T) {
 	defer reopened.Close()
 	after.call(rw, "GET", path, nil, 401)
 	after.call(c.admin, "GET", path, nil, 401)
+	view := after.call(after.admin, "GET", appPath, nil, 200)
+	if view["displayName"] != "Storm Watch" || view["appId"] != app["appId"] {
+		t.Fatal("lost registration after rename")
+	}
 	restored, err := after.d.BindSAML(sp)
 	if err != nil || !restored.Allows(tenant, user) {
 		t.Fatal("assignment not durable", err)

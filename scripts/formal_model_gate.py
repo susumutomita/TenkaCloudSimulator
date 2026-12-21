@@ -12441,6 +12441,8 @@ REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
 
 BASE_MODELS.add('EntraDirectorySAML')
 BASE_INVARIANTS['EntraDirectorySAML'] = {
+    'RenameAuthority',
+    'ReceiptIdentity',
     'PolicyAuthority',
     'PolicyProjection',
     'TrustedEnrollment',
@@ -12455,6 +12457,10 @@ BASE_INVARIANTS['EntraDirectorySAML'] = {
     'ActivePin',
 }
 REQUIRED_MUTANTS['EntraDirectorySAML'] = {
+    'ReaderRename',
+    'ForeignReceipt',
+    'WrongObjectPair',
+    'AmbiguousLabel',
     'MissingPolicyRead',
     'UntrustedClaim',
     'MissingApplicationWrite',

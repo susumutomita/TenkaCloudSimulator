@@ -19,7 +19,7 @@ import (
 )
 
 func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
-	if len(args) > 0 && (args[0] == "create-saml-application" || args[0] == "assign-saml-user") {
+	if len(args) > 0 && (args[0] == "create-saml-application" || args[0] == "assign-saml-user" || args[0] == "rename-saml-application") {
 		return runDirectoryOperation(ctx, args[0], args[1:], output)
 	}
 	if len(args) > 0 && args[0] == "register-application" {

@@ -126,6 +126,18 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if d.serviceOperation(w, r, path, media, body, grant, admin) {
 		return
 	}
+	if object, ok := strings.CutPrefix(path, "applications/"); ok && r.Method == "PATCH" {
+		if !admin && grant.permission != writeApplications {
+			refuse(w, 403)
+			return
+		}
+		if r.URL.RawQuery != "" || media != "application/json" {
+			refuse(w, 400)
+			return
+		}
+		d.renameTemplateApplication(w, object, body)
+		return
+	}
 	// Credentials and Graph permission grants still require the operator.
 	if r.Method == "POST" && strings.HasPrefix(path, "applicationTemplates/") && strings.HasSuffix(path, "/instantiate") {
 		if !admin && grant.permission != writeApplications {

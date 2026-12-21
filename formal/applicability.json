@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "base_sha": "2f5f3fb18152507f5be47f39568d39e14294655c",
+  "base_sha": "71444e01fc4c56ebc7e82683d427d57c1787bf74",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "ceb57fc4e95e6bcba550ca62a8777c5ba77a906b6f72f1558af0d50ca7e6267d",
+      "sha256": "db9c9dec7016b59b6b76df5daba172aaef645400e21aff67fa07b037448e9508",
       "disposition": "documentation",
-      "reason": "Describes local service behavior without changing runtime state.",
+      "reason": "Documents the receipt, supported label update and limits of lookup checks.",
       "models": []
     },
     {
       "path": "cmd/simulator/entra_graph.go",
-      "sha256": "0b9618ba434348755d625ec71b5b7d3987a6beb89c632e66a2d3a587a259ac90",
+      "sha256": "660c6cc309abe9d87a95d4977fd5c79f1c4ffa2e7453d190881e192997ce1968",
       "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
+      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -47,68 +47,19 @@
             "SigningAuthority",
             "ActivePin",
             "PolicyAuthority",
-            "PolicyProjection"
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
-    },
-    {
-      "path": "cmd/simulator/entra_graph_register.go",
-      "sha256": "b573cc0b192938da9b78cad9d1bc9c4ed96f4f93498dd3cf98160375c10b2236",
-      "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/entra_graph_register_test.go",
-      "sha256": "e3a4c207864183d11b34311289204d7adbac2e4735c914e0ce01e2e41f054961",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
     },
     {
       "path": "cmd/simulator/entra_graph_saml.go",
-      "sha256": "94fda1ef45853456adca1c59e008d25ada15e7e1deb9151db3cd388b19790a3a",
+      "sha256": "a8b85e99630c079ae63c5c887683e1453339c56f5ce168d70f334a2da4d14eb8",
       "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
+      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
       "models": [
         {
           "id": "EntraDirectorySAML",
@@ -124,342 +75,40 @@
             "SigningAuthority",
             "ActivePin",
             "PolicyAuthority",
-            "PolicyProjection"
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
     },
     {
       "path": "cmd/simulator/entra_graph_saml_test.go",
-      "sha256": "0863eb651fd11f5bd6e0004ab95304bfa0606ef4d0358d214e82e0ea68d185b9",
+      "sha256": "4c97e7b07836b08f5ce0a4d038b1e78b33901374bd19241e945fc9d4b115d8a3",
       "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/entra_graph_template_test.go",
-      "sha256": "f39233e75ebb3fe67d4c01423f874bf29d5b226c0c6ec05cf539d41d754479c9",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/entra_saml.go",
-      "sha256": "71380c304022803baea26e322aa90b83f0ba2c77e5cef94d0898d59d9eb449af",
-      "disposition": "modeled",
-      "reason": "Synthetic login keeps issuance tied to the current browser and fixture. Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "TypeOK",
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_browser.go",
-      "sha256": "c33118329954ff396f3ed79d994955415102208b8ac434e2832b1123e4e6443e",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_identity_transport.go",
-      "sha256": "a107c08c5afa14e5c78a5c9310cd8c2f538639a4942346b989db4fe793b5f4b8",
-      "disposition": "modeled",
-      "reason": "Logout consumes pending state and prevents reuse of retired sessions. Explicit setup keeps the management authority separate from browser sign-in. Synthetic login keeps issuance tied to the current browser and fixture. Directory operations require matching application grants and scoped readback. Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "LocalSAMLSignout",
-          "properties": [
-            "TypeOK",
-            "ExplicitOptIn",
-            "PendingBoundToSession",
-            "ExactAdmission",
-            "FinishedConsumes",
-            "RetirementFences"
-          ],
-          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
-        },
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "TypeOK",
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        },
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "TypeOK",
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        },
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup.go",
-      "sha256": "fb4debff6f2b2403e867dc90a1c171f6c0e3ece038a691dff7248ec6e06bc72d",
-      "disposition": "modeled",
-      "reason": "Logout consumes pending state and prevents reuse of retired sessions. Explicit setup keeps the management authority separate from browser sign-in.",
-      "models": [
-        {
-          "id": "LocalSAMLSignout",
-          "properties": [
-            "TypeOK",
-            "ExplicitOptIn",
-            "PendingBoundToSession",
-            "ExactAdmission",
-            "FinishedConsumes",
-            "RetirementFences"
-          ],
-          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
-        },
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "TypeOK",
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_sso.go",
-      "sha256": "dcf1f85d9f5ced0a267ece6273a89d281fc22dd7596231be75d5880501f4281a",
-      "disposition": "modeled",
-      "reason": "Synthetic login keeps issuance tied to the current browser and fixture.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "TypeOK",
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        }
-      ]
-    },
-    {
-      "path": "docs/aws-service-routing.md",
-      "sha256": "d68cfb391078c74ef7482c077dcfef5415b92dba2b201fec0c902e482d678626",
-      "disposition": "documentation",
-      "reason": "Describes local service behavior without changing runtime state.",
+      "reason": "Exercises registration identity, denied updates and sign-in across a label change.",
       "models": []
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "ddc66e6431dca4f19a06eba041d1ce6b6a1fb7d3a9df1f2d9222bfa4cc2a6bcd",
+      "sha256": "726d5103fb93749ef252be399d2d6d61e6cadec3c9f8791b530d6b1f1647d7ee",
       "disposition": "documentation",
-      "reason": "Describes local service behavior without changing runtime state.",
+      "reason": "Documents the receipt, supported label update and limits of lookup checks.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "e9aba237839a92f5d202222f0b8dc0f0e7ea912abe74c720a17e191194f99e76",
+      "sha256": "200ea742432eca0bf0ddef408c51cd33f3b0c42de2bb2ac00a422a193fbc2102",
       "disposition": "documentation",
-      "reason": "Describes local service behavior without changing runtime state.",
+      "reason": "Documents the receipt, supported label update and limits of lookup checks.",
       "models": []
     },
     {
-      "path": "formal/EntraApplicationGrant.cfg",
-      "sha256": "09c9f285502476134c64daf2957ee58b7286731cff9c7b0bfa24bdc899159f72",
-      "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        }
-      ]
-    },
-    {
-      "path": "formal/EntraApplicationGrant.tla",
-      "sha256": "67ee617950d61f12a8e273ef33bc1ec5148f7deea8d54684ba4550f2bb6db5b0",
-      "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        }
-      ]
-    },
-    {
       "path": "formal/EntraDirectorySAML.cfg",
-      "sha256": "e700725ac7c9c15cd229a62756392dbe44683929599da6a6795d286ffdfa83e1",
+      "sha256": "4a4860eeee34d59ac43fd25bf800e75ed7a9794ee75e23a872a80763ccbd6f0b",
       "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
+      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
       "models": [
         {
           "id": "EntraDirectorySAML",
@@ -475,17 +124,19 @@
             "SigningAuthority",
             "ActivePin",
             "PolicyAuthority",
-            "PolicyProjection"
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
     },
     {
       "path": "formal/EntraDirectorySAML.tla",
-      "sha256": "dc6eeb8010caa667a8341e20dcf62e28226c8cabbae124ffd8663114cf11b437",
+      "sha256": "9abb1a066a062d046a9e6590b404f2251fa1868f4c558e206fe14fa68f3b798c",
       "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
+      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
       "models": [
         {
           "id": "EntraDirectorySAML",
@@ -501,340 +152,26 @@
             "SigningAuthority",
             "ActivePin",
             "PolicyAuthority",
-            "PolicyProjection"
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "formal/LocalBrowserAdmission.cfg",
-      "sha256": "1e150ecb06dac20573602e297c26335f1ce2410d64669c88ed3dba1320e9ef88",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "formal/LocalBrowserAdmission.tla",
-      "sha256": "0866010afb9ef488ee60b5b680c0cd7c52f033dedda51fdaae846b2bdf60e735",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "06bcbdf09daf0b92a972d97ae7f429c78b86f98c388317600a7fbd0f9784f6d8",
+      "sha256": "b622fa71d59693731e9b2a67061d155b03c52c4c0f15079a4ae2ff78ca73d070",
       "disposition": "formal-infrastructure",
-      "reason": "Registers or checks model coverage for the directory and browser admission boundaries.",
+      "reason": "Requires the rename and receipt invariants and their negative controls alongside existing directory checks.",
       "models": []
-    },
-    {
-      "path": "internal/aws/browser_endpoints.go",
-      "sha256": "6ec80f9a749f56f3fafec561e1542c99eb1618783d5472d5baf95e3258f5a8b5",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/browserroute/exchange.go",
-      "sha256": "e7af4b684473c734b0b0f7744162ee54c0cf2184cbd9df5ece566efd7d9334c2",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/browserroute/handler.go",
-      "sha256": "7175bbe40eddbef7228609e448b0e7288774305a4b1cd2d08c10c0df08a54513",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/browserroute/handler_test.go",
-      "sha256": "eb0b717dfae8cca21da11e20ccf9d82e058705ba23bafb7df714b5f913934b67",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/hosted_browserroute_test.go",
-      "sha256": "30a7b6c37a76ecf4344ade77cb0fcef7e94f970d0a71b4f1efdcca894e8e5d40",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/hosted_entra_directory_test.go",
-      "sha256": "dfe28d5b06aded823cd3298d965ca5a9056b6dac69439c070b3f98efc58d0037",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/cognitoidp/hosted_entra_email_test.go",
-      "sha256": "7afc856f7d6538f75107c9074fc5ca563d863c2b51e53d706df6e0133db28c09",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/service_routes.go",
-      "sha256": "fffacba6ae58fb474674ef99046e306eb65db4ad665445ab7c53abc94b760e52",
-      "disposition": "modeled",
-      "reason": "Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraclaims/identity.go",
-      "sha256": "52bfecc15883ee167c4e48259fbdb2c44d0dea1893bed4f6c9c8b9e9da0c3d54",
-      "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraclaims/mapping.go",
-      "sha256": "111eb18440d9f01adb43b6adf7942be90da1df37c04d00161ac4b25b457c2f04",
-      "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/certificates.go",
-      "sha256": "6cbb86cee4f328c3be97842a3255f3085323062bc6ed7cfb2b1b9cf58c20810d",
-      "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/certificates_test.go",
-      "sha256": "ee12a663ce758e68bc6d660e1551ff7fac7d4167e5db432282b807013c89a529",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entragraph/directory.go",
-      "sha256": "65d86eacf2da945c7a11b3b2993bf7ba516a006c2278a67b7a3539b9aab7e7f3",
-      "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
     },
     {
       "path": "internal/azure/entragraph/graph.go",
-      "sha256": "e4486096ce7dd54263e1c792a65b57b17d0d1d0f8fe4341e7be555224a1a6e9f",
+      "sha256": "9549f3d3a0238bded8b662e93f3ec771805a461339acf031fa7c758a9ba122bd",
       "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
+      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -868,141 +205,26 @@
             "SigningAuthority",
             "ActivePin",
             "PolicyAuthority",
-            "PolicyProjection"
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/graph_test.go",
-      "sha256": "658fdc44f01bb776ec7222cb9b81b914f4dce3171c48f5465591a3ed724cf1ae",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entragraph/policies.go",
-      "sha256": "17733da627ae59eba012f09f2b3184194b89f34f2a276b4d214094bef138ea2d",
-      "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/policies_test.go",
-      "sha256": "e9b38dbf39aec5dd34f6a266f6517ebe860e9259dcf2f12b9058380593247fd7",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entragraph/principals.go",
-      "sha256": "b3243c3bb25f90659b5883e101d523c37c6404938fba772f1804790e9c7ff2aa",
-      "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/principals_test.go",
-      "sha256": "c4dee3902c802fec4f8d859c6df14c26092306f7b365a815787187752d225945",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entragraph/saml.go",
-      "sha256": "96fd07030fd8fd1ca2755db0835d03d6e22cf22f87cc453bdc8ea40d3f568552",
-      "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
     },
     {
       "path": "internal/azure/entragraph/saml_test.go",
-      "sha256": "0a608cc95e1dc0ca54df33635aecdd834d2e896e6af2ef433b407ffbf12d3b49",
+      "sha256": "5ecff4258b7d3cea00f654a3d35c718588ad10a25a56816dbaf664c14e485ecf",
       "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
+      "reason": "Exercises registration identity, denied updates and sign-in across a label change.",
       "models": []
     },
     {
       "path": "internal/azure/entragraph/state.go",
-      "sha256": "183d7f337669310e98f37eb9b705fa0f8f1d749d88f4064a311181195cbded27",
+      "sha256": "f922e536a4f37598d657f265cfae2c033d7a0f84919bb83b149c6ce40b4b33b1",
       "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
+      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
       "models": [
         {
           "id": "EntraDirectorySAML",
@@ -1018,17 +240,19 @@
             "SigningAuthority",
             "ActivePin",
             "PolicyAuthority",
-            "PolicyProjection"
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
     },
     {
       "path": "internal/azure/entragraph/templates.go",
-      "sha256": "9ec0fc9a1e51b1e22249cb9f498f9609527ab166b5e2e7065acf9aedec549a12",
+      "sha256": "356bb59c4daee4b173d87b0a67d31fdfdd82f8aba244fb487e42efdb6d3e2448",
       "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
+      "reason": "An authorized label change preserves the selected resource and grants. The operator checks the original identity and unique discovery before acknowledging success.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -1062,333 +286,19 @@
             "SigningAuthority",
             "ActivePin",
             "PolicyAuthority",
-            "PolicyProjection"
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
           ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/users.go",
-      "sha256": "d2e38b715634184423b921cff1da5dc03fe7f3823085699468a172e36bc9c28c",
-      "disposition": "modeled",
-      "reason": "Directory operations require matching application grants and scoped readback.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "TypeOK",
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/users_test.go",
-      "sha256": "bac4f69ca7e87ac17fe310a87d7696429be0d06af162e96c4bb40bbdd751b9d6",
-      "disposition": "test-support",
-      "reason": "Exercises authorization and lifecycle behavior in tests only.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entraidp/directory.go",
-      "sha256": "b68995198e853b514b20901d4768738ddf5e2bb25ae584b1791c419a0cf12f84",
-      "disposition": "modeled",
-      "reason": "Synthetic login keeps issuance tied to the current browser and fixture.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "TypeOK",
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/fixture.go",
-      "sha256": "012a9e4c30ffa6ab51739a26cbf58f4258fa7a639b01aff96be4cecccac4bb27",
-      "disposition": "modeled",
-      "reason": "Logout consumes pending state and prevents reuse of retired sessions. Synthetic login keeps issuance tied to the current browser and fixture. Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "LocalSAMLSignout",
-          "properties": [
-            "TypeOK",
-            "ExplicitOptIn",
-            "PendingBoundToSession",
-            "ExactAdmission",
-            "FinishedConsumes",
-            "RetirementFences"
-          ],
-          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
-        },
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "TypeOK",
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/interactive.go",
-      "sha256": "3227305eb979f2d6d912c2b59ad1dfc821d12b27934f6480bf31e92271c085b1",
-      "disposition": "modeled",
-      "reason": "Logout consumes pending state and prevents reuse of retired sessions. Synthetic login keeps issuance tied to the current browser and fixture. Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "LocalSAMLSignout",
-          "properties": [
-            "TypeOK",
-            "ExplicitOptIn",
-            "PendingBoundToSession",
-            "ExactAdmission",
-            "FinishedConsumes",
-            "RetirementFences"
-          ],
-          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
-        },
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "TypeOK",
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/logout.go",
-      "sha256": "2d6e0c4be6f6ef1598dc49aad651ae30e1fe26be35389a03b206cdc3da50b96e",
-      "disposition": "modeled",
-      "reason": "Logout consumes pending state and prevents reuse of retired sessions.",
-      "models": [
-        {
-          "id": "LocalSAMLSignout",
-          "properties": [
-            "TypeOK",
-            "ExplicitOptIn",
-            "PendingBoundToSession",
-            "ExactAdmission",
-            "FinishedConsumes",
-            "RetirementFences"
-          ],
-          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/saml.go",
-      "sha256": "c541a7470f60d5dccb018a96b9147408674658f80d4bdcbc7a2007c8bc20e879",
-      "disposition": "modeled",
-      "reason": "Logout consumes pending state and prevents reuse of retired sessions. Synthetic login keeps issuance tied to the current browser and fixture. Browser admission scopes mapped endpoints and credential-bearing exchanges to enrolled clients. Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "LocalSAMLSignout",
-          "properties": [
-            "TypeOK",
-            "ExplicitOptIn",
-            "PendingBoundToSession",
-            "ExactAdmission",
-            "FinishedConsumes",
-            "RetirementFences"
-          ],
-          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
-        },
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "TypeOK",
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "TypeOK",
-            "OneBinding",
-            "ScopedNavigation",
-            "EnrolledSigner",
-            "GatewayInventory",
-            "CredentialAdmission"
-          ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entrasigning/certificate.go",
-      "sha256": "c8742e174204ab40fbd9f03982e80a338729e14dee91348b177aace0f35f540b",
-      "disposition": "modeled",
-      "reason": "Directory bindings constrain configuration, role assignment, certificate selection and signed claims.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TypeOK",
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement."
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b1561de0c35a86398e6b68d51d25b6b6a45accd8da5bf7f570286489157c2aba",
+      "sha256": "70691c6406c6b487fb9dfd7868c8b3340edc160ea1aab39027bbb2de17ed07a3",
       "disposition": "formal-infrastructure",
-      "reason": "Registers or checks model coverage for the directory and browser admission boundaries.",
-      "models": []
-    },
-    {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "458ebddd221615fd3bfbe9a21be773d65bd9afcac4c52537e5f2f0dceda3938f",
-      "disposition": "formal-infrastructure",
-      "reason": "Registers or checks model coverage for the directory and browser admission boundaries.",
+      "reason": "Requires the rename and receipt invariants and their negative controls alongside existing directory checks.",
       "models": []
     }
   ]

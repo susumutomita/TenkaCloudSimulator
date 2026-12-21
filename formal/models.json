@@ -75243,7 +75243,7 @@
       "id": "EntraDirectorySAML",
       "model": "formal/EntraDirectorySAML.tla",
       "config": "formal/EntraDirectorySAML.cfg",
-      "bounds": "One bound template principal and one user. One pending valid login, four representative authorities, exact or foreign assignment, current or stale owner, arbitrary revocation and restart. One in-memory signing key per generation with explicit selection and retirement. Each login has an operator or client handoff and an exact or foreign resource. Policy linking abstracts application write and policy read grants independently and a supported or unsupported directory projection.",
+      "bounds": "One bound template principal and one user. One pending valid login, four representative authorities, exact or foreign assignment, current or stale owner, arbitrary revocation and restart. One in-memory signing key per generation with explicit selection and retirement. Each login has an operator or client handoff and an exact or foreign resource. Policy linking abstracts application write and policy read grants independently and a supported or unsupported directory projection. Display label changes leave authorization state unchanged. A successful operator receipt check abstracts the directory, object pair and unique lookup at one instant.",
       "properties": [
         "TypeOK",
         "TrustedEnrollment",
@@ -75256,9 +75256,11 @@
         "SigningAuthority",
         "ActivePin",
         "PolicyAuthority",
-        "PolicyProjection"
+        "PolicyProjection",
+        "RenameAuthority",
+        "ReceiptIdentity"
       ],
-      "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement.",
+      "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model.",
       "source_scope": [
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
@@ -75422,6 +75424,50 @@
             }
           ],
           "expect_invariant": "PolicyAuthority"
+        },
+        {
+          "id": "ReaderRename",
+          "edits": [
+            {
+              "old": "CanRename(c) == c \\in {\"writer\", \"operator\"}",
+              "new": "CanRename(c) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RenameAuthority"
+        },
+        {
+          "id": "ForeignReceipt",
+          "edits": [
+            {
+              "old": "ReceiptMatches(sameTenant, samePair, unique) == sameTenant /\\ samePair /\\ unique",
+              "new": "ReceiptMatches(sameTenant, samePair, unique) == samePair /\\ unique",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReceiptIdentity"
+        },
+        {
+          "id": "WrongObjectPair",
+          "edits": [
+            {
+              "old": "ReceiptMatches(sameTenant, samePair, unique) == sameTenant /\\ samePair /\\ unique",
+              "new": "ReceiptMatches(sameTenant, samePair, unique) == sameTenant /\\ unique",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReceiptIdentity"
+        },
+        {
+          "id": "AmbiguousLabel",
+          "edits": [
+            {
+              "old": "ReceiptMatches(sameTenant, samePair, unique) == sameTenant /\\ samePair /\\ unique",
+              "new": "ReceiptMatches(sameTenant, samePair, unique) == sameTenant /\\ samePair",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReceiptIdentity"
         }
       ]
     }
