@@ -4,7 +4,7 @@
 Clients == {"first", "second"}
 Actors == {"operator", "application", "unknown"}
 Changes == {"create", "principal", "grant", "password", "remove"}
-Kinds == Changes \cup {"initial", "token", "expire", "read", "verify", "write"}
+Kinds == Changes \cup {"initial", "token", "expire", "instantiate", "read", "verify", "write"}
 Proofs == {"matched", "wrong-client", "wrong-secret", "wrong-tenant", "wrong-scope"}
 
 VARIABLES used, apps, principals, grants, passwords, issued, live,
@@ -29,11 +29,13 @@ ReadGranted(c) == c \in grants
 HasPassword(c) == c \in passwords
 ClientProof(proof) == proof = "matched"
 CurrentToken(c) == c \in live
+\* Only the second client represents an explicit read/write grant.
+TemplateAllowed(c) == c = "second"
 ExactObject(c, target, same) == c = target /\ same
 CheckedBeforeWrite(c) == c \in checked
 CanPublish(ready) == ready
 
-\* Only the directory operator can bind objects or grant the Graph reader role.
+\* Only the directory operator can create credentials or assign Graph permissions.
 \* bound abstracts the principal ID, Graph resource ID and exact app role.
 Manage(c, actor, private) ==
     /\ CanManage(actor)
@@ -63,7 +65,7 @@ Manage(c, actor, private) ==
           /\ last' = Receipt("remove", actor, c, private,
                              apps' = apps \ {c} /\ live' = live \ {c})
 
-\* One representative token per application. Expiry retires its read authority.
+\* One representative token per application. Expiry retires its authority.
 Issue(c, proof, private) ==
     /\ c \in principals /\ ReadGranted(c) /\ HasPassword(c) /\ ClientProof(proof)
     /\ issued' = issued \cup {c} /\ live' = live \cup {c}
@@ -74,6 +76,18 @@ Expire(c) ==
     /\ c \in live /\ live' = live \ {c}
     /\ last' = Receipt("expire", "unknown", c, TRUE, TRUE)
     /\ UNCHANGED <<used, apps, principals, grants, passwords, issued, checked, written>>
+
+\* Represent the application path. The operator can already create both
+\* objects through Manage. A template never grants credentials or permissions.
+Instantiate(c, target, private) ==
+    /\ CurrentToken(c) /\ TemplateAllowed(c)
+    /\ target \notin used
+    /\ used' = used \cup {target} /\ apps' = apps \cup {target}
+    /\ principals' = principals \cup {target}
+    /\ UNCHANGED <<grants, passwords, issued, live, checked, written>>
+    /\ last' = Receipt("instantiate", "application", c, private,
+                       target \in (apps' \cap principals') /\
+                       target \notin (grants' \cup passwords'))
 
 \* Application.Read.All permits directory reads, including reads of peers.
 \* Only the registration read-back must match the newly created object.
@@ -105,6 +119,7 @@ Next ==
             /\ LocalRequest(private)
             /\ \/ \E actor \in Actors : Manage(c, actor, private) \/ Read(c, actor, private)
                \/ \E proof \in Proofs : Issue(c, proof, private)
+               \/ \E target \in Clients : Instantiate(c, target, private)
                \/ \E target \in Clients, same \in BOOLEAN : Verify(c, target, same, private)
 
 Spec == Init /\ [][Next]_vars
@@ -130,7 +145,20 @@ ReadAuthority ==
     last.kind \in {"read", "verify"} =>
         last.actor = "operator" \/
           (last.actor = "application" /\ last.client \in live \cap grants \cap passwords)
+TemplateAuthority ==
+    last.kind = "instantiate" =>
+        last.actor = "application" /\ last.client = "second" /\
+        last.client \in (live \cap grants \cap passwords) /\ last.proof
 ExactReadback == last.kind = "verify" => last.proof
 VerifiedBeforeOutput ==
     last.kind = "write" => last.client \in checked /\ last.proof
+
+\* Authorization is evaluated on the issuing listener and the permissions
+\* captured at token issuance. Later consent cannot upgrade an older token.
+CanListUsers(c, same, grantedAtIssue) ==
+    same /\ grantedAtIssue /\ c \in live
+UserReadAuthority ==
+    \A c \in Clients, local \in BOOLEAN, consent \in BOOLEAN :
+        CanListUsers(c, local, consent) =>
+            local /\ consent /\ c \in (apps \cap issued \cap live \cap grants)
 =========================================================================

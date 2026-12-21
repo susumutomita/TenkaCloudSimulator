@@ -351,3 +351,46 @@ func TestEntraGraphRegisterReportsCleanupFailure(t *testing.T) {
 		t.Fatal("incomplete application published")
 	}
 }
+
+func TestEntraGraphAssignmentRegistrationRollback(t *testing.T) {
+	const assignment = "06b708a9-e830-4db3-a914-8e69da51d44f"
+	for _, scenario := range []string{"consent refused", "missing", "duplicate", "wrong resource", "wrong principal", "wrong role"} {
+		t.Run(scenario, func(t *testing.T) {
+			base := registerTestPlan()
+			extra := base[2]
+			extra.input = map[string]any{"principalId": registerTestSP, "resourceId": registerTestGraph, "appRoleId": assignment}
+			plan := append([]registerTestCall{}, base[:3]...)
+			if scenario == "consent refused" {
+				extra.status = 403
+				plan = append(plan, extra)
+			} else {
+				plan = append(plan, extra)
+				plan = append(plan, base[3:]...)
+				second := map[string]any{"principalId": registerTestSP, "resourceId": registerTestGraph, "appRoleId": assignment}
+				grants := []any{base[2].input, second}
+				switch scenario {
+				case "missing":
+					grants = grants[:1]
+				case "duplicate":
+					grants[1] = grants[0]
+				case "wrong resource":
+					second["resourceId"] = registerTestSP
+				case "wrong principal":
+					second["principalId"] = registerTestGraph
+				case "wrong role":
+					second["appRoleId"] = registerTestGraph
+				}
+				plan = append(plan, registerTestCall{"GET", extra.path, registerTestToken, nil, 200, map[string]any{"value": grants}})
+			}
+			plan = append(plan, registerTestCall{"DELETE", registerTestPath, registerTestAdmin, nil, 204, nil})
+			_, out, args := registerTestFiles(t, plan)
+			args = append(args, "--tenant-id", registerTestTenant, "--assignment-permission", "AppRoleAssignment.ReadWrite.All")
+			if registerTestRun(t, args) == nil {
+				t.Fatal("accepted inconsistent grant")
+			}
+			if _, err := os.Lstat(out); !os.IsNotExist(err) {
+				t.Fatal("published unverified registration")
+			}
+		})
+	}
+}

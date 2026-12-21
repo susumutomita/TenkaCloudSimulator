@@ -4,11 +4,13 @@ package entraidp
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 	"html/template"
 	"mime"
 	"net/http"
@@ -48,15 +50,24 @@ type ServiceProvider struct {
 	LogoutACS string
 }
 
+// DirectoryAccess is supplied by the trusted launcher for a single enrolled
+// service provider. The directory supplies a scoped signer and never receives a login code.
+type DirectoryAccess interface {
+	Subject() (tenant, user string)
+	AssertionMapping(tenant, user string) (entraclaims.Mapping, bool)
+	SigningCertificate() (crypto.Signer, []byte, error)
+}
+
 // Config has no ambient environment, network discovery, or HTTP mutation.
 type Config struct {
+	Access          DirectoryAccess
 	IncludeName     bool // include a synthetic display name in the signed assertion
 	Origin          string
 	ServiceProvider ServiceProvider
 }
 
 // Publication may be shared with the selected local relying party. No
-// credential or key appears here. Every New creates a fresh tenant and pin.
+// credential or key appears here. Each fixture has a fresh signing pin.
 type Publication struct {
 	Directory
 	Issuer                string
@@ -75,6 +86,7 @@ type pending struct {
 // Fixture is safe for concurrent loopback use; the launcher owns the HTTPS
 // listener, temporary TLS trust files/credentials, and calls Close on teardown.
 type Fixture struct {
+	access      DirectoryAccess
 	includeName bool
 	origin      string
 	acsOrigin   string
@@ -106,7 +118,7 @@ func New(config Config) (*Fixture, string, error) {
 }
 
 func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string, error) {
-	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive)
+	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive, config.Access)
 	if err != nil {
 		return nil, "", err
 	}
@@ -142,11 +154,18 @@ func (f *Fixture) bind(sp ServiceProvider) error {
 	return nil
 }
 
-func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin) (*Fixture, string, error) {
+func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin, access DirectoryAccess) (*Fixture, string, error) {
 	if _, err := exactLoopbackURL(address, false); err != nil {
 		return nil, "", err
 	}
-	dir, err := newDirectory()
+	var dir Directory
+	var err error
+	if access == nil {
+		dir, err = newDirectory()
+	} else {
+		dir.TenantID, dir.ObjectID = access.Subject()
+		dir.email, err = syntheticEmail(dir.TenantID, dir.ObjectID)
+	}
 	if err != nil {
 		return nil, "", err
 	}
@@ -158,7 +177,7 @@ func prepareFixture(address string, includeName, logout bool, interactive *inter
 	} else {
 		code = randomOpaque()
 	}
-	f := &Fixture{includeName: includeName, origin: address,
+	f := &Fixture{access: access, includeName: includeName, origin: address,
 		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
@@ -420,7 +439,19 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	f.attempts = 0
 	f.bootstrapDigest = [sha256.Size]byte{}
 	clear(f.pending)
-	p, err := f.response(item.request, now)
+	// A role can be revoked while a valid sign-in form is open. Decide
+	// after validating and consuming the code, before signing any assertion.
+	var mapping entraclaims.Mapping
+	if f.access != nil {
+		var allowed bool
+		mapping, allowed = f.access.AssertionMapping(f.public.TenantID, f.public.ObjectID)
+		if !allowed {
+			f.mu.Unlock()
+			refused(w, http.StatusForbidden)
+			return
+		}
+	}
+	p, err := f.response(item.request, now, mapping)
 	f.mu.Unlock()
 	if err != nil {
 		refused(w, http.StatusInternalServerError)

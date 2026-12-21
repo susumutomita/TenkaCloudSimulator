@@ -8,16 +8,17 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
-	"path"
 	"regexp"
-	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/browserroute"
 )
 
 // BrowserEndpoints contains only resource identities observed in one local
 // emulator. Never resolve a request Host or interpret it as an upstream URL.
 type BrowserEndpoints struct {
+	pools                    map[string]string
+	receipts                 *browserroute.Receipts
 	emulator                 *localEmulator
 	apis, domains, discovery map[string]string
 	origins                  map[string]string
@@ -55,7 +56,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 	if err != nil {
 		return nil, errInventory
 	}
-	b := &BrowserEndpoints{e, map[string]string{}, map[string]string{}, map[string]string{}, viewers}
+	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts}
 	var rest struct {
 		Item []struct {
 			ID                        string
@@ -122,7 +123,12 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 			if !poolDomainPattern.MatchString(d) {
 				return nil, errInventory
 			}
-			b.domains[d+".auth."+browserRegion+".amazoncognito.com"] = d
+			host := d + ".auth." + browserRegion + ".amazoncognito.com"
+			if b.domains[host] != "" {
+				return nil, errInventory
+			}
+			b.domains[host] = d
+			b.pools[host] = id
 		}
 	}
 	return b, nil
@@ -142,74 +148,13 @@ func (b *BrowserEndpoints) Names() []string {
 	return result
 }
 
-// Only anonymous reads, preflight and a navigation into the local hosted
-// service are available. No management credentials or cookies cross planes.
 func (b *BrowserEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	u := r.URL
-	if r.TLS == nil || r.TLS.ServerName != r.Host || u.IsAbs() || u.Host != "" || u.RawPath != "" || !strings.HasPrefix(u.Path, "/") || strings.TrimSuffix(u.Path, "/") != strings.TrimSuffix(path.Clean(u.Path), "/") || strings.ContainsAny(u.Path, "\\%\r\n\x00") || len(r.RequestURI) > 8192 || r.ContentLength != 0 || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" || r.Header.Get("X-Amz-Target") != "" || len(r.Header.Values("Origin")) > 1 {
-		w.WriteHeader(400)
-		return
+	h := browserroute.Handler{
+		Pools: b.pools, Receipts: b.receipts,
+		Host: b.emulator.host, Transport: b.emulator.transport, ResponseLimit: routeObjectLimit,
+		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins,
 	}
-	origin := r.Header.Get("Origin")
-	if origin != "" && (!strings.HasPrefix(origin, "https://") || b.origins[strings.TrimPrefix(origin, "https://")] == "") {
-		w.WriteHeader(403)
-		return
-	}
-	if r.Method != "GET" && r.Method != "OPTIONS" {
-		w.WriteHeader(405)
-		return
-	}
-	dest := url.URL{Scheme: "https", Host: b.emulator.host, Path: u.Path, RawQuery: u.RawQuery}
-	switch {
-	case b.apis[r.Host] != "":
-		dest.Path = "/_aws/execute-api/" + b.apis[r.Host] + u.Path
-	case r.Host == discoveryHost && b.discovery[u.Path] != "" && u.RawQuery == "" && r.Method == "GET":
-	case b.domains[r.Host] != "" && u.Path == "/oauth2/authorize" && r.Method == "GET":
-		redirect, err := url.Parse(u.Query().Get("redirect_uri"))
-		if err != nil || redirect.Scheme != "https" || redirect.User != nil || b.origins[redirect.Host] == "" || len(u.Query()["redirect_uri"]) != 1 {
-			w.WriteHeader(400)
-			return
-		}
-		dest.Path = "/" + b.domains[r.Host] + u.Path
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Location", dest.String())
-		w.WriteHeader(307)
-		return
-	default:
-		w.WriteHeader(404)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, r.Method, dest.String(), nil)
-	if err != nil {
-		w.WriteHeader(400)
-		return
-	}
-	for _, k := range []string{"Origin", "Access-Control-Request-Headers", "Access-Control-Request-Method", "Accept"} {
-		if v := r.Header.Get(k); v != "" {
-			req.Header.Set(k, v)
-		}
-	}
-	resp, err := b.emulator.transport.RoundTrip(req)
-	if err != nil {
-		w.WriteHeader(502)
-		return
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, routeObjectLimit+1))
-	if err != nil || len(data) > routeObjectLimit || resp.StatusCode >= 300 && resp.StatusCode < 400 {
-		w.WriteHeader(502)
-		return
-	}
-	for _, k := range []string{"Content-Type", "Content-Encoding", "Cache-Control", "Access-Control-Allow-Origin", "Access-Control-Allow-Headers", "Access-Control-Allow-Methods", "Vary"} {
-		for _, v := range resp.Header.Values(k) {
-			w.Header().Add(k, v)
-		}
-	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(resp.StatusCode)
-	_, _ = w.Write(data)
+	h.ServeHTTP(w, r)
 }
 
 // BrowserBackendLeaf obtains the ephemeral leaf from the same pinned numeric

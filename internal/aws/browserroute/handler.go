@@ -1,0 +1,126 @@
+// Package browserroute handles the isolated browser data plane. It is given
+// only the pinned transport and resource inventory, never SDK credentials.
+package browserroute
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+	"time"
+)
+
+// Handler receives a single immutable snapshot. Transport uses the pinned
+// emulator CA and Host is its numeric loopback address.
+type Handler struct {
+	Pools                             map[string]string
+	Receipts                          *Receipts
+	Host, DiscoveryHost               string
+	Transport                         *http.Transport
+	APIs, Domains, Discovery, Origins map[string]string
+	ResponseLimit                     int64
+}
+
+func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	u := r.URL
+	if r.TLS == nil || r.TLS.ServerName != r.Host || u.IsAbs() || u.Host != "" || u.RawPath != "" ||
+		!strings.HasPrefix(u.Path, "/") || strings.TrimSuffix(u.Path, "/") != strings.TrimSuffix(path.Clean(u.Path), "/") ||
+		strings.ContainsAny(u.Path, "\\%\r\n\x00") || len(r.RequestURI) > 8192 || len(r.Header.Values("Cookie")) != 0 ||
+		len(r.Header.Values("X-Amz-Target")) != 0 || len(r.Header.Values("Origin")) > 1 {
+		w.WriteHeader(400)
+		return
+	}
+	origin := r.Header.Get("Origin")
+	if origin != "" && (!strings.HasPrefix(origin, "https://") || b.Origins[strings.TrimPrefix(origin, "https://")] == "") {
+		w.WriteHeader(403)
+		return
+	}
+	dest := url.URL{Scheme: "https", Host: b.Host, Path: u.Path, RawQuery: u.RawQuery}
+	if len(r.Header.Values("Authorization")) != 0 || r.ContentLength != 0 || (r.Method == "POST" && u.Path == "/oauth2/token") {
+		b.credentials(w, r, dest, origin)
+		return
+	}
+	if r.Method != "GET" && r.Method != "OPTIONS" {
+		w.WriteHeader(405)
+		return
+	}
+
+	switch {
+	case b.APIs[r.Host] != "":
+		dest.Path = "/_aws/execute-api/" + b.APIs[r.Host] + u.Path
+	case r.Host == b.DiscoveryHost && b.Discovery[u.Path] != "" && u.RawQuery == "" && r.Method == "GET":
+	case b.Domains[r.Host] != "" && u.Path == "/oauth2/authorize" && r.Method == "GET":
+		redirect, err := url.Parse(u.Query().Get("redirect_uri"))
+		if err != nil || redirect.Scheme != "https" || redirect.User != nil || b.Origins[redirect.Host] == "" || len(u.Query()["redirect_uri"]) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		dest.Path = "/" + b.Domains[r.Host] + u.Path
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Location", dest.String())
+		w.WriteHeader(307)
+		return
+	default:
+		w.WriteHeader(404)
+		return
+	}
+	b.forward(w, r, dest, bytes.NewReader(nil), false, "")
+}
+
+func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, body *bytes.Reader, exchange bool, bearer string) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, r.Method, dest.String(), body)
+	if err != nil {
+		w.WriteHeader(400)
+		return
+	}
+	for _, k := range []string{"Origin", "Access-Control-Request-Headers", "Access-Control-Request-Method", "Accept"} {
+		if v := r.Header.Get(k); v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	if r.Method == "POST" {
+		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", bearer)
+	}
+	resp, err := b.Transport.RoundTrip(req)
+	if err != nil {
+		w.WriteHeader(502)
+		return
+	}
+	defer resp.Body.Close()
+	limit := b.ResponseLimit
+	if exchange {
+		limit = min(limit, 64<<10)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || int64(len(data)) > limit || resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		w.WriteHeader(502)
+		return
+	}
+	if exchange && resp.StatusCode == 200 && (!strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") || !b.record(r.Host, r.Header.Get("Origin"), data)) {
+		w.WriteHeader(502)
+		return
+	}
+	for _, k := range []string{"Content-Type", "Content-Encoding", "Cache-Control", "Access-Control-Allow-Origin", "Access-Control-Allow-Headers", "Access-Control-Allow-Methods", "Vary"} {
+		for _, v := range resp.Header.Values(k) {
+			w.Header().Add(k, v)
+		}
+	}
+	if exchange || bearer != "" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	if exchange {
+		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+		w.Header().Add("Vary", "Origin")
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(data)
+}

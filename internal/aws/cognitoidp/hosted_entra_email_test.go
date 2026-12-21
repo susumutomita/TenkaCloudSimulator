@@ -1,6 +1,7 @@
 package cognitoidp
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -31,6 +32,19 @@ func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]
 }
 
 func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string]string, wantACS int, trigger PreTokenTrigger) (jwt.MapClaims, string) {
+	t.Helper()
+	return hostedDirectorySignIn(t, provider, scopes, mapping, wantACS, trigger, directoryLogin{})
+}
+
+type directoryLogin struct {
+	exchange     func(*hostedBrowser, hostedLogin, string, string) *httptest.ResponseRecorder
+	pin          []byte
+	access       entraidp.DirectoryAccess
+	beforeSubmit func()
+	denied       bool
+}
+
+func hostedDirectorySignIn(t *testing.T, provider, scopes string, mapping map[string]string, wantACS int, trigger PreTokenTrigger, login directoryLogin) (jwt.MapClaims, string) {
 	t.Helper()
 	_, db := federationTestPool(t, filepath.Join(t.TempDir(), "entra-email.sqlite"))
 	s, err := NewStoreWithLocalFederationConfig(db.Database())
@@ -70,7 +84,7 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, code, err := entraidp.New(entraidp.Config{IncludeName: includeName, Origin: fixtureHostedIDP, ServiceProvider: entraidp.ServiceProvider{
+	f, code, err := entraidp.New(entraidp.Config{Access: login.access, IncludeName: includeName, Origin: fixtureHostedIDP, ServiceProvider: entraidp.ServiceProvider{
 		EntityID: sp.EntityID, ACS: sp.ACS, SigningCertificateDER: sp.SigningCertificateDER,
 	}})
 	if err != nil {
@@ -78,6 +92,9 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 	}
 	t.Cleanup(f.Close)
 	public := f.Public()
+	if login.access != nil && !bytes.Equal(public.SigningCertificateDER, login.pin) {
+		t.Fatal("IdP did not enroll the selected Graph certificate")
+	}
 	idp := func(method, target string, values url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
 		u, err := url.Parse(target)
@@ -93,6 +110,12 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 		}
 		w := httptest.NewRecorder()
 		f.ServeHTTP(w, r)
+		if method == http.MethodPost && login.denied {
+			if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "SAMLResponse") || w.Header().Get("Location") != "" {
+				t.Fatal("unassigned user received an assertion or redirect", w.Code)
+			}
+			return w
+		}
 		if w.Code != http.StatusOK {
 			t.Fatal("first-party IdP exact signed flow failed", w.Code)
 		}
@@ -146,7 +169,13 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 	}
 	input := fields(signIn, "flow")
 	input.Set("code", code)
+	if login.beforeSubmit != nil {
+		login.beforeSubmit()
+	}
 	signed := idp(http.MethodPost, public.SSOURL, input, signIn.Result().Cookies()[0])
+	if login.denied {
+		return nil, public.Email()
+	}
 	acs := hostedFixtureRequest(http.MethodPost, base+hostedACS, fields(signed, "SAMLResponse", "RelayState"))
 	acs.Header.Set("Origin", fixtureHostedIDP)
 	acs.AddCookie(flow.cookie)
@@ -166,7 +195,12 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 			t.Fatal("triggered sign-in accepted a mismatched verifier")
 		}
 	}
-	token := hostedServe(b, hostedExchangeRequest(flow, callback.Query().Get("code"), hostedOrigin(callback)))
+	var token *httptest.ResponseRecorder
+	if login.exchange != nil {
+		token = login.exchange(b, flow, callback.Query().Get("code"), public.ObjectID)
+	} else {
+		token = hostedServe(b, hostedExchangeRequest(flow, callback.Query().Get("code"), hostedOrigin(callback)))
+	}
 	var pair struct {
 		IDToken     string `json:"id_token"`
 		AccessToken string `json:"access_token"`
@@ -227,6 +261,18 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 		t.Fatal("email was disclosed in the access token")
 	}
 	return identity, public.Email()
+}
+
+func TestHostedEntraEmailMappingDoesNotInferCustomClaims(t *testing.T) {
+	claims, email := hostedFirstPartyEntraEmail(t, "openid email", map[string]string{"email": entraidp.EmailClaimURI}, http.StatusOK)
+	if claims["email"] != email {
+		t.Fatal("expected the mapped email from the signed assertion")
+	}
+	for name := range claims {
+		if strings.HasPrefix(name, "custom:") {
+			t.Fatal("unmapped custom claim issued without a pre-token trigger")
+		}
+	}
 }
 
 func TestHostedNamedEntraPreTokenTriggerReceivesVerifiedLink(t *testing.T) {

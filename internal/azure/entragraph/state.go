@@ -1,0 +1,149 @@
+package entragraph
+
+import (
+	"database/sql"
+	"errors"
+)
+
+// Open keeps non-secret template registrations and the single synthetic
+// subject in a dedicated SQLite database. A new owner retires the previous
+// generation. Tokens, passwords, operator access and signing pins never reload.
+func Open(db *sql.DB) (*Directory, string, error) {
+	if db == nil {
+		return nil, "", errors.New("a private directory database is required")
+	}
+	d, operator := New()
+	d.db, d.generation = db, id()
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, "", err
+	}
+	defer tx.Rollback()
+	for _, schema := range []string{
+		`CREATE TABLE IF NOT EXISTS entra_directory (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), tenant TEXT NOT NULL UNIQUE,
+    subject TEXT NOT NULL, generation TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS entra_saml (
+    object TEXT PRIMARY KEY, tenant TEXT NOT NULL REFERENCES entra_directory(tenant),
+    client TEXT NOT NULL UNIQUE, name TEXT NOT NULL, principal TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL UNIQUE, mode TEXT NOT NULL CHECK(mode IN ('','saml')),
+    required INTEGER NOT NULL CHECK(required IN (0,1)), assignment TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS entra_claims (id TEXT PRIMARY KEY,tenant TEXT NOT NULL REFERENCES entra_directory(tenant),name TEXT NOT NULL,definition TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS entra_claim_refs (object TEXT PRIMARY KEY REFERENCES entra_saml(object) ON DELETE CASCADE,policy TEXT NOT NULL REFERENCES entra_claims(id))`,
+		`CREATE TRIGGER IF NOT EXISTS entra_claim_cleanup AFTER DELETE ON entra_saml BEGIN DELETE FROM entra_claim_refs WHERE object=OLD.object; END`,
+	} {
+		if _, err := tx.Exec(schema); err != nil {
+			return nil, "", err
+		}
+	}
+	err = tx.QueryRow(`INSERT INTO entra_directory VALUES(1,?,?,?)
+   ON CONFLICT(singleton) DO UPDATE SET generation=excluded.generation
+   RETURNING tenant,subject`, d.TenantID, d.user, d.generation).Scan(&d.TenantID, &d.user)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := tx.Query(`SELECT object,client,name,principal,role,mode,required,assignment
+   FROM entra_saml WHERE tenant=? LIMIT ?`, d.TenantID, maxApplications+1)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		a := &application{TemplateID: nonGalleryTemplate}
+		var role string
+		if err := rows.Scan(&a.ID, &a.AppID, &a.Name, &a.principal, &role, &a.mode, &a.required, &a.assignment); err != nil {
+			return nil, "", err
+		}
+		if len(d.apps) >= maxApplications {
+			return nil, "", errors.New("directory capacity exceeded")
+		}
+		a.Roles = templateRoles(role)
+		d.apps[a.ID] = a
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	if err := d.loadPolicies(tx); err != nil {
+		return nil, "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, "", err
+	}
+	return d, operator, nil
+}
+
+func (d *Directory) current() bool {
+	if d.db == nil {
+		return true
+	}
+	var owner string
+	return d.db.QueryRow("SELECT generation FROM entra_directory WHERE tenant=?", d.TenantID).Scan(&owner) == nil && owner == d.generation
+}
+
+func (d *Directory) persist(query string, args ...any) bool {
+	result, err := d.db.Exec(query, args...)
+	if err != nil {
+		return false
+	}
+	n, err := result.RowsAffected()
+	return err == nil && n == 1
+}
+
+// The handler holds the directory mutex. Publish to readers only after the
+// database has accepted a write for this owner.
+func (d *Directory) save(a *application) bool {
+	if d.db != nil && !d.persist(`INSERT INTO entra_saml
+    (object,tenant,client,name,principal,role,mode,required,assignment)
+    SELECT ?,tenant,?,?,?,?,?,?,? FROM entra_directory WHERE tenant=? AND generation=?
+    ON CONFLICT(object) DO UPDATE SET mode=excluded.mode,required=excluded.required,assignment=excluded.assignment
+    WHERE tenant=excluded.tenant AND principal=excluded.principal AND role=excluded.role`,
+		a.ID, a.AppID, a.Name, a.principal, a.Roles[0].ID, a.mode, a.required, a.assignment, d.TenantID, d.generation) {
+		return false
+	}
+	d.apps[a.ID] = a
+	return true
+}
+
+func (d *Directory) erase(a *application) bool {
+	return d.db == nil || a.TemplateID == "" || d.persist(`DELETE FROM entra_saml WHERE object=? AND tenant=?
+  AND EXISTS (SELECT 1 FROM entra_directory WHERE generation=?)`, a.ID, d.TenantID, d.generation)
+}
+
+func (d *Directory) loadPolicies(tx *sql.Tx) error {
+	rows, err := tx.Query("SELECT id,name,definition FROM entra_claims WHERE tenant=? LIMIT ?", d.TenantID, maxApplications+1)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		p := new(mappingPolicy)
+		if err := rows.Scan(&p.id, &p.name, &p.definition); err != nil {
+			return err
+		}
+		var ok bool
+		p.mapping, ok = compileMapping(p.definition)
+		if !ok || p.id == "" || p.name == "" || len(p.definition) > 4096 || len(d.policies) >= maxApplications {
+			return errors.New("invalid stored claims policy")
+		}
+		d.policies[p.id] = p
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	refs, err := tx.Query("SELECT object,policy FROM entra_claim_refs")
+	if err != nil {
+		return err
+	}
+	defer refs.Close()
+	for refs.Next() {
+		var obj, key string
+		if err := refs.Scan(&obj, &key); err != nil {
+			return err
+		}
+		if d.apps[obj] == nil || d.policies[key] == nil {
+			return errors.New("invalid stored claims reference")
+		}
+		d.apps[obj].policy = key
+	}
+	return refs.Err()
+}

@@ -96,11 +96,24 @@ func (f *Fixture) beginInteractive(id string, expires, now time.Time) bool {
 // Only the holder of the returned function can bind the SP, exactly once.
 // Until enrollment even a correctly signed request cannot start a flow.
 func PrepareInteractive(origin string, publish func(string) error) (*Fixture, func(ServiceProvider) error, error) {
+	return prepareInteractive(origin, publish, nil)
+}
+
+// PrepareDirectoryInteractive requires a live, explicitly bound resource.
+// No standalone signing material is generated if the directory is unavailable.
+func PrepareDirectoryInteractive(origin string, publish func(string) error, access DirectoryAccess) (*Fixture, func(ServiceProvider) error, error) {
+	if access == nil {
+		return nil, nil, errors.New("missing directory access")
+	}
+	return prepareInteractive(origin, publish, access)
+}
+
+func prepareInteractive(origin string, publish func(string) error, access DirectoryAccess) (*Fixture, func(ServiceProvider) error, error) {
 	if publish == nil {
 		return nil, nil, errors.New("missing private login code publisher")
 	}
 	mode := &interactiveLogin{publish: publish, requests: make(map[string]time.Time), sessions: make(map[string]*logoutSession)}
-	f, _, err := prepareFixture(origin, true, true, mode)
+	f, _, err := prepareFixture(origin, true, true, mode, access)
 	if err != nil {
 		return nil, nil, err
 	}

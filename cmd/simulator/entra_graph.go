@@ -19,25 +19,29 @@ import (
 )
 
 func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) > 0 && (args[0] == "create-saml-application" || args[0] == "assign-saml-user") {
+		return runDirectoryOperation(ctx, args[0], args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "register-application" {
 		return runEntraGraphRegister(ctx, args[1:], output)
 	}
 	if len(args) == 1 && args[0] == "--help" {
-		_, err := fmt.Fprintln(output, "entra-graph serve --directory NEW_PRIVATE_PATH\nentra-graph register-application --directory PATH --display-name NAME --permission Application.Read.All --output NEW_FILE")
+		_, err := io.WriteString(output, "entra-graph serve --directory NEW_PRIVATE_PATH [--saml]\n"+graphRegisterUsage+directoryUsage)
 		return err
 	}
 	flags := flag.NewFlagSet("entra-graph serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	saml := flags.Bool("saml", false, "bind one SAML provider to a directory resource")
 	dir := flags.String("directory", "", "new private directory")
 	if len(args) == 0 || args[0] != "serve" || flags.Parse(args[1:]) != nil || flags.NArg() != 0 || !filepath.IsAbs(*dir) || filepath.Clean(*dir) != *dir {
 		return errors.New("use entra-graph --help for the disposable directory options")
 	}
-	return serveEntraGraph(ctx, *dir, output)
+	return serveEntraGraph(ctx, *dir, *saml, output)
 }
 
 // The optional directory has a separate trust root and operator from every
 // other listener. No app, password or app permission is created on startup.
-func serveEntraGraph(ctx context.Context, dir string, output io.Writer) (result error) {
+func serveEntraGraph(ctx context.Context, dir string, saml bool, output io.Writer) (result error) {
 	parent := filepath.Dir(dir)
 	owner, err := graphRegisterDirectory(parent)
 	if err != nil {
@@ -45,6 +49,13 @@ func serveEntraGraph(ctx context.Context, dir string, output io.Writer) (result 
 	}
 	defer owner.Close()
 	name := filepath.Base(dir)
+	if saml {
+		for _, suffix := range []string{".saml", ".saml-principal", ".saml.sp.json"} {
+			if _, err := owner.Lstat(name + suffix); !errors.Is(err, os.ErrNotExist) {
+				return errors.New("SAML workspace and handoffs must be new")
+			}
+		}
+	}
 	if err := owner.Mkdir(name, 0700); err != nil {
 		return errors.New("a new directory is required")
 	}
@@ -113,15 +124,35 @@ func serveEntraGraph(ctx context.Context, dir string, output io.Writer) (result 
 	go func() {
 		done <- server.Serve(tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: certs}))
 	}()
-	fmt.Fprintf(output, "Local directory https://%s\n", addr)
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		err := server.Close()
-		if cause := <-done; !errors.Is(cause, http.ErrServerClosed) {
-			return errors.Join(err, cause)
-		}
-		return err
+	if _, err := fmt.Fprintf(output, "Local directory https://%s\n", addr); err != nil {
+		_ = server.Close()
+		<-done
+		return errors.New("could not publish local directory address")
 	}
+	var idp chan error
+	if saml {
+		finished := make(chan error, 1)
+		idp = finished
+		go func() { finished <- serveDirectorySAML(ctx, owner, name, d, output) }()
+	}
+	// Drain both services before unlinking any run files. Neither may
+	// continue on its own after the other fails.
+	select {
+	case result = <-done:
+		done = nil
+	case result = <-idp:
+		idp = nil
+	case <-ctx.Done():
+	}
+	cancel()
+	result = errors.Join(result, server.Close())
+	if done != nil {
+		if cause := <-done; !errors.Is(cause, http.ErrServerClosed) {
+			result = errors.Join(result, cause)
+		}
+	}
+	if idp != nil {
+		result = errors.Join(result, <-idp)
+	}
+	return result
 }
