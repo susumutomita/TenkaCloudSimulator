@@ -20,9 +20,15 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entragraph"
 )
 
-const graphRegisterReadAll = "9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30"
+const graphRegisterUsage = "entra-graph register-application --directory /path/to/directory --display-name NAME --permission Application.Read.All --output /path/to/new-file\n" +
+	"Use --permission Application.ReadWrite.All to allow non-gallery template creation.\n" +
+	"Optional: --tenant-id UUID --assignment-permission AppRoleAssignment.ReadWrite.All for user assignments.\n" +
+	"Optional: --tenant-id UUID --user-permission User.Read.All to list directory users.\n" +
+	"Optional: --tenant-id UUID --policy-permission Policy.Read.All or Policy.ReadWrite.ApplicationConfiguration.\n"
 
 var graphRegisterID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -35,7 +41,7 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 	flags := flag.NewFlagSet("entra-graph register-application", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	values := make(map[string]string)
-	for _, name := range []string{"directory", "display-name", "permission", "output"} {
+	for _, name := range []string{"directory", "display-name", "permission", "output", "assignment-permission", "policy-permission", "user-permission", "tenant-id"} {
 		flags.Func(name, name, func(value string) error {
 			if _, exists := values[name]; exists {
 				return errors.New("duplicate option")
@@ -46,14 +52,42 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 	}
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		_, _ = io.WriteString(output, "entra-graph register-application --directory /path/to/directory --display-name NAME --permission Application.Read.All --output /path/to/new-file\n")
+		_, _ = io.WriteString(output, graphRegisterUsage)
 		return err
 	}
 	name, dest := values["display-name"], values["output"]
-	if err != nil || flags.NArg() != 0 || values["permission"] != "Application.Read.All" ||
+	roleID, known := entragraph.ApplicationRoleID(values["permission"])
+	assignment, extra := values["assignment-permission"]
+	tenant, bound := values["tenant-id"]
+	policy, withPolicy := values["policy-permission"]
+	roles := []string{roleID}
+	if extra {
+		roles = append(roles, entragraph.AppRoleAssignmentReadWriteAll)
+	}
+	if withPolicy {
+		switch policy {
+		case "Policy.Read.All":
+			roles = append(roles, entragraph.PolicyReadAll)
+		case "Policy.ReadWrite.ApplicationConfiguration":
+			roles = append(roles, entragraph.PolicyReadWriteApplicationConfiguration)
+		default:
+			return errors.New("unsupported policy permission")
+		}
+	}
+	users, withUsers := values["user-permission"]
+	if withUsers {
+		if users != "User.Read.All" {
+			return errors.New("unsupported user permission")
+		}
+		roles = append(roles, entragraph.UserReadAll)
+	}
+	if (extra || withPolicy || withUsers) != bound || (bound && !graphRegisterID.MatchString(tenant)) || (extra && assignment != "AppRoleAssignment.ReadWrite.All") {
+		return errors.New("additional permissions require the matching directory tenant ID")
+	}
+	if err != nil || flags.NArg() != 0 || !known ||
 		!utf8.ValidString(name) || name == "" || strings.TrimSpace(name) != name || utf8.RuneCountInString(name) > 256 ||
 		strings.IndexFunc(name, unicode.IsControl) >= 0 || filepath.Clean(dest) != dest || !filepath.IsAbs(dest) {
-		return errors.New("expected a display name, Application.Read.All and absolute directory and output paths")
+		return errors.New("expected a display name, an explicit supported application permission and absolute directory and output paths")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -72,7 +106,10 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 		return err
 	}
 	defer reg.client.CloseIdleConnections()
-	return reg.register(ctx, name, out, file)
+	if bound && tenant != reg.tenant {
+		return errors.New("registration tenant mismatch")
+	}
+	return reg.register(ctx, name, roles, out, file)
 }
 
 func graphRegisterDirectory(path string) (*os.Root, error) {
@@ -206,7 +243,7 @@ func (r *graphRegistration) request(ctx context.Context, method, path, token str
 	return err == nil && len(data) <= limit && json.Unmarshal(data, result) == nil
 }
 
-func (r *graphRegistration) register(ctx context.Context, name string, out *os.Root, file string) (err error) {
+func (r *graphRegistration) register(ctx context.Context, name string, roles []string, out *os.Root, file string) (err error) {
 	type application struct{ ID, AppID, DisplayName string }
 	var app, verified application
 	if !r.request(ctx, "POST", "/v1.0/applications", r.admin, map[string]string{"displayName": name}, 201, &app) ||
@@ -231,9 +268,12 @@ func (r *graphRegistration) register(ctx context.Context, name string, out *os.R
 		!graphRegisterID.MatchString(principal.ID) || principal.AppID != app.AppID {
 		return errors.New("could not create synthetic Entra service principal")
 	}
-	grant := map[string]string{"principalId": principal.ID, "resourceId": r.graphID, "appRoleId": graphRegisterReadAll}
-	if !r.request(ctx, "POST", "/v1.0/servicePrincipals/"+principal.ID+"/appRoleAssignments", r.admin, grant, 201, nil) {
-		return errors.New("could not grant Application.Read.All")
+	assignments := "/v1.0/servicePrincipals/" + principal.ID + "/appRoleAssignments"
+	for _, roleID := range roles {
+		grant := map[string]string{"principalId": principal.ID, "resourceId": r.graphID, "appRoleId": roleID}
+		if !r.request(ctx, "POST", assignments, r.admin, grant, 201, nil) {
+			return errors.New("could not grant the requested application permission")
+		}
 	}
 	var password struct{ KeyID, SecretText string }
 	credential := map[string]map[string]string{"passwordCredential": {"displayName": name}}
@@ -258,6 +298,24 @@ func (r *graphRegistration) register(ctx context.Context, name string, out *os.R
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if len(roles) > 1 {
+		var grants struct {
+			Value []struct{ PrincipalID, ResourceID, AppRoleID string }
+		}
+		if !r.request(ctx, "GET", assignments, token.AccessToken, nil, 200, &grants) || len(grants.Value) != len(roles) {
+			return errors.New("synthetic Entra permissions read-back failed")
+		}
+		want := map[string]bool{}
+		for _, role := range roles {
+			want[role] = true
+		}
+		for _, g := range grants.Value {
+			if g.PrincipalID != principal.ID || g.ResourceID != r.graphID || !want[g.AppRoleID] {
+				return errors.New("unexpected synthetic Entra grant")
+			}
+			delete(want, g.AppRoleID)
+		}
 	}
 	dst, err := out.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {

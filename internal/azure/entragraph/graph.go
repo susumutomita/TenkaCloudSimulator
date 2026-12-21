@@ -78,6 +78,10 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	auth := r.Header.Get("Authorization")
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if !d.current() {
+		refuse(w, 503)
+		return
+	}
 	if r.URL.Path == "/"+d.TenantID+"/oauth2/v2.0/token" {
 		if auth != "" || r.Method != "POST" || r.URL.RawQuery != "" || media != "application/x-www-form-urlencoded" {
 			refuse(w, 400)
@@ -99,12 +103,40 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, 404)
 		return
 	}
+	if d.policyOperation(w, r, path, media, body, grant, admin) {
+		return
+	}
 	if r.Method == "GET" {
 		if len(body) > 0 {
 			refuse(w, 400)
 			return
 		}
+		// The management credential is not a user lookup client.
+		if path == "users" && !admin {
+			if !grant.users {
+				refuse(w, 403)
+				return
+			}
+			d.listUsers(w, r)
+			return
+		}
 		d.read(w, path, r.URL.RawQuery)
+		return
+	}
+	if d.serviceOperation(w, r, path, media, body, grant, admin) {
+		return
+	}
+	// Credentials and Graph permission grants still require the operator.
+	if r.Method == "POST" && strings.HasPrefix(path, "applicationTemplates/") && strings.HasSuffix(path, "/instantiate") {
+		if !admin && grant.permission != writeApplications {
+			refuse(w, 403)
+			return
+		}
+		if r.URL.RawQuery != "" || media != "application/json" {
+			refuse(w, 400)
+			return
+		}
+		d.instantiate(w, path, body)
 		return
 	}
 	if !admin {
@@ -118,6 +150,10 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if objectID, ok := strings.CutPrefix(path, "applications/"); ok && r.Method == "DELETE" && len(body) == 0 {
 		if d.apps[objectID] == nil {
 			refuse(w, 404)
+			return
+		}
+		if !d.erase(d.apps[objectID]) {
+			refuse(w, 503)
 			return
 		}
 		d.remove(objectID)
@@ -134,13 +170,22 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var nameFilter = regexp.MustCompile("^displayName eq '((?:[^']|'')+)'$")
 
 func (d *Directory) read(w http.ResponseWriter, path, raw string) {
-	if objectID, ok := strings.CutPrefix(path, "applications/"); ok && raw == "" {
+	if path == "servicePrincipals" || strings.HasPrefix(path, "servicePrincipals/") {
+		d.readPrincipals(w, strings.Split(path, "/"), raw)
+		return
+	}
+	if objectID, ok := strings.CutPrefix(path, "applications/"); ok {
+		q, valid := parseDirectoryQuery(raw, false)
+		if !valid || q.selectFields["keyCredentials"] || q.selectFields["preferredTokenSigningKeyThumbprint"] || q.selectFields["preferredSingleSignOnMode"] || q.selectFields["appRoleAssignmentRequired"] {
+			refuse(w, 400)
+			return
+		}
 		app := d.apps[objectID]
 		if app == nil {
 			refuse(w, 404)
 			return
 		}
-		respond(w, 200, app)
+		respond(w, 200, app.project(app.directoryFields(app.ID), q.selectFields))
 		return
 	}
 	if path != "applications" {
@@ -179,12 +224,18 @@ func (d *Directory) read(w http.ResponseWriter, path, raw string) {
 	list := make([]*application, 0)
 	for _, app := range d.apps {
 		if name == "" || app.Name == name {
-			list = append(list, app)
+			if q.Has("$select") {
+				list = append(list, &application{ID: app.ID, AppID: app.AppID, Name: app.Name})
+			} else {
+				list = append(list, app)
+			}
 		}
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
 	respond(w, 200, map[string]any{"value": list})
 }
+
+const maxApplications = 64
 
 func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 	switch path {
@@ -195,7 +246,7 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 			refuse(w, 400)
 			return
 		}
-		if len(d.apps) >= 64 {
+		if len(d.apps) >= maxApplications {
 			refuse(w, 429)
 			return
 		}
@@ -214,7 +265,7 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 			return
 		}
 		app.principal = id()
-		respond(w, 201, map[string]string{"id": app.principal, "appId": app.AppID, "displayName": app.Name})
+		respond(w, 201, app.principalFields())
 	default:
 		parts := strings.Split(path, "/")
 		if len(parts) != 3 || parts[1] == "" {
@@ -244,7 +295,8 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 		}
 		if parts[0] == "servicePrincipals" && parts[2] == "appRoleAssignments" {
 			values, ok := object(body, "principalId", "resourceId", "appRoleId")
-			if !ok || field(values["principalId"]) != parts[1] || field(values["resourceId"]) != d.GraphID || field(values["appRoleId"]) != readApplications {
+			permission := field(values["appRoleId"])
+			if !ok || field(values["principalId"]) != parts[1] || field(values["resourceId"]) != d.GraphID || (!supportedRole(permission) && permission != AppRoleAssignmentReadWriteAll && !policyPermission(permission) && permission != UserReadAll) {
 				refuse(w, 400)
 				return
 			}
@@ -252,12 +304,40 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 				if a.principal != parts[1] {
 					continue
 				}
-				if a.read {
+				if permission == UserReadAll {
+					if a.assignmentID == "" || a.userGrant != "" {
+						refuse(w, 409)
+						return
+					}
+					a.userGrant = id()
+					respond(w, 201, d.userScope(a))
+					return
+				}
+				if policyPermission(permission) {
+					if a.assignmentID == "" || a.policyGrant != "" {
+						refuse(w, 409)
+						return
+					}
+					a.policyGrant, a.policyPermission = id(), permission
+					respond(w, 201, d.policyScope(a))
+					return
+				}
+				if permission == AppRoleAssignmentReadWriteAll {
+					if a.assignmentID == "" || a.assignmentGrant != "" {
+						refuse(w, 409)
+						return
+					}
+					a.assignmentGrant = id()
+					respond(w, 201, d.assignmentScope(a))
+					return
+				}
+				if a.assignmentID != "" {
 					refuse(w, 409)
 					return
 				}
-				a.read = true
-				respond(w, 201, map[string]string{"id": id(), "appRoleId": readApplications, "resourceId": d.GraphID, "principalId": a.principal})
+				a.assignmentID = id()
+				a.permission = permission
+				respond(w, 201, d.assignment(a))
 				return
 			}
 		}

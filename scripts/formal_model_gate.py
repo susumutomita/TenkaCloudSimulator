@@ -5591,6 +5591,7 @@ REQUIRED_MUTANTS['LocalSAMLManagedSetup'] = {
     'ManagedCleanupRemovesOperatorToken',
 }
 REQUIRED_SOURCE_SCOPES['LocalSAMLManagedSetup'] = {
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/local_saml_setup.go',
     'cmd/simulator/local_saml_trigger.go',
     'cmd/simulator/local_saml_interactive.go',
@@ -5614,6 +5615,7 @@ REQUIRED_MUTANTS['LocalSAMLSignout'] = {
     'KeepSessionAfterCompletion',
 }
 REQUIRED_SOURCE_SCOPES['LocalSAMLSignout'] = {
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/local_saml_setup.go',
     'internal/aws/cognitoidp/federation_config.go',
     'internal/aws/cognitoidp/federation_http.go',
@@ -5680,6 +5682,7 @@ REQUIRED_MUTANTS['LocalSSOSyntheticLifecycle'] = {
     'AcceptInvalidAppTokenSignature',
 }
 REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/entra_saml.go',
     'cmd/simulator/local_sso.go',
     'cmd/simulator/local_sso_relying_party.go',
@@ -12391,6 +12394,7 @@ REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
 
 BASE_MODELS.add('EntraApplicationGrant')
 BASE_INVARIANTS['EntraApplicationGrant'] = {
+    'UserReadAuthority',
     'TypeOK',
     'LocalDirectoryOnly',
     'OperatorOnlyChanges',
@@ -12399,10 +12403,12 @@ BASE_INVARIANTS['EntraApplicationGrant'] = {
     'ClientCredentialsRequired',
     'RemovalRevokes',
     'ReadAuthority',
+    'TemplateAuthority',
     'ExactReadback',
     'VerifiedBeforeOutput',
 }
 REQUIRED_MUTANTS['EntraApplicationGrant'] = {
+    'IgnoreUserConsent',
     'AdmitOtherListener',
     'ApplicationMayManage',
     'GrantWithoutPrincipal',
@@ -12417,13 +12423,71 @@ REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'SkipRecordMatch',
     'SkipVerification',
     'IgnorePrivateOutput',
+    'ReaderInstantiates',
 }
 REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
+    'internal/azure/entragraph/users.go',
+    'internal/azure/entraclaims/identity.go',
+    'cmd/simulator/local_identity_transport.go',
     'internal/azure/entragraph/directory.go',
     'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/principals.go',
+    'internal/azure/entragraph/templates.go',
     'cmd/simulator/main.go',
     'cmd/simulator/entra_graph.go',
     'cmd/simulator/entra_graph_register.go',
+}
+
+
+BASE_MODELS.add('EntraDirectorySAML')
+BASE_INVARIANTS['EntraDirectorySAML'] = {
+    'PolicyAuthority',
+    'PolicyProjection',
+    'TrustedEnrollment',
+    'TypeOK',
+    'PatchAuthority',
+    'AssignmentAuthority',
+    'ResourceBinding',
+    'SignCurrent',
+    'SignAssigned',
+    'SignConfigured',
+    'SigningAuthority',
+    'ActivePin',
+}
+REQUIRED_MUTANTS['EntraDirectorySAML'] = {
+    'MissingPolicyRead',
+    'UntrustedClaim',
+    'MissingApplicationWrite',
+    'ClientChoosesSP',
+    'ForeignResource',
+    'ReaderPatch',
+    'WriterAssigns',
+    'ForeignAssignment',
+    'StaleOwner',
+    'IgnoreUserGrant',
+    'UnconfiguredSignOn',
+    'ReaderIssuesKey',
+    'ImplicitKey',
+}
+REQUIRED_SOURCE_SCOPES['EntraDirectorySAML'] = {
+    'internal/azure/entragraph/policies.go',
+    'internal/azure/entraclaims/mapping.go',
+    'cmd/simulator/entra_graph_register.go',
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_saml.go',
+    'cmd/simulator/entra_saml.go',
+    'cmd/simulator/local_identity_transport.go',
+    'internal/azure/entragraph/directory.go',
+    'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/principals.go',
+    'internal/azure/entragraph/saml.go',
+    'internal/azure/entragraph/state.go',
+    'internal/azure/entragraph/templates.go',
+    'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
+    'internal/azure/entragraph/certificates.go',
+    'internal/azure/entraidp/saml.go',
+    'internal/azure/entrasigning/certificate.go',
 }
 
 
@@ -12509,6 +12573,7 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
 
 BASE_MODELS.add('LocalBrowserAdmission')
 BASE_INVARIANTS['LocalBrowserAdmission'] = {
+    'CredentialAdmission',
     'GatewayInventory',
     'TypeOK',
     'OneBinding',
@@ -12516,6 +12581,10 @@ BASE_INVARIANTS['LocalBrowserAdmission'] = {
     'EnrolledSigner',
 }
 REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'IgnoreViewerBinding',
+    'AllowUnissuedBearer',
+    'AllowExpiredBearer',
+    'AllowOtherGrants',
     'AllowAmbiguousGateway',
     'AllowDisabledGateway',
     'DropHTTPGateway',
@@ -12526,6 +12595,12 @@ REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
     'IgnoreSigner',
 }
 REQUIRED_SOURCE_SCOPES['LocalBrowserAdmission'] = {
+    'internal/aws/browserroute/handler.go',
+    'internal/aws/browserroute/exchange.go',
+    'internal/aws/browserroute/handler_test.go',
+    'internal/aws/cognitoidp/hosted_browserroute_test.go',
+    'internal/aws/cognitoidp/hosted_entra_email_test.go',
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/entra_saml.go',
     'cmd/simulator/entra_saml_test.go',
     'cmd/simulator/local_browser.go',
