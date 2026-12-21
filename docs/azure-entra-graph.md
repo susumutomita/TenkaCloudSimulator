@@ -206,10 +206,30 @@ dist/tenkacloud-simulator entra-graph create-saml-application \
 
 This creates a non-gallery application, requires role assignment, selects
 a newly issued signing certificate and verifies the saved configuration.
-It returns `tenantId`, `principalId` and `appRoleId`. No user is assigned.
+It returns `tenantId`, `applicationObjectId`, `appId`, `principalId` and
+`appRoleId`. No user is assigned.
 Use the principal ID for the private handoff in step 2. The second stdout
 line from the server also identifies the selected tenant and principal.
-After checking these IDs, use the published synthetic subject for step 5.
+If a label becomes known after enrollment, keep the original receipt and
+[update the application](https://learn.microsoft.com/en-us/graph/api/application-update?view=graph-rest-1.0)
+by object ID. The CLI checks the tenant and both sides of the application
+and service principal pair. It refuses an ambiguous label. A concurrent
+change can cause readback to fail after the update. Inspect the original
+object ID before retrying.
+
+```sh
+dist/tenkacloud-simulator entra-graph rename-saml-application \
+  --directory "$workspace/directory" --tenant-id "$tenant" \
+  --application-object-id "$object" --app-id "$client" \
+  --principal-id "$principal" --display-name "Museum guide (East)"
+```
+
+The underlying `PATCH /v1.0/applications/{id}` accepts only `displayName`
+on non-gallery objects with operator access or `Application.ReadWrite.All`.
+The simulator projects that label on both objects. Graph allows duplicate
+labels. The CLI checks uniqueness only at the time of this operation.
+
+After checking the IDs, use the published synthetic subject for step 5.
 
 ```sh
 dist/tenkacloud-simulator entra-graph assign-saml-user \

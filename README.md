@@ -179,6 +179,10 @@ one interactive SAML issuer to that run's directory. This requires private
 operator enrollment and explicit assignment. The operator commands
 `create-saml-application` and `assign-saml-user` perform these separate Graph
 operations. Separate processes stay isolated.
+Use [`rename-saml-application`](docs/azure-entra-graph.md#operator-commands-for-the-disposable-directory)
+to change a non-gallery application's display name after registration.
+The command checks the tenant, object, application and principal IDs from
+the creation receipt. It does not grant access or replace the signing key.
 
 When AWS Emulator runs in a container, opt in to
 [loopback CloudFront viewers](docs/aws-service-routing.md#loopback-cloudfront-viewers)

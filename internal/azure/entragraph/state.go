@@ -95,8 +95,8 @@ func (d *Directory) save(a *application) bool {
 	if d.db != nil && !d.persist(`INSERT INTO entra_saml
     (object,tenant,client,name,principal,role,mode,required,assignment)
     SELECT ?,tenant,?,?,?,?,?,?,? FROM entra_directory WHERE tenant=? AND generation=?
-    ON CONFLICT(object) DO UPDATE SET mode=excluded.mode,required=excluded.required,assignment=excluded.assignment
-    WHERE tenant=excluded.tenant AND principal=excluded.principal AND role=excluded.role`,
+    ON CONFLICT(object) DO UPDATE SET name=excluded.name,mode=excluded.mode,required=excluded.required,assignment=excluded.assignment
+    WHERE tenant=excluded.tenant AND client=excluded.client AND principal=excluded.principal AND role=excluded.role`,
 		a.ID, a.AppID, a.Name, a.principal, a.Roles[0].ID, a.mode, a.required, a.assignment, d.TenantID, d.generation) {
 		return false
 	}

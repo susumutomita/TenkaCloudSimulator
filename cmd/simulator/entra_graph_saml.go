@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -55,10 +56,11 @@ func serveDirectorySAML(ctx context.Context, root *os.Root, name string, d *entr
 }
 
 const directoryUsage = "entra-graph create-saml-application --directory DIR --tenant-id UUID --display-name NAME\n" +
+	"entra-graph rename-saml-application --directory DIR --tenant-id UUID --application-object-id UUID --app-id UUID --principal-id UUID --display-name NAME\n" +
 	"entra-graph assign-saml-user --directory DIR --tenant-id UUID --principal-id UUID --app-role-id UUID --subject UUID\n"
 
 // Separate operator actions over the installed directory's own HTTPS API.
-// Neither operation changes the permissions of an application client.
+// No operation changes the permissions of an application client.
 func runDirectoryOperation(ctx context.Context, op string, args []string, output io.Writer) error {
 	fs := flag.NewFlagSet(op, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -66,6 +68,8 @@ func runDirectoryOperation(ctx context.Context, op string, args []string, output
 	keys := []string{"directory", "tenant-id"}
 	if op == "create-saml-application" {
 		keys = append(keys, "display-name")
+	} else if op == "rename-saml-application" {
+		keys = append(keys, "application-object-id", "app-id", "principal-id", "display-name")
 	} else {
 		keys = append(keys, "principal-id", "app-role-id", "subject")
 	}
@@ -93,10 +97,13 @@ func runDirectoryOperation(ctx context.Context, op string, args []string, output
 	if reg.tenant != values["tenant-id"] {
 		return errors.New("directory tenant mismatch")
 	}
-	if op == "create-saml-application" {
+	if op == "create-saml-application" || op == "rename-saml-application" {
 		name := values["display-name"]
 		if !utf8.ValidString(name) || strings.TrimSpace(name) != name || utf8.RuneCountInString(name) > 128 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 			return invalid
+		}
+		if op == "rename-saml-application" {
+			return reg.renameSAML(ctx, values["application-object-id"], values["app-id"], values["principal-id"], name)
 		}
 		return reg.createSAML(ctx, name, output)
 	}
@@ -153,5 +160,34 @@ func (r *graphRegistration) createSAML(ctx context.Context, name string, output 
 		view.PreferredTokenSigningKeyThumbprint != pin.Thumbprint || view.PreferredSingleSignOnMode != "saml" || !view.AppRoleAssignmentRequired {
 		return errors.New("directory SAML configuration or readback failed")
 	}
-	return json.NewEncoder(output).Encode(map[string]string{"tenantId": r.tenant, "principalId": sp.ID, "appRoleId": sp.AppRoles[0].ID})
+	return json.NewEncoder(output).Encode(map[string]string{"tenantId": r.tenant, "applicationObjectId": pair.Application.ID, "appId": sp.AppID, "principalId": sp.ID, "appRoleId": sp.AppRoles[0].ID})
+}
+
+// The target comes solely from the operator's immutable registration receipt.
+// Names are not unique in Graph. Check discovery before and after the write,
+// but never use its first match to choose an object or a signing authority.
+func (r *graphRegistration) renameSAML(ctx context.Context, objectID, appID, principalID, name string) error {
+	const apps = "/v1.0/applications"
+	const principals = "/v1.0/servicePrincipals"
+	type resource struct{ ID, AppID, DisplayName, ApplicationTemplateID string }
+	var app resource
+	var sp struct{ Value []resource }
+	if !r.request(ctx, "GET", apps+"/"+objectID+"?$select=id,appId,applicationTemplateId,displayName", r.admin, nil, 200, &app) ||
+		app.ID != objectID || app.AppID != appID || app.ApplicationTemplateID != "8adf8e6e-67b2-4cf2-a259-e3dc5476c621" ||
+		!r.request(ctx, "GET", principals+"?$filter="+url.QueryEscape("appId eq '"+appID+"'")+"&$select=id,appId", r.admin, nil, 200, &sp) ||
+		len(sp.Value) != 1 || sp.Value[0].ID != principalID || sp.Value[0].AppID != appID {
+		return errors.New("directory application identity mismatch")
+	}
+	path := apps + "?$filter=" + url.QueryEscape("displayName eq '"+strings.ReplaceAll(name, "'", "''")+"'") + "&$select=id,appId,displayName"
+	verify := func(allowEmpty bool) bool {
+		var matches struct{ Value []resource }
+		if !r.request(ctx, "GET", path, r.admin, nil, 200, &matches) || matches.Value == nil {
+			return false
+		}
+		return (allowEmpty && len(matches.Value) == 0) || (len(matches.Value) == 1 && matches.Value[0].ID == objectID && matches.Value[0].AppID == appID && matches.Value[0].DisplayName == name)
+	}
+	if !verify(app.DisplayName != name) || (app.DisplayName != name && !r.request(ctx, "PATCH", apps+"/"+objectID, r.admin, map[string]string{"displayName": name}, 204, nil)) || !verify(false) {
+		return errors.New("directory application name is ambiguous or could not be verified")
+	}
+	return nil
 }

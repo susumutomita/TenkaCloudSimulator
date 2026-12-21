@@ -51,3 +51,27 @@ func (d *Directory) instantiate(w http.ResponseWriter, path string, body []byte)
 func templateRoles(roleID string) []applicationRole {
 	return []applicationRole{{ID: roleID, DisplayName: "msiam_access", Description: "msiam_access", Origin: "Application", AllowedMemberTypes: []string{"User"}, IsEnabled: true}}
 }
+
+// PATCH /applications/{id} supports displayName only for non-gallery applications.
+// Keep the same resource, assignment, policy and signing handle across a rename.
+// https://learn.microsoft.com/graph/api/application-update
+func (d *Directory) renameTemplateApplication(w http.ResponseWriter, objectID string, body []byte) {
+	a := d.apps[objectID]
+	if a == nil || a.TemplateID != nonGalleryTemplate {
+		refuse(w, 404)
+		return
+	}
+	values, ok := object(body, "displayName")
+	name := field(values["displayName"])
+	if !ok || name == "" {
+		refuse(w, 400)
+		return
+	}
+	updated := *a
+	updated.Name = name
+	if !d.save(&updated) {
+		refuse(w, 503)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -280,6 +280,50 @@ func TestDirectorySAMLCommand(t *testing.T) {
 	call("POST", principals+"/"+owner+"/appRoleAssignments", reg.admin, map[string]string{"principalId": owner, "resourceId": reg.graphID, "appRoleId": "06b708a9-e830-4db3-a914-8e69da51d44f"}, 201)
 	call("POST", incoming, reader, assignment, 403)
 	assigner := readToken()
+	// A grant for another enterprise application in the same directory
+	// must never authorize this issuer, even with the same member.
+	second := call("POST", "/v1.0/applicationTemplates/8adf8e6e-67b2-4cf2-a259-e3dc5476c621/instantiate", writer, map[string]string{"displayName": "Events"}, 201)
+	other := second["servicePrincipal"].(map[string]any)
+	otherID := other["id"].(string)
+	otherPath := principals + "/" + otherID
+	otherRole := other["appRoles"].([]any)[0].(map[string]any)["id"].(string)
+	if otherID == id {
+		t.Fatal("enterprise applications share a principal")
+	}
+	application := created["application"].(map[string]any)
+	object := application["id"].(string)
+	rename := []string{"rename-saml-application", "--directory", dir, "--tenant-id", reg.tenant,
+		"--application-object-id", object, "--app-id", application["appId"].(string), "--principal-id", id, "--display-name", "Today's news"}
+	for index, replacement := range map[int]string{4: reg.graphID, 6: second["application"].(map[string]any)["id"].(string), 8: other["appId"].(string), 10: otherID, 12: "Events"} {
+		wrong := append([]string{}, rename...)
+		wrong[index] = replacement
+		if runEntraGraph(ctx, wrong, io.Discard) == nil {
+			t.Fatal("accepted ambiguous or mismatched rename", index)
+		}
+	}
+	if call("GET", "/v1.0/applications/"+object, reader, nil, 200)["displayName"] != "News" {
+		t.Fatal("wrong registration changed")
+	}
+	for range 2 {
+		if err := runEntraGraph(ctx, rename, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if call("GET", "/v1.0/applications/"+object, reader, nil, 200)["displayName"] != "Today's news" {
+		t.Fatal("rename missing")
+	}
+	call("PATCH", otherPath, writer, config, 204)
+	call("POST", path+"/appRoleAssignments", assigner, assignment, 403)
+	call("POST", otherPath+"/appRoleAssignedTo", assigner, assignment, 400)
+	otherAssignment := map[string]string{"principalId": info.Subject, "resourceId": otherID, "appRoleId": otherRole}
+	otherGrant := call("POST", otherPath+"/appRoleAssignedTo", assigner, otherAssignment, 201)
+	if otherGrant["resourceId"] != otherID || otherGrant["principalId"] != info.Subject {
+		t.Fatal("assignment identity mismatch")
+	}
+	if len(call("GET", incoming, reader, nil, 200)["value"].([]any)) != 0 {
+		t.Fatal("unrelated grant visible on the enrolled principal")
+	}
+	login(403, nil)
 	grant := call("POST", incoming, assigner, assignment, 201)["id"].(string)
 	login(200, nil)
 	login(403, func() { call("DELETE", incoming+"/"+grant, assigner, nil, 204) })
@@ -329,8 +373,8 @@ func TestDirectorySAMLCommand(t *testing.T) {
 	// Selecting an application alone must not restore a revoked grant.
 	create := []string{"create-saml-application", "--directory", dir, "--tenant-id", reg.tenant, "--display-name", "Forecast"}
 	var receipt bytes.Buffer
-	var app struct{ TenantID, PrincipalID, AppRoleID string }
-	if err := runEntraGraph(ctx, create, &receipt); err != nil || json.Unmarshal(receipt.Bytes(), &app) != nil || app.TenantID != reg.tenant || app.PrincipalID == id || app.AppRoleID == role {
+	var app struct{ TenantID, ApplicationObjectID, AppID, PrincipalID, AppRoleID string }
+	if err := runEntraGraph(ctx, create, &receipt); err != nil || json.Unmarshal(receipt.Bytes(), &app) != nil || app.TenantID != reg.tenant || !graphRegisterID.MatchString(app.ApplicationObjectID) || !graphRegisterID.MatchString(app.AppID) || app.PrincipalID == id || app.AppRoleID == role {
 		t.Fatal("unexpected creation receipt", err)
 	}
 	check := call("GET", principals+"/"+app.PrincipalID+"/appRoleAssignedTo", reader, nil, 200)
