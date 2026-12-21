@@ -8,9 +8,13 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"math/big"
 	"time"
 )
+
+// ErrAuthorityUnavailable indicates a retired binding or revoked assignment.
+var ErrAuthorityUnavailable = errors.New("directory signing authority unavailable")
 
 func New(name string, start, end time.Time) (crypto.Signer, []byte, error) {
 	signingKey, err := rsa.GenerateKey(rand.Reader, 2048)

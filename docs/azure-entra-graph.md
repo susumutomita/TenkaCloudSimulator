@@ -152,7 +152,10 @@ A directory-bound IdP requires an explicit selection. It publishes the
 selected certificate in its metadata and signs using RSA-SHA256. The
 thumbprint is only a lookup identifier. Selecting another certificate
 retires the old signing handle. Re-enroll the IdP and refresh the SP pin
-after rotation. Reopening SQLite requires fresh issuance and selection.
+after rotation, including when returning to a previous certificate.
+An otherwise valid sign-out after assignment revocation consumes the local
+session and returns HTTP 403 without signing a response. Reopening SQLite
+requires fresh issuance and selection.
 The separate standalone SAML command does not consume Graph selections.
 
 ## Run the interactive IdP with Graph

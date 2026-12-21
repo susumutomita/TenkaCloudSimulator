@@ -122,6 +122,18 @@ func TestCertificateLifecycle(t *testing.T) {
 	if view()["preferredTokenSigningKeyThumbprint"] != next["thumbprint"] {
 		t.Fatal("explicit rotation failure")
 	}
+	c.call(rw, "PATCH", path, selection, 204)
+	if _, err := signer.Sign(rand.Reader, digest[:], crypto.SHA256); err == nil {
+		t.Fatal("reselection restored a retired signing handle")
+	}
+	fresh, _, err := binding.SigningCertificate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.call(rw, "PATCH", path, selection, 204)
+	if _, err := fresh.Sign(rand.Reader, digest[:], crypto.SHA256); err != nil {
+		t.Fatal("idempotent selection retired the current signing handle")
+	}
 	now = parsed.NotAfter
 	if _, _, err := binding.SigningCertificate(); err == nil {
 		t.Fatal("expired key still active")

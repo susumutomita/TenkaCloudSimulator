@@ -205,6 +205,7 @@ func TestDirectorySAMLCommand(t *testing.T) {
 	}
 
 	wantName := "Synthetic user"
+	var signedIn *saml.Assertion
 	login := func(status int, before func()) {
 		t.Helper()
 		auth, err := sp.MakeAuthenticationRequest(info.SignInURL, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
@@ -251,6 +252,7 @@ func TestDirectorySAMLCommand(t *testing.T) {
 		if err != nil || assertion.Subject.NameID.Value != info.Subject || assertion.Issuer.Value != md.EntityID {
 			t.Fatal("signature, subject or request mismatch")
 		}
+		signedIn = assertion
 		if assertion.Subject.NameID.Format != string(saml.PersistentNameIDFormat) {
 			t.Fatal("unexpected subject format")
 		}
@@ -281,6 +283,24 @@ func TestDirectorySAMLCommand(t *testing.T) {
 	grant := call("POST", incoming, assigner, assignment, 201)["id"].(string)
 	login(200, nil)
 	login(403, func() { call("DELETE", incoming+"/"+grant, assigner, nil, 204) })
+	// A once-valid session cannot authorize a new signature after revocation.
+	slo := info.SignInURL + "/logout"
+	request := saml.LogoutRequest{ID: "_directoryLogout", Version: "2.0", Destination: slo,
+		IssueInstant: time.Now().UTC(), Issuer: &saml.Issuer{Value: sp.EntityID},
+		NameID: signedIn.Subject.NameID, SessionIndex: &saml.SessionIndex{Value: signedIn.AuthnStatements[0].SessionIndex}}
+	redirect, err := sp.RedirectLogoutRequestURL(&request, "return")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{http.StatusForbidden, http.StatusBadRequest} {
+		logout, err := http.NewRequestWithContext(ctx, "GET", slo+"?"+redirect.RawQuery, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(fetch(logout, want), []byte("SAMLResponse")) {
+			t.Fatal("unexpected signed sign-out")
+		}
+	}
 	const consent = "AppRoleAssignment.ReadWrite.All"
 	for _, extra := range [][]string{
 		{"--assignment-permission", consent},

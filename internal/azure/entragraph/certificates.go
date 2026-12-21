@@ -96,7 +96,12 @@ func (d *Directory) issueCertificate(w http.ResponseWriter, a *application, body
 func (a *application) selectCertificate(raw string, now time.Time) bool {
 	for _, c := range a.certificates {
 		if strings.EqualFold(c.thumbprint, raw) && c.valid(now) {
-			a.preferred = c
+			// One immutable selection per rotation, even when returning to a
+			// previously used certificate. Repeating the current choice is a no-op.
+			if a.preferred == nil || a.preferred.signID != c.signID {
+				selected := *c
+				a.preferred = &selected
+			}
 			return true
 		}
 	}
@@ -138,7 +143,7 @@ func (s *boundSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOp
 	a := d.apps[s.binding.object]
 	if a == nil || a.principal != s.binding.principal || a.preferred != s.pin || !s.pin.valid(d.now()) ||
 		!a.required || a.mode != "saml" || a.assignment == "" || !d.current() || opts != crypto.SHA256 {
-		return nil, errors.New("directory signing authority unavailable")
+		return nil, entrasigning.ErrAuthorityUnavailable
 	}
 	return s.pin.signer.Sign(random, digest, opts)
 }
