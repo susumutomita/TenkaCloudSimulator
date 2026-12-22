@@ -257,7 +257,8 @@ resolve:
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
   combined signal must abort before the listeners of its sources run.
   A function stays as it is when it has five layers or when a template
-  function computes its layers or environment.
+  function computes its layers or environment. The layer also reaches [the
+  token endpoints of user pool domains](#token-endpoints-of-user-pool-domains).
 - A path parameter in a permission is replaced in plain text and in the text that
   `Fn::Join`, `Fn::Sub` and `Fn::If` return. The arguments of other functions and
   dynamic references such as `{{resolve:ssm:ApiId}}` stay as they are.
@@ -378,6 +379,44 @@ To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template has a bucket
 deployment or a user pool without MFA properties. A simulator without these
 statements does it for every update that brings a template.
+
+### Token endpoints of user pool domains
+
+A function in the AWS Emulator cannot reach a user pool domain by its name, but
+it can reach the same endpoints under the host of the Cognito API. The layer
+`tenka-node-compat`, and `tenka-node-egress` which contains it, send these two
+requests there:
+
+| The function calls | The layer sends it to |
+|---|---|
+| `https://<domain>.auth.<region>.amazoncognito.com/oauth2/token` | `https://cognito-idp.<region>.amazonaws.com/<domain>/oauth2/token` |
+| `https://<domain>.auth.<region>.amazoncognito.com/oauth2/revoke` | `https://cognito-idp.<region>.amazonaws.com/<domain>/oauth2/revoke` |
+
+This works with `fetch` and `https.request`. It needs no flag and no policy
+statement beyond the layer itself. A query, the method and the body stay as they
+are. A `Host` or `X-Amz-Target` header is left out. `response.url` of `fetch`
+stays the address that the function asked for.
+
+The emulator's runtime drops the `Authorization` header of these requests. So:
+
+- A client with a secret cannot use `Authorization: Basic`. Put `client_id` and
+  `client_secret` in the body instead.
+- `/oauth2/userInfo` is not sent, because its access token travels in that
+  header. It fails as before.
+
+Also note:
+
+- A domain that the emulator does not have fails with `ENOTFOUND`, as before.
+- Other paths, ports and plain HTTP fail as before. So does a host name with
+  upper-case letters.
+- A user and password in the URL are ignored.
+- The emulator may answer for a domain even if `<region>` is not the region of
+  its pool.
+- The layer tries the function's own address first. A runtime that serves the
+  domain itself gets the request unchanged.
+- Python functions, for example with `urllib`, and functions with a container
+  image get none of this. Neither does a function that gets no layer.
+- A function gets the new layer when its stack is created or updated.
 
 ### Builds that a state machine starts
 

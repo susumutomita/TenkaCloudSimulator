@@ -1,5 +1,6 @@
-// Adds Node.js APIs that the Lambda runtime of the AWS Emulator lacks. Tenka
-// loads this file before a function's own code (docs/aws-service-routing.md).
+// Adds what the Lambda runtime of the AWS Emulator lacks: Node.js APIs, and the
+// token endpoints of user pool domains. Tenka loads this file before a
+// function's own code (docs/aws-service-routing.md).
 // Each part leaves an API that the runtime already has, so that a newer
 // emulator replaces this file step by step.
 "use strict";
@@ -252,5 +253,28 @@ for (const client of [require("node:http"), require("node:https")]) {
     };
   }
 }
+
+// The runtime refuses the host of a user pool domain, but serves its token
+// endpoints under the host of the Cognito API. Every HTTP client of a function
+// ends in httpSend, and keeps the address that the function asked for.
+const poolDomain = /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.auth\.([a-z]{2}(?:-[a-z]+)+-[0-9])\.amazoncognito\.com(?::443)?(\/oauth2\/(?:token|revoke)(?:\?[^#]*)?)$/;
+// The answer of the Cognito API to a path that names no domain.
+const noDomain = ({status, body}) => {
+  const text = status === 400 ? Buffer.from(body, "base64").toString() : "";
+  return text.includes("SerializationException") && text.includes("x-amz-target");
+};
+const runtime = globalThis.__lambdaRuntime;
+if (runtime) globalThis.__lambdaRuntime = {...runtime, httpSend(method, url, headers, body) {
+  const first = runtime.httpSend(method, url, headers, body);
+  const found = poolDomain.exec(url);
+  // A refused request reached nothing, so it can be sent again.
+  if (!found || JSON.parse(first).refused !== "unknown_service") return first;
+  const [, domain, region, path] = found;
+  // With x-amz-target the Cognito API would take the request for one of its own.
+  const kept = JSON.parse(headers).filter(([name]) => !["host", "x-amz-target"].includes(name.toLowerCase()));
+  const second = runtime.httpSend(method, `https://cognito-idp.${region}.amazonaws.com/${domain}${path}`, JSON.stringify(kept), body);
+  const answer = JSON.parse(second);
+  return answer.refused || noDomain(answer) ? first : second;
+}};
 
 require("node:module").syncBuiltinESMExports?.();
