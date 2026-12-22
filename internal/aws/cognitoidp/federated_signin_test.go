@@ -927,6 +927,39 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 
 // Another program can use the owner directly while a sign-in runs. The name of
 // a user never proves who made it.
+// A first sign-in is done once the pool has linked and confirmed the user. A
+// failure after that keeps the user, and the retry is that of a known user.
+func TestAFailureAfterTheLinkKeepsTheUser(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fail, mend func(d readingDesk)
+		status     int
+	}{
+		"the PostConfirmation trigger": {
+			fail:   func(d readingDesk) { d.answers["PostConfirmation_ConfirmSignUp"] = `{"errorMessage":"not yet"}` },
+			mend:   func(d readingDesk) { delete(d.answers, "PostConfirmation_ConfirmSignUp") },
+			status: http.StatusOK, // the refusal goes to the application
+		},
+		"the code": {
+			fail:   func(d readingDesk) { d.broken["AdminSetUserPassword"] = errors.New("down") },
+			mend:   func(d readingDesk) { delete(d.broken, "AdminSetUserPassword") },
+			status: http.StatusBadGateway,
+		},
+	} {
+		d := openReadingDesk(t)
+		tc.fail(d)
+		w := d.answer(d.begin(libraryQuery()), nil)
+		if w.Code != tc.status || d.users[libraryReader] == nil {
+			t.Fatalf("%s: status %d, users %v", name, w.Code, d.users)
+		}
+		tc.mend(d)
+		d.events = nil
+		want := []string{"guard PreAuthentication_Authentication", "log PostAuthentication_Authentication"}
+		if q := returned(t, d.answer(d.begin(libraryQuery()), nil)); q.Get("code") == "" || !slices.Equal(d.sources(), want) {
+			t.Errorf("%s: the retry returned %v and ran %v", name, q, d.sources())
+		}
+	}
+}
+
 func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
 	failed := errors.New("no answer")
 	on := func(operation string, change func(l *library) error) func(l *library, now string) error {

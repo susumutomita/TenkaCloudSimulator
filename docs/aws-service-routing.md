@@ -734,9 +734,13 @@ its start, also without this feature. To keep MFA optional in such a pool,
 remove the tag before you start it. That repair at the start gives each page of
 the pool list and each pool one minute, and has no limit for all pools together.
 
-Tenka removes a user only if the emulator's answer has shown that this sign-in
-made it. If a first sign-in fails after that, Tenka removes the user before the
-next sign-in of the same user begins. If the answer is lost, or the simulator
+A first sign-in is done once the emulator has shown that the user is confirmed,
+linked to the identity and in the provider's group. If it fails before that,
+Tenka removes the user before the next sign-in of the same user begins, but only
+if an answer of the emulator has shown that this sign-in made it. A failure
+after that point keeps the user, also one of the `PostConfirmation` trigger or
+of the code. The next sign-in is then one of a returning user, so
+`PostConfirmation` does not run again. If an answer is lost, or the simulator
 stops in between, a user without an identity can stay in the pool. Later
 sign-ins with its name are then refused until you delete that user.
 
