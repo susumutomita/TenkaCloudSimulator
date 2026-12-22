@@ -588,17 +588,26 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Invalid local request", 400)
 		return true
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	if s.service == "cloudformation" {
+		// A preparation or a composite stack can take longer than the server
+		// gives an answer.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), relayDeadline)
 	defer cancel()
-	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
+	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(ctx, w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
 		return true
 	}
-	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
+	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
 		return true
 	}
 	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
-		routes.stacks.mu.RLock()
-		defer routes.stacks.mu.RUnlock()
+		release, err := routes.stacks.mu.read(ctx)
+		if err != nil {
+			http.Error(w, "A stack with user pools is still changing. Retry later.", http.StatusServiceUnavailable)
+			return true
+		}
+		defer release()
 		if !routes.stacks.poolAccess(s.region, r.Header.Values("X-Amz-Target"), body) {
 			http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
 			return true

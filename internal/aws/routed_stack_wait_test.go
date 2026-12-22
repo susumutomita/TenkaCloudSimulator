@@ -1,0 +1,266 @@
+package aws
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// slowStacks is a backend whose stack stays in progress until a test sets its
+// status.
+type slowStacks struct {
+	mu            sync.Mutex
+	status, stack string
+	calls         map[string]int
+	during        func(operation string) // runs before each answer
+}
+
+func (s *slowStacks) set(status string) { s.mu.Lock(); defer s.mu.Unlock(); s.status = status }
+
+func (s *slowStacks) called(operation string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls[operation]
+}
+
+func (s *slowStacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	_, target, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
+	action := r.PostForm.Get("Action") + target
+	if s.during != nil {
+		s.during(action)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls[action]++
+	const policy = `{"MfaConfiguration":"ON","SoftwareTokenMfaConfiguration":{"Enabled":true}}`
+	id, result := "<StackId>"+s.stack+"</StackId>", ""
+	switch action {
+	case "CreateChangeSet":
+		result = id + "<Id>" + strings.Replace(s.stack, ":stack/Survey/", ":changeSet/Provision/", 1) + "</Id>"
+	case "CreateStack":
+		result = id
+	case "DescribeStacks":
+		// Every third read finds a backend that is busy.
+		if s.calls[action]%3 == 2 {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, "<ErrorResponse><Error><Code>Throttling</Code></Error></ErrorResponse>")
+			return
+		}
+		result = "<Stacks><member>" + id + "<StackName>Survey</StackName><StackStatus>" + s.status + "</StackStatus><Parameters><member><ParameterKey>Network</ParameterKey><ParameterValue>train</ParameterValue></member></Parameters></member></Stacks>"
+	case "DescribeStackResources":
+		resource := "<LogicalResourceId>Archive</LogicalResourceId><ResourceType>AWS::Logs::LogGroup</ResourceType><PhysicalResourceId>aws-waf-logs-training</PhysicalResourceId>"
+		if s.calls["CreateStack"] != 0 {
+			resource = "<LogicalResourceId>Survey</LogicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><PhysicalResourceId>us-east-1_Survey</PhysicalResourceId>"
+		}
+		result = "<StackResources><member>" + id + resource + "<ResourceStatus>CREATE_COMPLETE</ResourceStatus></member></StackResources>"
+	case "DescribeStackEvents":
+		result = "<StackEvents><member>" + id + "</member></StackEvents>"
+	case "DeleteStack":
+		s.status = "DELETE_COMPLETE"
+	case "ListUserPoolClients":
+		io.WriteString(w, `{"UserPoolClients":[]}`)
+		return
+	case "SetUserPoolMfaConfig", "GetUserPoolMfaConfig":
+		io.WriteString(w, policy)
+		return
+	}
+	fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult>%[2]s</%[1]sResult></%[1]sResponse>", action, result)
+}
+
+func slowEmulator(t *testing.T) (*slowStacks, *localEmulator) {
+	backend := &slowStacks{status: "CREATE_IN_PROGRESS", stack: "arn:aws:cloudformation:us-east-1:123456789012:stack/Survey/abc", calls: map[string]int{}}
+	server := httptest.NewTLSServer(backend)
+	t.Cleanup(server.Close)
+	emulator := &localEmulator{host: server.Listener.Addr().String(), key: "TEST" + rand.Text(), secret: rand.Text(), transport: server.Client().Transport.(*http.Transport)}
+	return backend, emulator
+}
+
+// A resource can take minutes. The caller has a shorter limit, or leaves.
+func TestCompositeStacksOutlastTheirCaller(t *testing.T) {
+	for _, end := range []string{"CREATE_COMPLETE", "ROLLBACK_COMPLETE", "deleted"} {
+		t.Run(end, func(t *testing.T) {
+			backend, emulator := slowEmulator(t)
+			rs := &routedStacks{edge: true, plans: map[string]*routedPlan{}}
+			call := func(ctx context.Context, action string) (int, string) {
+				t.Helper()
+				form := cfnFields(action, "Survey")
+				switch action {
+				case "CreateChangeSet":
+					form.Set("ChangeSetType", "CREATE")
+					form.Set("TemplateBody", edgeTemplate)
+				case "ListStacks", "DescribeStacks all":
+					form.Del("StackName")
+					form.Set("Action", strings.TrimSuffix(action, " all"))
+				}
+				if strings.HasSuffix(action, "ChangeSet") {
+					form.Set("ChangeSetName", "Provision")
+				}
+				w := httptest.NewRecorder()
+				if !rs.serve(ctx, w, emulator, "us-east-1", []byte(form.Encode())) {
+					t.Fatalf("%s was not handled", action)
+				}
+				return w.Code, w.Body.String()
+			}
+			webACLs := func() string {
+				w := httptest.NewRecorder()
+				rs.serveEdge(t.Context(), w, "us-east-1", "ListWebACLs", []byte(`{"Scope":"CLOUDFRONT"}`))
+				return w.Body.String()
+			}
+			if code, body := call(t.Context(), "CreateChangeSet"); code != http.StatusOK {
+				t.Fatalf("%d %s", code, body)
+			}
+			short, stop := context.WithTimeout(t.Context(), 700*time.Millisecond)
+			defer stop()
+			if code, body := call(short, "ExecuteChangeSet"); code != http.StatusOK || short.Err() == nil || backend.called("DescribeStacks") < 2 {
+				t.Fatalf("a stack in progress was refused: %d %s", code, body)
+			}
+			for action, want := range map[string]int{"DescribeStackEvents": 200, "GetTemplate": 200, "DescribeStackResources": 400, "ListStackResources": 400, "ExecuteChangeSet": 400, "ListStacks": 400, "DescribeStacks all": 400} {
+				if code, body := call(t.Context(), action); code != want {
+					t.Errorf("%s of a stack in progress: %d %s", action, code, body)
+				}
+			}
+			for code, body := 0, ""; code != http.StatusOK; { // The backend can be busy.
+				if code, body = call(t.Context(), "DescribeStacks"); code == http.StatusOK && !strings.Contains(body, "CREATE_IN_PROGRESS") {
+					t.Errorf("wrong status: %s", body)
+				}
+			}
+			if strings.Contains(webACLs(), "perimeter") || backend.called("ExecuteChangeSet") != 1 || backend.called("DeleteStack") != 0 {
+				t.Errorf("web ACLs %s, calls %v", webACLs(), backend.calls)
+			}
+			if end == "deleted" {
+				if code, body := call(t.Context(), "DeleteStack"); code != http.StatusOK || len(rs.plans) != 0 || backend.called("DeleteStack") != 1 {
+					t.Errorf("%d %s, calls %v", code, body, backend.calls)
+				}
+				return
+			}
+			backend.set(end)
+			// The caller leaves while Tenka finishes the stack.
+			leaving, leave := context.WithCancel(t.Context())
+			backend.during = func(operation string) {
+				if operation == "DescribeStackResources" {
+					leave()
+				}
+			}
+			refused := ""
+			for range 4 {
+				if _, body := call(leaving, "DescribeStackEvents"); strings.Contains(body, "rollback requested") {
+					refused = body
+					break
+				}
+				if len(rs.plans) != 1 || leaving.Err() != nil {
+					break
+				}
+			}
+			backend.during = nil
+			if end == "ROLLBACK_COMPLETE" {
+				if refused == "" || len(rs.plans) != 0 || backend.called("DeleteStack") != 1 {
+					t.Errorf("a failed stack was kept: calls %v", backend.calls)
+				}
+				return
+			}
+			if leaving.Err() == nil {
+				t.Error("Tenka did not finish a complete stack")
+			}
+			published := false
+			for range 2 {
+				_, body := call(t.Context(), "DescribeStacks")
+				published = published || strings.Contains(body, ":global/webacl/perimeter-train/")
+			}
+			if !published || !strings.Contains(webACLs(), "perimeter-train") || backend.called("ExecuteChangeSet") != 1 || backend.called("DeleteStack") != 0 {
+				t.Errorf("the stack was not published: web ACLs %s, calls %v", webACLs(), backend.calls)
+			}
+		})
+	}
+}
+
+// Nobody may add a client to a pool before its MFA policy is set.
+func TestAPoolStackInProgressTakesNoClient(t *testing.T) {
+	backend, emulator := slowEmulator(t)
+	rs := &routedStacks{poolMFA: true, plans: map[string]*routedPlan{}}
+	client := func() bool {
+		return rs.poolAccess("us-east-1", []string{routeTargets["cognito-idp"] + "CreateUserPoolClient"}, []byte(`{"UserPoolId":"us-east-1_Survey"}`))
+	}
+	create := cfnFields("CreateStack", "Survey")
+	create.Set("TemplateBody", totpPoolStack)
+	short, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	w := httptest.NewRecorder()
+	if !rs.serve(short, w, emulator, "us-east-1", []byte(create.Encode())) || w.Code != http.StatusOK || client() || backend.called("DeleteStack") != 0 {
+		t.Fatalf("%d %s, client allowed: %v, calls %v", w.Code, w.Body, client(), backend.calls)
+	}
+	backend.set("CREATE_COMPLETE")
+	for range 3 { // The backend can be busy.
+		rs.serve(t.Context(), httptest.NewRecorder(), emulator, "us-east-1", []byte(cfnFields("DescribeStacks", "Survey").Encode()))
+	}
+	if !client() || backend.called("SetUserPoolMfaConfig") != 1 || backend.called("CreateStack") != 1 || backend.called("DeleteStack") != 0 {
+		t.Errorf("client allowed: %v, calls %v", client(), backend.calls)
+	}
+}
+
+// One stack holds the lock while Tenka prepares it. Other requests wait for it,
+// but not longer than their callers.
+func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
+	backend, emulator := slowEmulator(t)
+	backend.set("CREATE_COMPLETE")
+	entered, finish := make(chan struct{}), make(chan struct{})
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator}
+	routes.stacks = &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{}, render: func(context.Context, string, string, []byte) ([]byte, error) {
+		close(entered)
+		<-finish
+		return nil, nil
+	}}
+	forward := func(ctx context.Context, service, operation, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		if !routes.Forward(w, operatorRequest(ctx, service, operation, body)) {
+			t.Errorf("%s was not delegated", service)
+		}
+		return w
+	}
+	change := url.Values{"Action": {"CreateChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"Survey"}, "ChangeSetName": {"Provision"}, "ChangeSetType": {"CREATE"}, "TemplateBody": {edgeTemplate}}
+	created := make(chan int, 1)
+	go func() { created <- forward(t.Context(), "cloudformation", "", change.Encode()).Code }()
+	<-entered
+	waiting := map[string][3]string{
+		"a stack": {"cloudformation", "", cfnFields("DescribeStacks", "Other").Encode()}, "a pool": {"cognito-idp", "CreateUserPoolClient", `{"UserPoolId":"us-east-1_Other"}`}, "a web ACL": {"wafv2", "ListWebACLs", `{"Scope":"CLOUDFRONT"}`},
+	}
+	for name, request := range waiting {
+		ctx, cancel := context.WithCancel(t.Context())
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() { answered <- forward(ctx, request[0], request[1], request[2]) }()
+		select {
+		case w := <-answered:
+			t.Errorf("%s did not wait: %d %s", name, w.Code, w.Body)
+		case <-time.After(50 * time.Millisecond):
+		}
+		cancel()
+		select {
+		case w := <-answered:
+			if w.Code < 400 || !strings.Contains(w.Body.String(), "Retry later") {
+				t.Errorf("%s: %d %s", name, w.Code, w.Body)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s still waits after its caller left", name)
+		}
+	}
+	if backend.called("DescribeStacks")+backend.called("CreateUserPoolClient") != 0 {
+		t.Errorf("a cancelled request was sent: %v", backend.calls)
+	}
+	close(finish)
+	if code := <-created; code != http.StatusOK {
+		t.Fatalf("the stack was refused: %d", code)
+	}
+	for name, request := range waiting {
+		if w := forward(t.Context(), request[0], request[1], request[2]); w.Code != http.StatusOK {
+			t.Errorf("%s after the stack: %d %s", name, w.Code, w.Body)
+		}
+	}
+}

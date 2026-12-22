@@ -485,17 +485,26 @@ func typedRoutes(t *testing.T, f *fakeEmulator, types []string, layers ...string
 // operatorCall sends a CloudFormation query as the verified operator.
 func operatorCall(t *testing.T, routes *ServiceRoutes, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1/", strings.NewReader(form.Encode()))
-	r.URL = &url.URL{Path: "/"}
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.Header.Set("X-Amz-Date", time.Now().UTC().Format("20060102T150405Z"))
-	signature := sdkSignature{key: "TCSIMOPERATOR", service: "cloudformation", region: "us-east-1", date: time.Now().UTC().Format("20060102"), headers: "content-type;host;x-amz-date"}
-	signature.scope = signature.date + "/us-east-1/cloudformation/aws4_request"
 	w := httptest.NewRecorder()
-	if !routes.Forward(w, r.WithContext(context.WithValue(r.Context(), routedSignatureKey{}, signature))) {
+	if !routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", form.Encode())) {
 		t.Fatal("CloudFormation was not delegated")
 	}
 	return w
+}
+
+// operatorRequest is a request whose signature the simulator has verified.
+func operatorRequest(ctx context.Context, service, operation, body string) *http.Request {
+	r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1/", strings.NewReader(body))
+	r.URL = &url.URL{Path: "/"}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if operation != "" {
+		r.Header.Set("Content-Type", "application/x-amz-json-1.1")
+		r.Header.Set("X-Amz-Target", routeTargets[service]+operation)
+	}
+	r.Header.Set("X-Amz-Date", time.Now().UTC().Format("20060102T150405Z"))
+	signature := sdkSignature{key: "TCSIMOPERATOR", service: service, region: "us-east-1", date: time.Now().UTC().Format("20060102"), headers: "content-type;host;x-amz-date"}
+	signature.scope = signature.date + "/us-east-1/" + service + "/aws4_request"
+	return r.WithContext(context.WithValue(ctx, routedSignatureKey{}, signature))
 }
 
 // Whoever could send to the topic or to its queue could ask for a change that

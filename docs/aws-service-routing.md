@@ -494,6 +494,15 @@ Web ACL and log group. Both must belong to the same stack. Tenka resolves
 their physical identities after creation. It uses the delegated WAF API to
 check for existing configuration, write the settings and read them back.
 Deletion checks ownership and verifies removal before deleting the parent.
+`ExecuteChangeSet` and `CreateStack` wait up to 25 seconds for the stack. If it
+needs longer, they succeed, and the stack stays in `CREATE_IN_PROGRESS`. Poll
+`DescribeStacks` with the name of the stack: the first call after the emulator
+has finished adds the settings of Tenka and then reports `CREATE_COMPLETE`. Until
+then the stack accepts `DescribeStackEvents`, `GetTemplate` and `DeleteStack`
+only. A limit of the client or of this wait never starts a rollback. While Tenka
+works on such a stack, other requests for CloudFormation, user pools and global
+web ACLs wait. They fail with `Retry later` after 25 seconds, or end when their
+client leaves.
 Use one writer per exercise. WAF provides no conditional update token for
 logging configurations.
 
