@@ -31,7 +31,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         },
         {
           "id": "EntraDirectorySAML",
@@ -64,6 +64,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -93,7 +94,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         },
         {
           "id": "EntraDirectorySAML",
@@ -141,6 +142,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -150,7 +152,7 @@
     },
     {
       "path": "cmd/simulator/entra_graph_signin_test.go",
-      "sha256": "7cec436f28a403a2105a56222c878a01f8eac8447481e611054d955ba3b186d9",
+      "sha256": "853cfb78d9d4327a5280b972adf7cc4f7f97977ff69351b3e8b342f08810f545",
       "disposition": "modeled",
       "reason": "Runs the real command with two applications that a Graph client configures.",
       "models": [
@@ -166,6 +168,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -174,15 +177,98 @@
       ]
     },
     {
+      "path": "cmd/simulator/local_identity_transport.go",
+      "sha256": "83b7d9e2479888bf841ddab440eec256e2b4515886eb8b803ecd75d90841bb9e",
+      "disposition": "modeled",
+      "reason": "Removes a private file that this process created but could not fill. Creation, permissions and cleanup of a complete file are unchanged.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "ReadyFromVerifiedSetup",
+            "PrivateDescriptor",
+            "SeparateManagementAuthority",
+            "NativeActionFrame",
+            "OriginalClientRequiresAttachment",
+            "HostedRequiresAttached",
+            "CleanupOnlyOwnedRun"
+          ],
+          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
+        },
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_saml_setup_test.go",
+      "sha256": "448b359c7ab0aa165d92e03d77c36147556c42b7d14197bd35d6d311ce468240",
+      "disposition": "test-support",
+      "reason": "Exercises the removal of a private file after a failed write.",
+      "models": []
+    },
+    {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "1b889dda4cfa44e8159a4a2bf4987ecf199df69e3e05733d3af08c0a0aa18b4a",
+      "sha256": "9c43cb7be65082e80329916c86c0145bfc0fe1fba24ba7471531bf55b8f1b383",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "06d887c12ced2db84db1836b2d83ef86f8c031d2442140134e556e0e6ae2e5f9",
+      "sha256": "7e5a7d718f68814be83cf41eb57d0a51e9b7fb1761cef22f7eb40a24b94d2249",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -209,13 +295,13 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         }
       ]
     },
     {
       "path": "formal/EntraApplicationGrant.tla",
-      "sha256": "2d13538640cf2402874e2c8b90435fa42be0517d1cec483b3e37ffff05137197",
+      "sha256": "337bb9553258d7ec54f769a5f1b8bdce154153f4a9f1f038acff44f2e4706bea",
       "disposition": "modeled",
       "reason": "Adds the removal of template objects by a client and one consent for each tenant read. The existing properties are kept.",
       "models": [
@@ -235,13 +321,13 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         }
       ]
     },
     {
       "path": "formal/EntraTenantSignIn.cfg",
-      "sha256": "adcfa7f6ab2b8a6055c1a7c0bce4210323b7d0fe321d00e5f3d9570f0e87562e",
+      "sha256": "26f43de0bca4f6fdd3de04979786afcd321bdfd5e73d3b1fe770619a939b589b",
       "disposition": "modeled",
       "reason": "Selects the checked invariants.",
       "models": [
@@ -257,6 +343,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -266,7 +353,7 @@
     },
     {
       "path": "formal/EntraTenantSignIn.tla",
-      "sha256": "ef73e77cf3af2b4536a6d2361dbcc30ef671b30c5e6c524a0253d80081579699",
+      "sha256": "b0aa75409739e900a43358b8750a5dec9576366bed02613ae250bc9baca83a58",
       "disposition": "modeled",
       "reason": "Defines directory-wide sign-in.",
       "models": [
@@ -282,6 +369,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -291,7 +379,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "771ad2870cd89299494cd5f6bcaec0fed5834b897c52dfd47dd78c2fc60bd139",
+      "sha256": "348acaa3e4cd11272eadecfdcb2dbbdd961d6702c21044005ead678746a92bdf",
       "disposition": "formal-infrastructure",
       "reason": "Registers the directory-wide sign-in model and the additions to the application grant model.",
       "models": []
@@ -345,7 +433,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         },
         {
           "id": "EntraDirectorySAML",
@@ -378,6 +466,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -407,7 +496,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         },
         {
           "id": "EntraDirectorySAML",
@@ -440,6 +529,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -476,7 +566,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         }
       ]
     },
@@ -502,7 +592,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         },
         {
           "id": "EntraDirectorySAML",
@@ -527,7 +617,7 @@
     },
     {
       "path": "internal/azure/entragraph/saml.go",
-      "sha256": "15f871e62164456b098d53342c59833e62d083b9d95038d0648f6b4cd22f5a09",
+      "sha256": "0c60f96e40d4d1e01fd9ca4668bd09d1cfaf00c69d1d78bce4cac1c623c550c3",
       "disposition": "modeled",
       "reason": "Applies the settings of a service principal to a copy, assigns the user from both collections and gives the issuer one snapshot of an application.",
       "models": [
@@ -562,6 +652,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -578,7 +669,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings.go",
-      "sha256": "b3810b8e44d3977fbb65033a49328a4c551583a88201100ac8507b2ec251cb05",
+      "sha256": "205e5f01eb4e38d783c789960d22ea1ea122904b2f2fa716b36cdaa2306cc679",
       "disposition": "modeled",
       "reason": "Validates the sign-on settings and refuses members that the directory does not keep.",
       "models": [
@@ -613,6 +704,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -622,7 +714,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "438b5de2200b38a7daf33bce69318f000efa774af805a564e4d1d38967f57143",
+      "sha256": "a94bb79a886982d21038fdbe39aafee3fb5bc62a0258edc1c83d53902b4bbfbd",
       "disposition": "modeled",
       "reason": "Exercises settings, authority, storage, assignment and lookup.",
       "models": [
@@ -638,6 +730,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -647,9 +740,9 @@
     },
     {
       "path": "internal/azure/entragraph/state.go",
-      "sha256": "6792300d755a30902e79a1b75e2f4b0477a2d57aca88fd04d1223458d780cf42",
+      "sha256": "424baac7cd9af0e1a3a392e62c21f1d6c86cf31051e05c18416fce416a75d96f",
       "disposition": "modeled",
-      "reason": "Stores the sign-on settings and refuses a stored state in which two applications hold one identifier.",
+      "reason": "Stores the sign-on settings and refuses a stored state in which a lookup could find two applications.",
       "models": [
         {
           "id": "EntraDirectorySAML",
@@ -682,6 +775,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -711,7 +805,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         },
         {
           "id": "EntraDirectorySAML",
@@ -744,6 +838,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -773,7 +868,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory."
         }
       ]
     },
@@ -845,7 +940,7 @@
     },
     {
       "path": "internal/azure/entraidp/interactive.html",
-      "sha256": "4c1c7b3c053cf7c2d02b861f29650b34ac9ce73a0bb02785735d57d60f88711d",
+      "sha256": "99064735528ec39877b6b05b93ea85d3aadfcd2b64eb9129bb6f131d37780be0",
       "disposition": "modeled",
       "reason": "Adds texts for the directory-wide issuer. The setup pages keep their content.",
       "models": [
@@ -908,7 +1003,7 @@
     },
     {
       "path": "internal/azure/entraidp/reply.go",
-      "sha256": "e013799a01246c17bbb829efdd0ce7f3d284d9e89278e3f0b4f394e59a95a207",
+      "sha256": "7e55496deb87a6663f51171fcd6fc7e36fe3ffdcc62f144f0a4628ea1aa78d1a",
       "disposition": "modeled",
       "reason": "Finds the registered reply URL of a request and its local address.",
       "models": [
@@ -924,6 +1019,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -999,9 +1095,9 @@
     },
     {
       "path": "internal/azure/entraidp/tenant.go",
-      "sha256": "f3a0005f94eaebc9fc7c63290a295544248f3387f64b01dc097738696d69f463",
+      "sha256": "d4ce602049d357dd3569bdfd03ea41acdb2d68e8321ed807f0311bdd63939810",
       "disposition": "modeled",
-      "reason": "Decides each sign-in with the application's current settings, when the form opens and when the code arrives.",
+      "reason": "Decides each sign-in with the application's current settings, when the form opens and when the code arrives. No form opens on a used code.",
       "models": [
         {
           "id": "EntraTenantSignIn",
@@ -1015,6 +1111,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -1024,7 +1121,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "f9ea04b93106012435c9a2600fdd5d99da25dee1bd8b3ddad6df375dca0f8b2f",
+      "sha256": "d45314ebef7388b885c2b94ad5fb1553ea977e876a6097a0ba0bc9ba0be2ad08",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
@@ -1040,6 +1137,7 @@
             "SignAssigned",
             "SignSelected",
             "OwnKey",
+            "FormConsumed",
             "CodeAfterOpen",
             "CodeReplaced"
           ],
@@ -1049,7 +1147,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c0110451c9d79d5819ace5100b0037f7b2c778ad5196ffe938fce2e7cbad94bd",
+      "sha256": "9483032eaeb23825cda649c160d352d807b46b78c151e5a4caf9f4cf588a9cbf",
       "disposition": "formal-infrastructure",
       "reason": "Requires the models, their invariants and their negative controls.",
       "models": []
