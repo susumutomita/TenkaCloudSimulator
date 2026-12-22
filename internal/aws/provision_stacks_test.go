@@ -835,7 +835,6 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		"a merge":         role + "  T:\n    <<: {Type: AWS::SNS::Topic}\n",
 		"a list as a key": role + "Metadata:\n  ? [a, b]\n  : c\n",
 		"a tagged key":    role + "Metadata:\n  !Ref a: c\n",
-		"infinity":        role + "Metadata:\n  a: .inf\n",
 		"a set":           role + "Metadata:\n  a: !!set {b: null}\n",
 		"ordered pairs":   role + "Metadata:\n  a: !!omap [b: c]\n",
 		"bytes":           role + "Metadata:\n  a: !!binary aGk=\n",
@@ -847,7 +846,7 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		"another null":    role + "Metadata:\n  a: !!null none\n",
 		"no integer":      role + "Metadata:\n  a: !!int 1.5\n",
 		"no number":       role + "Metadata:\n  a: !!int 'true'\n",
-		"an account ID":   role + "Metadata:\n  a: 012345678901\n",
+		"a tagged octal":  role + "Metadata:\n  a: !!int 010\n",
 	} {
 		f := newFakeEmulator(t)
 		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported YAML") || len(f.calls) != 0 {
@@ -855,12 +854,14 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		}
 	}
 	f := newFakeEmulator(t)
-	numbers := role + "Metadata: {hexadecimal: 0x10, octal: 0o10, large: 123456789012345678901234567890, decimal: 1.50, date: 2012-10-17, text: '7', signed: +9007199254740993.0, grouped: 9_007_199_254_740_993, short: -.5, open: 5.e3, tagged: !!int '5', word: !!str 5, yes: !!bool 'True', list: !!seq [!!null '']}\n"
+	numbers := role + "Metadata: {hexadecimal: 0x10, octal: 0o10, large: 123456789012345678901234567890, decimal: 1.50, date: 2012-10-17, text: '7', whole: -42, share: 0.25, one: 1.0, zero: -0, tiny: 0.0001, account: 012345678901, infinity: .inf, billion: 1000000000, signed: +9007199254740993.0, grouped: 9_007_199_254_740_993, short: -.5, open: 5.e3, tagged: !!int '5', word: !!str 5, yes: !!bool 'True', list: !!seq [!!null '']}\n"
 	if w := operatorCall(t, provisioningRoutes(t, f), createStack(numbers)); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	for _, want := range []string{`"hexadecimal":16`, `"octal":8`, `"large":123456789012345678901234567890`, `"decimal":1.50`, `"date":"2012-10-17"`, `"text":"7"`,
-		`"signed":9007199254740993.0`, `"grouped":9007199254740993`, `"short":-0.5`, `"open":5.0e3`, `"tagged":5`, `"word":"5"`, `"yes":true`, `"list":[null]`} {
+	// Only a number that CloudFormation prints in the same way stays a number.
+	for _, want := range []string{`"hexadecimal":"0x10"`, `"octal":"0o10"`, `"large":"123456789012345678901234567890"`, `"decimal":"1.50"`, `"date":"2012-10-17"`, `"text":"7"`,
+		`"whole":-42`, `"share":0.25`, `"one":1.0`, `"zero":"-0"`, `"tiny":"0.0001"`, `"account":"012345678901"`, `"infinity":".inf"`, `"billion":"1000000000"`,
+		`"signed":"+9007199254740993.0"`, `"grouped":"9_007_199_254_740_993"`, `"short":"-.5"`, `"open":"5.e3"`, `"tagged":5`, `"word":"5"`, `"yes":true`, `"list":[null]`} {
 		if !strings.Contains(f.stack.Get("TemplateBody"), want) {
 			t.Errorf("%s is missing in %s", want, f.stack.Get("TemplateBody"))
 		}

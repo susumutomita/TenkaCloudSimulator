@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
@@ -232,28 +231,19 @@ func yamlValue(node *yaml.Node) (any, error) {
 	return nil, unsupported
 }
 
-var (
-	jsonNumber  = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$`)
-	leadingDot  = regexp.MustCompile(`^(-?)\.`)
-	trailingDot = regexp.MustCompile(`\.([eE]|$)`)
-)
+// exactNumber is a number that CloudFormation turns back into the same text.
+var exactNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,8})(\.0|\.[0-9]{0,2}[1-9])?$`)
 
-// yamlNumber keeps every digit. A number with a leading zero that is not octal,
-// such as an account ID without quotes, has no form that all parsers agree on.
+// yamlNumber keeps what the author wrote. CloudFormation passes plain YAML such
+// as 010 or 1.50 on as text, but shortens a number in JSON.
 func yamlNumber(node *yaml.Node) (any, error) {
-	text, whole := node.Value, node.Tag == "!!int"
-	if !jsonNumber.MatchString(text) {
-		if integer, ok := new(big.Int).SetString(text, 0); ok {
-			text = integer.String()
-		} else {
-			text = strings.ReplaceAll(strings.TrimPrefix(text, "+"), "_", "")
-			text = trailingDot.ReplaceAllString(leadingDot.ReplaceAllString(text, "${1}0."), ".0$1")
-		}
+	switch text := node.Value; {
+	case exactNumber.MatchString(text) && text != "-0" && (node.Tag == "!!float" || !strings.Contains(text, ".")):
+		return json.Number(text), nil
+	case !tagged(node):
+		return text, nil
 	}
-	if !jsonNumber.MatchString(text) || whole && strings.ContainsAny(text, ".eE") {
-		return nil, fmt.Errorf("%w: the number %s on line %d", ErrUnsupported, node.Value, node.Line)
-	}
-	return json.Number(text), nil
+	return nil, fmt.Errorf("%w: the number %s on line %d", ErrUnsupported, node.Value, node.Line)
 }
 
 func fields(value any) map[string]any {

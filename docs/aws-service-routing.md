@@ -312,9 +312,9 @@ replace the key, finish or delete these stacks. A template that names content ne
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
 differently, one whose `Metadata` is not an object, and YAML that has no exact
-JSON form: anchors, aliases, merge keys, several documents, tags such as `!!set`
-or `!!binary`, and a number with a leading zero that is not octal, such as an
-account ID without quotes. A request must name one stack and at most one of
+JSON form: anchors, aliases, merge keys, several documents, and tags such as
+`!!set` or `!!binary`. A plain number that JSON would change, such as `010` or
+`1.50`, stays text, as in CloudFormation. A request must name one stack and at most one of
 `TemplateBody`, `TemplateURL` and `UsePreviousTemplate`, without a repeated
 parameter. A template that needs more than 51,200 bytes after the
 change also fails. Pass that one with `TemplateURL`. In a stack that the
