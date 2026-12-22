@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "4c8d7281202579deed9d9597592173caadb404fb24021595b9074ee258f00abe",
+      "sha256": "95b8e168008ee3c0c7a8a01654e01db084d8ec124f50b94b2fa2ff3299320499",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -196,21 +196,21 @@
     },
     {
       "path": "docs/aws-delegation.cedar",
-      "sha256": "bea4bbf33fffbbfa7d0b50ca9d3ab61eb1684d1e860665d6fa8a3e80b5ece81c",
+      "sha256": "435146f52cadd9dfdbda305d7bd168c8dbf5dd070aa2c4eb3aa382d91ee9770b",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "21872a2959994036141e0d8b77418392845a041f578cda4d92dc97ac0aed2186",
+      "sha256": "c739578216c707151d2554c53a45078c29d83b2eea8a652cb709251de9862372",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c6ce1c0ca56b3adf135eb477712a17a83e90fd7f0dd2d0bca9fbd030bf10b3ab",
+      "sha256": "9e14835bb6451c2f522cbd09cc7249e57a93cbec3b13a4376f799efb71f25502",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -943,7 +943,7 @@
     },
     {
       "path": "internal/aws/provision/bucket_deployment.go",
-      "sha256": "95418c156fe7e3ddb492afa148b004f0f9576b7c23c5423a85839341df833491",
+      "sha256": "7103cf956fba383c80fa9af3ce0e16090376c811fb3400c5bfef50db5ae8f786",
       "disposition": "modeled",
       "reason": "Computes the files, headers and removals of one bucket deployment without network access.",
       "models": [
@@ -967,7 +967,7 @@
     },
     {
       "path": "internal/aws/provision/bucket_deployment_test.go",
-      "sha256": "1e373a23ebd5471c19f9ca8ed6a2cb0ce87bb65d8dff315a9485a269e81c35da",
+      "sha256": "dbd6ea2b0bde3a3da13a564e2015fbc70193f315acea29cfbc600d9e93a89d52",
       "disposition": "modeled",
       "reason": "Exercises extraction, markers, filters, removal and metadata.",
       "models": [
@@ -1063,7 +1063,7 @@
     },
     {
       "path": "internal/aws/provision/node_test.go",
-      "sha256": "0e63700daa074a17ce3f539152325fc34524f50d54a6ab6beebea7ce2ad0fd00",
+      "sha256": "4c684409573b12bfa5d8a2611a82bd286cba3fc6a2533aeeb2525c487fe44818",
       "disposition": "modeled",
       "reason": "Exercises the added layer, the option and the functions that stay as they are.",
       "models": [
@@ -1183,7 +1183,7 @@
     },
     {
       "path": "internal/aws/provision/template.go",
-      "sha256": "284dd4a8f4a8e41bd03d57e2154c4751f94bda0936680dc16a5dc48404c4b281",
+      "sha256": "40909f03fb8c7f32401cb3e5bdf776b918219dded22ada69f1cec21dfe34edd7",
       "disposition": "modeled",
       "reason": "Lists the resource types that Tenka can prepare, reads a template, changes only the references the emulator cannot resolve and seals the original text.",
       "models": [
@@ -1219,7 +1219,7 @@
     },
     {
       "path": "internal/aws/provision/template_test.go",
-      "sha256": "418ce12310aceef3a84cf02f8f4d247b62b608418c3fb73563a6bc48e6f7ce3c",
+      "sha256": "2635442d9bef502a7cf6424402bde21dbfabc9c89bf954e055efc44d14474271",
       "disposition": "modeled",
       "reason": "Exercises template parsing, selection and restoration.",
       "models": [
@@ -1243,7 +1243,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "aea8395554a8a58c88499c901a5c1d82452984748444a93163e047c2f5259466",
+      "sha256": "826b46430a00edb4e0b4a12c97b5b5bf44111f3b69f6a2c0d2212c64a45e0b11",
       "disposition": "modeled",
       "reason": "Answers custom resource requests from the pinned emulator after confirming the change. A change of a pool waits while a sign-in has changed one.",
       "models": [
@@ -1281,7 +1281,7 @@
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "f210292903dfbced81f7838553c5cf403897c815f07bc9ced63dcf202d491290",
+      "sha256": "41b02f7012ad9d76127504dc04f22d97459faa03e3b27318fff71c51854e87c5",
       "disposition": "modeled",
       "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
       "models": [
@@ -1305,7 +1305,7 @@
     },
     {
       "path": "internal/aws/provision_deployment_test.go",
-      "sha256": "5e665a9174e04dd9a4153be6f874047cceadafaa5ea01e2de771691e88ba9cae",
+      "sha256": "92f9cc4782016c854f0a65cf22541037274feb6b8ae870efb5f78741704d67d3",
       "disposition": "modeled",
       "reason": "Exercises deployments, refusals and tags against a fake emulator.",
       "models": [
@@ -1329,7 +1329,7 @@
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "c66423572b7486a25810a6d07eb800c542ef10f3bdbfa6f0d2343653e6d462bf",
+      "sha256": "cc3ba8a200c27cf5a144015eab9bfd4b353f1e34b770c254481b9ba6bb7d2909",
       "disposition": "modeled",
       "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
       "models": [
@@ -1353,7 +1353,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "35e4f6caff0144f53821bbc55cdf67fcc60c30ba03e6e625e619197d67833a02",
+      "sha256": "39db0003ea6594103c08162759198de34e2a795dd601ca9eda72343c994ecd7a",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -1467,7 +1467,7 @@
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "8a738824fc0ff5b95b4f85f9740dabe66640d5cb7e0a854909ed87b95c9285c7",
+      "sha256": "1d2b1bc6fce790bf6848fdf40dbe2ca62dc5f3585af80e4e59b23570622ba2c5",
       "disposition": "modeled",
       "reason": "Keeps a role's signing key only while stack preparation is on, and signs a changed request as the same role. Role requests wait while a sign-in has changed a pool.",
       "models": [
@@ -1566,7 +1566,7 @@
     },
     {
       "path": "internal/aws/routed_stacks.go",
-      "sha256": "3d3e44c31640a0c06c64880e01a183c9ad856af6643b05e5001924644f60ca6e",
+      "sha256": "b349c5bf85c790afa32d6264cf60a6f472e80acf486fd997d61139b691d75efb",
       "disposition": "modeled",
       "reason": "Prepares the delegated part of a composite stack before the emulator creates it. Ownership, readiness and publication are unchanged.",
       "models": [
