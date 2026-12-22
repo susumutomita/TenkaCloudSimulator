@@ -328,7 +328,10 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusNotFound)
 	case "GET /2018-10-31/layers/Tools/versions", "GET /2018-10-31/layers/tenka-node-compat/versions", "GET /2018-10-31/layers/tenka-python-compat/versions":
-		answer(map[string]any{"LayerVersions": f.layers})
+		name := ":" + strings.Split(r.URL.Path, "/")[3] + ":"
+		answer(map[string]any{"LayerVersions": slices.DeleteFunc(append([]map[string]string{}, f.layers...), func(layer map[string]string) bool {
+			return !strings.Contains(layer["LayerVersionArn"], name)
+		})})
 	case "POST /2018-10-31/layers/Tools/versions", "POST /2018-10-31/layers/tenka-node-compat/versions", "POST /2018-10-31/layers/tenka-python-compat/versions":
 		arn := fmt.Sprintf("arn:aws:lambda:us-east-1:000000000000:layer:%s:%d", strings.Split(r.URL.Path, "/")[3], len(f.layers)+1)
 		archive, _ := base64.StdEncoding.DecodeString(object(input["Content"])["ZipFile"].(string))
@@ -917,7 +920,7 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	// Somebody deletes the copy between two updates.
-	f.layers[0]["LayerVersionArn"] = "arn:aws:lambda:us-east-1:000000000000:layer:Tools:0"
+	f.layers[0]["LayerVersionArn"] = "arn:aws:lambda:us-east-1:000000000000:layer:Tools:9"
 	f.layers[0]["Description"] = ""
 	if w := operatorCall(t, routes, source); w.Code != http.StatusOK || len(f.layers) != 2 || layerOf(f) != f.layers[1]["LayerVersionArn"] {
 		t.Errorf("%d %s, layers %v", w.Code, w.Body, f.layers)
@@ -942,11 +945,17 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		status    int
 		body      string
 	}{
-		"a throttled lookup": {"GET /2018-10-31/layers", http.StatusTooManyRequests, ""},
-		"a failed lookup":    {"GET /2018-10-31/layers", http.StatusServiceUnavailable, ""},
-		"a throttled list":   {"GET " + versions, http.StatusTooManyRequests, ""},
-		"a forbidden list":   {"GET " + versions, http.StatusForbidden, ""},
-		"a malformed list":   {"GET " + versions, http.StatusOK, "x"},
+		"a throttled lookup":  {"GET /2018-10-31/layers", http.StatusTooManyRequests, ""},
+		"a failed lookup":     {"GET /2018-10-31/layers", http.StatusServiceUnavailable, ""},
+		"a throttled list":    {"GET " + versions, http.StatusTooManyRequests, ""},
+		"a forbidden list":    {"GET " + versions, http.StatusForbidden, ""},
+		"a malformed list":    {"GET " + versions, http.StatusOK, "x"},
+		"no list":             {"GET " + versions, http.StatusOK, "{}"},
+		"a list that is null": {"GET " + versions, http.StatusOK, "null"},
+		"versions of null":    {"GET " + versions, http.StatusOK, `{"LayerVersions":null}`},
+		"no ARN":              {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"Description":"Local copy of ` + testLayer + `"}]}`},
+		"no version":          {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"LayerVersionArn":"arn:aws:lambda:us-east-1:000000000000:layer:Tools"}]}`},
+		"another layer":       {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"LayerVersionArn":"arn:aws:lambda:us-east-1:000000000000:layer:Other:1"}]}`},
 		// The account of the ARN is not the one of the emulator, so only the
 		// identity can tell what the refusal means.
 		"an unread account": {"GetCallerIdentity", http.StatusServiceUnavailable, ""},
@@ -1001,7 +1010,7 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		if operation != "GET "+versions {
 			return false
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"NextMarker": map[string]string{"": "a", "a": "b", "b": "a"}[r.URL.Query().Get("Marker")]})
+		_ = json.NewEncoder(w).Encode(map[string]any{"LayerVersions": []any{}, "NextMarker": map[string]string{"": "a", "a": "b", "b": "a"}[r.URL.Query().Get("Marker")]})
 		return true
 	}
 	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), source); w.Code != http.StatusBadRequest || len(f.layers) != 0 || f.called("GET "+versions) != 3 {

@@ -529,10 +529,14 @@ func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, sourc
 			NextMarker    string
 			LayerVersions []struct{ LayerVersionArn, Description string }
 		}
-		if status != http.StatusOK || json.Unmarshal(data, &versions) != nil {
+		// A layer without a version has an empty list, not a missing one.
+		if status != http.StatusOK || json.Unmarshal(data, &versions) != nil || versions.LayerVersions == nil {
 			return "", fmt.Errorf("cannot list the versions of the layer %s in the AWS Emulator (HTTP %d)", name, status)
 		}
 		for _, version := range versions.LayerVersions {
+			if listed := layerVersionARN.FindStringSubmatch(version.LayerVersionArn); listed == nil || listed[1] != name {
+				return "", fmt.Errorf("the AWS Emulator lists a version of the layer %s without its ARN", name)
+			}
 			if version.Description != description {
 				continue
 			}

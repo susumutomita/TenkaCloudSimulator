@@ -231,8 +231,9 @@ resolve:
   The zip file has at most 50 MiB, also after Tenka replaced a native module.
 - Each request compares the copies again. A policy copy that somebody changed is
   refused, and a changed zip file becomes a new layer version. When the emulator
-  has the original, the stack gets the original. If Tenka cannot read a version
-  that could be the copy, the request fails and nothing is published.
+  has the original, the stack gets the original. If Tenka cannot read the list of
+  versions, or a version that could be the copy, the request fails and nothing is
+  published.
 - A Node.js function gets one more layer, `tenka-node-compat`, and a
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
