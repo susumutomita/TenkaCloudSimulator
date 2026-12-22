@@ -174,6 +174,17 @@ class ModuleGoTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 runner.listed_tests(text)
 
+    def test_each_race_inventory_requires_enough_distinct_tests_for_its_own_shards(self):
+        for package, parts in ((runner.SERVER, runner.SERVER_PARTS), (runner.CATALOG, runner.CATALOG_PARTS)):
+            with self.subTest(package=package):
+                names = [f'TestItem{i:03}' for i in range(parts)]
+                self.assertEqual(runner.listed_tests('\n'.join(reversed(names)), parts), names)
+                with self.assertRaises(ValueError):
+                    runner.listed_tests('\n'.join(names[:-1]), parts)
+                # There are enough distinct names here. Only the duplicate can cause rejection.
+                with self.assertRaises(ValueError):
+                    runner.listed_tests('\n'.join(names + names[:1]), parts)
+
     def invoke(self, events, expected=('TestA',), code=0):
         payload = '\n'.join(json.dumps({'Package': package, 'Action': action, 'Test': test})
                             for package, action, test in events)

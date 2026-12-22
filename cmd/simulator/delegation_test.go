@@ -1,0 +1,78 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func writePolicy(t *testing.T, document string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "delegation.cedar")
+	if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDelegationPolicyStartup(t *testing.T) {
+	// A policy that is accepted by mistake must stop at once, not listen.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	state := []string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(t.TempDir(), "operator")}
+	const native = `permit (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision"], resource);`
+	delegated := strings.ReplaceAll(native, "tenka", "aws")
+	viewers := delegated + `permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"cloudfront.viewers");`
+	for name, tc := range map[string]struct {
+		args    []string
+		message string
+	}{
+		"print without policy": {[]string{"--print-aws-delegation"}, "requires --aws-delegation-policy"},
+		"both forms":           {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-route", "s3=tenka"}, "cannot be combined"},
+		"empty name":           {[]string{"--aws-delegation-policy=", "--aws-route", "s3=tenka"}, "expected one policy file"},
+		"emptied name":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-delegation-policy="}, "expected one policy file"},
+		"two files":            {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-delegation-policy", writePolicy(t, native)}, "expected one policy file"},
+		"print cannot start":   {[]string{"--aws-delegation-policy", writePolicy(t, strings.Replace(viewers, "cloudfront.viewers", "browser.endpoints", 1)), "--print-aws-delegation"}, "browser endpoints require delegated viewers"},
+		"missing file":         {[]string{"--aws-delegation-policy", filepath.Join(t.TempDir(), "none")}, "delegation policy"},
+		"undecided":            {[]string{"--aws-delegation-policy", writePolicy(t, `permit (principal == Emulator::"aws", action, resource == Service::"s3");`)}, "no emulator may serve"},
+		"without emulator":     {[]string{"--aws-delegation-policy", writePolicy(t, delegated)}, "--aws-emulator-dir"},
+		"without auth":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--unsafe-no-auth"}, "requires authenticated standalone loopback"},
+		"viewers without SDK":  {[]string{"--aws-delegation-policy", writePolicy(t, viewers)}, "require an ephemeral simulator with --aws-sdk-dir"},
+	} {
+		if err := run(ctx, append(slices.Clone(state), tc.args...), io.Discard); err == nil || !strings.Contains(err.Error(), tc.message) {
+			t.Errorf("%s: error %v, want %q", name, err, tc.message)
+		}
+	}
+	// The printed list is where an operator checks the spelling of these names.
+	printed := append(slices.Clone(state), "--print-aws-delegation", "--aws-delegation-policy", writePolicy(t, delegated+
+		`forbid (principal == Emulator::"tenka", action == Action::"provision", resource in Service::"AWS::New") when { resource == ResourceType::"AWS::New::Kind" };`))
+	var table bytes.Buffer
+	if err := run(ctx, printed, &table); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(table.String(), "tenka\n") || strings.Contains(table.String(), "endpoint") {
+		t.Errorf("unexpected table\n%s", table.String())
+	}
+	rows := map[string]int{}
+	for _, line := range strings.Split(table.String(), "\n") {
+		rows[strings.Join(strings.Fields(line), " ")]++
+	}
+	for _, want := range []string{"provision AWS::New::* aws", "provision AWS::New::Kind aws", "provision * aws", "serve ssm aws"} {
+		if rows[want] != 1 {
+			t.Errorf("%d rows %q in\n%s", rows[want], want, table.String())
+		}
+	}
+	reader, writer := io.Pipe()
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ctx, printed, writer); !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("a failed write returned %v", err)
+	}
+}

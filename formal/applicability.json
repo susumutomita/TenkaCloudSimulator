@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "0c28ab4bda3c9591c49815c4c30cb407c0b9d167",
+  "base_sha": "04ed05ed2ff29805778c724f9b8472e7e4be5720",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -14,6 +14,13 @@
       "sha256": "9fbe8df0b4086ca6f79e55ebe62f7a87c21b893b4220890b1c48e6c8be785bcb",
       "disposition": "test-support",
       "reason": "Partition the same table sweep four ways and conserve the minimum refusal count for each former parity group. This changes test scheduling only.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-coverage-gate.py",
+      "sha256": "cc2249972ff72699a8c19b7f9b4259f047f7c68aa2a6af53ceb9d01bb8535d0d",
+      "disposition": "validation-tooling",
+      "reason": "Exercise the minimum distinct inventory separately for server and AWS catalog shards and reject duplicate names even at sufficient size.",
       "models": []
     },
     {
