@@ -119,6 +119,8 @@ func TestTheStarterOfAnOperation(t *testing.T) {
 		"a review between":                {stack("two", "UPDATE_IN_PROGRESS", 9) + stack("one", "REVIEW_IN_PROGRESS", 7), []trailEvent{{9, set}}, "a"},
 		"a refused change set":            {stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{6, trailCall("ExecuteChangeSet", "b", `"errorCode":"InvalidChangeSetStatus",`+named("s"))}, {5, set}}, "a"},
 		"an ID with the name":             {stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{6, trailCall("UpdateStack", "b", `"responseElements":{"operationId":"later"},`+named("s"))}, {5, set}}, "a"},
+		"one without a status between":    {stack("two", "UPDATE_IN_PROGRESS", 9) + strings.Replace(stack("one", "UPDATE_IN_PROGRESS", 7), testStack, "a-resource", 1), []trailEvent{{9, set}}, ""},
+		"one without a status at the end": {strings.Replace(stack("new", "UPDATE_IN_PROGRESS", 50), testStack, "a-resource", 1) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{50, trailCall("UpdateStack", "a", `"responseElements":{"operationId":"new"}`)}}, ""},
 		"an operation without a status":   {strings.Replace(stack("new", "UPDATE_IN_PROGRESS", 6), testStack, "a-resource", 1) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{own("a", "up")}, ""},
 		"the first change set":            {stack("two", "CREATE_IN_PROGRESS", 7) + stack("one", "REVIEW_IN_PROGRESS", 6), []trailEvent{{7, trailCall("ExecuteChangeSet", "a", named("s"))}}, "a"},
 		"an ID after another operation":   {stack("two", "UPDATE_IN_PROGRESS", 7) + stack("one", "UPDATE_COMPLETE", 6) + stack("one", "UPDATE_IN_PROGRESS", 5), []trailEvent{own("a", "two")}, "a"},
