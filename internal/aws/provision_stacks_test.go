@@ -67,13 +67,14 @@ type fakeEmulator struct {
 	ignored                  bool // accept an MFA policy without keeping it
 	polls                    int
 	resources                map[string]string
-	roles                    map[string]fakeRole // name to role
-	unlisted                 int                 // how many times the pool is not listed yet
-	rollback                 bool                // a rollback lists no resource
-	earlier                  string              // more events of the running operation
-	state                    string              // of the stack
-	batches                  []any               // sizes that ReceiveMessage asked for
-	hidden                   []any               // seconds that a request in progress stays hidden
+	roles                    map[string]fakeRole  // name to role
+	unlisted                 int                  // how many times the pool is not listed yet
+	rollback                 bool                 // a rollback lists no resource
+	last                     []string             // the last operations of the stack, the newest one first
+	operations               map[string]time.Time // when each operation began
+	state                    string               // of the stack
+	batches                  []any                // sizes that ReceiveMessage asked for
+	hidden                   []any                // seconds that a request in progress stays hidden
 	topicPolicy, queuePolicy string
 	queues                   []string          // the queues of the account
 	secrets                  map[string]string // access key to the secret that must sign its requests
@@ -185,7 +186,7 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 }
 
 func newFakeEmulator(t *testing.T) *fakeEmulator {
-	f := &fakeEmulator{t: t, state: "UPDATE_IN_PROGRESS", policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, failing: map[string]int{}, roles: map[string]fakeRole{}, secrets: map[string]string{"EmulatorOperator": "operator-secret"}, signed: map[string]int{}, queues: []string{"https://emulator.invalid/000000000000/tenka-provision-other", "https://emulator.invalid/000000000000/tenka-provision"}}
+	f := &fakeEmulator{t: t, state: "UPDATE_IN_PROGRESS", last: []string{"two", "one"}, operations: map[string]time.Time{"one": time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC), "two": time.Date(2026, 1, 1, 0, 0, 2, 0, time.UTC)}, policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, failing: map[string]int{}, roles: map[string]fakeRole{}, secrets: map[string]string{"EmulatorOperator": "operator-secret"}, signed: map[string]int{}, queues: []string{"https://emulator.invalid/000000000000/tenka-provision-other", "https://emulator.invalid/000000000000/tenka-provision"}}
 	f.server = httptest.NewTLSServer(f)
 	t.Cleanup(f.server.Close)
 	return f
@@ -241,13 +242,20 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 		fmt.Fprintf(w, "<GetPolicyVersionResponse><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></GetPolicyVersionResponse>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
-	case "DescribeStackResource", "DescribeStackEvents":
+	case "DescribeStackResource", "DescribeEvents":
 		if form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if operation == "DescribeStackEvents" {
-			fmt.Fprintf(w, "<R><DescribeStackEventsResult>%s</DescribeStackEventsResult></R>", f.events(form.Get("NextToken")))
+		if operation == "DescribeEvents" {
+			start, found := f.operations[form.Get("OperationId")]
+			if !found {
+				fmt.Fprint(w, "<R><DescribeEventsResult><OperationEvents></OperationEvents></DescribeEventsResult></R>")
+				return
+			}
+			// The emulator has dropped every older event.
+			event := "<member><OperationId>" + form.Get("OperationId") + "</OperationId><LogicalResourceId>Other</LogicalResourceId><Timestamp>2099-01-01T00:00:00Z</Timestamp><StartTime>" + start.UTC().Format(time.RFC3339Nano) + "</StartTime></member>"
+			fmt.Fprintf(w, "<R><DescribeEventsResult><OperationEvents>%s</OperationEvents><NextToken>older</NextToken></DescribeEventsResult></R>", event+event)
 			return
 		}
 		if f.unlisted--; f.unlisted >= 0 || f.rollback || f.resources[form.Get("LogicalResourceId")] == "" {
@@ -338,7 +346,11 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GetTemplate":
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(f.template))
 	case "DescribeStacks":
-		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus></member></Stacks></DescribeStacksResult></R>", f.state)
+		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus><LastOperations>", f.state)
+		for _, id := range f.last {
+			fmt.Fprintf(w, "<member><OperationType>UPDATE_STACK</OperationType><OperationId>%s</OperationId></member>", id)
+		}
+		fmt.Fprint(w, "</LastOperations></member></Stacks></DescribeStacksResult></R>")
 	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack":
 		fmt.Fprint(w, "<R/>")
 	default:
@@ -391,40 +403,6 @@ func checkSignature(r *http.Request, body []byte, secret string) error {
 		return errors.New("the signature does not match")
 	}
 	return nil
-}
-
-var resourceStatus = regexp.MustCompile(`<ResourceStatus>[A-Z_]*</ResourceStatus>`)
-
-// events returns one of two pages of the events of the stack, the newest ones
-// first. Each resource has its state in the running operation. The emulator can
-// record an end ahead of time. Older operations had every other state.
-func (f *fakeEmulator) events(page string) string {
-	const present, before = "<OperationId>two</OperationId><Timestamp>2026-01-01T00:00:02Z</Timestamp>", "<OperationId>one</OperationId><Timestamp>2026-01-01T00:00:01Z</Timestamp>"
-	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus>" + present + "</member>"
-	event := func(logical, resource, status, operation string) string {
-		if status != "" {
-			resource = resourceStatus.ReplaceAllString(resource, "<ResourceStatus>"+status+"</ResourceStatus>")
-		}
-		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + resource + operation + "</member>"
-	}
-	out := ""
-	if page == "" {
-		out = fmt.Sprintf(stack, "UPDATE_ROLLBACK_IN_PROGRESS")
-		for logical, resource := range f.resources {
-			out += event(logical, resource, "DELETE_COMPLETE", present)
-		}
-		return "<StackEvents>" + out + "</StackEvents><NextToken>older</NextToken>"
-	}
-	for logical, resource := range f.resources {
-		out += event(logical, resource, "", present)
-	}
-	out += f.earlier + fmt.Sprintf(stack, "UPDATE_IN_PROGRESS")
-	for logical, resource := range f.resources {
-		for _, status := range []string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS", "CREATE_COMPLETE"} {
-			out += event(logical, resource, status, before)
-		}
-	}
-	return "<StackEvents>" + out + "</StackEvents>"
 }
 
 // set changes the emulator while the worker of an earlier stack can call it.
@@ -1619,18 +1597,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		t.Error("a stack owns a user pool that it has deleted")
 	}
 	before := f.called("SetUserPoolMfaConfig")
-	for _, idle := range []string{strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "DELETE_IN_PROGRESS", 1), strings.Replace(asking, "Custom::TenkaUserPoolMfa", "Custom::Other", 1)} {
-		f.answers, f.resources["PoolTenkaMfa"] = nil, idle
-		if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
-			t.Errorf("a message that no stack sent changed a pool: %v %+v", err, f.answers)
-		}
-	}
-	f.answers, f.resources["PoolTenkaMfa"], f.resources["OtherTenkaMfa"] = nil, strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), asking
-	if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
-		t.Errorf("the change of another resource changed a pool: %v %+v", err, f.answers)
-	}
-	delete(f.resources, "OtherTenkaMfa")
-	f.answers, f.resources["PoolTenkaMfa"], f.state = nil, asking, "UPDATE_COMPLETE"
+	f.answers, f.state = nil, "UPDATE_COMPLETE"
 	if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
 		t.Errorf("a request changed a pool of an idle stack: %v %+v", err, f.answers)
 	}

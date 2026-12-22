@@ -591,8 +591,7 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 		more   []any
 		reason string
 	}{
-		"idle stack":       {func(s *deploymentStage) { s.during("CREATE_COMPLETE") }, nil, "does not belong"},
-		"other type":       {func(s *deploymentStage) { s.resources["Deploy"] = listed("Custom::Other", "CREATE_IN_PROGRESS", "") }, nil, "does not belong"},
+		"idle stack":       {func(s *deploymentStage) { s.state = "CREATE_COMPLETE" }, nil, "does not belong"},
 		"foreign function": {nil, []any{"TenkaFunction", map[string]string{"LogicalId": "Fn", "Name": "other"}}, "has no role or does not exist"},
 		"other stack":      {func(s *deploymentStage) { s.owner = strings.Replace(testStack, "/s/", "/t/", 1) }, nil, "GetFunction failed: TenkaFunction: the function cannot be read or does not belong to the stack"},
 		"no function":      {nil, []any{"TenkaFunction", nil}, "does not belong"},
@@ -732,12 +731,11 @@ func TestScalableTargetTags(t *testing.T) {
 				t.Errorf("%+v %q", got, s.scaling)
 			}
 			s.scaling = nil
-			asking := s.resources["ScaleTenkaTags"]
-			s.resources["ScaleTenkaTags"] = listed(provision.TagsType, "CREATE_COMPLETE", "")
+			s.state = "UPDATE_COMPLETE"
 			if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
 				t.Errorf("an idle stack changed tags: %+v", got)
 			}
-			s.resources["ScaleTenkaTags"], s.resources["Scale"] = asking, listed("AWS::SNS::Topic", "CREATE_COMPLETE", test.target)
+			s.state, s.resources["Scale"] = "UPDATE_IN_PROGRESS", listed("AWS::SNS::Topic", "CREATE_COMPLETE", test.target)
 			if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
 				t.Errorf("another type of resource was tagged: %+v", got)
 			}
@@ -775,19 +773,19 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 	describe := `DescribeScalableTargets {"ResourceIds":["table/t"],"ScalableDimension":"dynamodb:table:WriteCapacityUnits","ServiceNamespace":"dynamodb"}`
 	untag := []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a","b"]}`}
 	for name, test := range map[string]struct {
-		template, target, status string
-		calls                    []string
+		template, target, state string
+		calls                   []string
 	}{
-		"dropped":        {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "DELETE_IN_PROGRESS", untag},
-		"replaced":       {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", "table/u|d|n"), "DELETE_IN_PROGRESS", nil},
-		"another type":   {testTemplate(scale("")), listed("AWS::SNS::Topic", "UPDATE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
+		"dropped":        {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", untag},
+		"replaced":       {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", "table/u|d|n"), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil},
+		"another type":   {testTemplate(scale("")), listed("AWS::SNS::Topic", "UPDATE_COMPLETE", target), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil},
 		"stack deletion": {testTemplate(scale(`,"Tags":[{"Key":"a","Value":"1"}]`)), listed(provision.TargetType, "DELETE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
 		"no target":      {testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`), "", "DELETE_IN_PROGRESS", nil},
 		"ending":         {testTemplate(scale("")), listed(provision.TargetType, "DELETE_IN_PROGRESS", target), "DELETE_IN_PROGRESS", nil},
-		"nobody asks":    {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "CREATE_COMPLETE", nil},
+		"nobody asks":    {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "UPDATE_COMPLETE", nil},
 	} {
 		s := newDeploymentStage(t)
-		s.resources = map[string]string{"ScaleTenkaTags": listed(provision.TagsType, test.status, target+"|tags")}
+		s.state, s.resources = test.state, map[string]string{"ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
 		if test.target != "" {
 			s.resources["Scale"] = test.target
 		}
@@ -809,10 +807,6 @@ func TestARollbackGetsItsAnswers(t *testing.T) {
 	update.resources = map[string]string{"Pool": listed("AWS::Cognito::UserPool", "UPDATE_COMPLETE", pool), "PoolTenkaMfa": listed(provision.MFAType, "UPDATE_COMPLETE", pool+"|mfa")}
 	request := map[string]any{"RequestType": "Update", "ResponseURL": "https://" + update.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "PoolTenkaMfa", "PhysicalResourceId": pool + "|mfa",
 		"ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"UserPoolId": pool, "MfaConfiguration": "OPTIONAL"}, "OldResourceProperties": map[string]any{"UserPoolId": pool, "MfaConfiguration": "ON"}}
-	if got := update.send(t, request); got.Status != "FAILED" || update.called("SetUserPoolMfaConfig") != 0 {
-		t.Errorf("a rollback without an update of the policy: %+v", got)
-	}
-	update.earlier = "<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>" + listed(provision.MFAType, "UPDATE_IN_PROGRESS", pool+"|mfa") + "<OperationId>two</OperationId><Timestamp>2026-01-01T00:00:02Z</Timestamp></member>"
 	if got := update.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != pool+"|mfa" || update.called("SetUserPoolMfaConfig") != 1 {
 		t.Errorf("update rollback: %+v", got)
 	}

@@ -191,21 +191,6 @@ func TestAnswersAreKeptForALimitedTime(t *testing.T) {
 	}
 }
 
-// operations makes the emulator report events with their operation and time,
-// the newest one first.
-func (f *fakeEmulator) operations(events ...string) {
-	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
-		if operation == "DescribeStackEvents" {
-			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents></DescribeStackEventsResult></R>", strings.Join(events, ""))
-		}
-		return operation == "DescribeStackEvents"
-	}
-}
-
-func policyEvent(status, operation string, at time.Time) string {
-	return fmt.Sprintf("<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>%s<OperationId>%s</OperationId><Timestamp>%s</Timestamp></member>", listed(provision.MFAType, status, requestPool+"|mfa"), operation, at.UTC().Format(time.RFC3339Nano))
-}
-
 func TestALateRequestDoesNotUndoARollback(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.resources = map[string]string{}
@@ -213,9 +198,7 @@ func TestALateRequestDoesNotUndoARollback(t *testing.T) {
 	s.state = "UPDATE_ROLLBACK_IN_PROGRESS"
 	forward := time.Now().Add(-10 * time.Second).Truncate(time.Millisecond)
 	back := forward.Add(time.Second + 300*time.Microsecond)
-	// The emulator records what will happen, with the times that it expects.
-	const started = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>" + testStack + "</PhysicalResourceId><ResourceStatus>UPDATE_ROLLBACK_IN_PROGRESS</ResourceStatus><OperationId>rollback</OperationId><Timestamp>%s</Timestamp></member>"
-	s.operations(policyEvent("UPDATE_COMPLETE", "rollback", back.Add(time.Minute)), policyEvent("UPDATE_IN_PROGRESS", "rollback", back.Add(30*time.Second)), fmt.Sprintf(started, back.UTC().Format(time.RFC3339Nano)), policyEvent("UPDATE_COMPLETE", "update", forward.Add(time.Millisecond)), policyEvent("UPDATE_IN_PROGRESS", "update", forward))
+	s.last, s.operations = []string{"rollback", "update"}, map[string]time.Time{"rollback": back, "update": forward}
 	answer := func(message string, sent time.Time) customResponse {
 		t.Helper()
 		s.answers = nil
@@ -224,7 +207,7 @@ func TestALateRequestDoesNotUndoARollback(t *testing.T) {
 		}
 		return s.answers[0]
 	}
-	// The queue counts whole milliseconds, so this time is before the event.
+	// The queue counts whole milliseconds, so this time is before the start.
 	if got := answer(s.updateMFA(t, "back", "OPTIONAL"), back.Truncate(time.Millisecond)); got.Status != "SUCCESS" || s.mfa != "OPTIONAL" {
 		t.Fatalf("the rollback: %+v", got)
 	}
@@ -281,30 +264,34 @@ func (c *provisionChannel) count() (active int) {
 }
 
 func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
-	for name, page := range map[string]func(w http.ResponseWriter, token string) bool{
-		"pages in a circle": func(w http.ResponseWriter, token string) bool {
-			next := map[string]string{"": "a", "a": "b", "b": "a"}[token]
-			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents><NextToken>%s</NextToken></DescribeStackEventsResult></R>", policyEvent("UPDATE_COMPLETE", "update", time.Now()), next)
+	events := func(text string) func(http.ResponseWriter) bool {
+		return func(w http.ResponseWriter) bool {
+			fmt.Fprintf(w, "<R><DescribeEventsResult><OperationEvents>%s</OperationEvents></DescribeEventsResult></R>", text)
 			return true
-		},
-		"no answer": func(http.ResponseWriter, string) bool { time.Sleep(600 * time.Millisecond); return false },
-		"an error":  func(w http.ResponseWriter, _ string) bool { w.WriteHeader(http.StatusServiceUnavailable); return true },
-		"no operation": func(w http.ResponseWriter, _ string) bool {
-			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents></DescribeStackEventsResult></R>", policyEvent("UPDATE_IN_PROGRESS", "", time.Now().Add(-time.Second)))
-			return true
-		},
-		"no time": func(w http.ResponseWriter, _ string) bool {
-			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents></DescribeStackEventsResult></R>", policyEvent("UPDATE_IN_PROGRESS", "update", time.Time{}))
-			return true
-		},
-		"not XML": func(w http.ResponseWriter, _ string) bool { _, _ = io.WriteString(w, "x"); return true },
+		}
+	}
+	stack := func(w http.ResponseWriter) bool {
+		_, _ = io.WriteString(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>UPDATE_IN_PROGRESS</StackStatus></member></Stacks></DescribeStacksResult></R>")
+		return true
+	}
+	for name, test := range map[string]struct {
+		operation string
+		answer    func(http.ResponseWriter) bool
+	}{
+		"no answer":         {"DescribeEvents", func(http.ResponseWriter) bool { time.Sleep(600 * time.Millisecond); return false }},
+		"an error":          {"DescribeEvents", func(w http.ResponseWriter) bool { w.WriteHeader(http.StatusServiceUnavailable); return true }},
+		"no event":          {"DescribeEvents", events("")},
+		"another operation": {"DescribeEvents", events("<member><OperationId>one</OperationId><StartTime>2026-01-01T00:00:01Z</StartTime></member>")},
+		"no start":          {"DescribeEvents", events("<member><OperationId>two</OperationId></member>")},
+		"not XML":           {"DescribeEvents", func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, "x"); return true }},
+		"no operation":      {"DescribeStacks", stack},
 	} {
 		s := newDeploymentStage(t)
 		s.resources = map[string]string{}
 		s.holdsPool("UPDATE_IN_PROGRESS")
 		s.channel.patience = 300 * time.Millisecond
-		s.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
-			return operation == "DescribeStackEvents" && page(w, form.Get("NextToken"))
+		s.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			return operation == test.operation && test.answer(w)
 		}
 		begun := time.Now()
 		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Update", StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa", PhysicalResourceId: "p", ResourceType: provision.MFAType,
@@ -397,7 +384,7 @@ func TestTagsThatNobodyCanCheckFailTheDeletion(t *testing.T) {
 		status    string
 	}{
 		"a resource read fails once": {"DescribeStackResource", 1, scale, "SUCCESS"}, "every resource read fails": {"DescribeStackResource", 1 << 20, scale, "FAILED"},
-		"an event read fails once": {"DescribeStackEvents", 1, scale, "SUCCESS"}, "every event read fails": {"DescribeStackEvents", 1 << 20, scale, "FAILED"},
+		"an event read fails once": {"DescribeEvents", 1, scale, "SUCCESS"}, "every event read fails": {"DescribeEvents", 1 << 20, scale, "FAILED"},
 		"a template read fails once": {"GetTemplate", 1, scale, "SUCCESS"}, "every template read fails": {"GetTemplate", 1 << 20, scale, "FAILED"},
 		"every stack read fails": {"DescribeStacks", 1 << 20, scale, "FAILED"}, "no template": {"", 0, "x", "FAILED"},
 	} {

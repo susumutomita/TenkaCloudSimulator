@@ -587,16 +587,15 @@ func (r customResponse) refuse(err error) ([]byte, error) {
 }
 
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
-	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS", "Delete": "DELETE_IN_PROGRESS"}[request.RequestType]
 	switch {
-	case status == "":
+	case !slices.Contains([]string{"Create", "Update", "Delete"}, request.RequestType):
 		return "", nil, provision.NewFault(answers, "RequestType", "unknown request type")
 	case request.RequestType != "Create" && request.PhysicalResourceId == "":
 		return "", nil, provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
 		return "", nil, provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType:
-		return c.deployBucket(ctx, region, request, status)
+		return c.deployBucket(ctx, region, request)
 	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
 		return "", nil, provision.NewFault(answers, "ResourceType", "unknown resource type")
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
@@ -605,19 +604,19 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		// The MFA policy ends with the pool. A pool that stays keeps it.
 		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.TagsType:
-		physical, err = c.tagTarget(ctx, region, request, status)
+		physical, err = c.tagTarget(ctx, region, request)
 	default:
-		physical, err = c.poolMFA(ctx, region, request, status)
+		physical, err = c.poolMFA(ctx, region, request)
 	}
 	return physical, nil, err
 }
 
-func (c *provisionChannel) poolMFA(ctx context.Context, region string, request customRequest, status string) (string, error) {
+func (c *provisionChannel) poolMFA(ctx context.Context, region string, request customRequest) (string, error) {
 	var policy struct{ UserPoolId, MfaConfiguration string }
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
 		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
-	if err := c.asks(ctx, region, request, status); err != nil {
+	if err := c.asks(ctx, region, request); err != nil {
 		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId); err != nil {
@@ -685,17 +684,19 @@ func (c *provisionChannel) listed(ctx context.Context, region, stack, logical st
 	return answer.Resource, err
 }
 
-// asks waits until the stack of a request changes its resource in this way, in
-// the operation that sent the request. So a message that arrives again when its
-// stack is at rest has no effect, and a late one cannot undo a rollback that
-// has begun since. The list of resources does not suffice: a rollback removes
-// them from it, or leaves them complete, while it still changes them. The
-// newest event of the resource and the times of its events do not either,
-// because the emulator records them ahead of time. It guesses the times.
-func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest, status string) error {
+// asks waits until the running operation of a stack is the one that sent a
+// request. So a message that arrives again when its stack is at rest has no
+// effect, and a late one cannot undo a rollback that has begun since. The
+// resources of the stack do not suffice: a rollback removes them from the list,
+// or leaves them complete, while it still changes them. The events of the
+// resource do not either, because the AWS Emulator records them ahead of time
+// and drops the older ones of a large stack, even while the operation runs.
+// Each event that is left names the start of its operation.
+func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest) error {
 	return c.poll(ctx, func(ctx context.Context) error {
 		var stack struct {
-			Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
+			Status     string   `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
+			Operations []string `xml:"DescribeStacksResult>Stacks>member>LastOperations>member>OperationId"`
 		}
 		if err := c.describe(ctx, region, "DescribeStacks", request.StackId, &stack); err != nil || stack.Status == "" {
 			return errUnread
@@ -703,58 +704,25 @@ func (c *provisionChannel) asks(ctx context.Context, region string, request cust
 		if !strings.HasSuffix(stack.Status, "_IN_PROGRESS") {
 			return errForeign
 		}
-		// The queue counts whole milliseconds.
-		asked, running, sent := false, stackEvent{}, request.sent.Add(time.Millisecond)
-		err := c.events(ctx, region, request.StackId, func(event stackEvent) bool {
-			if running.Operation != "" && event.Operation != running.Operation {
-				return false
-			}
-			running = event // In the end, this is the start of the operation.
-			asked = asked || event.Logical == request.LogicalResourceId && event.Type == request.ResourceType && event.Status == status
-			return true
-		})
-		if err == nil && (!asked || !running.Time.Before(sent)) {
-			err = errForeign
-		}
-		return err
-	})
-}
-
-// stackEvent is an event of a stack or of one of its resources. The events of
-// an operation have the same Operation.
-type stackEvent struct {
-	stackResource
-	Operation string    `xml:"OperationId"`
-	Time      time.Time `xml:"Timestamp"`
-}
-
-// events reads the events of a stack, the newest one first, until next wants
-// no more.
-func (c *provisionChannel) events(ctx context.Context, region, stack string, next func(stackEvent) bool) error {
-	for token, seen := "", map[string]bool{}; ; {
-		var page struct {
-			Events []stackEvent `xml:"DescribeStackEventsResult>StackEvents>member"`
-			Next   string       `xml:"DescribeStackEventsResult>NextToken"`
-		}
-		if c.describe(ctx, region, "DescribeStackEvents", stack, &page, "NextToken", token) != nil {
+		if len(stack.Operations) == 0 {
 			return errUnread
 		}
-		for _, event := range page.Events {
-			if event.Operation == "" || event.Time.IsZero() {
-				return errUnread
-			}
-			if !next(event) {
-				return nil
-			}
+		var answer struct {
+			Events []struct {
+				Operation string    `xml:"OperationId"`
+				Start     time.Time `xml:"StartTime"`
+			} `xml:"DescribeEventsResult>OperationEvents>member"`
 		}
-		if page.Next == "" {
-			return nil
+		running := stack.Operations[0]
+		if c.describe(ctx, region, "DescribeEvents", request.StackId, &answer, "OperationId", running) != nil || len(answer.Events) == 0 || answer.Events[0].Operation != running || answer.Events[0].Start.IsZero() {
+			return errUnread
 		}
-		if seen[page.Next] {
-			return errUnread // The pages have no end.
+		// The queue counts whole milliseconds.
+		if !answer.Events[0].Start.Before(request.sent.Add(time.Millisecond)) {
+			return errForeign
 		}
-		token, seen[page.Next] = page.Next, true
-	}
+		return nil
+	})
 }
 
 // describe calls CloudFormation.
