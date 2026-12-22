@@ -90,8 +90,11 @@ func TestEmulatorResourcesListEachService(t *testing.T) {
 		}},
 		"iam": {map[string]string{
 			"ListRoles":   `<R><ListRolesResult><IsTruncated>true</IsTruncated><Marker>m2</Marker><Roles><member><RoleName>reader</RoleName><Path>/desk/</Path><CreateDate>` + day + `</CreateDate></member></Roles></ListRolesResult></R>`,
-			"ListRolesm2": `<R><ListRolesResult><IsTruncated>false</IsTruncated><Marker>stale</Marker><Roles/></ListRolesResult></R>`,
-		}, []any{map[string]any{"name": "reader", "path": "/desk/", "created": day, "description": ""}}},
+			"ListRolesm2": `<R><ListRolesResult><IsTruncated>false</IsTruncated><Marker>stale</Marker><Roles><member><RoleName>writer</RoleName><Path>/</Path></member></Roles></ListRolesResult></R>`,
+		}, []any{
+			map[string]any{"name": "reader", "path": "/desk/", "created": day, "description": ""},
+			map[string]any{"name": "writer", "path": "/", "created": "", "description": ""},
+		}},
 		"s3": {map[string]string{
 			"GET /?max-buckets=500":                       `<R><Buckets><Bucket><Name>books</Name><CreationDate>` + day + `</CreationDate><BucketRegion>us-east-1</BucketRegion></Bucket></Buckets><ContinuationToken>c2</ContinuationToken></R>`,
 			"GET /?continuation-token=c2&max-buckets=500": `<R><Buckets><Bucket><Name>covers</Name></Bucket></Buckets></R>`,
@@ -191,8 +194,7 @@ func TestEmulatorResourcesReportFailures(t *testing.T) {
 			http.MethodGet, roles, http.StatusBadGateway, "refused ListRoles: AccessDenied."},
 		"unusable code": {delegatedToEmulator(resourceEmulator(t, map[string]string{"ListRoles": "403|<R><Error><Code>secret detail</Code></Error></R>"})),
 			http.MethodGet, roles, http.StatusBadGateway, "refused ListRoles."},
-		"not JSON":       {delegatedToEmulator(resourceEmulator(t, map[string]string{"GET /2015-03-31/functions": "<html>"})), http.MethodGet, lambda, http.StatusBadGateway, "invalid answer"},
-		"repeated token": {delegatedToEmulator(resourceEmulator(t, map[string]string{"GET /2015-03-31/functions": `{"NextMarker":"n"}`, "GET /2015-03-31/functions?Marker=n": `{"NextMarker":"n"}`})), http.MethodGet, lambda, http.StatusBadGateway, "invalid answer"},
+		"not JSON": {delegatedToEmulator(resourceEmulator(t, map[string]string{"GET /2015-03-31/functions": "<html>"})), http.MethodGet, lambda, http.StatusBadGateway, "invalid answer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, answer := askResources(tc.routes, tc.method, tc.path)
@@ -244,6 +246,48 @@ func TestEmulatorResourcesStopAtTheDisplayLimit(t *testing.T) {
 		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, tc.pages)), http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1")
 		if items, _ := answer["Items"].([]any); status != http.StatusOK || len(items) != resourceItemLimit || answer["Truncated"] != tc.truncated {
 			t.Errorf("%s: %d, %d items, truncated %v", name, status, len(items), answer["Truncated"])
+		}
+	}
+}
+
+func TestEmulatorResourcesSignForTheRegionOfTheService(t *testing.T) {
+	for service, want := range map[string]string{"iam": "us-east-1", "s3": "us-east-1", "lambda": "eu-west-1"} {
+		var scope string
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			scope = strings.Split(r.Header.Get("Authorization"), "/")[2]
+		}))
+		defer server.Close()
+		emulator := &localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)}
+		askResources(delegatedToEmulator(emulator), http.MethodGet, EmulatorResourcesPath+service+"?region=eu-west-1")
+		if scope != want {
+			t.Errorf("%s is signed for %q", service, scope)
+		}
+	}
+}
+
+func TestEmulatorResourcesStopAtARepeatedToken(t *testing.T) {
+	calls := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls > 2 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, `{"Functions":[],"NextMarker":"n"}`)
+	}))
+	defer server.Close()
+	emulator := &localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)}
+	status, answer := askResources(delegatedToEmulator(emulator), http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1")
+	if status != http.StatusBadGateway || calls != 2 {
+		t.Fatalf("%d %v after %d calls", status, answer, calls)
+	}
+}
+
+func TestEmulatorResourcesRefuseAnAnswerOverTheLimit(t *testing.T) {
+	const list = `{"Functions":[]}`
+	for length, want := range map[int]int{routeObjectLimit: http.StatusOK, routeObjectLimit + 1: http.StatusBadGateway} {
+		emulator := resourceEmulator(t, map[string]string{"GET /2015-03-31/functions": list + strings.Repeat(" ", length-len(list))})
+		if status, _ := askResources(delegatedToEmulator(emulator), http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1"); status != want {
+			t.Errorf("%d bytes: %d", length, status)
 		}
 	}
 }

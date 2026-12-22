@@ -51,6 +51,7 @@ test('every other page and session keeps the view of the simulator', () => {
 test('delegated user pools make the Cognito page available', () => {
   assert.equal(serviceAvailable('cognito-idp', {services: {}}), false);
   assert.equal(serviceAvailable('cognito-idp', {services: {}, ...delegated}), true);
+  assert.equal(serviceAvailable('cognito-idp', {services: {}, emulatorResources: {'cognito-idp': 'part'}}), false);
 });
 
 test('a list is read for one service and Region, and an answer about another one is refused', async () => {
@@ -75,12 +76,12 @@ test('values read as an operator expects them', () => {
   assert.equal(resourceText('memory', 256, 'en-US'), '256 MB');
   assert.equal(resourceText('bytes', 0, 'en-US'), '0');
   assert.equal(resourceText('items', 1234567, 'en-US'), '1,234,567');
-  assert.equal(resourceText('description', '', 'en-US'), '—');
+  for (const value of ['', null, undefined]) assert.equal(resourceText('description', value, 'en-US'), '—');
   assert.equal(resourceText('created', '', 'en-US'), '—');
   assert.equal(resourceText('modified', 'not a date', 'en-US'), 'not a date');
   assert.notEqual(resourceText('created', '2026-12-01T00:00:00Z', 'en-US'), '2026-12-01T00:00:00Z');
   for (const [status, kind] of [['CREATE_COMPLETE', 'success'], ['ACTIVE', 'success'], ['UPDATE_ROLLBACK_COMPLETE', 'error'], ['DELETE_FAILED', 'error'],
-    ['UPDATE_IN_PROGRESS', 'in-progress'], ['UPDATE_COMPLETE_CLEANUP_IN_PROGRESS', 'in-progress'], ['CREATING', 'in-progress'], ['ARCHIVED', 'info']]) {
+    ['UPDATE_IN_PROGRESS', 'in-progress'], ['UPDATE_COMPLETE_CLEANUP_IN_PROGRESS', 'in-progress'], ['CREATING', 'in-progress'], ['UPDATING', 'in-progress'], ['DELETING', 'in-progress'], ['ARCHIVED', 'info']]) {
     assert.equal(statusKind(status), kind, status);
   }
   assert.ok(compareResources('items', {items: 10}, {items: 9}) > 0);
