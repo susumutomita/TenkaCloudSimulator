@@ -23,6 +23,7 @@ const (
 	deploymentDeadline = 5 * time.Minute
 	deploymentUploads  = 8
 	ownedBucketTag     = "aws-cdk:cr-owned"
+	cloudFrontRegion   = "us-east-1" // of every request to CloudFront
 )
 
 // deployment performs one bucket deployment with the operator's access to the
@@ -311,7 +312,7 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 		if body != nil {
 			headers.Set("Content-Type", "application/xml")
 		}
-		data, status, err := readEmulator(d.emulator.signedWith(ctx, operator, "us-east-1", "cloudfront", method, location, nil, headers, body))
+		data, status, err := readEmulator(d.emulator.signedWith(ctx, operator, cloudFrontRegion, "cloudfront", method, location, nil, headers, body))
 		if err != nil {
 			return err
 		}
@@ -342,7 +343,11 @@ func (d deployment) allowed(ctx context.Context, action string, resources ...str
 			return fmt.Errorf("unsupported object key in %s", resource)
 		}
 	}
-	refused, err := d.emulator.refusal(ctx, d.region, rolePrincipal{arn: d.role, session: d.TenkaFunction.Name}, action, resources...)
+	region := d.region
+	if strings.HasPrefix(action, "cloudfront:") {
+		region = cloudFrontRegion
+	}
+	refused, err := d.emulator.refusal(ctx, region, rolePrincipal{arn: d.role, session: d.TenkaFunction.Name}, action, resources...)
 	if err == nil && refused != "" {
 		err = fmt.Errorf("%s is not allowed to perform %s on %s", d.role, action, refused)
 	}
