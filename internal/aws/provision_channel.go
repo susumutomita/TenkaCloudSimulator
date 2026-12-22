@@ -356,6 +356,8 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return "", nil, fmt.Errorf("unknown request type %s", request.RequestType)
 	case request.RequestType != "Create" && request.PhysicalResourceId == "":
 		return "", nil, fmt.Errorf("a request of type %s needs a physical resource ID", request.RequestType)
+	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
+		return "", nil, errors.New("the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request, status)
 	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
@@ -410,8 +412,8 @@ func (c *provisionChannel) listed(ctx context.Context, region, stack, logical st
 }
 
 // asks waits until the stack of a request changes its resource in this way.
-// Any caller who may create stacks or publish messages can address the topic,
-// so no other request may have an effect.
+// Whoever has read a request can publish it again, which must have no effect on
+// a stack at rest.
 func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest, status string) bool {
 	return c.poll(ctx, func() bool {
 		return slices.ContainsFunc(c.operation(ctx, region, request), func(event stackResource) bool { return event.Status == status })

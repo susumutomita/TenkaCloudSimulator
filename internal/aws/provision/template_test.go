@@ -120,7 +120,7 @@ func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	if !template.Adapt(Types, nil) || template.Adapt(Types, nil) {
 		t.Error("a change was not reported once")
 	}
-	rendered, err := template.Render(Types, nil, nil, "", "key")
+	rendered, err := template.Render(Types, nil, nil, "", "", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestAdaptReadsBothBranchesOfProviderDetails(t *testing.T) {
 		if !template.Adapt(Types, nil) {
 			t.Errorf("%s: no change", name)
 		}
-		rendered, err := template.Render(Types, nil, nil, "", "key")
+		rendered, err := template.Render(Types, nil, nil, "", "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -220,7 +220,7 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rendered, err := template.Render(Types, Replacements{insights: "local-policy", layer: "local-layer"}, pools, "topic", "key")
+	rendered, err := template.Render(Types, Replacements{insights: "local-policy", layer: "local-layer"}, pools, "topic", "s", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 		{at(got, "Resources", "Fn", "Properties"), map[string]any{"Layers": []any{"local-layer"}, "Timeout": 60.0}},
 		{at(got, "Resources", "Pool", "Properties"), map[string]any{"UserPoolName": "n"}},
 		{at(got, "Resources", "PoolTenkaMfa"), map[string]any{"Type": MFAType, "Condition": "Wanted", "Properties": map[string]any{
-			"ServiceToken": "topic", "UserPoolId": map[string]any{"Ref": "Pool"}, "MfaConfiguration": map[string]any{"Ref": "Mode"}, "Pool": map[string]any{"UserPoolName": "n"}}}},
+			"ServiceToken": "topic", "UserPoolId": map[string]any{"Ref": "Pool"}, "MfaConfiguration": map[string]any{"Ref": "Mode"}, "Pool": map[string]any{"UserPoolName": "n"}, "TenkaSeal": RequestSeal("key", "s", MFAType, "PoolTenkaMfa")}}},
 		{at(got, "Metadata", "Mine"), 1.0},
 	} {
 		if !reflect.DeepEqual(check.value, check.want) {
@@ -245,9 +245,33 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 	}
 }
 
+func TestARequestNeedsTheSealOfItsResource(t *testing.T) {
+	const arn = "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1"
+	seal := RequestSeal("key", "s", MFAType, "Pool")
+	properties := func(seal string) []byte { return []byte(`{"UserPoolId":"p","TenkaSeal":"` + seal + `"}`) }
+	if !Sealed(properties(seal), RequestSeal("key", arn, MFAType, "Pool")) {
+		t.Error("the name and the ARN of one stack have different seals")
+	}
+	for name, other := range map[string]string{
+		"another key":      RequestSeal("other", "s", MFAType, "Pool"),
+		"another stack":    RequestSeal("key", strings.Replace(arn, "/s/", "/t/", 1), MFAType, "Pool"),
+		"another type":     RequestSeal("key", "s", TagsType, "Pool"),
+		"another resource": RequestSeal("key", "s", MFAType, "Poo"),
+	} {
+		if Sealed(properties(seal), other) {
+			t.Errorf("%s has the same seal", name)
+		}
+	}
+	for _, unsealed := range []string{``, `"x"`, `{}`, `{"TenkaSeal":""}`, `{"TenkaSeal":1}`} {
+		if Sealed([]byte(unsealed), seal) {
+			t.Errorf("%s is sealed", unsealed)
+		}
+	}
+}
+
 func TestOriginalNeedsTheSealOfTheWholeTemplate(t *testing.T) {
 	const source = `{"Metadata":{"Text":"<&> \u2028 é"},"Resources":{"Fn":{"Type":"AWS::Lambda::Function","Properties":{"Timeout":6e1,"Size":12345678901234567890}}}}`
-	rendered, err := parse(t, source).Render(Types, nil, nil, "", "key")
+	rendered, err := parse(t, source).Render(Types, nil, nil, "", "", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +338,7 @@ func TestCustomResourcesOfTargetsAndDeployments(t *testing.T) {
 	if err != nil || !slices.Equal(custom, []string{"Deploy", "Scale"}) {
 		t.Fatalf("%q %v", custom, err)
 	}
-	rendered, err := template.Render(Types, nil, custom, "topic", "key")
+	rendered, err := template.Render(Types, nil, custom, "topic", "s", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,9 +346,9 @@ func TestCustomResourcesOfTargetsAndDeployments(t *testing.T) {
 	for _, check := range []struct{ value, want any }{
 		{at(got, "Resources", "Scale", "Properties"), map[string]any{"MaxCapacity": 5.0}},
 		{at(got, "Resources", "ScaleTenkaTags"), map[string]any{"Type": TagsType, "Condition": "Wanted", "Properties": map[string]any{
-			"ServiceToken": "topic", "Target": map[string]any{"Ref": "Scale"}, "Tags": []any{map[string]any{"Key": "a", "Value": map[string]any{"Ref": "B"}}}}}},
+			"ServiceToken": "topic", "Target": map[string]any{"Ref": "Scale"}, "Tags": []any{map[string]any{"Key": "a", "Value": map[string]any{"Ref": "B"}}}, "TenkaSeal": RequestSeal("key", "s", TagsType, "ScaleTenkaTags")}}},
 		{at(got, "Resources", "Deploy"), map[string]any{"Type": DeploymentType, "Properties": map[string]any{
-			"ServiceToken": "topic", "Prune": true, "TenkaFunction": map[string]any{"LogicalId": "Fn", "Name": map[string]any{"Ref": "Fn"}}}}},
+			"ServiceToken": "topic", "Prune": true, "TenkaFunction": map[string]any{"LogicalId": "Fn", "Name": map[string]any{"Ref": "Fn"}}, "TenkaSeal": RequestSeal("key", "s", DeploymentType, "Deploy")}}},
 	} {
 		if !reflect.DeepEqual(check.value, check.want) {
 			t.Errorf("got %v, want %v", check.value, check.want)
@@ -377,7 +401,7 @@ func TestAdaptNamesOriginAccessIdentities(t *testing.T) {
 		if want == nil {
 			continue
 		}
-		rendered, err := template.Render(Types, nil, nil, "", "key")
+		rendered, err := template.Render(Types, nil, nil, "", "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -413,7 +437,7 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 			t.Errorf("%s: an unselected type changed", source)
 		}
 		changed := template.Adapt(Types, nil)
-		rendered, err := template.Render(Types, nil, nil, "", "key")
+		rendered, err := template.Render(Types, nil, nil, "", "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}
