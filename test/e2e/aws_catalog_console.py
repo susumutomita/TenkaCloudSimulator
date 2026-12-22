@@ -30,6 +30,7 @@ SHOTS = os.environ.get('CATALOG_SHOTS')
 
 def select_fms_policy_tab(page, team, tab, descriptor):
     """FMS needs the organization's default administrator for ListPolicies."""
+    expect(page.get_by_text('No default administrator account', exact=True)).to_be_visible()
     fms = team.client('fms')
     orgs = team.client('organizations')
     refused('InvalidOperationException', fms.list_policies)
@@ -46,9 +47,10 @@ def select_fms_policy_tab(page, team, tab, descriptor):
             assert policies.value.status == 200 and policies.value.json()['PolicyList'] == []
         finally:
             fms.disassociate_admin_account()
+        refused('ResourceNotFoundException', fms.get_admin_account)
+        refused('InvalidOperationException', fms.list_policies)
     finally:
         orgs.delete_organization()
-    refused('InvalidOperationException', fms.list_policies)
 
 
 def check_account_view(page, team, descriptor):
