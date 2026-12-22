@@ -189,8 +189,20 @@ func TestContainerBuildOptions(t *testing.T) {
 	if err != nil || builds.images["aws/codebuild/standard:7.0"] != fakeImageID || builds.network != "none" || builds.hosts["tides.example.test"] != (buildHostTarget{"127.0.0.1:9000", "/ca.pem"}) {
 		t.Fatalf("%+v, %v", builds, err)
 	}
-	if builds.Configure(&cfg); cfg.BuildContainers == nil || builds.Attach("0.0.0.0:80", nil) == nil {
-		t.Error("the runner is not configured, or it uses another address")
+	if builds.Configure(&cfg); cfg.BuildContainers == nil {
+		t.Error("the runner is not configured")
+	}
+	authority, _, err := hostCertificate([]string{"sky.example.test"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for address, ca := range map[string]string{"0.0.0.0:80": authority, "127.0.0.1:80": "", "[::1]:80": authority} {
+		if builds.Attach(address, []byte(ca)) == nil {
+			t.Errorf("the endpoint %s with a CA of %d bytes was accepted", address, len(ca))
+		}
+	}
+	if err := builds.Attach("127.0.0.1:80", []byte(authority)); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -355,6 +367,10 @@ func TestBuildHostAsksServicesAsTheRole(t *testing.T) {
 		case "AmazonSSM.GetParameterPOST/":
 			_, _ = io.WriteString(w, `{"Parameter":{"Value":"rain"}}`)
 		case "secretsmanager.GetSecretValuePOST/":
+			if strings.Contains(string(body), "binary") {
+				_, _ = io.WriteString(w, `{"SecretBinary":"cmFpbg=="}`)
+				return
+			}
 			_, _ = fmt.Fprintf(w, `{"SecretString":%q}`, body)
 		case "GET/forecasts/open.csv":
 			_, _ = io.WriteString(w, "data")
@@ -373,6 +389,9 @@ func TestBuildHostAsksServicesAsTheRole(t *testing.T) {
 	}
 	if value, err := h.Secret(ctx, "sky", "", "v1"); value != `{"SecretId":"sky","VersionId":"v1"}` || err != nil {
 		t.Error(value, err)
+	}
+	if value, err := h.Secret(ctx, "binary", "", ""); value != "" || err == nil {
+		t.Error("a secret without text was used")
 	}
 	if data, err := h.Object(ctx, "forecasts", "open.csv"); string(data) != "data" || err != nil {
 		t.Error(string(data), err)

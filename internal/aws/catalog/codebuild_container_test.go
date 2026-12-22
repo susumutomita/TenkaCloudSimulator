@@ -428,6 +428,8 @@ func TestContainerBuildStopsAtAnyTime(t *testing.T) {
 	// Stopped builds count until their containers are gone, and refused ones
 	// leave nothing behind.
 	gone := make(chan struct{})
+	leave := sync.OnceFunc(func() { close(gone) })
+	defer leave()
 	containers.host = func(order BuildOrder) BuildHost { return goneLater{h, gone} }
 	for range cbMaxContainers {
 		expect(t, c.call("StopBuild", map[string]any{"id": c.start("wait", nil)["id"]}), 200, "")
@@ -437,7 +439,7 @@ func TestContainerBuildStopsAtAnyTime(t *testing.T) {
 	if c.dump() != before {
 		t.Error("a refused build left a row")
 	}
-	close(gone)
+	leave()
 	containers.work.Wait()
 	containers.host = factory
 	if _, err := c.db.Exec("CREATE TRIGGER refused BEFORE INSERT ON aws_codebuild_builds BEGIN SELECT RAISE(ABORT, 'no row'); END"); err != nil {
