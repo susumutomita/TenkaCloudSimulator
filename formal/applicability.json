@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "5e0575edd97a33b884ad78fab8da08d2be4fc6d3",
+  "base_sha": "fb90437fa1176ac5b8f434856391185a27257301",
   "changes": [
     {
       "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "cb03d8fc12b8bad3eaa5ddfacc1ac0aea29250e38f09e9544947256960d5a56d",
+      "sha256": "300652abbffc01faf9f889db2d34a0c40f048bb23a8690f2c37d275878fa3722",
       "disposition": "test-support",
       "reason": "Select RDS creation actions by accessible name alongside DocumentDB controls and distinguish the Redshift catalog option from Redshift Data API without relying on fixed operation counts.",
       "models": []

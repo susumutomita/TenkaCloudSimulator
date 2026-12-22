@@ -836,4 +836,6 @@ def run():
 
 
 if __name__ == '__main__':
+    from catalog_panel_transitions import run as check_panel_transitions
+    check_panel_transitions()
     run()
