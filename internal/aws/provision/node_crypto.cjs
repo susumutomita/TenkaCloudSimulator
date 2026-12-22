@@ -7,21 +7,24 @@
 
 const {createHash, randomBytes} = require("node:crypto");
 const {Writable} = require("node:stream");
+const {inspect} = require("node:util");
 
 const unsupported = what => new Unsupported(`The AWS Emulator's Lambda runtime does not support ${what}`);
 class Unsupported extends Error {}
 class Broken extends Error {} // Bytes that are no key, certificate or signature. No caller sees it.
 
 const failure = (Type, code, message) => Object.assign(new Type(message), {code});
+// A long text is cut, because it can be a private key.
+const cut = (text, longest, size) => text.length > longest ? `${text.slice(0, size)}...` : text;
 const received = value => {
   if (value === undefined || value === null) return `${value}`;
   if (typeof value === "function") return `function ${value.name}`;
-  if (typeof value === "object") return `an instance of ${value.constructor?.name ?? "Object"}`;
-  return `type ${typeof value} (${typeof value === "string" ? `'${value}'` : String(value)})`;
+  if (typeof value === "object") return value.constructor?.name ? `an instance of ${value.constructor.name}` : inspect(value, {depth: -1});
+  return `type ${typeof value} (${typeof value === "string" ? `'${cut(value, 28, 25)}'` : String(value)})`;
 };
 const place = name => name.includes(".") ? "property" : "argument";
 const wrongType = (name, kind, value) => failure(TypeError, "ERR_INVALID_ARG_TYPE", `The "${name}" ${place(name)} must be ${kind}. Received ${received(value)}`);
-const wrongValue = (name, value) => failure(TypeError, "ERR_INVALID_ARG_VALUE", `The ${place(name)} '${name}' is invalid. Received ${typeof value === "string" ? `'${value}'` : String(value)}`);
+const wrongValue = (name, value, reason = "is invalid") => failure(TypeError, "ERR_INVALID_ARG_VALUE", `The ${place(name)} '${name}' ${reason}. Received ${cut(inspect(value), 128, 128)}`);
 const openssl = (number, library, reason, prefix = "") => Object.assign(
   failure(Error, `ERR_OSSL_${prefix}${reason.toUpperCase().replaceAll(" ", "_")}`, `error:${number}:${library} routines::${reason}`), {library: `${library} routines`, reason});
 const unreadable = () => openssl("1E08010C", "DECODER", "unsupported");
@@ -102,17 +105,17 @@ const digest = (name, ...parts) => {
 // DER. A length has only one form, and nothing may follow the last element of
 // a sequence. Node.js accepts bytes after the outermost element.
 function element(der, at = 0) {
-  if (at + 2 > der.length || (der[at] & 0x1f) === 0x1f) throw new Broken();
+  if ((der[at] & 0x1f) === 0x1f) throw new Broken(); // A tag of several bytes.
   let start = at + 2;
   let length = der[at + 1];
   if (length >= 0x80) {
     const size = length & 0x7f;
-    if (size === 0 || size > 4 || start + size > der.length || der[start] === 0) throw new Broken();
+    if (der[start] === 0) throw new Broken();
     length = Number(number(der.subarray(start, start + size)));
     if (length < 0x80) throw new Broken();
     start += size;
   }
-  if (start + length > der.length) throw new Broken();
+  if (!(start + length <= der.length)) throw new Broken(); // Without a length, this is no number.
   return {tag: der[at], value: der.subarray(start, start + length), raw: der.subarray(at, start + length), end: start + length};
 }
 function elements(der) {
@@ -125,15 +128,20 @@ const inside = (part, tag) => {
   return part.value;
 };
 const sequence = part => elements(inside(part, 0x30));
+const only = ({value}) => {
+  const [part, ...rest] = elements(value);
+  if (!part || rest.length > 0) throw new Broken();
+  return part;
+};
 // The digits of a number have no needless byte in front.
 function integer(part) {
   const value = inside(part, 2);
-  if (value.length === 0 || value.length > 1 && (value[0] === 0 && value[1] < 0x80 || value[0] === 0xff && value[1] >= 0x80)) throw new Broken();
+  if (value.length === 0 || value[0] === 0 && value[1] < 0x80 || value[0] === 0xff && value[1] >= 0x80) throw new Broken();
   return value[0] < 0x80 ? number(value) : number(value) - (1n << BigInt(value.length * 8));
 }
 function bitString(part, tag = 3) {
   const value = inside(part, tag);
-  if (value.length === 0 || value[0] !== 0) throw new Broken();
+  if (value[0] !== 0) throw new Broken();
   return value.subarray(1);
 }
 function objectId(value) {
@@ -192,14 +200,12 @@ const pem = (label, der) => `-----BEGIN ${label}-----\n${der.toString("base64").
 const curve = (name, alias, id, size, p, b, n, x, y) => {
   const double = point => {
     const [x1, y1, z1] = point;
-    if (z1 === 0n) return point;
     const zz = z1 * z1 % p, yy = y1 * y1 % p, s = 4n * x1 * yy % p, m = 3n * (x1 - zz) * (x1 + zz) % p;
     const x3 = (m * m - 2n * s) % p;
     return [x3, (m * (s - x3) - 8n * yy * yy) % p, 2n * y1 * z1 % p];
   };
-  const add = (one, other) => {
+  const add = (one, other) => { // The other point is not the one at infinity.
     if (one[2] === 0n) return other;
-    if (other[2] === 0n) return one;
     const [x1, y1, z1] = one, [x2, y2, z2] = other;
     const zz1 = z1 * z1 % p, zz2 = z2 * z2 % p, u = x1 * zz2 % p, s = y1 * zz2 % p * z2 % p;
     const h = (x2 * zz1 - u) % p, r = (y2 * zz1 % p * z1 - s) % p;
@@ -348,7 +354,7 @@ function pssMatches(key, name, hash, saltLength, block, maskName) {
     block = block.subarray(1);
   }
   const longest = block.length - size - 2;
-  if (longest < 0 || saltLength < saltLengths.autoDigest || block.at(-1) !== 0xbc || block[0] >> (8 - unused) !== 0) return false;
+  if (longest < 0 || block.at(-1) !== 0xbc || block[0] >> (8 - unused) !== 0) return false;
   const check = block.subarray(-1 - size, -1);
   const data = mixed(block.subarray(0, longest + 1), mask(maskName, check, longest + 1));
   data[0] &= 0xff >> unused;
@@ -405,9 +411,8 @@ function ecdsaNumbers({size}, signature, encoding) {
     const whole = element(signature);
     const parts = sequence(whole);
     return whole.end === signature.length && parts.length === 2 ? parts.map(integer) : [];
-  } catch (error) {
-    if (error instanceof Broken) return [];
-    throw error;
+  } catch {
+    return [];
   }
 }
 function verifyEcdsa({curve, x, y}, hash, signature, encoding) {
@@ -429,11 +434,8 @@ function signEdwards({d, x}, message) {
   return Buffer.concat([first, fixed((once + little(digest("sha512", first, x, message)) * scalar) % n, 32).reverse()]);
 }
 // Like OpenSSL, this refuses the eight points that fit to many messages. Eight
-// times such a point is zero.
-const small = point => {
-  const [x, y, z] = edwards.double(edwards.double(edwards.double(point)));
-  return mod(x, edwards.p) === 0n && mod(y - z, edwards.p) === 0n;
-};
+// times such a point is zero, the only result whose x is 0.
+const small = point => mod(edwards.double(edwards.double(edwards.double(point)))[0], edwards.p) === 0n;
 function verifyEdwards({x}, message, signature) {
   const {n, p, base} = edwards;
   const key = edwards.read(x);
@@ -453,7 +455,7 @@ const verifyDigest = (key, name, hash, signature, options) => key.type === "rsa"
 // only a private key has d, or the bytes of a secret key.
 const publicPart = ({type, n, e, curve, x, y, compressed}) => ({rsa: {type, n, e}, ec: {type, curve, x, y, compressed}, ed25519: {type, x}})[type];
 const ids = {
-  rsa: hex("2a864886f70d010101"), pss: hex("2a864886f70d01010a"), ec: hex("2a8648ce3d0201"), ed25519: hex("2b6570"),
+  rsa: hex("2a864886f70d010101"), pss: hex("2a864886f70d01010a"), mask: hex("2a864886f70d010108"), ec: hex("2a8648ce3d0201"), ed25519: hex("2b6570"),
 };
 const otherKeys = {"1.2.840.113549.1.1.10": "RSA-PSS", "1.2.840.10040.4.1": "DSA", "1.2.840.113549.1.3.1": "DH", "1.3.101.110": "X25519", "1.3.101.111": "X448", "1.3.101.113": "Ed448"};
 const curveOf = part => {
@@ -493,13 +495,13 @@ const secretPoint = (curve, d) => {
 function ecPrivate(parts, curve) {
   const [version, secret, ...rest] = parts;
   if (integer(version) !== 1n) throw new Broken();
-  const parameters = rest[0]?.tag === 0xa0 && elements(rest.shift().value);
-  const written = rest[0]?.tag === 0xa1 && elements(rest.shift().value);
-  if (rest.length > 0 || parameters && parameters.length !== 1 || written && written.length !== 1) throw new Broken();
-  const own = parameters ? curveOf(parameters[0]) : curve;
+  const parameters = rest[0]?.tag === 0xa0 && only(rest.shift());
+  const written = rest[0]?.tag === 0xa1 && only(rest.shift());
+  if (rest.length > 0) throw new Broken();
+  const own = parameters ? curveOf(parameters) : curve;
   if (!own || curve && own !== curve) throw new Broken();
   const key = secretPoint(own, number(inside(secret, 4)));
-  return written ? {...point(own, bitString(written[0])), d: key.d} : {...key, bare: true}; // Without the public key, also when written again.
+  return written ? {...point(own, bitString(written)), d: key.d} : {...key, bare: true}; // Without the public key, also when written again.
 }
 function edwardsPrivate(seed) {
   if (seed.length !== 32) throw new Broken();
@@ -550,27 +552,27 @@ function fromPem(text, wantsPrivate) {
   if (!wantsPrivate) {
     for (const [labels, read] of [[["PUBLIC KEY"], spki], [["RSA PUBLIC KEY"], rsaPublic], [certificateLabels, der => certificateKey(certificate(der))]]) {
       const block = all.find(({label}) => labels.includes(label));
-      if (block) return {type: "public", content: read(decoded(block))};
+      if (block) return read(decoded(block));
     }
   }
   const block = all.find(({label}) => label.endsWith("PRIVATE KEY"));
   if (block?.label === "ENCRYPTED PRIVATE KEY") throw unsupported("encrypted private keys");
   if (block?.label === "DSA PRIVATE KEY") throw unsupported("keys of the type DSA");
   if (!block || !Object.hasOwn(privateLabels, block.label)) throw new Broken();
-  return {type: "private", content: privateKey(decoded(block), privateLabels[block.label])};
+  return privateKey(decoded(block), privateLabels[block.label]);
 }
 function fromDer(der, type, wantsPrivate) {
   if (!wantsPrivate && (type === "spki" || type === "pkcs1")) {
     const read = () => {
-      if (type === "spki") return {type: "public", content: spki(der)};
+      if (type === "spki") return spki(der);
       // The numbers of a private key start with a version.
       const [first] = sequence(element(der));
-      return integer(first) < 2n ? {type: "private", content: privateKey(der, type)} : {type: "public", content: rsaPublic(der)};
+      return integer(first) < 2n ? privateKey(der, type) : rsaPublic(der);
     };
     return reading(read, () => new Error("Failed to read asymmetric key"));
   }
   reading(() => element(der), () => openssl("0680008E", "asn1 encoding", "not enough data", "ASN1_"));
-  return reading(() => ({type: "private", content: privateKey(der, type)}), reason => reason ? openssl("068000A8", "asn1 encoding", reason, "ASN1_") : unreadable());
+  return reading(() => privateKey(der, type), reason => reason ? openssl("068000A8", "asn1 encoding", reason, "ASN1_") : unreadable());
 }
 
 function fromJwk(jwk, wantsPrivate) {
@@ -580,7 +582,7 @@ function fromJwk(jwk, wantsPrivate) {
   const invalid = () => invalidJwk(`Invalid JWK ${jwk.kty} key`);
   const made = content => {
     if (wantsPrivate && !secret) throw invalidJwk("JWK does not contain private key material");
-    return {type: wantsPrivate ? "private" : "public", content: wantsPrivate ? content : publicPart(content)};
+    return content;
   };
   if (!texts("kty")) throw invalidJwk("Invalid JWK format");
   if (jwk.kty === "RSA") {
@@ -616,8 +618,9 @@ const owned = key => {
   return own;
 };
 
-// Reads the key argument of a function. A new KeyObject needs a private key, and
-// a private KeyObject only for its public part.
+// Reads the key argument of a function and returns the content of the key, which
+// can be private when the function needs only the public part. createPublicKey
+// takes a KeyObject only when it is private, and createPrivateKey none.
 function readKey(key, name, {wantsPrivate = false, creates = false} = {}) {
   const forms = `of type string or an instance of ArrayBuffer, Buffer, TypedArray, ${wantsPrivate && creates ? "or DataView" : "DataView, KeyObject, or CryptoKey"}`;
   const existing = value => {
@@ -625,7 +628,7 @@ function readKey(key, name, {wantsPrivate = false, creates = false} = {}) {
     if (own && wantsPrivate && creates) throw wrongType(name, forms, value);
     const wanted = wantsPrivate || creates ? ["private"] : ["private", "public"];
     if (own && !wanted.includes(own.type)) throw failure(TypeError, "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE", `Invalid key object type ${own.type}, expected ${wanted.join(" or ")}.`);
-    return own;
+    return own?.content;
   };
   const text = (value, encoding) => reading(() => fromPem(binary(value, name, encoding).toString("latin1"), wantsPrivate), unreadable);
   const own = existing(key);
@@ -700,7 +703,7 @@ class KeyObject {
     const [one, two] = [owned(this), owned(other)];
     if (one.type !== two.type) return false;
     if (one.type === "secret") return one.content.equals(two.content);
-    return one.content.type === two.content.type && written.spki({...one.content, compressed: false}).equals(written.spki({...two.content, compressed: false}));
+    return written.spki({...one.content, compressed: false}).equals(written.spki({...two.content, compressed: false}));
   }
   toCryptoKey(algorithm, extractable, usages) {
     const {type, content} = owned(this);
@@ -715,7 +718,7 @@ class SecretKeyObject extends KeyObject {
   export(options) {
     const {content} = owned(this);
     if (options !== undefined && !isOptions(options)) throw wrongType("options", "of type object", options);
-    if (![undefined, "buffer", "jwk"].includes(options?.format)) throw wrongValue("options.format", options.format);
+    if (![undefined, "buffer", "jwk"].includes(options?.format)) throw wrongValue("options.format", options.format, "must be one of: undefined, 'buffer', 'jwk'");
     return options?.format === "jwk" ? written.jwk(content) : Buffer.from(content);
   }
 }
@@ -735,8 +738,8 @@ class PrivateKeyObject extends AsymmetricKeyObject {
 }
 const keyObject = (type, content) => new {secret: SecretKeyObject, public: PublicKeyObject, private: PrivateKeyObject}[type](content, making);
 
-const createPublicKey = key => keyObject("public", publicPart(readKey(key, "key", {creates: true}).content));
-const createPrivateKey = key => keyObject("private", readKey(key, "key", {wantsPrivate: true, creates: true}).content);
+const createPublicKey = key => keyObject("public", publicPart(readKey(key, "key", {creates: true})));
+const createPrivateKey = key => keyObject("private", readKey(key, "key", {wantsPrivate: true, creates: true}));
 const createSecretKey = (key, encoding) => {
   if (!isBytes(key)) throw wrongType("key", buffers, key);
   return keyObject("secret", binary(key, "key", encoding));
@@ -749,7 +752,7 @@ function signatureOptions(key) {
     return key[name];
   };
   const [padding, saltLength] = [whole("padding"), whole("saltLength")];
-  const {dsaEncoding = "der"} = typeof key === "object" ? key : {};
+  const {dsaEncoding = "der"} = key;
   if (dsaEncoding !== "der" && dsaEncoding !== "ieee-p1363") throw wrongValue("options.dsaEncoding", dsaEncoding);
   return {padding, saltLength, dsaEncoding};
 }
@@ -763,7 +766,7 @@ function oneShot(algorithm, data, key, name, wantsPrivate) {
   const {context} = key;
   if (context !== undefined && !ArrayBuffer.isView(context)) throw wrongType("options.context", "an instance of Buffer, TypedArray, or DataView", context);
   return () => {
-    const {content} = readKey(key, name, {wantsPrivate});
+    const content = readKey(key, name, {wantsPrivate});
     const digestOf = algorithm === undefined || algorithm === null ? "sha256" : digestName(algorithm, invalidDigest(algorithm));
     return () => {
       if (content.type !== "ed25519") {
@@ -871,7 +874,7 @@ const Sign = streamed(function Sign(algorithm, options) {
 });
 Sign.prototype.sign = function (key, encoding) {
   if (!key) throw keyRequired();
-  const {content} = readKey(key, "privateKey", {wantsPrivate: true});
+  const content = readKey(key, "privateKey", {wantsPrivate: true});
   const options = signatureOptions(key);
   const signature = signDigest(content, this[state].name, finish(this, content), options);
   return encoding && encoding !== "buffer" ? signature.toString(encoding) : signature;
@@ -881,7 +884,7 @@ const Verify = streamed(function Verify(algorithm, options) {
   start(this, algorithm, options);
 });
 Verify.prototype.verify = function (key, signature, encoding) {
-  const {content} = readKey(key, "key");
+  const content = readKey(key, "key");
   const options = signatureOptions(key);
   if (content.type === "rsa" && options.padding === 5) throw unsupported("RSA_X931_PADDING");
   signature = binary(signature, "signature", encoding);
@@ -892,7 +895,7 @@ Verify.prototype.verify = function (key, signature, encoding) {
 
 function hash(algorithm, input, options) {
   if (typeof algorithm !== "string") throw wrongType("algorithm", "of type string", algorithm);
-  if (typeof input !== "string" && !ArrayBuffer.isView(input)) throw wrongType("input", "an instance of Buffer, TypedArray, or DataView or of type string", input);
+  if (typeof input !== "string" && !ArrayBuffer.isView(input)) throw wrongType("input", "of type string or an instance of Buffer, TypedArray, or DataView", input);
   if (options !== undefined && typeof options !== "string" && !isOptions(options)) throw wrongType("options", "of type object", options);
   const {outputEncoding, outputLength} = typeof options === "string" ? {outputEncoding: options} : options ?? {};
   const encoding = outputEncoding ?? "hex";
@@ -927,9 +930,11 @@ const nameIds = {
 };
 
 const latin1 = value => value.toString("latin1");
-const units = (value, size) => {
+const units = size => value => {
   if (value.length % size > 0) throw new Broken();
-  return Array.from({length: value.length / size}, (_, at) => value.readUIntBE(at * size, size));
+  const list = Array.from({length: value.length / size}, (_, at) => value.readUIntBE(at * size, size));
+  if (list.some(unit => unit > 0x10ffff || unit >> 11 === 0x1b)) throw new Broken(); // No character, or half of one.
+  return String.fromCodePoint(...list);
 };
 // The kinds of text in a name, by their tag.
 const characters = {
@@ -939,18 +944,17 @@ const characters = {
     return text;
   },
   18: latin1, 19: latin1, 20: latin1, 22: latin1,
-  28: value => String.fromCodePoint(...units(value, 4).map(unit => unit > 0x10ffff ? 0xfffd : unit)),
-  30: value => String.fromCharCode(...units(value, 2)),
+  28: units(4), 30: units(2),
 };
 const controls = /[\0-\x1f\x7f]/g;
 const escaped = text => text.replace(/[,+"\\<>;]|^[# ]| $/g, "\\$&");
-// A name is a list of sets, of which most have one part.
+// A name is a list of sets, of which most have one part. An empty set is nothing.
 const readName = part => sequence(part).map(set => elements(inside(set, 0x31)).map(part => {
   const [id, value, ...rest] = sequence(part);
   const number = objectId(inside(id, 6));
   if (!value || !Object.hasOwn(characters, value.tag) || rest.length > 0) throw new Broken();
   return {name: nameIds[number], number, text: characters[value.tag](value.value), raw: value.raw};
-}));
+})).filter(set => set.length > 0);
 const nameLines = name => name.map(set => set.map(({name, number, text}) =>
   `${name ?? number}=${escaped(text).replace(controls, char => `\\${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`)}`).join(" + ")).join("\n") || undefined;
 const nameLine = name => name.map(set => set.map(({name, number, text, raw}) =>
@@ -972,14 +976,16 @@ const alternativeName = ({tag, value}) => {
     }
     case 0x88: return `Registered ID:${objectId(value)}`;
     case 0xa4: return `DirName:${quoted(nameLine(readName(element(value))), /[\0-\x1f\x7f]/)}`;
-    default: throw unsupported("this kind of an alternative name");
+    case 0xa0: case 0xa3: case 0xa5: throw unsupported("this kind of an alternative name");
+    default: throw new Broken();
   }
 };
 
-function time({tag, value}) {
+function time(part) {
+  const {tag, value} = part ?? {};
+  if (tag !== 0x17 && tag !== 0x18) throw new Broken();
   const text = value.toString("latin1");
   const [, year, month, day, hour, minute, second] = (tag === 0x17 ? /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)Z$/ : /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)Z$/).exec(text) ?? [];
-  if (tag !== 0x17 && tag !== 0x18) throw new Broken();
   const date = new Date(`${tag === 0x18 ? year : Number(year) < 50 ? `20${year}` : `19${year}`}-${month}-${day}T${hour}:${minute}:${second}Z`);
   if (Number.isNaN(date.getTime()) || date.getUTCDate() !== Number(day)) throw new Broken();
   return date;
@@ -987,27 +993,39 @@ function time({tag, value}) {
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const timeText = date => `${months[date.getUTCMonth()]} ${String(date.getUTCDate()).padStart(2)} ${date.toISOString().slice(11, 19)} ${date.getUTCFullYear()} GMT`;
 
-// The digest, padding and salt length that a certificate names for its signature.
-function signatureMethod(part) {
-  const [id, parameters] = sequence(part);
-  const text = objectId(inside(id, 6));
-  if (Object.hasOwn(signatureIds, text)) return {type: signatureIds[text][0], name: signatureIds[text][1], options: {}};
-  if (!inside(id, 6).equals(ids.pss)) throw unsupported(`the signature algorithm ${text}`);
-  const values = Object.fromEntries(sequence(parameters).map(({tag, value}) => [tag, element(value)]));
-  const hashOf = part => hashIds[objectId(inside(sequence(part)[0], 6))] ?? (() => { throw unsupported("the digest of this signature"); })();
-  const name = values[0xa0] ? hashOf(values[0xa0]) : "sha1";
-  const maskName = values[0xa1] ? hashOf(sequence(values[0xa1])[1]) : "sha1";
-  if (values[0xa3] && integer(values[0xa3]) !== 1n) throw new Broken();
-  return {type: "rsa", name, options: {padding: paddings.pss, saltLength: values[0xa2] ? Number(integer(values[0xa2])) : 20, maskName}};
-}
-
 const nothing = element(tlv(5));
 // The parameters of an algorithm are nothing, null, a number of an object or a sequence.
 const checkAlgorithm = part => {
   const [id, parameters = nothing, ...rest] = sequence(part);
-  for (const {tag, value} of [id, parameters]) if (tag === 6) objectId(value);
-  if (id?.tag !== 6 || ![5, 6, 0x30].includes(parameters.tag) || parameters.tag === 5 && parameters.value.length > 0 || rest.length > 0) throw new Broken();
+  objectId(inside(id, 6));
+  if (parameters.tag === 6) objectId(parameters.value);
+  if (![5, 6, 0x30].includes(parameters.tag) || parameters.tag === 5 && parameters.value.length > 0 || rest.length > 0) throw new Broken();
 };
+// The digest, padding and salt length that a certificate names for its signature.
+function pssMethod(parameters) {
+  const parts = sequence(parameters);
+  const next = tag => parts[0]?.tag === tag ? only(parts.shift()) : undefined;
+  const hashOf = part => {
+    checkAlgorithm(part);
+    const id = objectId(sequence(part)[0].value);
+    if (!Object.hasOwn(hashIds, id)) throw unsupported(`the digest ${id} of a signature`);
+    return hashIds[id];
+  };
+  const [hash, mask, salt, end] = [0xa0, 0xa1, 0xa2, 0xa3].map(next);
+  const [maskId, maskHash, ...rest] = mask ? sequence(mask) : [];
+  if (parts.length + rest.length > 0 || mask && !inside(maskId, 6).equals(ids.mask) || end && integer(end) !== 1n) throw new Broken();
+  const saltLength = salt ? integer(salt) : 20n;
+  if (saltLength < 0n) throw new Broken();
+  return {type: "rsa", name: hash ? hashOf(hash) : "sha1", options: {padding: paddings.pss, saltLength: Number(saltLength), maskName: mask ? hashOf(maskHash) : "sha1"}};
+}
+function signatureMethod(part) {
+  const [{value}, parameters] = sequence(part);
+  if (value.equals(ids.pss)) return pssMethod(parameters);
+  const id = objectId(value);
+  if (!Object.hasOwn(signatureIds, id)) throw unsupported(`the signature algorithm ${id}`);
+  const [type, name] = signatureIds[id];
+  return {type, name, options: {}};
+}
 const readExtension = part => {
   const parts = sequence(part);
   const [id, value, ...rest] = parts[1]?.tag === 1 && parts[1].value.length === 1 ? [parts[0], ...parts.slice(2)] : parts;
@@ -1018,12 +1036,12 @@ function certificate(der) {
   const whole = element(der);
   const [signed, method, signature, ...others] = sequence(whole);
   const fields = sequence(signed);
-  if (fields[0]?.tag === 0xa0 && elements(fields.shift().value).map(integer).length !== 1) throw new Broken();
+  if (fields[0]?.tag === 0xa0) integer(only(fields.shift()));
   const [serial, inner, issuer, validity, subject, key, ...rest] = fields;
   const [from, to, ...more] = sequence(validity);
   const [keyMethod, keyBits, ...otherBits] = sequence(key);
   for (const tag of [0x81, 0x82]) if (rest[0]?.tag === tag) bitString(rest.shift(), tag);
-  const extensions = rest[0]?.tag === 0xa3 ? elements(rest.shift().value).flatMap(list => sequence(list).map(readExtension)) : [];
+  const extensions = rest[0]?.tag === 0xa3 ? sequence(only(rest.shift())).map(readExtension) : [];
   if (others.length + more.length + otherBits.length + rest.length > 0) throw new Broken();
   for (const part of [inner, method, keyMethod]) checkAlgorithm(part);
   bitString(keyBits);
@@ -1065,6 +1083,21 @@ const extensionOf = (certificate, id, read, broken) => {
   }
 };
 
+// Like OpenSSL, this takes no certificate for an authority that has an extension
+// twice, or one of these in another form: the numbers of the keys, names,
+// constraints, places of revocation lists, and uses.
+const extensionForms = {
+  "2.5.29.14": part => inside(part, 4), "2.5.29.17": names => sequence(names).map(alternativeName), "2.5.29.30": sequence, "2.5.29.31": sequence, "2.5.29.35": sequence, "2.5.29.37": uses => sequence(uses).map(use => objectId(inside(use, 6))),
+};
+const sound = ({extensions}) => new Set(extensions.map(({id}) => id)).size === extensions.length && extensions.every(({id, value}) => {
+  try {
+    if (Object.hasOwn(extensionForms, id)) extensionForms[id](element(value));
+    return true;
+  } catch (error) {
+    return !(error instanceof Broken);
+  }
+});
+
 class X509Certificate {
   constructor(buffer) {
     if (typeof buffer !== "string" && !ArrayBuffer.isView(buffer)) throw wrongType("buffer", "of type string or an instance of Buffer, TypedArray, or DataView", buffer);
@@ -1089,8 +1122,7 @@ class X509Certificate {
   get subjectAltName() { return extensionOf(this, "2.5.29.17", names => sequence(names).map(alternativeName).join(", ")); }
   // Basic constraints name an authority. A key usage, if any, must fit to it.
   get ca() {
-    const {extensions} = held.get(this);
-    if (new Set(extensions.map(({id}) => id)).size < extensions.length) return false;
+    if (!sound(held.get(this))) return false;
     const signs = extensionOf(this, "2.5.29.15", usage => {
       const [unused, first, ...more] = inside(usage, 3);
       return (first & 4) !== 0 && (unused < 3 || unused < 8 && more.length > 0);
@@ -1108,7 +1140,14 @@ class X509Certificate {
     const {type: kind, content} = owned(key);
     if (kind !== "public") throw wrongValue("pkey", key);
     const {signed, signature, method, inner} = held.get(this);
-    const {type, name, options} = signatureMethod(method);
+    let used;
+    try {
+      used = signatureMethod(method);
+    } catch (error) {
+      if (error instanceof Broken) return false;
+      throw error;
+    }
+    const {type, name, options} = used;
     if (!method.raw.equals(inner.raw) || type !== content.type) return false;
     return type === "ed25519" ? verifyEdwards(content, signed, signature) : verifyDigest(content, name, digest(name, signed), signature, options);
   }
@@ -1215,7 +1254,7 @@ function imported(format, data, algorithm, extractable, usages) {
   if (list.some(usage => usage !== (type === "private" ? "sign" : "verify"))) throw problem("SyntaxError", `Unsupported key usage for ${name} key`);
   if (format === "jwk") checkJwk(data, chosenAlgorithm, extractable, list);
   const read = () => {
-    if (format === "jwk") return fromJwk(data, type === "private").content;
+    if (format === "jwk") return fromJwk(data, type === "private");
     const bytes = binary(data, "keyData");
     if (format === "spki") return spki(bytes);
     if (format === "pkcs8") return privateKey(bytes, "pkcs8");

@@ -1,6 +1,6 @@
 // Compares the keys, signatures and certificates of node_crypto.cjs with those
 // of this Node.js: the same call must give the same result, or an error of the
-// same class with the same code. The keys are made for each run. Everything
+// same class with the same code and message. The keys are made for each run. Everything
 // else that is random comes from a fixed seed.
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
@@ -40,13 +40,13 @@ const plain = value => {
   return value;
 };
 const failed = error => ({error: error.name, code: error.code});
-// Makes one call with both and returns the result, or {error, code}.
+// Makes one call with both and returns the result, or {error, code, text}.
 const same = (call, message) => {
   const [expected, actual] = [native, ours].map(crypto => {
     try {
       return plain(call(crypto));
     } catch (error) {
-      return failed(error);
+      return {...failed(error), text: error.message.replace("PrivateKeyObject", "KeyObject")}; // The class behind KeyObject.
     }
   });
   assert.deepEqual(actual, expected, message);
@@ -108,6 +108,11 @@ const pem = (label, der) => `-----BEGIN ${label}-----\n${der.toString("base64").
 const numbers = Object.fromEntries(Object.entries(odd[0].secret).filter(([name]) => name !== "kty").map(([name, value]) => [name, number(Buffer.from(value, "base64url"))]));
 const primes = ["n", "e", "d", "p", "q", "dp", "dq", "qi"];
 
+const shared = text => {
+  const view = new Uint8Array(new SharedArrayBuffer(text.length));
+  view.set(Buffer.from(text));
+  return view.buffer;
+};
 test("reads and writes keys like Node.js", () => {
   for (const key of all) {
     for (const [kind, create, types] of [["publicKey", "createPublicKey", ["spki", "pkcs1"]], ["privateKey", "createPrivateKey", ["pkcs8", "pkcs1", "sec1"]]]) {
@@ -124,7 +129,7 @@ test("reads and writes keys like Node.js", () => {
             continue;
           }
           for (const read of [create, "createPublicKey"]) for (const as of ["spki", "pkcs8", "pkcs1", "sec1"]) same(crypto => crypto[read]({key: data, format, type: as}), `${type} as ${as}`);
-          if (format === "pem") for (const input of [data, Buffer.from(data), {key: data}, new Uint8Array(Buffer.from(data)).buffer]) accepted(crypto => crypto[create](input));
+          if (format === "pem") for (const input of [data, Buffer.from(data), {key: data}, new Uint8Array(Buffer.from(data)).buffer, shared(data)]) accepted(crypto => crypto[create](input));
         }
       }
     }
@@ -138,6 +143,7 @@ test("reads and writes keys like Node.js", () => {
 test("compares and describes keys like Node.js", () => {
   const create = crypto => [crypto.createPublicKey(rsa.public), crypto.createPrivateKey(rsa.private), crypto.createPublicKey(odd[0].public), crypto.createPublicKey(edwards.public), crypto.createSecretKey("ab", "hex"),
     crypto.createSecretKey(Buffer.from([0xab])), crypto.createSecretKey(new ArrayBuffer(2))];
+  for (let one = 0; one < 7; one++) for (const other of ["key", undefined, {}]) refused(crypto => create(crypto)[one].equals(other));
   for (let one = 0; one < 7; one++) {
     same(crypto => [create(crypto)[one]].map(key => [key.type, key.symmetricKeySize, key.asymmetricKeyType, String(key), key instanceof crypto.KeyObject, key.constructor.name])[0]);
     for (let two = 0; two < 7; two++) {
@@ -148,11 +154,12 @@ test("compares and describes keys like Node.js", () => {
       const kinds = [0, 1, 0, 2, 3, 3, 3];
       if (kinds[one] === kinds[two]) assert.equal(equal(native), wanted, `${one} ${two}`);
     }
-    for (const crypto of [native, ours]) assert.throws(() => create(crypto)[one].equals("key"));
-    for (const options of [undefined, {}, {format: "jwk"}, {format: "buffer"}, {format: "pem"}, {format: "text", type: "spki"}, {format: "pem", type: "text"}, {format: "jwk", passphrase: "x"}]) same(crypto => create(crypto)[one].export(options), JSON.stringify(options));
+    for (const options of [undefined, null, [], "pem", {}, {format: "jwk"}, {format: "buffer"}, {format: "pem"}, {format: "text", type: "spki"}, {format: "pem", type: "text"}, {format: "pem", type: 1}, {format: "jwk", passphrase: "x"}, {format: "text", passphrase: "x"},
+      {format: "der", type: "pkcs8", passphrase: "x"}, {format: "pem", type: "pkcs8", passphrase: "x"}, {format: "pem", type: "pkcs8", cipher: 1}, {format: "pem", type: "spki", cipher: "aes-256-cbc", passphrase: "x"}]) same(crypto => create(crypto)[one].export(options), JSON.stringify(options));
   }
   refused(crypto => new crypto.KeyObject("secret", {}));
   refused(crypto => new crypto.KeyObject("other", {}));
+  assert.throws(() => Object.create(ours.createPublicKey(rsa.public)).type, {code: "ERR_INVALID_THIS"});
 });
 
 test("takes a secret key for an HMAC, and no other key", () => {
@@ -168,8 +175,9 @@ test("reads PEM texts like Node.js", () => {
     "with an empty line inside": text => text.replace(/\n(.{64})\n(?=[\s\S]*\n.{64}\n)/, "\n$1\n\n"), "with long lines": text => text.replace(/([^-])\n(?!-)/g, "$1"), "with spaces at the end": text => text.replaceAll("\n", " \t\n"),
     "with a space in front": text => ` ${text}`, "after a mark of the byte order": text => `\ufeff${text}`, "without an end": text => text.slice(0, text.indexOf("-----END")), "with another end": text => text.replace(/END /, "END X"),
     "with a wrong digit": text => text.replace(/\n(.{9})./, "\n$1*"), "with too much padding": text => text.replace("\n-----END", "=\n-----END"), "with a digit too many": text => text.replace("\n-----END", "A\n-----END"),
-    "after another block": text => pem("OTHER", message) + text, "after a block without an end": text => `-----BEGIN OTHER-----\n${text}`, "twice": text => text + text, "with other data": text => text.replace(/\n[\s\S]*\n-----END/, "\nAAAA\n-----END"),
-    "with nothing": text => text.replace(/\n[\s\S]*\n-----END/, "\n-----END"), "with bytes at the end": text => pem(/BEGIN (.*?)-/.exec(text)[1], Buffer.concat([Buffer.from(text.replace(/-----.*-----|\n/g, ""), "base64"), zero])),
+    "after another block": text => pem("OTHER", message) + text, "after a block without an end": text => `-----BEGIN OTHER-----\n${text}`, "twice": text => text + text, "with its first line twice": text => text.replace("\n", `\n${text.split("\n", 1)[0]}\n`), "with four wrong digits": text => text.replace(/\n(.{8})/, "\n$1****"), "with padding inside": text => text.replace(/\n(.{8})/, "\n$1===="),
+     "with other data": text => text.replace(/\n[\s\S]*\n-----END/, "\nAAAA\n-----END"),
+    "with another kind of private key": text => text.replace(/(BEGIN|END) .*?PRIVATE/g, "$1 OTHER PRIVATE"), "with nothing": text => text.replace(/\n[\s\S]*\n-----END/, "\n-----END"), "with bytes at the end": text => pem(/BEGIN (.*?)-/.exec(text)[1], Buffer.concat([Buffer.from(text.replace(/-----.*-----|\n/g, ""), "base64"), zero])),
   };
   for (const [name, edit] of Object.entries(change)) {
     for (const text of [rsa.public, rsa.publicKey.export({type: "pkcs1", format: "pem"}), curves["P-256"].private, curves["P-256"].privateKey.export({type: "sec1", format: "pem"})]) {
@@ -207,12 +215,19 @@ test("reads JSON Web Keys like Node.js", () => {
       }
     }
   }
+  same(crypto => crypto.createPublicKey({key: {...odd[0].jwk, oth: []}, format: "jwk"}));
+  stricter(crypto => crypto.createPrivateKey({key: {...curves["P-256"].secret, d: fixed(orders["P-256"], 32).toString("base64url")}, format: "jwk"}), "the order as the private number");
   const {jwk} = curves["P-256"];
   for (const crv of ["P-384", "p-256", "prime256v1", "other"]) same(crypto => crypto.createPublicKey({key: {...jwk, crv}, format: "jwk"}), crv);
   refused(crypto => crypto.createPublicKey({key: {...jwk, x: jwk.y, y: jwk.x}, format: "jwk"}));
   const p = 2n ** 256n - 2n ** 224n + 2n ** 192n + 2n ** 96n - 1n; // The x of this point is 5, so x + p has 32 bytes too.
   const y = 0x459243b9aa581806fe913bce99817ade11ca503c64d9a3c533415c083248fbccn;
-  for (const [x, wanted] of [[5n, accepted], [5n + p, refused]]) wanted(crypto => crypto.createPublicKey({key: {kty: "EC", crv: "P-256", x: fixed(x, 32).toString("base64url"), y: fixed(y, 32).toString("base64url")}, format: "jwk"}));
+  const read = (crv, size, x, y) => crypto => crypto.createPublicKey({key: {kty: "EC", crv, x: fixed(x, size).toString("base64url"), y: fixed(y, size).toString("base64url")}, format: "jwk"});
+  for (const [x, wanted] of [[5n, accepted], [5n + p, refused]]) wanted(read("P-256", 32, x, y));
+  const zeroY = 0x66485c780e2f83d72433bd5d84a06bb6541c2af31dae871728bf856a174f93f4n; // Its square is the b of the curve.
+  for (const [x, wanted] of [[0n, accepted], [p, refused]]) wanted(read("P-256", 32, x, zeroY));
+  const [large, x521, y521] = [2n ** 521n - 1n, ...["x", "y"].map(name => number(Buffer.from(curves["P-521"].jwk[name], "base64url")))];
+  for (const [x, y, wanted] of [[x521, y521, accepted], [x521 + large, y521, refused], [x521, y521 + large, refused]]) wanted(read("P-521", 66, x, y));
 });
 
 const spki = (id, parameters, bits) => tlv(0x30, tlv(0x30, id, ...parameters), tlv(3, zero, bits));
@@ -224,17 +239,24 @@ test("reads the structures of RSA keys like Node.js", () => {
   const open = (der, type, create = "createPublicKey") => crypto => crypto[create]({key: der, format: "der", type});
   for (const [name, der, wanted] of [["complete", spki(ids.rsa, [nothing], inner), accepted], ["without parameters", spki(ids.rsa, [], inner), same], ["with a longer null", spki(ids.rsa, [tlv(5, zero)], inner), refused],
     ["with two parameters", spki(ids.rsa, [nothing, nothing], inner), refused], ["with bytes at the end", Buffer.concat([spki(ids.rsa, [nothing], inner), zero]), accepted], ["with bytes after the numbers", spki(ids.rsa, [nothing], Buffer.concat([inner, zero])), same],
-    ["with a third number", spki(ids.rsa, [nothing], tlv(0x30, values[0], values[1], values[1])), refused], ["with another element", tlv(0x30, tlv(0x30, ids.rsa, nothing), tlv(3, zero, inner), nothing), refused],
+    ["with an empty number", spki(ids.rsa, [nothing], tlv(0x30, values[0], tlv(2))), accepted], ["with a third number", spki(ids.rsa, [nothing], tlv(0x30, values[0], values[1], values[1])), refused], ["with another element", tlv(0x30, tlv(0x30, ids.rsa, nothing), tlv(3, zero, inner), nothing), refused],
     ["cut", spki(ids.rsa, [nothing], inner).subarray(0, -1), refused]]) wanted(open(der, "spki"), name);
   stricter(open(tlv(0x30, tlv(0x30, ids.rsa, nothing), tlv(3, Buffer.from([1]), inner)), "spki"), "with unused bits");
+  refused(open(tlv(0x30, tlv(0x30, ids.rsa, nothing), tlv(3)), "spki"), "without bits");
+  for (const first of ["7f", "80", "ff"]) {
+    const n = Buffer.from(first.padEnd(256, "01"), "hex").toString("base64url");
+    accepted(crypto => crypto.createPublicKey({key: {kty: "RSA", n, e: "AQAB"}, format: "jwk"}).export({type: "spki", format: "der"}), `modulus that starts with ${first}`);
+  }
   const attribute = tlv(0x30, ids.rsa, tlv(0x31, nothing));
   for (const [name, der, type, wanted] of [["complete", pkcs8(ids.rsa, [nothing], whole), "pkcs8", accepted], ["with attributes", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0, attribute)), "pkcs8", accepted], ["PKCS #1", whole, "pkcs1", accepted],
-    ["PKCS #1 with a number too many", tlv(0x30, integer(0n), ...values, integer(1n)), "pkcs1", refused], ["PKCS #1 with a number too few", tlv(0x30, integer(0n), ...values.slice(1)), "pkcs1", refused],
+    ["with a public key", tlv(0x30, integer(1n), tlv(0x30, ids.rsa, nothing), tlv(4, whole), tlv(0x81, zero, zero)), "pkcs8", accepted],
+    ["PKCS #1 of version 1", tlv(0x30, integer(1n), ...values), "pkcs1", refused], ["PKCS #1 with a number too many", tlv(0x30, integer(0n), ...values, integer(1n)), "pkcs1", refused], ["PKCS #1 with a number too few", tlv(0x30, integer(0n), ...values.slice(1)), "pkcs1", refused],
     ["with nothing", pkcs8(ids.rsa, [nothing], Buffer.alloc(0)), "pkcs8", refused], ["cut", pkcs8(ids.rsa, [nothing], whole).subarray(0, -1), "pkcs8", refused]]) wanted(open(der, type, "createPrivateKey"), name);
   for (const [name, der] of [["with other attributes", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0, nothing))], ["with attributes twice", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0), tlv(0xa0))],
-    ["of version 2", tlv(0x30, integer(2n), tlv(0x30, ids.rsa, nothing), tlv(4, whole))], ["of version 0 with a public key", pkcs8(ids.rsa, [nothing], whole, tlv(0x81, zero, zero))]]) {
+    ["with something else", tlv(0x30, integer(1n), tlv(0x30, ids.rsa, nothing), tlv(4, whole), tlv(0x82, zero, zero))], ["of version 2", tlv(0x30, integer(2n), tlv(0x30, ids.rsa, nothing), tlv(4, whole))], ["of version 0 with a public key", pkcs8(ids.rsa, [nothing], whole, tlv(0x81, zero, zero))]]) {
     for (const crypto of [native, ours]) assert.throws(() => open(der, "pkcs8", "createPrivateKey")(crypto), {name: "Error"}, name);
   }
+  for (const n of [2n, 3n]) same(open(tlv(0x30, integer(n), integer(3n)), "pkcs1"), `modulus ${n}`);
   for (const name of primes.slice(2)) refused(open(tlv(0x30, integer(0n), ...primes.map(part => integer(part === name ? 1n << 1024n : numbers[part]))), "pkcs1", "createPrivateKey"), `${name} longer than the modulus`);
 });
 
@@ -243,13 +265,14 @@ test("reads the structures of other keys like Node.js", () => {
   const [x, y, d] = ["x", "y", "d"].map(name => Buffer.from(secret[name], "base64url"));
   const last = y.at(-1) & 1;
   const [whole, compressed] = [Buffer.concat([Buffer.from([4]), x, y]), Buffer.concat([Buffer.from([2 + last]), x])];
-  const points = {whole, compressed, otherHalf: Buffer.concat([Buffer.from([3 - last]), x]), infinity: null, empty: Buffer.alloc(0), short: whole.subarray(0, -1), long: Buffer.concat([whole, zero]), off: Buffer.concat([whole.subarray(0, -1), Buffer.from([y.at(-1) ^ 1])]),
+  const points = {whole, compressed, compressedLong: Buffer.concat([compressed, zero]), otherHalf: Buffer.concat([Buffer.from([3 - last]), x]), infinity: null, empty: Buffer.alloc(0), short: whole.subarray(0, -1), long: Buffer.concat([whole, zero]), off: Buffer.concat([whole.subarray(0, -1), Buffer.from([y.at(-1) ^ 1])]),
     unknown: Buffer.concat([Buffer.from([5]), x, y]), noPoint: Buffer.concat([Buffer.from([2]), fixed(1n, 32)]), tooLarge: Buffer.concat([Buffer.from([2]), Buffer.alloc(32, 0xff)]), zero: Buffer.concat([Buffer.from([4]), Buffer.alloc(64)])};
   const open = (der, type, create = "createPublicKey") => crypto => crypto[create]({key: der, format: "der", type});
   const sec1 = (parameters, ...point) => tlv(0x30, integer(1n), tlv(4, d), ...parameters.map(id => tlv(0xa0, id)), ...point.map(bits => tlv(0xa1, tlv(3, zero, bits))));
   for (const [name, bits] of Object.entries(points)) {
     if (!bits) continue; // The process of Node.js ends when it describes the point at infinity.
     same(open(spki(ids.ec, [ids["P-256"]], bits), "spki"), name);
+    same(crypto => open(spki(ids.ec, [ids["P-256"]], bits), "spki")(crypto).export({type: "spki", format: "der"}), name);
     for (const crypto of [native, ours]) {
       const read = open(sec1([ids["P-256"]], bits), "sec1", "createPrivateKey");
       if (["whole", "compressed", "otherHalf"].includes(name)) assert.doesNotThrow(() => read(crypto), name);
@@ -259,7 +282,8 @@ test("reads the structures of other keys like Node.js", () => {
   assert.throws(() => open(spki(ids.ec, [ids["P-256"]], zero), "spki")(ours));
   refused(open(spki(ids.ec, [ids["P-384"]], whole), "spki"), "point of another curve");
   for (const [name, der, wanted] of [["without a point", sec1([ids["P-256"]]), accepted], ["without a curve", sec1([]), refused], ["with a point", sec1([ids["P-256"]], whole), accepted], ["with two curves", tlv(0x30, integer(1n), tlv(4, d), tlv(0xa0, ids["P-256"], ids["P-256"])), refused],
-    ["with an empty point", tlv(0x30, integer(1n), tlv(4, d), tlv(0xa0, ids["P-256"]), tlv(0xa1)), refused], ["with another element", tlv(0x30, integer(1n), tlv(4, d), tlv(0xa0, ids["P-256"]), nothing), refused]]) {
+    ["with an empty point", tlv(0x30, integer(1n), tlv(4, d), tlv(0xa0, ids["P-256"]), tlv(0xa1)), refused], ["with another element", tlv(0x30, integer(1n), tlv(4, d), tlv(0xa0, ids["P-256"]), nothing), refused],
+    ["with two points", tlv(0x30, integer(1n), tlv(4, d), tlv(0xa0, ids["P-256"]), tlv(0xa1, tlv(3, zero, whole), tlv(3, zero, whole))), refused]]) {
     wanted(open(der, "sec1", "createPrivateKey"), name);
     if (wanted === accepted) for (const type of ["sec1", "pkcs8"]) same(crypto => open(der, "sec1", "createPrivateKey")(crypto).export({type, format: "der"}), name);
   }
@@ -286,7 +310,8 @@ test("reads damaged keys only when Node.js does", () => {
           let result;
           try {
             result = plain(ours[create]({key: changed, format: "der", type}));
-          } catch {
+          } catch (error) {
+            assert.equal(error.name, "Error", `byte ${at} = ${value}`);
             continue;
           }
           assert.deepEqual(result, plain(native[create]({key: changed, format: "der", type})), `byte ${at} = ${value}`);
@@ -320,11 +345,12 @@ test("signs and verifies with RSA like Node.js", () => {
         const options = {key: key.private, padding: native.constants.RSA_PKCS1_PSS_PADDING, saltLength};
         if (same(crypto => crypto.sign(hash, message, options).length, `${hash} ${saltLength}`).error) continue;
         crossCheck(hash, key, {padding: options.padding, saltLength}, `${hash} ${saltLength}`);
-        for (const signer of [native, ours]) {
+        const [one, two] = [native, ours].map(signer => {
           const signature = signer.sign(hash, message, options);
-          for (const other of [undefined, -1, -2, -3, -4, 0, 19, 20, 21]) same(crypto => crypto.verify(hash, message, {...options, key: key.public, saltLength: other}, signature), `${hash} ${saltLength} as ${other}`);
           assert.equal(same(crypto => crypto.verify(hash, message, key.public, signature)), false);
-        }
+          return [undefined, -1, -2, -3, -4, 0, 19, 20, 21].map(other => same(crypto => crypto.verify(hash, message, {...options, key: key.public, saltLength: other}, signature), `${hash} ${saltLength} as ${other}`));
+        });
+        assert.deepEqual(one, two, `${hash} ${saltLength}`); // Both signatures have a salt of the same length.
       }
     }
     // The same number as the signature, but not below the modulus.
@@ -334,7 +360,16 @@ test("signs and verifies with RSA like Node.js", () => {
   }
   for (const [saltLength, wanted] of [[62, accepted], [63, refused], [-5, refused]]) wanted(crypto => crypto.sign("sha512", message, {key: odd[0].private, padding: 6, saltLength}).length, saltLength);
   assert.equal(same(crypto => crypto.verify("sha256", message, rsa.public, native.sign("sha256", message, odd[0].private))), false);
-  const short = pair("rsa", {modulusLength: 512});
+  // The last sizes that have space for a padding, and the first without it.
+  const [short, last, block] = [512, 528, 752].map(modulusLength => pair("rsa", {modulusLength}));
+  crossCheck("sha512", block, {}, "eight bytes of padding");
+  crossCheck("sha512", last, {padding: 6}, "no space for a salt");
+  for (const saltLength of [undefined, -1, -2, -3, -4, 0, 1]) {
+    for (const key of [short, last]) {
+      same(crypto => crypto.sign("sha512", message, {key: key.private, padding: 6, saltLength}).length, `${saltLength}`);
+      same(crypto => crypto.verify("sha512", message, {key: key.public, padding: 6, saltLength}, Buffer.alloc(key === short ? 64 : 66, 1)), `${saltLength}`);
+    }
+  }
   crossCheck("sha256", short, {}, "short key");
   refused(crypto => crypto.sign("sha512", message, short.private));
   assert.equal(same(crypto => crypto.verify("sha512", message, short.public, Buffer.alloc(64, 1))), false);
@@ -342,16 +377,44 @@ test("signs and verifies with RSA like Node.js", () => {
 
 test("signs with RSA keys whose parts do not fit together only when the result is right", () => {
   const key = changes => tlv(0x30, integer(0n), ...primes.map(name => integer({...numbers, ...changes}[name])));
-  for (const changes of [{dp: numbers.dp ^ 2n}, {dq: numbers.dq ^ 2n}, {qi: numbers.qi ^ 2n}, {p: 0n}, {q: 0n}]) {
-    const signature = ours.sign("sha256", message, {key: key(changes), format: "der", type: "pkcs1"});
-    assert.ok(native.verify("sha256", message, odd[0].public, signature), Object.keys(changes)[0]);
+  for (const changes of [{dp: numbers.dp ^ 2n}, {dq: numbers.dq ^ 2n}, {qi: numbers.qi ^ 2n}, {p: 0n}, {q: 0n}, {p: numbers.p * 3n}]) {
+    for (let count = 0; count < 4; count++) {
+      const data = randomBytes(8);
+      const signature = ours.sign("sha256", data, {key: key(changes), format: "der", type: "pkcs1"});
+      assert.ok(native.verify("sha256", data, odd[0].public, signature), Object.keys(changes)[0]);
+    }
   }
-  // Node.js calculates with neither of these public numbers.
-  const wide = pair("rsa", {modulusLength: 3080});
-  for (const [n, e] of [[numbers.n + 1n, numbers.e], [numbers.n, numbers.n + 2n], [number(Buffer.from(wide.jwk.n, "base64url")), (1n << 64n) + 1n]]) {
-    const text = value => bytesOf(value).toString("base64url");
-    assert.equal(same(crypto => crypto.verify("sha256", message, {key: {kty: "RSA", n: text(n), e: text(e)}, format: "jwk"}, Buffer.concat([zero, Buffer.alloc(bytesOf(n).length - 1, 7)]))), false);
-  }
+  // Node.js signs with this key, but verifies nothing with its public part.
+  stricter(crypto => crypto.sign("sha256", message, {key: key({e: numbers.n + 2n}), format: "der", type: "pkcs1"}));
+});
+
+test("calculates only with the public numbers of RSA that Node.js uses", () => {
+  // The primes of these moduli, each less one, divide the same number. A power
+  // with an exponent that is a multiple of it plus one changes nothing, so a
+  // padded block is its own signature.
+  const factors = [[2n, 5], [3n, 3], [5n, 2], [7n, 1], [11n, 1], [13n, 1], [17n, 1], [19n, 1], [23n, 1], [29n, 1]];
+  const multiple = factors.reduce((product, [factor, count]) => product * factor ** BigInt(count), 1n);
+  const divisors = factors.reduce((list, [factor, count]) => list.flatMap(divisor => Array.from({length: count + 1}, (_, power) => divisor * factor ** BigInt(power))), [1n]);
+  const length = value => value.toString(2).length;
+  const some = divisors.map(divisor => divisor + 1n).filter(value => value > 1000000n && native.checkPrimeSync(value));
+  const modulus = bits => {
+    for (let first = 0; ; first++) {
+      let n = 1n;
+      for (let at = first; length(n) < bits && at < first + some.length; at++) if (length(n * some[at % some.length]) <= bits) n *= some[at % some.length];
+      if (length(n) === bits) return n;
+    }
+  };
+  const exponent = bits => (2n ** BigInt(bits) - 1n) / multiple * multiple + 1n;
+  const info = Buffer.concat([hex(infos.sha256), digest("sha256", message)]);
+  const verify = (n, e) => {
+    const size = bytesOf(n).length;
+    const block = Buffer.concat([Buffer.from([0, 1]), Buffer.alloc(size - 3 - info.length, 0xff), zero, info]);
+    return same(crypto => crypto.verify("sha256", message, {key: {kty: "RSA", n: bytesOf(n).toString("base64url"), e: bytesOf(e).toString("base64url")}, format: "jwk"}, block), `${length(n)} ${length(e)}`);
+  };
+  const [small, limit, wide] = [1024, 3072, 3073].map(modulus);
+  for (const [n, bits, wanted] of [[limit, 64, true], [limit, 65, true], [wide, 64, true], [wide, 65, false]]) assert.equal(verify(n, exponent(bits)), wanted, `${length(n)} ${bits}`);
+  const below = small / multiple * multiple + 1n;
+  for (const [n, e, wanted] of [[small, 1n, true], [small * 2n, 1n, false], [small, below, true], [small, below + multiple, false], [2n ** 16383n + 1n, 1n, true], [2n ** 16384n + 1n, 1n, false]]) assert.equal(verify(n, e), wanted, `${length(n)} ${length(e)}`);
 });
 
 const infos = {md5: "3020300c06082a864886f70d020505000410", sha1: "3021300906052b0e03021a05000414", sha256: "3031300d060960864801650304020105000420", sha384: "3041300d060960864801650304020205000430", sha512: "3051300d060960864801650304020305000440"};
@@ -386,9 +449,9 @@ test("refuses each wrong byte of a PKCS #1 padding like Node.js", () => {
   assert.equal(verify("sha256", Buffer.concat([Buffer.from([0, 1]), Buffer.alloc(size - 3 - bare.length, 0xff), zero, bare])), false, "without the null");
 });
 
+const mask = (seed, length, name) => Buffer.concat(Array.from({length: Math.ceil(length / 20)}, (_, at) => digest(name, seed, Buffer.from([0, 0, 0, at])))).subarray(0, length);
 test("refuses each wrong part of a PSS padding like Node.js", () => {
   const hash = "sha256";
-  const mask = (seed, length, name) => Buffer.concat(Array.from({length: Math.ceil(length / 20)}, (_, at) => digest(name, seed, Buffer.from([0, 0, 0, at])))).subarray(0, length);
   for (const key of odd) {
     const bits = key.publicKey.asymmetricKeyDetails.modulusLength - 1;
     const [size, length] = [Math.ceil((bits + 1) / 8), Math.ceil(bits / 8)];
@@ -405,15 +468,18 @@ test("refuses each wrong part of a PSS padding like Node.js", () => {
       try {
         signature = native.privateEncrypt({key: key.private, padding: native.constants.RSA_NO_PADDING}, block);
       } catch {
-        return false; // The block is not below the modulus.
+        return undefined; // The block is not below the modulus.
       }
       const results = [-1, -2, -3, 0, 5, 32].map(saltLength => same(crypto => crypto.verify(hash, message, {key: key.public, padding: 6, saltLength}, signature), `${bits} ${saltLength}`));
       return results.includes(true);
     };
     for (const salt of [5, 0, 32, length - 34].map(randomBytes)) assert.equal(verify({salt}), true);
     assert.equal(verify({salt: Buffer.from([1, 0, 1])}), true, "a salt that looks like the end of the padding");
-    for (const wrong of [{separator: 0}, {separator: 2}, {fill: 1}, {fill: 0xff}, {trailer: 0xcc}, {front: Buffer.alloc(8, 1)}, {maskHash: "sha1"}, {flip: 1}, ...size > length ? [{lead: 1}] : []]) assert.equal(verify(wrong), false, JSON.stringify(wrong));
-    if (bits % 8) assert.equal(verify({top: 0x100 >> 8 * length - bits & 0xff}), false, "a bit above the length of the block");
+    for (const wrong of [{separator: 0}, {separator: 2}, {fill: 1}, {fill: 0xff}, {trailer: 0xcc}, {front: Buffer.alloc(8, 1)}, {maskHash: "sha1"}, {flip: 1}, ...size > length ? [{lead: 1}] : []]) assert.ok(!verify(wrong), JSON.stringify(wrong));
+    if (bits % 8 === 0) continue;
+    let result;
+    while (result === undefined) result = verify({top: 0x100 >> 8 * length - bits & 0xff});
+    assert.equal(result, false, "a bit above the length of the block");
   }
 });
 
@@ -445,12 +511,14 @@ test("reads ECDSA signatures like Node.js", () => {
         assert.equal(fixedSize(one, two), one === r && two === s);
       }
     }
+    const longer = Buffer.concat([raw.subarray(0, size), zero, raw.subarray(size)]);
+    assert.equal(same(crypto => crypto.verify("sha256", message, {key: key.public, dsaEncoding: "ieee-p1363"}, longer)), false, "a zero before the second number");
     for (const [one, two] of [[r + order, s], [r, s + order], [-r, s], [r, -s], [r - order, s], [r, s - order]]) assert.equal(der(tlv(0x30, integer(one), integer(two))), false);
     const [first, second] = [integer(r), integer(s)];
     const whole = tlv(0x30, first, second);
     for (const bytes of [Buffer.concat([whole, zero]), tlv(0x30, first, second, zero), tlv(0x30, first, second, nothing), tlv(0x30, first), tlv(0x30), tlv(0x31, first, second), tlv(0x30, tlv(3, first.subarray(2)), second), tlv(0x30, tlv(2, zero, zero, first.subarray(2)), second),
       tlv(0x30, first, tlv(2, zero, zero, second.subarray(2))), tlv(0x30, tlv(2), second), Buffer.concat([hex("3080"), first, second, zero, zero]), Buffer.concat([Buffer.from([0x30, 0x82, 0, first.length + second.length]), first, second]),
-      tlv(0x30, whole), raw, Buffer.concat([Buffer.from([0x3f, 0x10, first.length + second.length]), first, second])]) assert.equal(der(bytes), false);
+      tlv(0x30, whole), ...whole.length < 0x80 ? [Buffer.concat([Buffer.from([0x30, 0x81, whole.length - 2]), first, second])] : [], raw, Buffer.concat([Buffer.from([0x3f, 0x10, first.length + second.length]), first, second])]) assert.equal(der(bytes), false);
     for (let at = 0; at < whole.length; at++) assert.equal(der(whole.subarray(0, at)), false);
     for (const bytes of [raw.subarray(1), Buffer.concat([raw, zero]), Buffer.concat([zero, raw]), Buffer.alloc(0)]) {
       const key256 = {key: key.public, dsaEncoding: "ieee-p1363"};
@@ -506,6 +574,21 @@ test("adds the points of a curve in each special case", () => {
   const key = add(multiply(mod(s * inverse(r, order), order), [x, y]), multiply(mod(-e * inverse(r, order), order), base));
   assert.equal(verify(key, r, s), true);
   assert.equal(verify(key, r + 1n, s), false);
+  assert.equal(verify(key, r + order, s), false); // The number is the x of the point, but not below the order.
+  // A first number that is right only modulo the prime of the curve.
+  {
+    const [once, s] = [number(randomBytes(20)), number(randomBytes(20))];
+    const sum = multiply(once, base);
+    const r = sum[0] + p - order;
+    if (r < order) assert.equal(verify(add(multiply(s * inverse(r, order) % order, sum), multiply(mod(-e * inverse(r, order), order), base)), r, s), false);
+  }
+  // A second number that is 1, and others that a calculation can take for it.
+  {
+    const once = number(randomBytes(20));
+    const r = multiply(once, base)[0] % order;
+    const key = multiply(mod((once - e) * inverse(r, order), order), base);
+    for (const [s, wanted] of [[1n, true], [0n, false], [order, false], [order + 1n, false]]) assert.equal(verify(key, r, s), wanted, `${s}`);
+  }
   // The two parts of the sum are the same point, or cancel each other.
   const any = number(randomBytes(20));
   assert.equal(verify(multiply(mod(-e * inverse(any, order), order), base), any, s), false);
@@ -608,7 +691,7 @@ test("streams data into a signature like Node.js", () => {
   }, String(fill));
   for (const fill of [stream => stream.update("header.").update(Buffer.from("payload")), stream => stream.update(message.toString("hex"), "hex"), stream => stream.update(message.toString("base64"), "base64"), stream => stream.update(words),
     stream => stream.update(new DataView(words.buffer)), stream => stream.write(message), stream => { stream.write("header."); stream.write("payload"); stream.end(); }, stream => stream.end(message), stream => stream.end(message.toString("hex"), "hex")]) assert.equal(verify(fill), true);
-  for (const fill of [() => {}, stream => stream.update("header"), stream => stream.update("646", "hex"), stream => stream.update(1), stream => stream.update(), stream => stream.update(new ArrayBuffer(4))]) assert.notEqual(verify(fill), true);
+  for (const fill of [() => {}, stream => stream.update("header"), stream => stream.update("646", "hex"), stream => stream.update(Buffer.from("abc"), "hex"), stream => stream.update(1), stream => stream.update(), stream => stream.update(new ArrayBuffer(4))]) assert.notEqual(verify(fill), true);
   for (const encoding of ["hex", "base64", "base64url", "latin1", "buffer", undefined]) {
     same(crypto => crypto.createSign("sha256").update(message).sign(rsa.private, encoding));
     assert.equal(same(crypto => crypto.createVerify("sha256").update(message).verify(rsa.public, encoding ? signature.toString(encoding === "buffer" ? "latin1" : encoding) : signature, encoding)), encoding !== "buffer");
@@ -629,7 +712,7 @@ test("streams data into a signature like Node.js", () => {
 });
 
 test("reads the arguments of a signature like Node.js", () => {
-  const values = [undefined, null, 0, 1, 1.5, "", "x", true, {}, []];
+  const values = [undefined, null, 0, 1, 1.5, "", "x", "x".repeat(28), "x".repeat(29), true, {}, [], Object.create(null)];
   for (const [key, algorithm] of [[odd[0], "sha256"], [curves["P-256"], "sha256"], [edwards, null]]) {
     const signature = native.sign(algorithm, message, key.private);
     const sign = (...input) => same(crypto => native.verify(algorithm, message, key.public, crypto.sign(...input)), JSON.stringify(input));
@@ -645,15 +728,24 @@ test("reads the arguments of a signature like Node.js", () => {
         sign(algorithm, message, {key: key.private, [name]: value});
         verify(algorithm, message, {key: key.public, [name]: value}, signature);
         if (!algorithm) continue;
-        same(crypto => native.verify(algorithm, message, key.public, crypto.createSign(algorithm).update(message).sign({key: key.private, [name]: value})), `${name} ${value}`);
-        same(crypto => crypto.createVerify(algorithm).update(message).verify({key: key.public, [name]: value}, signature), `${name} ${value}`);
+        same(crypto => native.verify(algorithm, message, key.public, crypto.createSign(algorithm).update(message).sign({key: key.private, [name]: value})), `${name} ${typeof value}`);
+        same(crypto => crypto.createVerify(algorithm).update(message).verify({key: key.public, [name]: value}, signature), `${name} ${typeof value}`);
       }
       if (algorithm) {
-        same(crypto => crypto.createSign(algorithm).update(message).sign(value).length > 0, `${value}`);
-        same(crypto => crypto.createVerify(algorithm).update(message).verify(value, signature), `${value}`);
-        same(crypto => crypto.createVerify(algorithm).update(message).verify(key.public, value), `${value}`);
+        same(crypto => crypto.createSign(algorithm).update(message).sign(value).length > 0, typeof value);
+        same(crypto => crypto.createVerify(algorithm).update(message).verify(value, signature), typeof value);
+        same(crypto => crypto.createVerify(algorithm).update(message).verify(key.public, value), typeof value);
       }
     }
+    const {private: privateKey, public: publicKey} = key;
+    for (const options of [{padding: 1, saltLength: -9}, {padding: 6, saltLength: -9}, {dsaEncoding: "ieee-p1363"}, {context: Buffer.alloc(0)}, ...algorithm ? [{context: message}] : []]) {
+      sign(algorithm, message, {key: privateKey, ...options});
+      verify(algorithm, message, {key: publicKey, ...options}, signature);
+      if (!algorithm) continue;
+      same(crypto => native.verify(algorithm, message, {key: publicKey, ...options}, crypto.createSign(algorithm).update(message).sign({key: privateKey, ...options})), JSON.stringify(options));
+      same(crypto => crypto.createVerify(algorithm).update(message).verify({key: publicKey, ...options}, signature), JSON.stringify(options));
+    }
+    if (key.jwk.kty === "EC") same(crypto => crypto.createVerify(algorithm).update(message).verify({key: publicKey, padding: 5}, signature));
     for (const padding of [2, 3, 4, 7]) for (const call of [() => sign(algorithm, message, {key: key.private, padding}), () => verify(algorithm, message, {key: key.public, padding}, signature)]) call();
     for (const make of ["createPrivateKey", "createPublicKey"]) {
       const text = make === "createPrivateKey" ? key.private : key.public;
@@ -681,7 +773,7 @@ test("calls back after a signature like Node.js", async () => {
 });
 
 test("hashes at once like Node.js", () => {
-  for (const hash of hashes) for (const encoding of [undefined, "hex", "base64", "base64url", "buffer", "other", 1, {outputEncoding: "base64"}, {outputLength: 32}]) same(crypto => crypto.hash(hash, "é", encoding), `${hash} ${encoding}`);
+  for (const hash of hashes) for (const encoding of [undefined, "hex", "base64", "base64url", "buffer", "other", 1, null, [], {outputEncoding: "base64"}, {outputEncoding: 1}, {outputLength: 32}, {outputLength: 1}, {outputLength: "32"}]) same(crypto => crypto.hash(hash, "é", encoding), `${hash} ${encoding}`);
   for (const input of [message, new Uint16Array([1, 300]), new DataView(new ArrayBuffer(3)), new ArrayBuffer(3), 1, undefined, null, {}]) same(crypto => crypto.hash("sha256", input));
 });
 
@@ -693,9 +785,9 @@ const nameOf = (...parts) => tlv(0x30, ...parts.map(([id, text, tag = 12]) => tl
 const extension = (last, value, ...critical) => tlv(0x30, tlv(6, Buffer.from([0x55, 0x1d, last])), ...critical, tlv(4, value));
 const time = text => tlv(text.length === 13 ? 23 : 24, Buffer.from(text));
 const parts = {version: tlv(0xa0, integer(2n)), serial: integer(4242n), issuer: nameOf(["550403", "issuer"]), subject: nameOf(["550406", "JP", 19], ["55040a", "Example, Inc."], ["550403", "日本"]), from: "260101000000Z", to: "20500228010203Z", extensions: []};
-const certify = (key, {hash = "sha256", algorithm = algorithmOf(key, hash), outer = algorithm, signature, subjectKey = key, validity, ...changes} = {}) => {
+const certify = (key, {hash = "sha256", algorithm = algorithmOf(key, hash), outer = algorithm, signature, subjectKey = key, validity, rest = [], ...changes} = {}) => {
   const all = {...parts, ...changes};
-  const signed = tlv(0x30, all.version, all.serial, algorithm, all.issuer, validity ?? tlv(0x30, time(all.from), time(all.to)), all.subject, subjectKey.publicKey.export({type: "spki", format: "der"}), ...all.extensions.length ? [tlv(0xa3, tlv(0x30, ...all.extensions))] : []);
+  const signed = tlv(0x30, all.version, all.serial, algorithm, all.issuer, validity ?? tlv(0x30, time(all.from), time(all.to)), all.subject, subjectKey.publicKey.export({type: "spki", format: "der"}), ...all.extensions.length ? [tlv(0xa3, tlv(0x30, ...all.extensions))] : [], ...rest);
   return tlv(0x30, signed, outer, tlv(3, zero, signature ?? native.sign(key.jwk.kty === "OKP" ? null : hash, signed, key.private)));
 };
 const properties = ["raw", "fingerprint", "fingerprint256", "fingerprint512", "serialNumber", "subject", "issuer", "validFrom", "validTo", "validFromDate", "validToDate", "publicKey", "ca", "subjectAltName"];
@@ -717,10 +809,10 @@ test("reads certificates like Node.js", () => {
   for (const serial of [0n, 1n, 127n, 128n, 255n, 256n, 2n ** 159n]) compare(certify(key, {serial: integer(serial)}), `serial ${serial}`);
   for (const serial of ["ff", "80", "ff7f"]) compare(certify(key, {serial: tlv(2, hex(serial))}), `serial ${serial}`);
   for (const [from, to] of [["500101000000Z", "491231235959Z"], ["20500101000000Z", "99991231235959Z"], ["240229120000Z", "260301010203Z"]]) compare(certify(key, {from, to}), from);
-  for (const text of ["CN", " lead", "trail ", "#hash", "a+b", "a\"b\\c", "<a>;b", "a=b", "tab\tx", "del\x7f", "", "日本語 é", "x".repeat(300)]) compare(certify(key, {subject: nameOf(["550403", text]), extensions: [extension(17, tlv(0x30, tlv(0xa4, nameOf(["550403", text], ["2a0304", "own"]))))]}), text);
+  for (const text of ["CN", " lead", "trail ", "#hash", "a+b", "a\"b\\c", "<a>;b", "a=b", "tab\tx", "del\x7f", "", "日本語 é", "x".repeat(128), "x".repeat(300)]) compare(certify(key, {subject: nameOf(["550403", text]), extensions: [extension(17, tlv(0x30, tlv(0xa4, nameOf(["550403", text], ["2a0304", "own"]))))]}), text);
   for (const [tag, bytes] of [[19, "plain"], [20, Buffer.from([0xe9])], [22, "a@b"], [30, hex("65e500e9")]]) compare(certify(key, {subject: nameOf(["2a864886f70d010901", bytes, tag])}), `text of kind ${tag}`);
   compare(certify(key, {subject: tlv(0x30, tlv(0x31, tlv(0x30, tlv(6, hex("550403")), tlv(12, Buffer.from("a"))), tlv(0x30, tlv(6, hex("55040b")), tlv(12, Buffer.from("b"))))), issuer: nameOf()}), "two parts of one set, and an empty name");
-  compare(certify(key, {subject: nameOf(...Array.from({length: 46}, (_, at) => [`5504${(at + 3).toString(16).padStart(2, "0")}`, "a"]).slice(0, 44), ["2a0304", "own"], ["0992268993f22c640119", "com", 22], ["550461", "o"], ["2b0601040182373c020103", "JP"])}), "all names");
+  compare(certify(key, {subject: nameOf(...Array.from({length: 46}, (_, at) => [`5504${(at + 3).toString(16).padStart(2, "0")}`, "a"]).slice(0, 44), ["2a0304", "own"], ["0992268993f22c640119", "com", 22], ["550461", "o"], ["2b0601040182373c020103", "JP"], ["2a818001", "own"], ["7801", "own"], ["8100", "own"])}), "all names");
   compare(certify(key, {version: tlv(0xa0, integer(0n))}), "version 1");
 });
 
@@ -736,10 +828,52 @@ test("reads the extensions of certificates like Node.js", () => {
   const authority = (...content) => extension(19, tlv(0x30, ...content));
   for (const [name, wanted, ...extensions] of [["nothing", false], ["authority", true, authority(yes)], ["critical authority with a length", true, extension(19, tlv(0x30, yes, integer(0n)), yes)], ["no authority", false, authority()], ["an explicit no", false, authority(no)],
     ["authority with a fitting use", true, authority(yes), usage(1, 6)], ["authority with another use", false, authority(yes), usage(7, 0x80)], ["authority with a bit that is unused", false, authority(yes), usage(3, 4)], ["authority with a longer use", true, authority(yes), usage(7, 4, 0x80)],
-    ["a use without authority", false, usage(1, 6)], ["authority twice", false, authority(yes), authority(yes)], ["authority with names twice", false, authority(yes), extension(17, tlv(0x30, names[0])), extension(17, tlv(0x30, names[1]))], ["authority with a use that cannot be read", false, authority(yes), extension(15, tlv(4, zero, Buffer.from([6])))],
-    ["authority with a negative length", false, authority(yes, tlv(2, Buffer.from([0xff])))], ["authority with too much", false, authority(yes, integer(0n), integer(0n))], ["authority with bytes at the end", true, extension(19, Buffer.concat([tlv(0x30, yes), zero]))]]) {
+    ["a use without authority", false, usage(1, 6)], ["authority twice", false, authority(yes), authority(yes)], ["authority with broken names", false, authority(yes), extension(17, nothing)], ["authority with a name that is not supported", true, authority(yes), extension(17, tlv(0x30, tlv(0xa0, tlv(6, hex("2a03")), tlv(0xa0, tlv(12, zero)))))],
+    ...[[14, tlv(4, zero)], [30, tlv(0x30, tlv(0xa0, tlv(0x30, tlv(0x82, Buffer.from("a")))))], [31, tlv(0x30)], [35, tlv(0x30, tlv(0x80, zero))], [37, tlv(0x30, tlv(6, hex("2b06010505070301")))]].flatMap(([last, content]) => [[`authority with a good extension ${last}`, true, authority(yes), extension(last, content)], [`authority with a broken extension ${last}`, false, authority(yes), extension(last, nothing)]]),
+    ["authority with a broken use of a key", false, authority(yes), extension(37, tlv(0x30, tlv(6, hex("2b86"))))], ["authority with names twice", false, authority(yes), extension(17, tlv(0x30, names[0])), extension(17, tlv(0x30, names[1]))], ["authority with a use that cannot be read", false, authority(yes), extension(15, tlv(4, zero, Buffer.from([6])))],
+    ["authority with a negative length", false, authority(yes, tlv(2, Buffer.from([0xff])))], ["authority with too much", false, authority(yes, integer(0n), integer(0n))], ["authority with a long flag", false, authority(tlv(1, Buffer.from([0xff, 0xff])))], ["authority with a small flag", true, authority(tlv(1, Buffer.from([1])))], ["authority with a number as its flag", false, authority(integer(1n))],
+    ["authority with a text as its length", false, authority(yes, tlv(12, zero))], ["authority with no use", false, authority(yes), usage(0)], ["authority with an empty use", false, authority(yes), extension(15, tlv(3))], ["authority with two unused bits", true, authority(yes), usage(2, 4)],
+    ["authority with eight unused bits", false, authority(yes), usage(8, 4, 0)], ["authority with seven unused bits in the next byte", true, authority(yes), usage(7, 4, 0)], ["authority with bytes at the end", true, extension(19, Buffer.concat([tlv(0x30, yes), zero]))]]) {
     assert.equal(same(crypto => new crypto.X509Certificate(certify(key, {extensions})).ca, name), wanted, name);
   }
+});
+
+test("reads the structures of certificates like Node.js", () => {
+  const key = curves["P-256"];
+  const yes = tlv(1, Buffer.from([0xff]));
+  const named = (tag, bytes) => ({subject: nameOf(["550403", bytes, tag])});
+  const part = (...content) => ({subject: tlv(0x30, tlv(0x31, tlv(0x30, ...content)))});
+  const [cn, text, sha] = [tlv(6, hex("550403")), tlv(12, Buffer.from("a")), tlv(6, hex(keyIds.sha256))];
+  const from = (tag, value) => ({validity: tlv(0x30, tlv(tag, Buffer.from(value)), time(parts.to))});
+  const one = (...content) => ({extensions: [tlv(0x30, ...content)]});
+  const [id, value] = [tlv(6, hex("551d13")), tlv(4, tlv(0x30, yes))];
+  const names = (...content) => ({extensions: [extension(17, tlv(0x30, ...content))]});
+  const [unique, second] = [0x81, 0x82].map(tag => tlv(tag, zero, Buffer.from("x")));
+  const tables = {
+    accepted: {
+      "digits": named(18, "12 3"), "four bytes for each character": named(28, hex("0000d7ff0000e0000010ffff")), "an empty set": {subject: tlv(0x30, tlv(0x31))}, "the year 0": {from: "00000101000000Z"}, "the year 99": {from: "00990101000000Z"},
+      "an object as a parameter": {algorithm: tlv(0x30, sha, tlv(6, hex("2a03")))}, "a sequence as a parameter": {algorithm: tlv(0x30, sha, tlv(0x30, integer(1n)))}, "the first unique number": {rest: [unique]}, "the second unique number": {rest: [second]}, "both unique numbers": {rest: [unique, second]},
+      "no extension": {rest: [tlv(0xa3, tlv(0x30))]}, "version 6": {version: tlv(0xa0, integer(5n))}, "no version": {version: Buffer.alloc(0)}, "a name of an unknown kind": names(tlv(0x89, zero)), "a name with a broken number": names(tlv(0x88, hex("2a83"))), "a name with a broken directory": names(tlv(0xa4, nothing)),
+      "names that are no sequence": {extensions: [extension(17, tlv(0x31, tlv(0x82, Buffer.from("a"))))]},
+    },
+    refused: {
+      "a part of four bytes": named(28, hex("00000041000000")), "no character": named(28, hex("00110000")), "half a character": named(28, hex("0000d800")), "the other half": named(28, hex("0000dfff")), "a part of two bytes": named(30, hex("004100")), "half a character of two bytes": named(30, hex("d83dde00")),
+      "text that is no UTF-8": named(12, hex("ff")), "half a character in UTF-8": named(12, hex("eda080")), "bytes as a text": named(4, "x"), "a number as a text": named(2, "x"), "a name without a text": part(cn), "a name whose kind is a text": part(text, text), "a name without a set": {subject: tlv(0x30, tlv(0x30, tlv(0x30, cn, text)))},
+      "a name that is a set": {subject: tlv(0x31)}, "a time without seconds": from(23, "2601010000Z"), "a long time with a short year": from(24, "260101000000Z"), "a time that is a text": from(12, "260101000000Z"), "one time": {validity: tlv(0x30, time(parts.from))},
+      "a broken object as a parameter": {algorithm: tlv(0x30, sha, tlv(6, hex("2a83")))}, "a null with content": {algorithm: tlv(0x30, sha, tlv(5, zero))}, "no algorithm": {algorithm: tlv(0x30)}, "an algorithm that is no object": {algorithm: tlv(0x30, tlv(4, hex("2a03")))},
+      "unique numbers in the wrong order": {rest: [second, unique]}, "an empty unique number": {rest: [tlv(0x81)]}, "another part": {rest: [nothing]}, "another part with a tag": {rest: [tlv(0xa4, tlv(0x30))]}, "two lists of extensions": {rest: [tlv(0xa3, tlv(0x30), tlv(0x30))]}, "no list of extensions": {rest: [tlv(0xa3)]},
+      "two versions": {version: tlv(0xa0, integer(2n), integer(2n))}, "an empty version": {version: tlv(0xa0)}, "a version that is a text": {version: tlv(0xa0, text)}, "an extension with a long flag": one(id, tlv(1, zero, zero), value), "an extension with another part": one(id, yes, value, nothing),
+      "an extension without a value": one(id), "an extension with a broken number": one(tlv(6, hex("551d93")), value), "an extension with bits": one(id, tlv(3, tlv(0x30, yes))),
+    },
+    // Node.js reads these certificates, but not every value in them.
+    stricter: {
+      "month 13": {from: "261301000000Z"}, "February 30": {from: "260230000000Z"}, "February 29 of another year": {from: "260229000000Z"}, "hour 24": {from: "260101240000Z"}, "second 60": {from: "260101000060Z"}, "a time zone": from(23, "260101000000+0900"), "a short time with a long year": from(23, "20260101000000Z"),
+      "a part of a second": from(24, "20260101000000.5Z"), "a number as a parameter": {algorithm: tlv(0x30, sha, integer(1n))}, "a text as a parameter": {algorithm: tlv(0x30, sha, text)}, "another parameter outside": {outer: tlv(0x30, sha, integer(1n))},
+    },
+  };
+  for (const [name, changes] of Object.entries(tables.accepted)) compare(certify(key, changes), name);
+  for (const [name, changes] of Object.entries(tables.refused)) refused(crypto => new crypto.X509Certificate(certify(key, changes)), name);
+  for (const [name, changes] of Object.entries(tables.stricter)) stricter(crypto => new crypto.X509Certificate(certify(key, changes)), name);
 });
 
 test("verifies certificates like Node.js", () => {
@@ -758,20 +892,115 @@ test("verifies certificates like Node.js", () => {
   const [key] = [curves["P-256"]];
   assert.equal(verify(certify(key, {outer: algorithmOf(key, "sha384")}), key), false, "two different algorithms");
   assert.equal(verify(certify(rsa, {algorithm: algorithmOf(key, "sha256")}), rsa), false, "algorithm of another key");
-  for (const saltLength of [20, 32]) {
-    const id = last => tlv(0x30, tlv(6, hex(`6086480165030402${last}`)), nothing);
-    const algorithm = named => tlv(0x30, tlv(6, hex("2a864886f70d01010a")), tlv(0x30, tlv(0xa0, id("01")), tlv(0xa1, tlv(0x30, tlv(6, hex("2a864886f70d010108")), id("01"))), tlv(0xa2, integer(BigInt(named)))));
-    const [draft] = [certify(rsa, {algorithm: algorithm(saltLength)})];
-    const signed = draft.subarray(4, 4 + 4 + draft.readUInt16BE(6));
-    const signature = native.sign("sha256", signed, {key: rsa.private, padding: 6, saltLength: 32});
-    assert.equal(verify(certify(rsa, {algorithm: algorithm(saltLength), signature}), rsa), saltLength === 32, "PSS");
-  }
   refused(crypto => new crypto.X509Certificate(certify(key)).verify(crypto.createPrivateKey(key.private)));
   refused(crypto => new crypto.X509Certificate(certify(key)).verify(key.public));
 });
 
+test("reads the PSS parameters of certificates like Node.js", () => {
+  const [key] = odd;
+  const id = (number, ...rest) => tlv(0x30, tlv(6, hex(number)), ...rest);
+  const [sha1, sha224, sha256, mgf1] = ["2b0e03021a", "608648016503040204", "608648016503040201", "2a864886f70d010108"];
+  const [hash, masks, salt, end] = [tlv(0xa0, id(sha256, nothing)), tlv(0xa1, id(mgf1, id(sha256, nothing))), tlv(0xa2, integer(32n)), tlv(0xa3, integer(1n))];
+  const verify = (content, {name = "sha256", maskName = name, saltLength = 32} = {}) => {
+    const algorithm = tlv(0x30, tlv(6, hex("2a864886f70d01010a")), ...content);
+    const draft = certify(key, {algorithm});
+    const [salt, length] = [randomBytes(saltLength), 128];
+    const check = digest(name, Buffer.alloc(8), digest(name, draft.subarray(4, 8 + draft.readUInt16BE(6))), salt);
+    const data = Buffer.concat([Buffer.alloc(length - check.length - salt.length - 2), Buffer.from([1]), salt]);
+    const mixed = mask(check, data.length, maskName);
+    const masked = Buffer.from(data.map((byte, at) => byte ^ mixed[at]));
+    masked[0] &= 0x7f;
+    const signature = native.privateEncrypt({key: key.private, padding: native.constants.RSA_NO_PADDING}, Buffer.concat([masked, check, Buffer.from([0xbc])]));
+    return crypto => new crypto.X509Certificate(certify(key, {algorithm, signature})).verify(crypto.createPublicKey(key.public));
+  };
+  const list = (...content) => [tlv(0x30, ...content)];
+  for (const [name, content, options] of [["complete", list(hash, masks, salt)], ["with the end", list(hash, masks, salt, end)], ["without a null", list(tlv(0xa0, id(sha256)), tlv(0xa1, id(mgf1, id(sha256))), salt)], ["with nothing", list(), {name: "sha1", saltLength: 20}],
+    ["with another mask", list(hash, tlv(0xa1, id(mgf1, id(sha1, nothing))), salt), {maskName: "sha1"}], ["without a mask", list(hash, salt), {maskName: "sha1"}], ["without a salt", list(hash, masks), {saltLength: 20}], ["with an empty salt", list(hash, masks, tlv(0xa2, integer(0n))), {saltLength: 0}]]) {
+    assert.equal(same(verify(content, options), name), true, name);
+  }
+  for (const [name, content] of [["absent", []], ["null", [nothing]], ["with another end", list(hash, masks, salt, tlv(0xa3, integer(2n)))], ["with two ends", list(hash, masks, salt, tlv(0xa3, integer(1n), integer(1n)))], ["with another salt", list(hash, masks, tlv(0xa2, integer(31n)))], ["with a salt of -1", list(hash, masks, tlv(0xa2, tlv(2, hex("ff"))))],
+    ["with a salt of -2", list(hash, masks, tlv(0xa2, tlv(2, hex("fe"))))], ["with a long salt", list(hash, masks, tlv(0xa2, integer(1n << 40n)))], ["with two salts", list(hash, masks, tlv(0xa2, integer(32n), integer(32n)))], ["with a text as the salt", list(hash, masks, tlv(0xa2, tlv(12, zero)))], ["in another order", list(masks, hash, salt)],
+    ["with a digest twice", list(hash, hash, masks, salt)], ["with another part", list(hash, masks, salt, tlv(0xa4, integer(1n)))], ["with another function", list(hash, tlv(0xa1, id("2a03", id(sha256))), salt)], ["with a function without a digest", list(hash, tlv(0xa1, id(mgf1)), salt)],
+    ["with a function with two digests", list(hash, tlv(0xa1, id(mgf1, id(sha256), id(sha256))), salt)], ["with an empty digest", list(tlv(0xa0), masks, salt)], ["with two digests", list(tlv(0xa0, id(sha256), id(sha256)), masks, salt)], ["with a digest that is no object", list(tlv(0xa0, tlv(0x30, tlv(4, hex(sha256)))), masks, salt)],
+    ["with a digest with two parameters", list(tlv(0xa0, id(sha256, nothing, nothing)), masks, salt)]]) assert.equal(same(verify(content), name), false, name);
+  for (const content of [list(tlv(0xa0, id(sha224)), masks, salt), list(hash, tlv(0xa1, id(mgf1, id(sha224))), salt)]) assert.throws(() => verify(content)(ours), /does not support the digest 2\.16\.840\.1\.101\.3\.4\.2\.4/);
+  assert.throws(() => new ours.X509Certificate(certify(key, {algorithm: tlv(0x30, tlv(6, hex("2a03")))})).verify(ours.createPublicKey(key.public)), /does not support the signature algorithm 1\.2\.3/);
+});
+
+// The elements of a DER text, also those inside of bytes and bits, and every
+// text in which one of them is missing, doubled, empty, null or in another place.
+const parsed = der => {
+  const list = [];
+  while (der.length > 0) {
+    const size = der[1] < 0x80 ? 0 : der[1] & 0x7f;
+    const start = 2 + size, end = start + (size > 0 ? Number(number(der.subarray(2, start))) : der[1]);
+    if (der.length < 2 || size > 2 || end > der.length || ![1, 2, 3, 4, 5, 6, 12, 19, 23, 24, 0x30, 0x31, 0x82, 0xa0, 0xa1, 0xa3].includes(der[0])) throw new Error("no DER");
+    const node = {tag: der[0], front: Buffer.alloc(0), value: der.subarray(start, end)};
+    const inner = {3: 1, 4: 0}[node.tag] ?? (node.tag & 0x20 ? 0 : undefined);
+    try {
+      if (inner !== undefined) Object.assign(node, {parts: parsed(node.value.subarray(inner)), front: node.value.subarray(0, inner)});
+    } catch {}
+    list.push(node);
+    der = der.subarray(end);
+  }
+  return list;
+};
+const encoded = list => Buffer.concat(list.map(({tag, front, value, parts}) => tlv(tag, ...parts ? [front, encoded(parts)] : [value])));
+function* changed(list) {
+  for (const [at, node] of list.entries()) {
+    const [before, next] = [list.slice(0, at), list.slice(at + 1)];
+    yield* [[], [node, node], [{tag: node.tag, value: Buffer.alloc(0)}], [{tag: 5, value: Buffer.alloc(0)}]].map(nodes => [...before, ...nodes, ...next]);
+    if (next.length > 0) yield [...before, next[0], node, ...next.slice(1)];
+    if (node.parts) for (const parts of changed(node.parts)) yield [...before, {...node, parts}, ...next];
+  }
+}
+
+test("reads keys and certificates with a changed structure only when Node.js does", () => {
+  const extensions = [extension(19, tlv(0x30, tlv(1, Buffer.from([0xff])), integer(0n)), tlv(1, Buffer.from([0xff]))), extension(15, tlv(3, Buffer.from([1, 6]))), extension(17, tlv(0x30, tlv(0x82, Buffer.from("a"))))];
+  const describe = certificate => [...properties, "verify"].map(name => {
+    if (name === "verify") return certificate.verify(curves["P-256"][certificate instanceof ours.X509Certificate ? "ourKey" : "publicKey"]);
+    try {
+      return plain(certificate[name]);
+    } catch (error) {
+      assert.equal(error.name, "Error");
+      return "refused";
+    }
+  });
+  curves["P-256"].ourKey = ours.createPublicKey(curves["P-256"].public);
+  const inputs = [[certify(curves["P-256"], {extensions}), crypto => der => describe(new crypto.X509Certificate(der))]];
+  for (const {publicKey, privateKey} of [odd[0], curves["P-256"], edwards]) {
+    for (const [key, create, types] of [[publicKey, "createPublicKey", ["spki", "pkcs1"]], [privateKey, "createPrivateKey", ["pkcs8", "pkcs1", "sec1"]]]) {
+      for (const type of types) {
+        try {
+          inputs.push([key.export({type, format: "der"}), crypto => der => plain(crypto[create]({key: der, format: "der", type}))]);
+        } catch {} // Not every key has every form.
+      }
+    }
+  }
+  let count = 0;
+  for (const [der, read] of inputs) {
+    assert.deepEqual(encoded(parsed(der)), der);
+    for (const list of changed(parsed(der))) {
+      const input = encoded(list);
+      let result;
+      count++;
+      try {
+        result = read(ours)(input);
+      } catch (error) {
+        assert.equal(error.name, "Error", `${error.stack} ${input.toString("hex")}`);
+        continue;
+      }
+      assert.deepEqual(result, read(native)(input), input.toString("hex"));
+    }
+  }
+  assert.ok(count > 400, `${count} changes`);
+});
+
 test("refuses damaged certificates like Node.js", () => {
   const der = certify(curves["P-256"], {extensions: [extension(19, tlv(0x30, tlv(1, Buffer.from([0xff]))), tlv(1, Buffer.from([0xff]))), extension(15, tlv(3, Buffer.from([1, 6])))]});
+  const text = pem("CERTIFICATE", der);
+  // The reader of PEM texts tells what is wrong.
+  for (const input of ["", "x", pem("OTHER", der), text.replace(/-----END.*/, ""), text.replace("\n-----END", "*\n-----END"), text.replace(/\n(.{8})/, "\n$1****"), pem("CERTIFICATE", der.subarray(0, -1)), der.subarray(0, -1), 1, undefined, {}]) refused(crypto => new crypto.X509Certificate(input), String(input));
   for (const input of ["", "x", 1, undefined, {}, Buffer.alloc(0), der.subarray(0, -1), pem("CERTIFICATE", Buffer.concat([der, zero])), pem("CERTIFICATE", der.subarray(0, -1)), pem("OTHER", der), pem("CERTIFICATE", der).replace(/END.*/, ""), pem("CERTIFICATE", der).replace("\n-----END", "*\n-----END")]) {
     for (const crypto of [native, ours]) assert.throws(() => new crypto.X509Certificate(input), error => typeof input === "string" || ArrayBuffer.isView(input) ? /^ERR_OSSL_/.test(error.code) : error.code === "ERR_INVALID_ARG_TYPE", String(input));
   }
@@ -792,7 +1021,10 @@ test("refuses damaged certificates like Node.js", () => {
     }
   }
   const [key] = [curves["P-256"]];
-  for (const changes of [{validity: tlv(0x30, time(parts.from), time(parts.to), time(parts.to))}, {subject: tlv(0x30, tlv(0x31, tlv(0x30, tlv(6, hex("550403")), tlv(12, zero), nothing)))}, {algorithm: tlv(0x30, tlv(6, hex(keyIds.sha256)), nothing, nothing)}]) refused(crypto => new crypto.X509Certificate(certify(key, changes)));
+  for (const changes of [{validity: tlv(0x30, time(parts.from), time(parts.to), time(parts.to))}, {subject: tlv(0x30, tlv(0x31, tlv(0x30, tlv(6, hex("550403")), tlv(12, zero), nothing)))}, {algorithm: tlv(0x30, tlv(6, hex(keyIds.sha256)), nothing, nothing)},
+    {subject: tlv(0x30, tlv(0x31, tlv(0x30, tlv(6, hex("550403")), Buffer.concat([Buffer.from([12, 0x80]), Buffer.alloc(128, 65)]))))}, {serial: tlv(2, hex("ff80"))}, {serial: tlv(2)}, {subject: nameOf(["", "x"])}, {subject: nameOf(["55818080", "x"])}, {subject: nameOf(["558180", "x"])},
+    {subject: nameOf(["558001", "x"])}]) refused(crypto => new crypto.X509Certificate(certify(key, changes)));
+  assert.throws(() => new ours.X509Certificate(certify(key, {algorithm: tlv(0x30, tlv(6, hex(keyIds.sha256)), hex("1f0100"))})), {name: "Error"}, "a tag of several bytes");
 });
 
 // WebCrypto. The runtime keeps HMAC and digests.
@@ -869,13 +1101,17 @@ test("names what it does not support", async () => {
   for (const type of ["pkcs8", "pkcs1"]) unsupported(() => ours.createPrivateKey({key: rsa.privateKey.export({type, format: "pem", ...locked}), passphrase: "x"}), "encrypted private keys");
   unsupported(() => ours.createPrivateKey({key: rsa.privateKey.export({type: "pkcs8", format: "der", ...locked}), format: "der", type: "pkcs8", passphrase: "x"}), "encrypted private keys");
   unsupported(() => ours.createPrivateKey(rsa.private).export({type: "pkcs8", format: "pem", ...locked}), "encrypted private keys");
+  unsupported(() => ours.createPublicKey(edwards.public).export({format: "raw-public"}), "raw-public");
+  unsupported(() => ours.createSecretKey(message).toCryptoKey("HMAC", true, ["sign"]), "toCryptoKey of a secret key");
   const strange = pair("ec", {namedCurve: "secp256k1"}), agreement = pair("x25519"), pss = native.generateKeyPairSync("rsa-pss", {modulusLength: 1024}).publicKey.export({type: "spki", format: "pem"});
   for (const [key, what] of [[strange.public, "elliptic curve 1.3.132.0.10"], [strange.private, "elliptic curve 1.3.132.0.10"], [{key: strange.jwk, format: "jwk"}, "elliptic curve secp256k1"], [agreement.public, "X25519"], [{key: agreement.jwk, format: "jwk"}, "X25519"], [pss, "RSA-PSS"],
-    [{key: rsa.jwk.n, format: "raw-public"}, "raw-public"], [{key: {...rsa.secret, oth: []}, format: "jwk"}, "more than two primes"]]) unsupported(() => ours.createPublicKey(key), what);
+    [{key: spki(tlv(6, hex("2a03")), [], message), format: "der", type: "spki"}, "keys of the type 1.2.3"], [pem("DSA PRIVATE KEY", message), "DSA"], [{key: {kty: "AKP"}, format: "jwk"}, "AKP"],
+    [{key: tlv(0x30, integer(1n), ...primes.map(name => integer(numbers[name])), tlv(0x30)), format: "der", type: "pkcs1"}, "more than two primes"], [{key: rsa.jwk.n, format: "raw-public"}, "raw-public"], [{key: {...rsa.secret, oth: []}, format: "jwk"}, "more than two primes"]]) unsupported(() => ours.createPublicKey(key), what);
   for (const [name, what] of [["generateKeyPairSync", "key generation"], ["generateKey", "key generation"], ["createECDH", "key agreement"], ["diffieHellman", "key agreement"], ["publicEncrypt", "public key encryption"], ["privateDecrypt", "public key encryption"], ["scryptSync", "scrypt"]]) unsupported(() => ours[name](), what);
   unsupported(() => ours.sign("sha3-256", message, rsa.private), "sha3-256");
   unsupported(() => ours.sign("sha256", message, {key: rsa.private, padding: 5}), "RSA_X931_PADDING");
   unsupported(() => ours.verify("sha256", message, {key: rsa.public, padding: 5}, zero), "RSA_X931_PADDING");
+  unsupported(() => ours.createVerify("sha256").update(message).verify({key: rsa.public, padding: 5}, zero), "RSA_X931_PADDING");
   unsupported(() => ours.sign(null, message, {key: edwards.private, context: message}), "context");
   const certificate = new ours.X509Certificate(certify(curves["P-256"]));
   for (const name of ["infoAccess", "keyUsage"]) unsupported(() => certificate[name], name);
