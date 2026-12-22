@@ -44,11 +44,14 @@ func TestEC2InstanceStackLaunchDiscoveryRequiresLocalUnscopedOperator(t *testing
 			}
 			ec2 := map[string]any{}
 			caps := map[string]any{"services": map[string]any{"ec2": ec2}}
-			var runtime func() bool
+			var runtime func() (string, bool)
 			if tc.configured {
-				runtime = func() bool { return true }
+				runtime = func() (string, bool) { return "ami-12345678", true }
 			}
 			addEC2InstanceStackLaunchCapability(w, r, caps, runtime)
+			if got := ec2["instanceStackImageId"]; tc.expect && got != "ami-12345678" || !tc.expect && got != nil {
+				t.Fatalf("unexpected default image: %v", got)
+			}
 			if got := ec2["instanceStackLaunch"]; tc.expect && got != "CloudFormation/CreateStack" || !tc.expect && got != nil {
 				t.Fatalf("instance stack capability = %#v, expected availability %v", got, tc.expect)
 			}

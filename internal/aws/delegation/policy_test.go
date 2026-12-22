@@ -111,6 +111,7 @@ func TestAmbiguousOrUnknownDocumentsAreRejected(t *testing.T) {
 		"unknown service":   {base + `forbid (principal == Emulator::"tenka", action, resource in Service::"dynamo");`, `unknown name Service::"dynamo"`},
 		"unknown emulator":  {base + `permit (principal == Emulator::"cloud", action, resource);`, `unknown name Emulator::"cloud"`},
 		"unknown action":    {base + `permit (principal == Emulator::"tenka", action == Action::"read", resource);`, `unknown name Action::"read"`},
+		"unknown feature":   {base + `permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"browser.endpoint");`, `unknown name Feature::"browser.endpoint"`},
 		"unknown entity":    {base + `permit (principal == User::"aws", action, resource);`, `unknown name User::"aws"`},
 		"unsupported split": {base + `forbid (principal == Emulator::"aws", action, resource == Operation::"dynamodb:PutItem");`, `unknown name Operation::"dynamodb:PutItem"`},
 		"name in condition": {base + `forbid (principal, action, resource) when { resource in Service::"typo" };`, `unknown name Service::"typo"`},
