@@ -27,6 +27,8 @@ const (
 	NodeLayer  = nodeCompatName
 	egressFile = "nodejs/tenka-egress.cjs"
 	loadEgress = "require(\"./tenka-egress.cjs\");\n"
+	streamFile = "nodejs/tenka-stream.cjs"
+	loadStream = "require(\"./tenka-stream.cjs\");\n"
 )
 
 //go:embed node_compat.cjs
@@ -35,9 +37,28 @@ var nodeCompat []byte
 //go:embed node_egress.cjs
 var nodeEgress []byte
 
+//go:embed node_stream.cjs
+var nodeStream []byte
+
 type layerFile struct {
 	path    string
 	content []byte
+}
+
+// nodeLayer returns the files of a Node.js layer. NODE_OPTIONS loads the first
+// one, which loads the others.
+func nodeLayer(load string) []layerFile {
+	files := []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadStream+load))}, {streamFile, nodeStream}}
+	// The runtime has no module stream/consumers and looks for it, under both of
+	// its names, among the packages of the layers. Node.js never does.
+	for _, name := range []string{"stream", "node:stream"} {
+		folder := "nodejs/node_modules/" + name + "/"
+		files = append(files,
+			layerFile{folder + "package.json", []byte(`{"exports":{"./consumers":{"import":"./consumers.mjs","require":"./consumers.cjs"}}}` + "\n")},
+			layerFile{folder + "consumers.cjs", []byte("module.exports = require(\"../../tenka-stream.cjs\").consumers;\n")},
+			layerFile{folder + "consumers.mjs", []byte("import consumers from \"./consumers.cjs\";\nexport default consumers;\nexport const {arrayBuffer, blob, buffer, bytes, json, text} = consumers;\n")})
+	}
+	return files
 }
 
 // CompatLayer returns the archive of EgressLayer or of a layer that
@@ -47,9 +68,9 @@ func CompatLayer(name string) ([]byte, error) {
 	var files []layerFile
 	switch name {
 	case nodeCompatName:
-		files = []layerFile{{nodeCompatFile, nodeCompat}}
+		files = nodeLayer("")
 	case EgressLayer:
-		files = []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadEgress))}, {egressFile, nodeEgress}}
+		files = append(nodeLayer(loadEgress), layerFile{egressFile, nodeEgress})
 	case pythonCompatName:
 		files = []layerFile{{pythonCompatFile, pythonCompat}}
 	default:

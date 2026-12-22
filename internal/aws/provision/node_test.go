@@ -2,9 +2,12 @@ package provision
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"path"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -71,12 +74,12 @@ func TestCompatLayersNamesEachRuntimeOnce(t *testing.T) {
 }
 
 func TestCompatLayerIsStable(t *testing.T) {
-	for name, want := range map[string]struct {
-		path string
-		text []byte
-	}{
-		"tenka-node-compat":   {"nodejs/tenka-compat.cjs", nodeCompat},
-		"tenka-python-compat": {"python/pkgutil.py", pythonCompat},
+	const stream, egress = "require(\"./tenka-stream.cjs\");\n", "require(\"./tenka-egress.cjs\");\n"
+	for name, want := range map[string]map[string]string{
+		// The file that NODE_OPTIONS loads needs the others in this order.
+		"tenka-node-compat":   {"nodejs/tenka-compat.cjs": string(nodeCompat) + stream, "nodejs/tenka-stream.cjs": string(nodeStream)},
+		EgressLayer:           {"nodejs/tenka-compat.cjs": string(nodeCompat) + stream + egress, "nodejs/tenka-stream.cjs": string(nodeStream), "nodejs/tenka-egress.cjs": string(nodeEgress)},
+		"tenka-python-compat": {"python/pkgutil.py": string(pythonCompat)},
 	} {
 		first, err := CompatLayer(name)
 		second, again := CompatLayer(name)
@@ -84,20 +87,46 @@ func TestCompatLayerIsStable(t *testing.T) {
 			t.Fatalf("%s: %v %v", name, err, again)
 		}
 		names, content := unpack(t, first)
-		if len(names) != 1 || names[0] != want.path || content[want.path] != string(want.text) || len(want.text) == 0 {
+		for file, text := range want {
+			if content[file] != text || len(text) < 1000 {
+				t.Errorf("%s: %s has %d bytes", name, file, len(content[file]))
+			}
+		}
+		// TestNodeLayerHasThePackageOfStreamConsumers checks the packages.
+		names = slices.DeleteFunc(names, func(file string) bool { return strings.HasPrefix(file, "nodejs/node_modules/") })
+		if len(names) != len(want) {
 			t.Errorf("%s: %q", name, names)
 		}
 	}
-	// The layer with selected requests keeps the file that NODE_OPTIONS loads.
-	archive, err := CompatLayer(EgressLayer)
+	if archive, err := CompatLayer("Tools"); archive != nil || err != nil {
+		t.Errorf("another layer: %d bytes, %v", len(archive), err)
+	}
+}
+
+// The runtime finds stream/consumers like a module of a package.
+func TestNodeLayerHasThePackageOfStreamConsumers(t *testing.T) {
+	archive, err := CompatLayer(NodeLayer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	names, content := unpack(t, archive)
-	if !slices.Equal(names, []string{"nodejs/tenka-compat.cjs", "nodejs/tenka-egress.cjs"}) || content[names[0]] != string(nodeCompat)+"require(\"./tenka-egress.cjs\");\n" || content[names[1]] != string(nodeEgress) || len(nodeEgress) == 0 {
-		t.Errorf("%s: %q", EgressLayer, names)
-	}
-	if archive, err := CompatLayer("Tools"); archive != nil || err != nil {
-		t.Errorf("another layer: %d bytes, %v", len(archive), err)
+	_, content := unpack(t, archive)
+	for _, name := range []string{"stream", "node:stream"} {
+		folder := "nodejs/node_modules/" + name
+		var manifest struct {
+			Exports map[string]map[string]string
+		}
+		if err := json.Unmarshal([]byte(content[folder+"/package.json"]), &manifest); err != nil {
+			t.Fatal(err)
+		}
+		entry := manifest.Exports["./consumers"]
+		required, imported := path.Join(folder, entry["require"]), path.Join(folder, entry["import"])
+		_, target, _ := strings.Cut(content[required], "require(\"")
+		target, member, _ := strings.Cut(target, "\")")
+		if content[path.Join(folder, target)] != string(nodeStream) || member != ".consumers;\n" {
+			t.Errorf("%s: %q", required, content[required])
+		}
+		if !strings.Contains(content[imported], "from \"./"+path.Base(required)+"\"") || !strings.Contains(content[imported], "{arrayBuffer, blob, buffer, bytes, json, text}") {
+			t.Errorf("%s: %q", imported, content[imported])
+		}
 	}
 }
