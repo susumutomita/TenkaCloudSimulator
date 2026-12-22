@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -167,19 +168,27 @@ func TestAnExpiredGrantSignsNothing(t *testing.T) {
 
 func TestOnlyS3KeepsMetadataInHeaders(t *testing.T) {
 	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
-	metadata := map[string]string{"Cache-Control": "no-cache", "Content-Disposition": "inline", "Content-Language": "en", "Expires": "Thu, 01 Jan 2099 00:00:00 GMT"}
+	metadata := map[string]string{"Cache-Control": "no-cache", "Content-Disposition": "inline;  filename=a", "Content-Language": "en", "Expires": "Thu, 01 Jan 2099 00:00:00 GMT"}
 	var got http.Header
-	backend := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.Header }))
+	var unsigned error
+	signedBy := signer{}
+	backend := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = r.Header
+		body, _ := io.ReadAll(r.Body)
+		if unsigned = checkSignature(r, body, signedBy.secret); !strings.Contains(got.Get("Authorization"), "Credential="+signedBy.key+"/") {
+			unsigned = fmt.Errorf("another signer: %s", got.Get("Authorization"))
+		}
+	}))
 	defer backend.Close()
 	routes := &ServiceRoutes{external: map[string]bool{"s3": true, "sqs": true}, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
 		emulator: &localEmulator{host: backend.Listener.Addr().String(), key: "EmulatorOperator", secret: "s", transport: backend.Client().Transport.(*http.Transport)}}
 	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-	for _, test := range []struct{ service, method, path string }{{"s3", http.MethodPut, "/bucket/key"}, {"sqs", http.MethodPost, "/"}} {
+	for _, test := range []struct{ service, method, path, query string }{{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject"}, {"sqs", http.MethodPost, "/", ""}} {
 		now := time.Now().UTC()
 		s := sdkSignature{service: test.service, region: "us-east-1", date: now.Format("20060102"), headers: "cache-control;content-disposition;content-language;content-type;expires;host;x-amz-content-sha256;x-amz-date;x-amz-security-token"}
 		s.scope = s.date + "/us-east-1/" + test.service + "/aws4_request"
 		r := httptest.NewRequest(test.method, "https://127.0.0.1:443"+test.path, strings.NewReader("{}"))
-		r.URL, r.TLS = &url.URL{Path: test.path}, &tls.ConnectionState{}
+		r.URL, r.TLS = &url.URL{Path: test.path, RawQuery: test.query}, &tls.ConnectionState{}
 		digest := sha256.Sum256([]byte("{}"))
 		r.Header = http.Header{"Content-Type": {"application/x-amz-json-1.0"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {token}, "X-Amz-Content-Sha256": {hex.EncodeToString(digest[:])}}
 		if test.service == "sqs" {
@@ -188,18 +197,21 @@ func TestOnlyS3KeepsMetadataInHeaders(t *testing.T) {
 		for name, value := range metadata {
 			r.Header.Set(name, value)
 		}
-		signLikeSDK(r, signer{key, secret, token}, s, []byte("{}"))
+		role := signer{key, secret, token}
+		signLikeSDK(r, role, s, []byte("{}"))
 		operator := s
 		operator.headers = strings.Replace(s.headers, ";x-amz-security-token", "", 1)
 		for identity, forward := range map[string]func(){
 			"role": func() {
+				signedBy = role
 				w := httptest.NewRecorder()
 				if !routes.ForwardEmulatorRole(w, r) || w.Code != http.StatusOK {
 					t.Errorf("%s: HTTP %d %s", test.service, w.Code, w.Body)
 				}
 			},
 			"operator": func() {
-				response, err := routes.emulator.send(t.Context(), operator, test.method, test.path, "", r.Header, []byte("{}"))
+				signedBy = signer{key: "EmulatorOperator", secret: "s"}
+				response, err := routes.emulator.send(t.Context(), operator, test.method, test.path, test.query, r.Header, []byte("{}"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -215,6 +227,10 @@ func TestOnlyS3KeepsMetadataInHeaders(t *testing.T) {
 			}
 			if got.Get("Content-Type") != "application/x-amz-json-1.0" {
 				t.Errorf("%s as the %s lost its content type", test.service, identity)
+			}
+			// No SDK signs these headers for the other service.
+			if test.service == "s3" && unsigned != nil {
+				t.Errorf("%s as the %s: %v", test.service, identity, unsigned)
 			}
 		}
 	}

@@ -668,10 +668,10 @@ func (t *Template) generates() bool {
 }
 
 // retains reports a bucket deployment that leaves its files when it ends, which
-// is the default.
+// is the default. The function takes the text "True" for false.
 func retains(properties map[string]any) bool {
 	value := properties["RetainOnDelete"]
-	return absent(value) || strings.EqualFold(fmt.Sprint(value), "true")
+	return absent(value) || value == true || value == "true"
 }
 
 // Succeeds reports whether an update needs Succeed.

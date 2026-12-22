@@ -321,19 +321,37 @@ resolve:
   Before it changes a bucket, Tenka reads the sources and refuses what it cannot
   deploy exactly. This includes sources that need one path for a file and for a
   folder, and a marker whose value has an object with more than one key, because
-  the prepared template does not keep the order of the keys. It also includes a
-  key with a dot segment or with more than 1,024 bytes, and metadata whose name
-  HTTP does not allow or whose value is not printable ASCII.
+  the prepared template does not keep the order of the keys. It also includes:
+  - A flag, such as `Prune`, that is neither a boolean nor the text `true` or
+    `false`. The function of AWS CDK reads `"True"` as true for some flags and as
+    false for others.
+  - A key with a dot segment or with more than 1,024 bytes.
+  - A name in a zip file that is not ASCII and not marked as UTF-8, that contains
+    a NUL, or that has another form in a Unicode path field. The function would
+    give such a file another key.
+  - A line of more than 16 MiB in a source with markers.
+  - Metadata whose name HTTP does not allow, or whose value is not printable ASCII
+    or has a space at one of its ends. An `expires` must have the form
+    `Thu, 01 Jan 2099 00:00:00 GMT`.
 - A bucket deployment with `RetainOnDelete` set to `false` removes the files of
   a place that it leaves only if Tenka knows that it wrote there. Its physical ID
   names the place where its creation stored files, and no other place counts:
-  - An update from that place to another one stores the new files first and then
-    removes the old ones.
+  - An update from that place to another one stores the new files, reads their
+    versions and invalidates the distribution before it removes an old file. So a
+    failure of one of these steps removes none. If `DistributionPaths` covers the
+    old place, the cache can take an old file again before the removal.
   - If the creation failed before it stored a file, its rollback removes nothing.
+  - If the creation stored no file, for example because `Exclude` left none, the
+    deployment never removes the files of a later update. Tenka does not return a
+    new physical ID from an update, because the emulator does not roll a stack
+    back by itself if a resource fails after such an update.
+  - A deployment that the function created removes nothing when it ends.
   - The rollback of an update removes nothing at the place that it leaves, even
     if the update had stored files there.
   - A deployment that has moved leaves its files behind when it moves again or
-    ends. Remove them yourself before you delete their bucket.
+    ends.
+
+  Remove the files that stay yourself before you delete their bucket.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
@@ -366,7 +384,8 @@ owner. An update with `UsePreviousTemplate` keeps the earlier changes.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
-and the update is refused. Set `RetainOnDelete` to `true`, update the stack with
+and the update is refused. So is one with the text `"True"`, which the function
+reads as `false`. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates
