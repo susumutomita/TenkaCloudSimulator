@@ -760,11 +760,15 @@ func TestTenantReadsTheIssuerAsAnEntity(t *testing.T) {
 
 // A request without an address gets the first registered one. The answer does
 // not go to that address after it changed, and not to its replacement either.
+// The signed address counts too, not only the one that the browser goes to.
 func TestTenantRefusesAChangedDefaultReply(t *testing.T) {
-	x := newTenantTest(t)
-	f := x.open(strings.Replace(plainRequest, `AssertionConsumerServiceURL="`+tenantTestACS+`"`, "", 1), "")
-	x.bakery.replies = []string{tenantTestACS + "2"}
-	body(t, x.submit(f, x.code), 403)
+	for before, after := range map[string]string{tenantTestACS: tenantTestACS + "2", "https://bakery.login.example/saml2/acs": tenantTestACS} {
+		x := newTenantTest(t, "https://*.login.example=https://127.0.0.1:9443/*")
+		x.bakery.replies = []string{before}
+		f := x.open(strings.Replace(plainRequest, `AssertionConsumerServiceURL="`+tenantTestACS+`"`, "", 1), "")
+		x.bakery.replies = []string{after}
+		body(t, x.submit(f, x.code), 403)
+	}
 }
 
 // The binding has one compressed document and no line breaks.
@@ -1031,7 +1035,8 @@ func TestLocalReplies(t *testing.T) {
 		// No reply URL can have these hosts.
 		"https://a.123=https://127.0.0.1:1", "https://1.2.3=https://127.0.0.1:1", "https://1.2.3.256=https://127.0.0.1:1", "https://*.2.3.4=https://127.0.0.1:1/*", "https://b.\u212a.example=https://127.0.0.1:1",
 		"https://\u017fhop.example=https://127.0.0.1:1", "https://xn--bcher-kva.example=https://127.0.0.1:1", "https://*.XN--p1ai=https://127.0.0.1:1/*", "https://[::1]=https://127.0.0.1:1", "https://::1=https://127.0.0.1:1",
-		"https://" + strings.Repeat("a.", 124) + "a=https://127.0.0.1:1",
+		"https://" + strings.Repeat("a.", 124) + "a=https://127.0.0.1:1/b",
+		"https://" + strings.Repeat("a.", 123) + "a=https://127.0.0.1:1", "https://" + strings.Repeat("a.", 123) + "a=https://127.0.0.1", // No room for the path of a reply URL.
 		"https://-a.example=https://127.0.0.1:1", "https://a-.example=https://127.0.0.1:1", "https://a..example=https://127.0.0.1:1",
 		"https://" + strings.Repeat("a", 64) + ".example=https://127.0.0.1:1", "https://a.example=https://127.0.0.1:65536", "https://a.example=https://127.0.0.1:1/..", "https://a.example=https://127.0.0.1/./x"} {
 		if _, err := ParseLocalReply(bad); err == nil {
@@ -1039,7 +1044,7 @@ func TestLocalReplies(t *testing.T) {
 		}
 	}
 	for _, good := range []string{"https://a.example=https://127.0.0.1:65535", "https://a.example=https://127.0.0.1", "https://*.example=https://127.0.0.1:1/x.y/*",
-		"https://192.0.2.1=https://127.0.0.1:1", "https://1.a2=https://127.0.0.1:1", "https://" + strings.Repeat("a.", 123) + "ab=https://127.0.0.1:1", "https://axn--b.example=https://127.0.0.1:1"} {
+		"https://192.0.2.1=https://127.0.0.1:1", "https://1.a2=https://127.0.0.1:1", "https://" + strings.Repeat("a.", 122) + "ab=https://127.0.0.1:1", "https://" + strings.Repeat("a.", 123) + "ab=https://127.0.0.1:1/b", "https://axn--b.example=https://127.0.0.1:1"} {
 		if _, err := ParseLocalReply(good); err != nil {
 			t.Error("refused", good)
 		}

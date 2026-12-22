@@ -48,7 +48,7 @@ func ParseLocalReply(text string) (LocalReply, error) {
 	address, _ := netip.ParseAddr(host)
 	named := replyHost.MatchString(host) || address.Is4()
 	host = strings.ToLower(host)
-	if !https || !named || len(public) > maxReply || strings.Contains("."+host, ".xn--") || target == nil || wild > 1 || strings.Count(local, "*") != wild {
+	if !https || !named || strings.Contains("."+host, ".xn--") || target == nil || wild > 1 || strings.Count(local, "*") != wild {
 		return LocalReply{}, malformed
 	}
 	// An address that is wrong with the shortest reply URL is wrong with all.
@@ -57,7 +57,11 @@ func ParseLocalReply(text string) (LocalReply, error) {
 		origin += ":1"
 	}
 	if path == "" {
-		path = "/a"
+		path = "/a" // A sign-in needs a path, and here only the reply URL can have it.
+		public += path
+	}
+	if len(public) > maxReply {
+		return LocalReply{}, malformed
 	}
 	if _, err := exactLoopbackURL(origin+path, true); err != nil {
 		return LocalReply{}, malformed
