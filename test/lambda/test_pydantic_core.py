@@ -1195,6 +1195,56 @@ def sibling_cases():
         record(f'sibling of a choice {name}', tagged)
 
 
+def reused_cases():
+    """A caller may change its dicts and lists after it has made a validator or a serializer."""
+    from pydantic_core import SchemaSerializer, SchemaValidator
+    from pydantic_core import core_schema as cs
+
+    def reused(key, build, change, run):
+        built, given = build()
+        change(given)
+        record(f'reused {key}', lambda: run(built))
+
+    def validator(schema, config=None):
+        return lambda: (lambda given: (SchemaValidator(*given), given))((schema(), config and dict(config)))
+
+    def serializer(schema, config=None):
+        return lambda: (lambda given: (SchemaSerializer(*given), given))((schema(), config and dict(config)))
+
+    reused('type', validator(cs.int_schema), lambda g: g[0].update(type='str'), lambda v: v.validate_python('1'))
+    reused('pickled', validator(cs.int_schema), lambda g: g[0].update(type='str'), lambda v: pickle.loads(pickle.dumps(v)).validate_python('1'))
+    reused('nested', validator(lambda: cs.list_schema(cs.int_schema())), lambda g: g[0]['items_schema'].update(type='str'), lambda v: v.validate_python(['1']))
+    reused('strict', validator(cs.int_schema, {'strict': False}), lambda g: g[1].update(strict=True), lambda v: v.validate_python('1'))
+    reused('literal', validator(lambda: cs.literal_schema([1, 2])), lambda g: g[0]['expected'].append(3), lambda v: v.validate_python(3))
+    def refusing(kind, context, **message):
+        return lambda: cs.union_schema([cs.int_schema()], auto_collapse=False, custom_error_type=kind, custom_error_context=context, **message)
+
+    reused('custom context', validator(refusing('mine', {'a': 1}, custom_error_message='m {a}')),
+           lambda g: g[0]['custom_error_context'].update(a=2), lambda v: v.validate_python('x'))
+    reused('known context', validator(refusing('greater_than', {'gt': 1})),
+           lambda g: g[0]['custom_error_context'].update(gt=2), lambda v: v.validate_python('x'))
+    reused('default object', validator(lambda: cs.with_default_schema(cs.list_schema(), default=[1])), lambda g: g[0]['default'].append(2),
+           lambda v: v.get_default_value().value)
+    reused('field named default', validator(lambda: cs.typed_dict_schema({'default': cs.typed_dict_field(cs.int_schema())})),
+           lambda g: g[0]['fields']['default']['schema'].update(type='str'), lambda v: v.validate_python({'default': '1'}))
+    reused('added serialization', serializer(cs.any_schema), lambda g: g[0].update(serialization={'type': 'to-string'}), lambda z: z.to_json(1))
+    reused('inf mode', serializer(cs.float_schema, {'ser_json_inf_nan': 'null'}), lambda g: g[1].update(ser_json_inf_nan='constants'),
+           lambda z: z.to_json(float('inf')))
+
+    def shared():
+        ref = cs.definition_reference_schema('n')
+        node = cs.typed_dict_schema({'next': cs.typed_dict_field(cs.nullable_schema(ref)), 'other': cs.typed_dict_field(ref, required=False)}, ref='n')
+        schema = cs.definitions_schema(ref, [node])
+        ring = cs.any_schema(metadata={})
+        ring['metadata']['ring'] = ring
+        loop = cs.list_schema(cs.int_schema(), metadata={'parts': []})
+        loop['metadata']['parts'].append(loop)
+        return (SchemaValidator(schema).validate_python({'next': {'next': None}}), SchemaSerializer(ring).to_json(1),
+                SchemaValidator(loop).validate_python([1]))
+
+    record('reused recursive parts', shared)
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1238,7 +1288,7 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, sibling_cases,
+                      openapi_cases, sibling_cases, reused_cases,
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()

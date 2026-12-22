@@ -2783,16 +2783,20 @@ def _custom_error(s):
     if 'custom_error_type' not in s:
         return None
     kind, context = _instance(s['custom_error_type'], str), _option(s, 'custom_error_context', dict)
+    given = context.given if isinstance(context, _Context) else context
     if kind not in _TEMPLATES:
         message = _instance(s['custom_error_message'], str)
-        error = PydanticCustomError(kind, message, context)
+        error = PydanticCustomError(kind, message, given)
     elif 'custom_error_message' in s:
         raise SchemaError("custom_error_message should not be provided if 'custom_error_type' matches a known error")
     else:
         error = PydanticKnownError(kind, context)
 
     def raise_it(v):
-        raise _Fail([_line_of(error, v)])
+        line = _line_of(error, v)
+        if given:  # its errors show the dict as it is now, and a known message has the values of the construction
+            line.context = given
+        raise _Fail([line])
 
     return raise_it
 
@@ -3610,15 +3614,58 @@ def _uncaught(exc):
                        'and no default value is available for that field.')
 
 
+class _Context(dict):
+    """The context of a custom error as it was at the construction, with the dict that the caller gave."""
+
+    def __init__(self, given):
+        super().__init__(given)
+        self.given = given
+
+
+def _snapshot(value, made=None):
+    """A schema or a configuration as it is now, because it is built when it is first used and the caller may change it
+    until then. The dicts, lists, tuples and sets that describe it are copied. What the native module keeps as it is
+    stays the same object: callbacks, classes, defaults, metadata, the dict of a custom error's context and the values
+    of a literal."""
+    made = {} if made is None else made
+    if id(value) in made:  # a part that is shared or that holds itself
+        return made[id(value)]
+    if isinstance(value, dict):
+        out = made[id(value)] = {}
+        typed = isinstance(dict.get(value, 'type'), str)  # a schema, not a map of names
+        for key, part in dict.items(value):
+            if typed and key in ('default', 'metadata'):
+                out[key] = part
+            elif typed and key == 'custom_error_context' and isinstance(part, dict):
+                out[key] = _Context(part)
+            elif typed and key in ('expected', 'members') and isinstance(part, list):
+                out[key] = list(list.__iter__(part))
+            else:
+                out[key] = _snapshot(part, made)
+    elif isinstance(value, list):
+        out = made[id(value)] = []
+        out.extend(_snapshot(part, made) for part in list.__iter__(value))
+    elif isinstance(value, tuple):
+        out = made[id(value)] = tuple(_snapshot(part, made) for part in tuple.__iter__(value))
+    elif isinstance(value, set):
+        out = set(set.__iter__(value))
+    else:
+        out = value
+    return out
+
+
 class SchemaValidator:
     def __init__(self, schema, config=None, _use_prebuilt=True):
         if config is not None:
             _instance(config, dict)
-        self._schema, self._config = schema, config
+        _instance(_use_prebuilt, bool)
+        self._given = schema, config  # what the native module pickles
+        self._schema, self._config = _snapshot(schema), _snapshot(config)
         self._built = None
 
     def __reduce__(self):
-        return SchemaValidator, (self._schema, self._config or None)
+        schema, config = self._given
+        return SchemaValidator, (schema, config or None)
 
     def __repr__(self):
         return f'SchemaValidator(title="{self.title}")'
@@ -5289,12 +5336,14 @@ def _to_value(node, value, ex, include, exclude):
 
 class SchemaSerializer:
     def __init__(self, schema, config=None, _use_prebuilt=True):
-        self._schema, self._config = _instance(schema, dict), config if config is None else _instance(config, dict)
+        self._given = _instance(schema, dict), config if config is None else _instance(config, dict)
         _instance(_use_prebuilt, bool)
+        self._schema, self._config = _snapshot(schema), _snapshot(config)
         self._built = None
 
     def __reduce__(self):
-        return SchemaSerializer, (self._schema, self._config or None, False)
+        schema, config = self._given
+        return SchemaSerializer, (schema, config or None, False)
 
     def __repr__(self):
         return f'SchemaSerializer(serializer={self._node().name})'
