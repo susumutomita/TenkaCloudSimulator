@@ -165,6 +165,24 @@ test("takes the usual names of a digest and refuses the others", () => {
   for (const name of [undefined, null, 1]) assert.throws(() => crypto.createSign(name), {code: "ERR_INVALID_ARG_TYPE"});
 });
 
+test("signs a text as Node.js reads it, on a runtime that reads it otherwise", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  // Like the runtime of the emulator, but with one wrong answer for all texts that it reads otherwise.
+  const otherwise = {utf8: /\p{Surrogate}/u, "utf-8": /\p{Surrogate}/u, ascii: /[^\0-\x7f]/, base64: /=./, base64url: /=./};
+  const {from} = Buffer;
+  for (const [text, encoding] of [["a\ud800", undefined], ["a\udc00", "UTF-8"], ["a\ud800", "bogus"], ["é€", "ASCII"], ["ab==cd", "base64"], ["ab==cd", "base64url"]]) {
+    const expected = native.createSign("sha256").update(text, encoding).sign(key);
+    const signer = crypto.createSign("sha256");
+    try {
+      Buffer.from = (value, name = "utf8", ...rest) => otherwise[String(name).toLowerCase()]?.test(value) ? from("wrong") : from(value, name, ...rest);
+      signer.update(text, encoding);
+    } finally {
+      Buffer.from = from;
+    }
+    assert.deepEqual(signer.sign(key), expected, `${encoding}`);
+  }
+});
+
 test("reads written text in the encoding of the stream like Node.js", () => {
   const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
   const writes = [

@@ -311,10 +311,19 @@ function power(base, exponent, modulus) {
   return result;
 }
 
-// The caller can change its buffer later. Like Node.js, a text in an unknown
-// encoding is read as UTF-8.
+// Reads a text as Node.js does. The emulator reads lone surrogates, "ascii" and
+// text after a base64 "=" otherwise, so it gets a text that it reads the same.
+function decode(text, encoding) {
+  const name = Buffer.isEncoding(encoding) ? encoding.toLowerCase() : "utf8"; // Node.js reads an unknown one as UTF-8.
+  if (name === "utf8" || name === "utf-8") return Buffer.from(text.toWellFormed(), name);
+  if (name === "ascii") return Buffer.from(text, "latin1");
+  if (name.startsWith("base64")) return Buffer.from(text.split("=")[0], name);
+  return Buffer.from(text, name);
+}
+
+// The caller can change its buffer later.
 function copy(data, encoding) {
-  if (typeof data === "string") return Buffer.from(data, Buffer.isEncoding(encoding) ? encoding : "utf8");
+  if (typeof data === "string") return decode(data, encoding);
   if (!ArrayBuffer.isView(data)) throw invalid("data", "of type string or an instance of Buffer, TypedArray, or DataView");
   return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
 }
