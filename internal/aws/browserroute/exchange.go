@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -127,21 +128,17 @@ func (b *Handler) credentials(w http.ResponseWriter, r *http.Request, dest url.U
 	case domain != "" && r.URL.Path == "/oauth2/token" && r.Method == "POST" && len(auth) == 0 && b.Pools[r.Host] != "" && b.Receipts != nil:
 		body, valid = exchangeBody(r, origin)
 		dest.Path = "/" + domain + "/oauth2/token"
-	case b.APIs[r.Host] != "" && len(auth) == 1:
+	case b.APIs[r.Host] != "" && len(auth) == 1 && slices.Contains([]string{"GET", "DELETE", "POST", "PUT", "PATCH"}, r.Method):
 		if !b.issuedHere(origin, auth[0]) {
 			w.WriteHeader(403)
 			return
 		}
 		bearer = auth[0]
 		dest.Path = "/_aws/execute-api/" + b.APIs[r.Host] + r.URL.Path
-		switch r.Method {
-		case "GET", "DELETE":
-			valid = r.ContentLength == 0
-		case "POST", "PUT", "PATCH":
-			if valid = r.ContentLength == 0; !valid && mediaType(r, "application/json") {
-				body, valid = readPayload(r, 1<<20)
-				valid = valid && json.Valid(body)
-			}
+		valid = r.ContentLength == 0
+		if !valid && r.Method != "GET" && r.Method != "DELETE" && mediaType(r, "application/json") {
+			body, valid = readPayload(r, 1<<20)
+			valid = valid && json.Valid(body)
 		}
 	}
 	if !valid {
