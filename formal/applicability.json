@@ -1024,7 +1024,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "80febe3fd20afbfc8252c50b6e3aa5d20f7d2a8d22ed4e456b3da79732d69939",
+      "sha256": "f9ea04b93106012435c9a2600fdd5d99da25dee1bd8b3ddad6df375dca0f8b2f",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [

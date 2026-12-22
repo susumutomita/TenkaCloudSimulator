@@ -394,6 +394,48 @@ func TestTenantAssertion(t *testing.T) {
 	}
 }
 
+// Settings and requests can hold any character. Pages and assertions
+// carry them as text, and the headers do not carry them at all.
+func TestTenantOutputIsEncoded(t *testing.T) {
+	x := newTenantTest(t)
+	const markup = `"'><script>x</script>&]]>`
+	x.bakery.name, x.bakery.entity = "Name"+markup, "urn:entity"+markup
+	relay := "relay" + markup
+	document := strings.Replace(plainRequest, "urn:bakery", html.EscapeString(x.bakery.entity), 1)
+	pages := map[string]string{}
+	read := func(name string, r *http.Response, status int) string {
+		t.Helper()
+		for key, values := range r.Header {
+			if strings.Contains(strings.Join(values, " "), "script>") {
+				t.Fatal("header", name, key)
+			}
+		}
+		pages[name] = body(t, r, status)
+		return pages[name]
+	}
+	opened := x.send("GET", redirectTo(document, "&RelayState="+url.QueryEscape(relay)), "", nil)
+	cookies := opened.Cookies()
+	flow, _ := hiddenField(read("sign-in", opened, 200), "flow")
+	f := openForm{flow, cookies}
+	read("wrong code", x.submit(f, "wrong"+markup), 400)
+	answer := read("answer", x.submit(f, x.code), 200)
+	if got, _ := hiddenField(answer, "RelayState"); got != relay {
+		t.Fatal("relay state", got)
+	}
+	a := x.assertion(answer)
+	if a.Conditions.AudienceRestrictions[0].Audience.Value != x.bakery.entity {
+		t.Fatal("audience", a.Conditions.AudienceRestrictions[0].Audience.Value)
+	}
+	x.bakery.assigned = false
+	read("denied", x.submit(x.open(document, ""), x.code), 403)
+	read("signed out", x.send("GET", redirectTo(strings.Replace(plainLogout, "urn:bakery", html.EscapeString(x.bakery.entity), 1), ""), "", nil), 200)
+	for name, page := range pages {
+		if strings.Contains(page, "<script>x") || name != "answer" && !strings.Contains(page, html.EscapeString("<script>x")) {
+			t.Fatal("page", name)
+		}
+	}
+}
+
 // A persistent identifier is of use to one application only, and the qualifier
 // of the request comes back.
 func TestTenantNameIDs(t *testing.T) {
