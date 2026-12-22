@@ -11,9 +11,9 @@
     },
     {
       "path": "cmd/simulator/delegation_test.go",
-      "sha256": "65c4d077e3d8dd971fa9e2ff4de7c25fb1f1ed23244b265d75f487aa4ad11f80",
+      "sha256": "2878c2cf3900b33902177d40ddb11d80c2153bc753eedce40e7c7d3794902c17",
       "disposition": "modeled",
-      "reason": "Exercises startup refusals and the printed owner table.",
+      "reason": "Exercises startup refusals, the printed owner table and a failed write.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -65,14 +65,14 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "5909e16064aed08ca3e80ca1bc235953a4d4e5f1dac538e931acee50b6c803d4",
+      "sha256": "6a2bf1908e2a4b5410b53fb5e0d54d03c11a92b2773ed80aa8198fb9c6e117bc",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "6f37d3b4714ebce0fc00a6afda08604e2a0e1e035b9900641255fd4e49b76601",
+      "sha256": "027d10d763e1a7cc8085cf41f887372b6a82db9eb11dce846f8027359586df1c",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -119,7 +119,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "0404f46f3d96c8d57e0d76d2f3cda71e90a753e6fec0391d875e5e253ce55abe",
+      "sha256": "7f2a7c5bbcd9d870f0f1abfa868294d4d29fb7a7f8bee45596d2d8ccb24b1f01",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission model.",
       "models": []
@@ -168,7 +168,7 @@
       "path": "internal/aws/catalog/forecast_import.go",
       "sha256": "8bf390d10d3fe52d324954613c88eba00779734a2e2a8044b8c43df659f16aed",
       "disposition": "modeled",
-      "reason": "Computes each statistic as the nearest float64 of its exact value and drops the sign of zero. States, transitions and authorization are unchanged.",
+      "reason": "Computes the sums exactly. Avg and Stddev are rounded once to the nearest float64, integer minimum and maximum stay exact, and a zero minimum or maximum is shown as 0. States, transitions and authorization are unchanged.",
       "models": [
         {
           "id": "ForecastDatasetImports",
@@ -231,9 +231,9 @@
     },
     {
       "path": "internal/aws/delegation/policy.go",
-      "sha256": "6678355eac7175baa880e8cf16a59aa25d1e50d8b80cf9601370ba28bfde69f6",
+      "sha256": "78f8ae788451d2bf43dcc7c28b595895c40fe2adaeef045ff28c5773e5ea5bae",
       "disposition": "modeled",
-      "reason": "Accepts a policy only when every service and resource type has exactly one owner, an optional route has its implementer or none, and every statement can apply.",
+      "reason": "Accepts a policy only when every service and resource type has exactly one owner, an optional route has its implementer or none, each scope names its own kinds, and the principal, action and resource scope of every statement matches some request. Conditions are not checked for that.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -251,9 +251,109 @@
     },
     {
       "path": "internal/aws/delegation/policy_test.go",
-      "sha256": "761a97f4d912b64ba6c3868a5606c09c08941e2832b7cc47e843e2a3eb260a57",
+      "sha256": "b5260842819b7bc0d6c3bea0613b92e89f86321551cd626bfb6e27cef88d8b55",
       "disposition": "modeled",
-      "reason": "Exercises owner selection and refusals.",
+      "reason": "Exercises owner selection, refusals and the text of the messages.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation/syntax.go",
+      "sha256": "ce8fe43dbd0ef6c1551a69cbf55d685e748c87c7bb7a54e7446b4b34fcf82216",
+      "disposition": "modeled",
+      "reason": "Refuses a document outside the Cedar grammar, which the pinned library would accept or read differently, before it is parsed.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation/syntax_test.go",
+      "sha256": "230701f82740a838f8790c3536c8c4d4f4ef4856baf15afa5f6224df2186259b",
+      "disposition": "modeled",
+      "reason": "Exercises accepted and refused documents and the reported positions.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_file_other.go",
+      "sha256": "b5fc9c7d046738d50646ac499017551ebfbddff0a98de9f07efc1907b8409386",
+      "disposition": "modeled",
+      "reason": "Opens the policy with the default flags where a nonblocking open does not exist.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_file_unix.go",
+      "sha256": "afafc94cc2731444d77746b05ce4787cce7389f891883b8804428587958aa394",
+      "disposition": "modeled",
+      "reason": "Opens the policy without waiting, so that a pipe cannot stop the startup.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_file_unix_test.go",
+      "sha256": "e9f17c5a7708f92da29a7033c875c5c2d9d6c07a97eb6cf72efd4e9cb621feb1",
+      "disposition": "modeled",
+      "reason": "Checks that a pipe without a writer is refused at once.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -271,9 +371,9 @@
     },
     {
       "path": "internal/aws/delegation_routes.go",
-      "sha256": "3e3774cf8628d87c8def4cd3437570db42fe3aacea8130b9c7588ead0c314a84",
+      "sha256": "345e52006af0608aa57a875673cea6187d3160aea5464f47ea0c143d5b0703d1",
       "disposition": "modeled",
-      "reason": "Rejects splits the route table cannot represent and keeps optional routes explicit.",
+      "reason": "Reads the policy through one descriptor, refuses a file that changes meanwhile, rejects splits the route table cannot represent and keeps optional routes explicit.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -291,9 +391,9 @@
     },
     {
       "path": "internal/aws/delegation_routes_test.go",
-      "sha256": "06357f4dbe068c655570abb57fb60a333a2ea1160c06dc7c8fef90a49fd8a912",
+      "sha256": "7d0d62b3916bbe02cccd82bc6784313b8bbb7a69e03f6bae5c9722f7c612ff7a",
       "disposition": "modeled",
-      "reason": "Compares policy decisions with the equivalent route flags.",
+      "reason": "Compares policy decisions with the equivalent route flags and changes the file during the read.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -338,7 +438,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0d6d0d038764fc4f8a930706813dc5e3d343cc3276b9fdd720f50244f7a2c002",
+      "sha256": "be6cf8929d00e4879ac5fc17671bbbd7dace92a5033e603bbac6ffc803644474",
       "disposition": "formal-infrastructure",
       "reason": "Requires the policy admission model, its invariants and its negative controls.",
       "models": []

@@ -2,6 +2,8 @@ package aws
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 )
 
 const delegateAll = `permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
@@ -161,46 +164,123 @@ permit (principal == Emulator::"tenka", action, resource == ResourceType::"AWS::
 }
 
 func TestLoadDelegationRejectsUnusableFiles(t *testing.T) {
-	for message, path := range map[string]string{
-		"no such file":        filepath.Join(t.TempDir(), "missing.cedar"),
-		"not a regular file":  t.TempDir(),
-		"exceeds 65536 bytes": delegationFile(t, delegateAll+strings.Repeat("// padding\n", 8<<10)),
-		`Service::"unknown"`:  delegationFile(t, delegateAll+`forbid (principal == Emulator::"aws", action, resource == Service::"unknown");`),
+	folder := t.TempDir()
+	missing := filepath.Join(folder, "fixture\nsecond line.cedar")
+	for path, message := range map[string]string{
+		missing: fmt.Sprintf("delegation policy %q: ", missing),
+		folder:  fmt.Sprintf("delegation policy %q: not a regular file", folder),
+		delegationFile(t, delegateAll+strings.Repeat("// padding\n", 8<<10)):                                            "exceeds 65536 bytes",
+		delegationFile(t, delegateAll+`forbid (principal == Emulator::"aws", action, resource == Service::"unknown");`): `Service::"unknown"`,
 	} {
-		if _, err := LoadDelegation(path); err == nil || !strings.Contains(err.Error(), message) {
+		_, err := LoadDelegation(path)
+		if err == nil || !strings.Contains(err.Error(), message) {
 			t.Errorf("error %v, want %q", err, message)
+		}
+		if path == missing && (strings.Count(err.Error(), "second line") != 1 || strings.Contains(err.Error(), "\n")) {
+			t.Errorf("the message repeats the path: %q", err)
 		}
 	}
 }
 
-type replacedFile struct {
-	io.Reader
-	stat func() (os.FileInfo, error)
+// watchedFile runs a change between the first look at a file and the read, or
+// between the read and the second look.
+type watchedFile struct {
+	*os.File
+	beforeRead, afterRead func()
+	stats                 int
 }
 
-func (f replacedFile) Stat() (os.FileInfo, error) { return f.stat() }
+func (f *watchedFile) Stat() (os.FileInfo, error) {
+	if f.stats++; f.stats == 2 && f.afterRead != nil {
+		f.afterRead()
+	}
+	info, err := f.File.Stat()
+	if f.stats == 1 && f.beforeRead != nil {
+		f.beforeRead()
+	}
+	return info, err
+}
 
 func TestPolicyThatChangesDuringTheReadIsRefused(t *testing.T) {
-	path := delegationFile(t, delegateAll+move("ssm"))
-	stat := func(path string) func() (os.FileInfo, error) {
-		return func() (os.FileInfo, error) { return os.Stat(path) }
+	complete := delegateAll + move("ssm")
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Error(err)
+		}
 	}
-	info, err := os.Stat(path)
+	past := time.Now().Add(-time.Hour)
+	overwrite := func(document string) func(string) {
+		return func(path string) { check(os.WriteFile(path, []byte(document), 0o600)) }
+	}
+	// Some file systems keep coarse times, so a new size alone must be enough.
+	overwriteAtTheSameTime := func(document string) func(string) {
+		return func(path string) {
+			overwrite(document)(path)
+			check(os.Chtimes(path, past, past))
+		}
+	}
+	for name, change := range map[string]func(path string){
+		"cut short": overwriteAtTheSameTime(delegateAll),
+		"grown":     overwriteAtTheSameTime(complete + "// more\n"),
+		"emptied":   overwriteAtTheSameTime(""),
+		"same size": overwrite(strings.ReplaceAll(complete, "ssm", "sqs")),
+	} {
+		for _, late := range []bool{false, true} {
+			path := delegationFile(t, complete)
+			check(os.Chtimes(path, past, past))
+			file, err := os.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			watched := &watchedFile{File: file, beforeRead: func() { change(path) }}
+			if late {
+				watched.beforeRead, watched.afterRead = nil, watched.beforeRead
+			}
+			if document, err := readUnchanged(watched); err == nil || err.Error() != "the file changed while it was read" {
+				t.Errorf("%s, after the read %t: %q %v", name, late, document, err)
+			}
+			check(file.Close())
+		}
+	}
+	file, err := os.Open(delegationFile(t, complete))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, file := range map[string]replacedFile{
-		"cut short": {strings.NewReader(delegateAll), stat(path)},
-		"replaced":  {strings.NewReader(delegateAll + move("ssm")), stat(delegationFile(t, delegateAll+move("ssm")))},
-		"removed":   {strings.NewReader(delegateAll + move("ssm")), stat(path + ".gone")},
-		"broken":    {iotest.ErrReader(io.ErrUnexpectedEOF), stat(path)},
-	} {
-		if document, err := readUnchanged(info, file); err == nil {
-			t.Errorf("%s: accepted %q", name, document)
-		}
-	}
-	if document, err := readUnchanged(info, replacedFile{strings.NewReader(delegateAll + move("ssm")), stat(path)}); err != nil || string(document) != delegateAll+move("ssm") {
+	if document, err := readUnchanged(file); err != nil || string(document) != complete {
 		t.Errorf("unchanged: %q %v", document, err)
+	}
+	check(file.Close())
+}
+
+// stubFile fails at a chosen step or reports a size that the content lacks.
+type stubFile struct {
+	io.Reader
+	stats []func() (os.FileInfo, error)
+}
+
+func (f *stubFile) Stat() (os.FileInfo, error) {
+	next := f.stats[0]
+	f.stats = f.stats[1:]
+	return next()
+}
+
+func TestPolicyThatCannotBeReadIsRefused(t *testing.T) {
+	path := delegationFile(t, delegateAll+move("ssm"))
+	good := func() (os.FileInfo, error) { return os.Stat(path) }
+	gone := func() (os.FileInfo, error) { return nil, io.ErrClosedPipe }
+	for name, tc := range map[string]struct {
+		file *stubFile
+		want error
+	}{
+		"first look":  {&stubFile{strings.NewReader(""), []func() (os.FileInfo, error){gone}}, io.ErrClosedPipe},
+		"read":        {&stubFile{iotest.ErrReader(io.ErrUnexpectedEOF), []func() (os.FileInfo, error){good, good}}, io.ErrUnexpectedEOF},
+		"second look": {&stubFile{strings.NewReader(delegateAll + move("ssm")), []func() (os.FileInfo, error){good, gone}}, io.ErrClosedPipe},
+		"short read":  {&stubFile{strings.NewReader(delegateAll), []func() (os.FileInfo, error){good, good}}, nil},
+	} {
+		if document, err := readUnchanged(tc.file); err == nil || tc.want != nil && !errors.Is(err, tc.want) {
+			t.Errorf("%s: %q %v", name, document, err)
+		}
 	}
 }
 

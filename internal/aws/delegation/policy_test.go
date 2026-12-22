@@ -120,15 +120,15 @@ func TestAmbiguousOrUnknownDocumentsAreRejected(t *testing.T) {
 		"unknown type":      {base + `forbid (principal == Emulator::"aws", action, resource is Servise);`, "unknown entity type Servise"},
 		"type in condition": {base + `forbid (principal == Emulator::"aws", action, resource) when { resource is Servise };`, "unknown entity type Servise"},
 		"empty name":        {base + `forbid (principal == Emulator::"aws", action, resource == Service::"");`, "unknown name Service"},
-		"evaluation error":  {base + `forbid (principal, action, resource) when { resource.tier == "x" };`, "cannot evaluate"},
+		"evaluation error":  {base + `forbid (principal, action, resource) when { resource.tier == "x" };`, "cannot evaluate the delegation policy statement at line 2 for serve "},
 		"tenka feature":     {base + `permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"browser.endpoints");`, "no tenka implementation"},
 		"aws feature":       {base + `permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"stack.extension");`, "no aws implementation"},
 		"serve only":        {`permit (principal == Emulator::"aws", action == Action::"serve", resource);`, "no emulator may provision"},
 		"wildcard type":     {base + `forbid (principal == Emulator::"tenka", action, resource == ResourceType::"AWS::EC2::*");`, "unknown name ResourceType"},
 		"open namespace":    {base + `forbid (principal == Emulator::"aws", action, resource in Service::"AWS::SNS");`, "no emulator may provision ResourceType::\"AWS::SNS::*\""},
 		"listed namespaces": {strings.Replace(base, `action in [Action::"serve", Action::"provision"]`, `action == Action::"serve"`, 1) + everySpace(), `no emulator may provision ResourceType::"*"`},
-		"service as owner":  {base + `forbid (principal == Service::"s3", action, resource);`, "statement at line 2 can never apply"},
-		"service as action": {base + `forbid (principal, action == Service::"s3", resource);`, "statement at line 2 can never apply"},
+		"service as owner":  {base + `forbid (principal == Service::"s3", action, resource);`, `Service::"s3" cannot stand in the principal scope`},
+		"service as action": {base + `forbid (principal, action == Service::"s3", resource);`, `Service::"s3" cannot stand in the action scope`},
 		"wrong member type": {base + `forbid (principal, action, resource is Operation in Service::"s3");`, "statement at line 2 can never apply"},
 		"served feature":    {base + `forbid (principal, action == Action::"serve", resource == Feature::"browser.endpoints");`, "statement at line 2 can never apply"},
 		"bare namespace":    {base + `forbid (principal, action, resource == Service::"AWS::EC2");`, "statement at line 2 can never apply"},
@@ -153,6 +153,89 @@ func everySpace() string {
 		spaces = append(spaces, `Service::"`+namespace+`"`)
 	}
 	return `permit (principal == Emulator::"aws", action == Action::"provision", resource) when { resource in [` + strings.Join(spaces, ", ") + `] };`
+}
+
+func TestEachClauseNamesItsOwnKinds(t *testing.T) {
+	names := map[string]string{"Emulator": "aws", "Action": "serve", "Service": "s3", "Operation": "codebuild:CreateProject", "Feature": "browser.endpoints", "ResourceType": "AWS::S3::Bucket"}
+	refusal := func(document, message string) {
+		t.Helper()
+		if _, err := Parse("test.cedar", []byte(base+document), universe); err == nil || !strings.Contains(err.Error(), message) {
+			t.Errorf("%s: error %v, want %q", document, err, message)
+		}
+	}
+	for kind, id := range names {
+		name := kind + `::"` + id + `"`
+		if kind != "Emulator" {
+			message := name + " cannot stand in the principal scope"
+			refusal(`forbid (principal == `+name+`, action, resource);`, message)
+			refusal(`forbid (principal in `+name+`, action, resource);`, message)
+			refusal(`forbid (principal is Emulator in `+name+`, action, resource);`, message)
+			refusal(`forbid (principal is `+kind+`, action, resource);`, "entity type "+kind+" cannot stand in the principal scope")
+		}
+		if kind != "Action" {
+			message := name + " cannot stand in the action scope"
+			refusal(`forbid (principal, action == `+name+`, resource);`, message)
+			refusal(`forbid (principal, action in `+name+`, resource);`, message)
+			// The other names in the list make the statement apply.
+			refusal(`forbid (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision", `+name+`], resource);`, message)
+			refusal(`forbid (principal == Emulator::"tenka", action in [`+name+`, Action::"expose"], resource);`, message)
+		}
+		if kind == "Emulator" || kind == "Action" {
+			message := name + " cannot stand in the resource scope"
+			refusal(`forbid (principal, action, resource == `+name+`);`, message)
+			refusal(`forbid (principal, action, resource in `+name+`);`, message)
+			refusal(`forbid (principal, action, resource is Service in `+name+`);`, message)
+			refusal(`forbid (principal, action, resource is `+kind+`);`, "entity type "+kind+" cannot stand in the resource scope")
+			continue
+		}
+		parse(t, base+`forbid (principal == Emulator::"tenka", action, resource == `+name+`);`)
+		parse(t, base+`forbid (principal == Emulator::"tenka", action, resource is `+kind+`);`)
+	}
+	parse(t, base+`forbid (principal is Emulator in Emulator::"tenka", action in [Action::"serve", Action::"expose"], resource) when { principal != Action::"serve" && action != Service::"s3" && !(resource is Emulator) };`)
+}
+
+func TestMessagesAreShortAndOnOneLine(t *testing.T) {
+	long := strings.Repeat("fixtureMarker", 100)
+	for name, tc := range map[string]struct{ statement, message string }{
+		"attribute":        {`forbid (principal, action, resource) when { resource["fixtureMarker\nsecond line"] == 1 };`, "cannot evaluate"},
+		"long attribute":   {`forbid (principal, action, resource) when { resource["` + long + `"] == 1 };`, "cannot evaluate"},
+		"long record key":  {`forbid (principal, action, resource) when { {"` + long + `": 1}["other"] == 1 };`, "cannot evaluate"},
+		"extension value":  {`forbid (principal, action, resource) when { ip("fixtureMarker\n") == ip("1.1.1.1") };`, "cannot evaluate"},
+		"name":             {`forbid (principal, action, resource == Service::"first\nsecond line");`, `unknown name Service::"first\nsecond line"`},
+		"long name":        {`forbid (principal, action, resource == Service::"` + long + `");`, `unknown name Service::"` + long[:80] + `…" in`},
+		"long wide name":   {`forbid (principal, action, resource == Service::"` + strings.Repeat("所", 400) + `");`, `unknown name Service::"` + strings.Repeat("所", 26) + `…" in`},
+		"longest name":     {`forbid (principal, action, resource == Service::"` + long[:80] + `");`, `unknown name Service::"` + long[:80] + `" in`},
+		"long kind":        {`forbid (principal, action, resource == ` + long + `::"x");`, `unknown name ` + long[:80] + `…::"x"`},
+		"long entity type": {`forbid (principal, action, resource is ` + long + `);`, `unknown entity type ` + long[:80] + `… in`},
+		"long method":      {`forbid (principal, action, resource) when { resource.` + long + `() };`, "at line:column 2:"},
+	} {
+		_, err := Parse("test.cedar", []byte(base+tc.statement), universe)
+		if err == nil || !strings.Contains(err.Error(), tc.message) {
+			t.Errorf("%s: error %v, want %q", name, err, tc.message)
+			continue
+		}
+		for _, line := range strings.Split(err.Error(), "\n") {
+			if len(line) > 200 || strings.HasPrefix(line, "second line") {
+				t.Errorf("%s: %d bytes: %q", name, len(line), line)
+			}
+		}
+	}
+}
+
+func TestEvaluationErrorsNameTheStatementAlone(t *testing.T) {
+	_, err := Parse("test.cedar", []byte(base+`forbid (principal, action, resource == Service::"s3") when { resource["fixtureMarker\nsecond line"] == 1 };`), universe)
+	if want := `cannot evaluate the delegation policy statement at line 2 for serve Service::"s3"`; err == nil || err.Error() != want {
+		t.Errorf("error %v, want %s", err, want)
+	}
+}
+
+func TestErrorsWithoutAPositionSaySo(t *testing.T) {
+	for _, condition := range []string{`9223372036854775808 > 0`, `"\u{110000}" == "a"`, `"\x80" == "a"`, `"fixtureMarker 7:7 \*" == "a"`, `-9223372036854775809 < 0`} {
+		_, err := Parse("test\n.cedar", []byte(base+"forbid (principal, action, resource) when { "+condition+" };"), universe)
+		if want := `invalid delegation policy "test\n.cedar": a literal is out of range or malformed`; err == nil || err.Error() != want {
+			t.Errorf("%s: error %v, want %s", condition, err, want)
+		}
+	}
 }
 
 func TestErrorsNeverQuoteAnUnrelatedFile(t *testing.T) {

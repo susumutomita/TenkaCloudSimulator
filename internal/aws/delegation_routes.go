@@ -38,40 +38,51 @@ func delegationUniverse() delegation.Universe {
 // LoadDelegation reads one operator-supplied Cedar document. Every decision
 // it can influence is resolved here, before a listener opens.
 func LoadDelegation(path string) (*delegation.Policy, error) {
-	info, err := os.Stat(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|openWithoutWaiting, 0)
 	if err != nil {
-		return nil, fmt.Errorf("delegation policy: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("delegation policy %q is not a regular file", path)
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("delegation policy: %w", err)
+		return nil, delegationFileError(path, err)
 	}
 	defer file.Close()
-	document, err := readUnchanged(info, file)
+	document, err := readUnchanged(file)
 	if err != nil {
-		return nil, fmt.Errorf("delegation policy %q: %w", path, err)
+		return nil, delegationFileError(path, err)
 	}
 	return delegation.Parse(path, document, delegationUniverse())
 }
 
+// The system's error repeats the path as it is, line breaks included.
+func delegationFileError(path string, err error) error {
+	var system *os.PathError
+	if errors.As(err, &system) {
+		err = system.Err
+	}
+	return fmt.Errorf("delegation policy %q: %w", path, err)
+}
+
 // readUnchanged returns up to one byte more than a policy may hold. A policy
-// that is cut short can still be valid and name other owners.
-func readUnchanged(info os.FileInfo, file interface {
+// that is cut short can still be valid and name other owners, so the file must
+// have the same size and time before and after. A writer that replaces the
+// file by renaming a finished one is never seen half way.
+func readUnchanged(file interface {
 	io.Reader
 	Stat() (os.FileInfo, error)
 }) ([]byte, error) {
-	opened, err := file.Stat()
+	before, err := file.Stat()
 	if err != nil {
 		return nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
 	}
 	document, err := io.ReadAll(io.LimitReader(file, delegation.MaxPolicyBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if !os.SameFile(info, opened) || int64(len(document)) != min(opened.Size(), delegation.MaxPolicyBytes+1) {
+	after, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(document)) != min(before.Size(), delegation.MaxPolicyBytes+1) {
 		return nil, errors.New("the file changed while it was read")
 	}
 	return document, nil

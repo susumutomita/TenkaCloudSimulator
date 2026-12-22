@@ -85,10 +85,23 @@ dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: \
 | `Action::"provision"` | Create a CloudFormation resource, such as `ResourceType::"AWS::EC2::Instance"` |
 | `Action::"expose"` | Open an optional route, such as `Feature::"cloudfront.viewers"` |
 
-An operation belongs to its service. A resource type belongs to its namespace,
-such as `Service::"AWS::EC2"`, and to the service that signs its calls.
-`resource == Service::"codebuild"` moves the service but leaves its project
-operations. `resource in Service::"codebuild"` moves both.
+An operation belongs to its service. `resource == Service::"codebuild"` moves
+the service but leaves its project operations. `resource in
+Service::"codebuild"` moves both.
+
+A resource type belongs to its namespace, such as `Service::"AWS::EC2"`. For
+the namespaces in [`signingNames`](../internal/aws/delegation/policy.go), it
+also belongs to the one service listed there, such as `Service::"ec2"`. That
+service is the same for every type of the namespace, even if the calls for a
+type are signed with another name:
+
+- The `AWS::Cognito` types `IdentityPool`, `IdentityPoolPrincipalTag` and
+  `IdentityPoolRoleAttachment` belong to `cognito-idp`, not to
+  `cognito-identity`.
+- `AWS::ECR::PublicRepository` belongs to `ecr`, not to `ecr-public`.
+
+A namespace belongs to nothing. `Service::"AWS::EC2"` is not in
+`Service::"ec2"`.
 
 This pair gives Systems Manager to Tenka:
 
@@ -104,8 +117,15 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
   permitted to `expose` them. Their names equal the `--aws-route` names in the
   sections below, and they keep the same requirements.
 - An unknown service, operation, action or route stops the startup. So does a
-  statement that can never apply, such as `resource == Service::"AWS::EC2"`
-  in place of `resource in`.
+  name of the wrong kind in the principal, action or resource scope, such as
+  `Service::"s3"` in a list of actions.
+- The principal, action and resource scope of each statement must match a
+  request together. `resource == Service::"AWS::EC2"` in place of
+  `resource in` stops the startup.
+- A `when` or `unless` condition is not checked that way. It can be false for
+  every request, and nothing reports that. Entities have no attributes or
+  tags, and the context is empty. A condition that cannot be evaluated, such
+  as `resource.tier == "x"`, stops the startup.
 - Resource types and namespaces are not checked against a list, because the
   AWS Emulator can support types that this simulator does not know. Each one
   that you name has a row in the printed list. Check its spelling there.
@@ -122,6 +142,16 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
   route. Keep using the flags if you depend on that.
 - The file is read once. A failed request stays with its owner. The file
   cannot be combined with `--aws-route`.
+- To change the file, write a new one and rename it over the old one. A file
+  that is edited in place can look complete while its last statements are
+  still missing. Startup refuses a file that changes during the read, but it
+  cannot tell that a writer has paused. Check the owners with
+  `--print-aws-delegation`.
+- The file must be UTF-8 text in the
+  [Cedar grammar](https://docs.cedarpolicy.com/policies/syntax-grammar.html).
+  Comments start with `//`, and lines end with LF or CRLF. Block comments and
+  other control characters are refused. So are more than four `!` or `-`, or a
+  mix of both, in front of a value.
 
 ## Loopback CloudFront viewers
 
