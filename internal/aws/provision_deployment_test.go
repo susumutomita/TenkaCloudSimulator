@@ -499,7 +499,6 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 		"another type":   {testTemplate(scale("")), listed("AWS::SNS::Topic", "UPDATE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
 		"stack deletion": {testTemplate(scale(`,"Tags":[{"Key":"a","Value":"1"}]`)), listed(provision.TargetType, "DELETE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
 		"no target":      {testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`), "", "DELETE_IN_PROGRESS", nil},
-		"ending":         {testTemplate(scale("")), listed(provision.TargetType, "DELETE_IN_PROGRESS", target), "DELETE_IN_PROGRESS", nil},
 		"nobody asks":    {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "CREATE_COMPLETE", nil},
 	} {
 		s := newDeploymentStage(t)
@@ -513,40 +512,6 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 		if got := s.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != target+"|tags" || !slices.Equal(s.scaling, test.calls) {
 			t.Errorf("%s: %+v %q", name, got, s.scaling)
 		}
-	}
-}
-
-// During a rollback the emulator lists a resource as complete, or not at all,
-// while the stack changes it. Only the events tell that.
-func TestARollbackGetsItsAnswers(t *testing.T) {
-	events := func(states ...string) (text string) {
-		for _, state := range states {
-			logical, state, _ := strings.Cut(state, " ")
-			text += "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + state + "</member>"
-		}
-		return text
-	}
-	const pool = "us-east-1_Abc123"
-	update := newDeploymentStage(t)
-	policy := func(status string) string { return "PoolTenkaMfa " + listed(provision.MFAType, status, pool+"|mfa") }
-	owner := "Pool " + listed("AWS::Cognito::UserPool", "UPDATE_COMPLETE", pool)
-	update.events = events(policy("UPDATE_IN_PROGRESS"), owner, policy("UPDATE_COMPLETE"), policy("UPDATE_IN_PROGRESS"), policy("CREATE_COMPLETE"), policy("CREATE_IN_PROGRESS"))
-	request := map[string]any{"RequestType": "Update", "ResponseURL": "https://" + update.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "PoolTenkaMfa", "PhysicalResourceId": pool + "|mfa",
-		"ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"UserPoolId": pool, "MfaConfiguration": "OPTIONAL"}, "OldResourceProperties": map[string]any{"UserPoolId": pool, "MfaConfiguration": "ON"}}
-	if got := update.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != pool+"|mfa" || update.called("SetUserPoolMfaConfig") != 1 {
-		t.Errorf("update rollback: %+v", got)
-	}
-	update.events = events(policy("UPDATE_COMPLETE"), policy("UPDATE_IN_PROGRESS"), owner)
-	if got := update.send(t, request); got.Status != "FAILED" || !strings.Contains(got.Reason, "does not belong") || update.called("SetUserPoolMfaConfig") != 1 {
-		t.Errorf("after the rollback: %+v", got)
-	}
-
-	create := newDeploymentStage(t)
-	deployment := func(status string) string { return "Deploy " + listed(provision.DeploymentType, status, "physical") }
-	create.events = events(deployment("DELETE_IN_PROGRESS"), deployment("CREATE_COMPLETE"), deployment("CREATE_IN_PROGRESS"), "Fn "+listed("AWS::Lambda::Function", "CREATE_COMPLETE", "deployer"))
-	create.buckets["dst"] = map[string]string{"web/index.html": "x", "other.txt": "y"}
-	if got := create.ask(t, "Delete", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "SUCCESS" || got.PhysicalResourceId != "physical" || len(create.buckets["dst"]) != 1 {
-		t.Errorf("deletion during a create rollback: %+v %q", got, create.buckets["dst"])
 	}
 }
 

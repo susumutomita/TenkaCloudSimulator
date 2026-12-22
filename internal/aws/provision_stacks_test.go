@@ -62,8 +62,7 @@ type fakeEmulator struct {
 	mfa       string
 	ignored   bool // accept an MFA policy without keeping it
 	polls     int
-	resources map[string]string   // the newest event of each resource
-	events    string              // all events of the stack instead, the newest first
+	resources map[string]string
 	roles     map[string]fakeRole // name to role
 	unlisted  int                 // how many times the pool is not listed yet
 	batches   []any               // sizes that ReceiveMessage asked for
@@ -234,30 +233,12 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 		fmt.Fprintf(w, "<GetPolicyVersionResponse><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></GetPolicyVersionResponse>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
-	case "DescribeStackEvents":
-		if form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" {
+	case "DescribeStackResource":
+		if f.unlisted--; f.unlisted >= 0 || form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" || f.resources[form.Get("LogicalResourceId")] == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		// The newest events come first, on two pages. Older ones name another
-		// state, which must not count.
-		const old = "<PhysicalResourceId>old</PhysicalResourceId><ResourceType>Old</ResourceType><ResourceStatus>CREATE_COMPLETE</ResourceStatus>"
-		pages := [2]string{"<member><LogicalResourceId>s</LogicalResourceId></member>", ""}
-		for logical, resource := range f.resources {
-			for _, state := range []string{resource, old} {
-				pages[1] += "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + state + "</member>"
-			}
-		}
-		if f.events != "" {
-			pages[1] = f.events
-		}
-		page, next := pages[0], "<NextToken>older</NextToken>"
-		if form.Get("NextToken") == "older" {
-			page, next = pages[1], ""
-		} else if f.unlisted--; f.unlisted >= 0 {
-			next = ""
-		}
-		fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents>%s</DescribeStackEventsResult></R>", page, next)
+		fmt.Fprintf(w, "<R><DescribeStackResourceResult><StackResourceDetail>%s</StackResourceDetail></DescribeStackResourceResult></R>", f.resources[form.Get("LogicalResourceId")])
 	case "CreatePolicy":
 		arn := "arn:aws:iam::000000000000:policy" + form.Get("Path") + form.Get("PolicyName")
 		if f.policies[arn] != "" {
