@@ -399,6 +399,10 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	for range 110 {
 		x.begin(bakery, "")
 	}
+	// A new connection has the whole limit for one request, and no more.
+	x.browser.CloseIdleConnections()
+	x.fetch("GET", x.record.SignInURL+"?SAMLRequest="+strings.Repeat("a", 8<<10), nil, 400)
+	x.browser.CloseIdleConnections()
 	x.complete(x.begin(dairy, strings.Repeat("milk ", 1300)+"."), x.code())
 	// Two forms at the same moment both succeed. One form succeeds once.
 	first, second = x.begin(bakery, "first"), x.begin(dairy, "second")

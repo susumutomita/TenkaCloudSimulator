@@ -217,7 +217,7 @@ func identifierURI(value string) bool {
 	if ok && (u.Scheme == "https" || u.Scheme == "http") {
 		return webURL(value)
 	}
-	return ok && (u.Host != "" || u.Opaque != "")
+	return ok && u.Host+u.Opaque+u.Path != ""
 }
 
 func webURL(value string) bool {
@@ -225,9 +225,8 @@ func webURL(value string) bool {
 	if !ok || u.Scheme != "https" && u.Scheme != "http" || !webHost(u.Hostname()) || u.User != nil {
 		return false
 	}
-	_, port, found := strings.Cut(strings.TrimPrefix(u.Host, "["+u.Hostname()+"]"), ":")
-	number, err := strconv.ParseUint(port, 10, 16)
-	return !found || err == nil && number > 0
+	port, err := strconv.ParseUint(u.Port(), 10, 16)
+	return !strings.HasSuffix(u.Host, ":") && (u.Port() == "" || err == nil && port > 0)
 }
 
 // A DNS name in ASCII. The last label starts with a letter, so that a wrong
@@ -235,29 +234,48 @@ func webURL(value string) bool {
 var dnsName = regexp.MustCompile(`^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 
 func webHost(host string) bool {
-	address, err := netip.ParseAddr(host)
-	return err == nil && address.Zone() == "" || dnsName.MatchString(host)
+	_, err := netip.ParseAddr(host)
+	return err == nil || dnsName.MatchString(host)
 }
 
 // Redirect URIs are exact. Plain HTTP is for this computer only, and a
-// wildcard would never match a request. Entra does not support an IPv6 address.
+// wildcard would never match a request. Entra supports neither an IPv6 address
+// nor an international domain name, whose ASCII form has a label with xn--.
 // https://learn.microsoft.com/entra/identity-platform/reply-url
 func redirectURI(value string) bool {
 	u, ok := absoluteURI(value)
-	return ok && webURL(value) && !strings.ContainsAny(value, "[*#!$'(),;") &&
-		(u.Scheme == "https" || u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
+	if !ok || !webURL(value) || strings.ContainsAny(value, "[*#!$'(),;") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return !strings.Contains("."+host, ".xn--") && (u.Scheme == "https" || host == "localhost" || host == "127.0.0.1")
 }
 
-// The characters of RFC 3986 and the international ones of RFC 3987. url.Parse
-// takes more and would only escape them in its output.
-const uriText = `(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2}|[\x{A0}-\x{D7FF}\x{F900}-\x{FDCF}\x{FDF0}-\x{FFEF}\x{10000}-\x{EFFFD}])*`
+// uriForm is the grammar of RFC 3986, part by part, with the international
+// characters of RFC 3987. url.Parse takes more and would only escape the rest.
+var uriForm = func() *regexp.Regexp {
+	// One character of a name, of a path segment, and of a query or fragment.
+	const name = `(?:[A-Za-z0-9._~!$&'()*+,;=-]|%[0-9A-Fa-f]{2}|[^\x00-\x7F])`
+	const segment, query = `(?:` + name + `|[:@])`, `(?:` + name + `|[:@/?])`
+	const authority = `//(?:(?:` + name + `|:)*@)?(?:\[[0-9A-Fa-f:.]+\]|` + name + `*)(?::[0-9]*)?(?:/` + segment + `*)*`
+	const path = `/?(?:` + segment + `+(?:/` + segment + `*)*)?`
+	return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:(?:` + authority + `|` + path + `)(?:\?` + query + `*)?(?:#` + query + `*)?$`)
+}()
 
-var uriForm = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:(?://\[[0-9A-Fa-f:.]+\])?` + uriText + `(?:#` + uriText + `)?$`)
+// international tells whether RFC 3987 permits a character outside ASCII. It
+// leaves out private and unassigned ranges, and text direction marks.
+func international(r rune) bool {
+	const last = 0xFFFD // of the 65,536 characters in a plane
+	return !unicode.IsSpace(r) && !unicode.Is(unicode.Bidi_Control, r) &&
+		(r >= 0xA0 && r <= 0xD7FF || r >= 0xF900 && r <= 0xFDCF || r >= 0xFDF0 && r <= 0xFFEF ||
+			r >= 0x10000 && r < 0xE0000 && r&0xFFFF <= last || r >= 0xE1000 && r <= 0xEFFFD)
+}
 
 func absoluteURI(value string) (*url.URL, bool) {
-	if utf8.RuneCountInString(value) > maxURI || !uriForm.MatchString(value) || strings.ContainsFunc(value, unicode.IsSpace) {
+	if utf8.RuneCountInString(value) > maxURI || !uriForm.MatchString(value) ||
+		strings.ContainsFunc(value, func(r rune) bool { return r > unicode.MaxASCII && !international(r) }) {
 		return nil, false
 	}
-	u, err := url.Parse(value)
-	return u, err == nil && u.Scheme != ""
+	u, err := url.Parse(value) // It checks an IPv6 address too.
+	return u, err == nil
 }

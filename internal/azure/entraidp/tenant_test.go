@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"crypto"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -12,6 +13,7 @@ import (
 	"html"
 	"io"
 	"maps"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -234,7 +236,7 @@ func (x *tenantTest) submit(f openForm, code string) *http.Response {
 	return x.send("POST", x.tenant.Public().SignInURL, url.Values{"flow": {f.flow}, "code": {code}}.Encode(), f.cookies)
 }
 
-func (x *tenantTest) assertion(page string) *saml.Assertion {
+func (x *tenantTest) response(page string) saml.Response {
 	x.Helper()
 	encoded, _ := hiddenField(page, "SAMLResponse")
 	raw, err := base64.StdEncoding.DecodeString(encoded)
@@ -242,7 +244,12 @@ func (x *tenantTest) assertion(page string) *saml.Assertion {
 	if err != nil || xml.Unmarshal(raw, &response) != nil || response.Assertion == nil {
 		x.Fatal("no assertion")
 	}
-	return response.Assertion
+	return response
+}
+
+func (x *tenantTest) assertion(page string) *saml.Assertion {
+	x.Helper()
+	return x.response(page).Assertion
 }
 
 func TestTenantRequestRules(t *testing.T) {
@@ -615,11 +622,13 @@ func TestTenantCodes(t *testing.T) {
 		t.Fatal("codes in memory", len(x.tenant.codes))
 	}
 
-	guess := x.open(plainRequest, "")
-	for range maxCodeAttempts {
-		body(t, x.submit(guess, "wrong"), 400)
+	for wrong, status := range map[int]int{5: 200, 6: 400} {
+		guess := x.open(plainRequest, "")
+		for range wrong {
+			body(t, x.submit(guess, "wrong"), 400)
+		}
+		body(t, x.submit(guess, x.code), status)
 	}
-	body(t, x.submit(guess, x.code), 400)
 
 	// A code is used up even if the next one cannot be published. Until that
 	// works there is no new form, because nobody could complete it.
@@ -756,7 +765,8 @@ func TestTenantReadsOneCompressedMessage(t *testing.T) {
 // computer share the cookie jar, and their cookies stay.
 func TestTenantDropsCookies(t *testing.T) {
 	x := newTenantTest(t)
-	jar := map[string]*http.Cookie{"other": {Name: "other", Value: "x"}, "__Host-tcsim-saml-00000000-x": {Name: "__Host-tcsim-saml-00000000-x", Value: "x"}}
+	other := "__Host-tcsim-saml-" + tenantTestID[:len(tenantTestID)-1] + "f-x"
+	jar := map[string]*http.Cookie{"other": {Name: "other", Value: "x"}, other: {Name: other, Value: "x"}}
 	keep := func(r *http.Response) *http.Response {
 		for _, c := range r.Cookies() {
 			if c.MaxAge < 0 {
@@ -793,7 +803,7 @@ func TestTenantDropsCookies(t *testing.T) {
 	x.broken = true
 	submit(flows[8], code, 500)
 	x.broken = false
-	if len(jar) != maxTenantFlows+2-3 || jar["other"] == nil || jar["__Host-tcsim-saml-00000000-x"] == nil {
+	if len(jar) != maxTenantFlows+2-3 || jar["other"] == nil || jar[other] == nil {
 		t.Fatal("cookies after three forms ended", len(jar))
 	}
 	submit(flows[9], code, 200)
@@ -887,11 +897,29 @@ func TestTenantMetadata(t *testing.T) {
 			t.Fatal("endpoints", endpoints)
 		}
 	}
-	// The metadata expires with the certificate or with the run.
-	x.tenant.until = time.Now().Add(8 * time.Hour)
-	if c, err := x509.ParseCertificate(x.bakery.der); err != nil || read(base+"?appid=app-bakery").ValidUntil.After(c.NotAfter) {
-		t.Fatal("the metadata outlives the certificate", err)
+	// Metadata and assertions expire with the certificate or with the run. The
+	// text of a time has milliseconds.
+	soon := time.Now().Truncate(time.Second).Add(25 * time.Second)
+	short := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: soon.Add(-time.Hour), NotAfter: soon}
+	der, err := x509.CreateCertificate(rand.Reader, short, short, x.bakery.key.Public(), x.bakery.key)
+	if err != nil {
+		t.Fatal(err)
 	}
+	long := x.bakery.der
+	for name, tc := range map[string]struct {
+		der   []byte
+		until time.Time
+		limit time.Time
+	}{"certificate": {der, soon.Add(time.Hour), soon}, "run": {long, soon.Add(750 * time.Microsecond), soon.Add(750 * time.Microsecond)}} {
+		x.bakery.der, x.tenant.until = tc.der, tc.until
+		a := x.assertion(body(t, x.submit(x.open(plainRequest, ""), x.code), 200))
+		for _, until := range []time.Time{read(base + "?appid=app-bakery").ValidUntil, a.Conditions.NotOnOrAfter, a.Subject.SubjectConfirmations[0].SubjectConfirmationData.NotOnOrAfter} {
+			if until.After(tc.limit) || until.Before(soon) {
+				t.Fatal(name, "ends at", until, "and not at", tc.limit)
+			}
+		}
+	}
+	x.bakery.der = long
 	official := strings.Replace(base, "/federationmetadata/2007-06/federationmetadata.xml", "/FederationMetadata/2007-06/FederationMetadata.xml", 1)
 	if certificate(read(official+"?appid=app-dairy")) != base64.StdEncoding.EncodeToString(x.dairy.der) {
 		t.Fatal("metadata of another application")
@@ -962,13 +990,17 @@ func TestLocalReplies(t *testing.T) {
 		"https://a.example=https://localhost:1", "https://a.example=https://192.0.2.1:1", "https://a.example=https://127.0.0.1:1/*", "https://*.example=https://127.0.0.1:1",
 		"https://*.*.example=https://127.0.0.1:1/*/*", "https://a*.example=https://127.0.0.1:1/*", "https://a.example/x=https://127.0.0.1:1", "https://a.example:8443=https://127.0.0.1:1",
 		"https://a.example=https://127.0.0.1:1/", "https://a.example=https://127.0.0.1:1?x", "https://localhost=https://127.0.0.1:1", "https://127.0.0.1:1=https://127.0.0.1:2",
+		// No reply URL can have these hosts.
+		"https://a.123=https://127.0.0.1:1", "https://1.2.3=https://127.0.0.1:1", "https://1.2.3.256=https://127.0.0.1:1", "https://*.2.3.4=https://127.0.0.1:1/*", "https://b.\u212a.example=https://127.0.0.1:1",
+		"https://\u017fhop.example=https://127.0.0.1:1", "https://xn--bcher-kva.example=https://127.0.0.1:1", "https://*.XN--p1ai=https://127.0.0.1:1/*", "https://[::1]=https://127.0.0.1:1", "https://::1=https://127.0.0.1:1",
 		"https://-a.example=https://127.0.0.1:1", "https://a-.example=https://127.0.0.1:1", "https://a..example=https://127.0.0.1:1",
 		"https://" + strings.Repeat("a", 64) + ".example=https://127.0.0.1:1", "https://a.example=https://127.0.0.1:65536", "https://a.example=https://127.0.0.1:1/..", "https://a.example=https://127.0.0.1/./x"} {
 		if _, err := ParseLocalReply(bad); err == nil {
 			t.Error("accepted", bad)
 		}
 	}
-	for _, good := range []string{"https://a.example=https://127.0.0.1:65535", "https://a.example=https://127.0.0.1", "https://*.example=https://127.0.0.1:1/x.y/*"} {
+	for _, good := range []string{"https://a.example=https://127.0.0.1:65535", "https://a.example=https://127.0.0.1", "https://*.example=https://127.0.0.1:1/x.y/*",
+		"https://192.0.2.1=https://127.0.0.1:1", "https://1.a2=https://127.0.0.1:1", "https://axn--b.example=https://127.0.0.1:1"} {
 		if _, err := ParseLocalReply(good); err != nil {
 			t.Error("refused", good)
 		}
@@ -1034,11 +1066,22 @@ func TestLocalReplies(t *testing.T) {
 			}
 		})
 	}
-	// The response names the public address and the browser goes to the local one.
+	// The response and its assertion name the address that the request used. The
+	// browser goes to the local one.
 	x := newTenantTest(t, wildcard)
-	x.bakery.replies = []string{public}
-	page := body(t, x.submit(x.open(strings.Replace(plainRequest, tenantTestACS, public, 1), ""), x.code), 200)
-	if !strings.Contains(page, `action="`+tenantTestACS+`"`) || x.assertion(page).Subject.SubjectConfirmations[0].SubjectConfirmationData.Recipient != public {
-		t.Fatal("public reply URL")
+	const second = "https://127.0.0.1:9443/second/acs"
+	x.bakery.replies = []string{public, second}
+	named := ` AssertionConsumerServiceURL="` + tenantTestACS + `"`
+	for name, tc := range map[string]struct{ request, recipient, address string }{
+		"public":  {strings.Replace(plainRequest, tenantTestACS, public, 1), public, tenantTestACS},
+		"omitted": {strings.Replace(plainRequest, named, "", 1), public, tenantTestACS},
+		"local":   {plainRequest, tenantTestACS, tenantTestACS},
+		"second":  {strings.Replace(plainRequest, tenantTestACS, second, 1), second, second},
+	} {
+		page := body(t, x.submit(x.open(tc.request, ""), x.code), 200)
+		r := x.response(page)
+		if recipient := r.Assertion.Subject.SubjectConfirmations[0].SubjectConfirmationData.Recipient; r.Destination != tc.recipient || recipient != tc.recipient || !strings.Contains(page, `action="`+tc.address+`"`) {
+			t.Fatal(name, r.Destination, recipient, page)
+		}
 	}
 }

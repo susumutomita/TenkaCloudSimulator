@@ -122,7 +122,7 @@ func NewTenant(config TenantConfig) (*Tenant, error) {
 	base := config.Origin + "/" + dir.TenantID
 	t := &Tenant{apps: config.Applications, origin: config.Origin, local: config.LocalReplies, until: config.Until, publish: config.Publish,
 		public:  TenantPublication{Directory: dir, Issuer: base + "/", SignInURL: base + "/saml2", MetadataURL: base + federationPath},
-		cookies: "__Host-tcsim-saml-" + dir.TenantID[:8] + "-", flows: make(map[string]*tenantFlow)}
+		cookies: "__Host-tcsim-saml-" + dir.TenantID + "-", flows: make(map[string]*tenantFlow)}
 	return t, t.rotate()
 }
 
@@ -224,7 +224,9 @@ func (t *Tenant) metadata(w http.ResponseWriter, r *http.Request) {
 		refused(w, http.StatusNotFound)
 		return
 	}
-	document, err := publishedMetadata(idp, earlier(t.until, idp.Certificate.NotAfter), t.public.SignInURL)
+	// The library rounds to the nearest millisecond, which could be too late.
+	until := earlier(t.until, idp.Certificate.NotAfter).Truncate(time.Millisecond)
+	document, err := publishedMetadata(idp, until, t.public.SignInURL)
 	if err != nil {
 		refused(w, http.StatusInternalServerError)
 		return

@@ -12459,6 +12459,7 @@ BASE_INVARIANTS['EntraTenantSignIn'] = {
     'SignSelected',
     'OwnKey',
     'FormConsumed',
+    'FormKept',
     'CodeAfterOpen',
     'CodeReplaced',
 }
@@ -12478,6 +12479,9 @@ REQUIRED_MUTANTS['EntraTenantSignIn'] = {
     'KeepSubmittedForm',
     'OpenWithoutCertificate',
     'OpenAtZero',
+    'ResetWaitingCode',
+    'SignFirstRegistered',
+    'SignForNewHolder',
 }
 REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
     'cmd/simulator/entra_graph.go',

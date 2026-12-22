@@ -2,6 +2,7 @@ package entraidp
 
 import (
 	"errors"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -22,26 +23,30 @@ const (
 	// A local address without a port takes the port of the request.
 	anyPort = "https://127.0.0.1"
 	// One label of a public host name.
-	replyLabel = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
+	replyLabel = `[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`
 )
 
 var (
-	replyHost   = regexp.MustCompile(`^(\*|` + replyLabel + `)(\.(\*|` + replyLabel + `))+$`)
+	// As in a reply URL, the last label starts with a letter.
+	replyHost   = regexp.MustCompile(`^(?:(?:\*|` + replyLabel + `)\.)+(?:\*|[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)$`)
 	replyTarget = regexp.MustCompile(`^(https://127\.0\.0\.1(?::[1-9][0-9]{0,4})?)((?:/[A-Za-z0-9_.~*-]+)*)$`)
 )
 
 // ParseLocalReply reads PUBLIC=LOCAL, for example
 // https://*.login.example=https://127.0.0.1:9443/*. The asterisk stands for
-// one label of the public host, in lower case. A local address without a port accepts the
-// port of the request, as Entra does for localhost redirect URIs.
+// one label of the public host, in lower case. The host must be one that a
+// reply URL can have. A local address without a port accepts the port of the
+// request, as Entra does for localhost redirect URIs.
 func ParseLocalReply(text string) (LocalReply, error) {
 	malformed := errors.New("a local reply address has the form https://HOST=https://127.0.0.1:PORT/PATH, with at most one asterisk on each side")
 	public, local, _ := strings.Cut(text, "=")
 	host, https := strings.CutPrefix(public, "https://")
-	host = strings.ToLower(host)
 	target := replyTarget.FindStringSubmatch(local)
 	wild := strings.Count(host, "*")
-	if !https || !replyHost.MatchString(host) || target == nil || wild > 1 || strings.Count(local, "*") != wild {
+	address, _ := netip.ParseAddr(host)
+	named := replyHost.MatchString(host) || address.Is4()
+	host = strings.ToLower(host)
+	if !https || !named || strings.Contains("."+host, ".xn--") || target == nil || wild > 1 || strings.Count(local, "*") != wild {
 		return LocalReply{}, malformed
 	}
 	// An address that no reply URL can have would only fail at the sign-in.

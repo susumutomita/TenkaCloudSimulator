@@ -75668,6 +75668,7 @@
         "SignSelected",
         "OwnKey",
         "FormConsumed",
+        "FormKept",
         "CodeAfterOpen",
         "CodeReplaced"
       ],
@@ -75853,6 +75854,59 @@
             }
           ],
           "expect_invariant": "OpenRegistered"
+        },
+        {
+          "id": "ResetWaitingCode",
+          "edits": [
+            {
+              "old": "\"none\", \"none\", code, TRUE)\n       /\\ UNCHANGED <<settings, form>>",
+              "new": "\"none\", \"none\", code, TRUE)\n       /\\ UNCHANGED settings /\\ form' = [form EXCEPT !.from = 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FormKept"
+        },
+        {
+          "id": "SignFirstRegistered",
+          "edits": [
+            {
+              "old": "Record(\"sign\", \"reader\", form.app, form.to,",
+              "new": "Record(\"sign\", \"reader\", form.app, IF \"r1\" \\in replies[form.app] THEN \"r1\" ELSE form.to,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignRegistered"
+        },
+        {
+          "id": "SignForNewHolder",
+          "edits": [
+            {
+              "old": "SameHolder == holder = form.app",
+              "new": "SameHolder == holder # \"none\"",
+              "count": 1
+            },
+            {
+              "old": "SameReply == form.to \\in replies[form.app]",
+              "new": "SameReply == form.to \\in replies[holder]",
+              "count": 1
+            },
+            {
+              "old": "UserAssigned == form.app \\in assigned",
+              "new": "UserAssigned == holder \\in assigned",
+              "count": 1
+            },
+            {
+              "old": "CertificateSelected == form.app \\in selected",
+              "new": "CertificateSelected == holder \\in selected",
+              "count": 1
+            },
+            {
+              "old": "Record(\"sign\", \"reader\", form.app, form.to, SigningKey(form.app),",
+              "new": "Record(\"sign\", \"reader\", holder, form.to, SigningKey(holder),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignIdentified"
         }
       ]
     }

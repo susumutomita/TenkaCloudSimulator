@@ -54,16 +54,19 @@ func Open(db *sql.DB) (*Directory, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	// SQLite can hold bytes next to the same text in a unique column. Both
-	// would become one key here. Foreign keys cover the references.
+	// SQLite can hold bytes next to the same text, also in a unique column. Both
+	// would become one value here. Every text column must hold text.
 	var mixed bool
-	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM entra_saml
-    WHERE typeof(object)||typeof(client)||typeof(principal)||typeof(role)<>'texttexttexttext')
-   OR EXISTS(SELECT 1 FROM entra_claims WHERE typeof(id)<>'text')`).Scan(&mixed); err != nil {
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM (
+    SELECT typeof(tenant)||typeof(subject)||typeof(generation) AS types FROM entra_directory
+    UNION ALL SELECT typeof(object)||typeof(tenant)||typeof(client)||typeof(name)||typeof(principal)||typeof(role)||typeof(mode)||typeof(assignment)||typeof(settings) FROM entra_saml
+    UNION ALL SELECT typeof(id)||typeof(tenant)||typeof(name)||typeof(definition) FROM entra_claims
+    UNION ALL SELECT typeof(object)||typeof(policy) FROM entra_claim_refs)
+   WHERE replace(types,'text','')<>'')`).Scan(&mixed); err != nil {
 		return nil, "", err
 	}
 	if mixed {
-		return nil, "", errors.New("stored identifiers must be text")
+		return nil, "", errors.New("stored text must have the type text")
 	}
 	rows, err := tx.Query(`SELECT object,client,name,principal,role,mode,required,assignment,settings
    FROM entra_saml WHERE tenant=? LIMIT ?`, d.TenantID, maxApplications+1)

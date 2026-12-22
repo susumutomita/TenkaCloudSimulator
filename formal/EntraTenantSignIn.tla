@@ -8,7 +8,7 @@ Clients == {"reader", "writer", "assigner"}
 \* Enough for a code that is neither the first nor the last one of an open form.
 MaxCode == 3
 VARIABLES holder, replies, assigned, selected, code, form, last,
-          prior \* the current code before the latest step
+          prior \* the current code and the form before the latest step
 vars == <<holder, replies, assigned, selected, code, form, last, prior>>
 settings == <<holder, replies, assigned, selected>>
 None == [app |-> "none", to |-> "none", from |-> 0]
@@ -16,7 +16,7 @@ Record(kind, actor, app, to, key, used, good) ==
     [kind |-> kind, actor |-> actor, app |-> app, to |-> to, key |-> key, used |-> used, valid |-> good]
 Init ==
     /\ holder = "none" /\ replies = [a \in Apps |-> {}] /\ assigned = {} /\ selected = {}
-    /\ code = 0 /\ form = None /\ prior = 0
+    /\ code = 0 /\ form = None /\ prior = [code |-> 0, form |-> None]
     /\ last = Record("init", "writer", "none", "none", "none", 0, TRUE)
 Toggle(set, item) == IF item \in set THEN set \ {item} ELSE set \cup {item}
 CanConfigure(c) == c = "writer"
@@ -80,7 +80,7 @@ Step ==
     \/ /\ form # None /\ form' = None
        /\ last' = Record("expire", "reader", "none", "none", "none", 0, TRUE)
        /\ UNCHANGED <<settings, code>>
-Next == Step /\ prior' = code
+Next == Step /\ prior' = [code |-> code, form |-> form]
 Spec == Init /\ [][Next]_vars
 Signed == last.kind = "sign"
 TypeOK ==
@@ -94,13 +94,15 @@ OpenRegistered ==
     last.kind = "open" =>
         /\ last.app = holder /\ last.to \in replies[last.app] /\ last.app \in selected
         /\ form = [app |-> last.app, to |-> last.to, from |-> code]
-SignIdentified == Signed => holder = last.app
-SignRegistered == Signed => last.to \in replies[last.app]
+SignIdentified == Signed => holder = last.app /\ last.app = prior.form.app
+SignRegistered == Signed => last.to = prior.form.to /\ last.to \in replies[last.app]
 SignAssigned == Signed => last.app \in assigned
 SignSelected == Signed => last.app \in selected
 OwnKey == Signed => last.key = last.app
 FormConsumed == last.kind \in {"sign", "deny"} => form = None
-CodeAfterOpen == last.kind \in {"sign", "deny"} => last.valid
+\* Only a submitted code and the end of its time change an open form.
+FormKept == last.kind \in {"identify", "release", "reply", "certificate", "assign", "other"} => form = prior.form
+CodeAfterOpen == last.kind \in {"sign", "deny"} => last.used >= prior.form.from
 \* The use of an earlier code replaces the current one too.
-CodeReplaced == code = prior + (IF last.kind \in {"sign", "deny", "other"} THEN 1 ELSE 0)
+CodeReplaced == code = prior.code + (IF last.kind \in {"sign", "deny", "other"} THEN 1 ELSE 0)
 =======================================================================

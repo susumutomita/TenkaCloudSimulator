@@ -120,7 +120,9 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directo
 		}
 		defer signIn.tenant.Close()
 		record = append(record, line...)
-		headers = 16 << 10 // The query holds the SAML request. Cookies of other local services come along.
+		// The query holds the SAML request. The cookies of all open forms and of
+		// other local services come along.
+		headers = 32 << 10
 	}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if signIn != nil && signIn.tenant.Handles(r.URL.Path) {

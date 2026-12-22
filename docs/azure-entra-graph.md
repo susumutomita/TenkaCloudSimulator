@@ -171,10 +171,10 @@ at `PATCH /v1.0/applications/{id}`.
 | Member | Values |
 | --- | --- |
 | `displayName` | The name of the application and its service principal. |
-| `identifierUris` | Absolute URIs. One that starts with `http` or `https` needs a host name. Each one belongs to one application of the directory. |
+| `identifierUris` | Absolute URIs. One that starts with `http` or `https` needs a host. Each one belongs to one application of the directory. |
 | `groupMembershipClaims` | `None`, `SecurityGroup`, `DirectoryRole`, `ApplicationGroup`, `All` or null. Stored and returned. There are no groups, so an assertion never holds a group claim. |
 | `api.requestedAccessTokenVersion` | 1, 2 or null. Stored and returned. The directory issues tokens for Graph only. |
-| `web.redirectUris` | HTTPS addresses with an ASCII host name and without a wildcard. HTTP is accepted for `localhost` and `127.0.0.1`. A sign-in can use [some of them](#public-reply-urls) only. |
+| `web.redirectUris` | HTTPS addresses with an ASCII host name or an IPv4 address and without a wildcard. HTTP is accepted for `localhost` and `127.0.0.1`. A sign-in can use [some of them](#public-reply-urls) only. |
 | `web.homePageUrl` | An HTTP or HTTPS address, or null. |
 
 [Update the service principal](https://learn.microsoft.com/graph/api/serviceprincipal-update?view=graph-rest-1.0)
@@ -191,6 +191,15 @@ at `PATCH /v1.0/servicePrincipals/{id}`.
 Both updates refuse any other member and change nothing then. This includes
 `web.logoutUrl`. `servicePrincipalNames` holds the application's
 `identifierUris` and its client ID.
+
+An address follows [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986). It can
+also hold the international characters of
+[RFC 3987](https://www.rfc-editor.org/rfc/rfc3987), except in the host of an HTTP
+or HTTPS address. A space, a private character and a text direction mark are
+refused. Entra
+[does not support](https://learn.microsoft.com/entra/identity-platform/reply-url)
+international domain names in redirect URIs. This directory therefore refuses a
+label that starts with `xn--` there.
 
 ## Select a signing certificate
 
@@ -365,6 +374,10 @@ code is entered. Each time it reads all of them at once.
 | The application has a valid selected certificate | Otherwise 400 | Otherwise 403 |
 | The mode is `saml`, assignment is required, and the user is assigned | Not checked | Otherwise 403 |
 
+After a valid code, the request must also lead to the same application, the same
+recipient and the same browser address as before. Otherwise the answer is 403. A
+certificate that was selected in the meantime signs the answer.
+
 No refusal sends a SAML response. Several applications can sign in at the same
 time in one browser. A form is valid for at most five minutes and for six
 attempts. It ends earlier with the directory, or when 64 newer forms are open.
@@ -430,7 +443,8 @@ runs on this computer needs a mapping. Repeat the option for more hosts.
 --local-reply 'https://*.login.example=https://127.0.0.1:9443/*'
 ```
 
-The asterisk stands for one label of the host name. With this option the
+The host must be one that a redirect URI can have, without a port. The asterisk
+stands for one label of the host name. With this option the
 registered `https://bakery.login.example/saml2/acs` stands for
 `https://127.0.0.1:9443/bakery/saml2/acs`. The registered address must have no
 port and no query. The request can name either address. The browser goes to the

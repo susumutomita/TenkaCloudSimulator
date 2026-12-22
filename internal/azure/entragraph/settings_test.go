@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/rand"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -196,6 +197,77 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	}
 }
 
+// Every address goes through every member, by a request and from the database.
+func TestSignOnAddresses(t *testing.T) {
+	store, err := core.New(filepath.Join(t.TempDir(), "directory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	d, admin, err := Open(store.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := operator{t, d, admin}
+	app := c.enterprise(admin, "Lagoon")
+	object, principal := "/v1.0/applications/"+app.object, "/v1.0/servicePrincipals/"+app.principal
+	const none, identifier, page, redirect = 0, 1, 2, 3 // Each one includes those before it.
+	for address, use := range map[string]int{
+		"urn:tides:one": identifier, "api://client/v1": identifier, "api://user:x@host:8080/a:b@c//d?e/f?g#h/?": identifier, "api://[2001:db8::1]:1/": identifier,
+		"api:///v1": identifier, "app:/orders//a": identifier, "a+b-c.d:x": identifier, "urn:\u6f6e": identifier, "ftp://tides.example/": identifier,
+		"https://xn--bcher-kva.example/acs": page, "https://a.XN--BCHER-KVA/acs": page, "http://tides.example/acs": page, "https://[2001:db8::1]:65535/": page,
+		"https://tides.example/a*b": page, "https://tides.example/#a": page, "https://192.0.2.1/": redirect, "http://127.0.0.1/acs": redirect,
+		"https://tides.example": redirect, "HTTPS://Tides.example:1/a?b=%c3%89&c": redirect, "http://localhost:9000/in": redirect, "http://LocalHost:9000/in": redirect,
+		"https://a.example/\u6f6e\u200d\U0001F600\U000EFFFD": redirect, "https://a.example/\U0001FFFD\U00020000": redirect, "https://axn--b.example/acs": redirect,
+
+		"api://a@b@c/v1": none, "api://a:1:2/v1": none, "api://a:b/v1": none, "api://[::1]a/v1": none, "api://[::1/v1": none, "api://[127.0.0.1]/v1": none, "api://[1::2::3]/": none,
+		"api://": none, "urn:": none, "urn": none, "//tides.example/": none, "1a:b": none, "urn:a b": none, "urn:a%4": none, "urn:a#b#c": none, "urn:[a]": none, `urn:a\b`: none, "urn:a\"b": none,
+		"https://a@tides.example/": none, "https://:1/": none, "https:///acs": none, "https:acs": none, "https://tides.example:/": none, "https://tides.example:0/": none, "https://a.123/acs": none,
+		"https://b.\u212a.example/": none, "https://a.example/\U0001FFFE": none, "https://a.example/\U000AFFFF": none, "https://a.example/\U000E0001": none, "https://a.example/\U000E0100": none, "https://a.example/\U000F0000": none,
+		"https://a.example/\ue000": none, "https://a.example/\ufdd0": none, "https://a.example/\ufff0": none, "https://a.example/\u0085": none, "https://a.example/\u0081": none, "https://a.example/\u2028": none, "https://a.example/\u200e": none, "https://a.example/\u202e": none,
+	} {
+		for _, member := range []struct {
+			path, name string
+			needs      int
+			list       bool
+		}{{object, "identifierUris", identifier, true}, {object, "web.homePageUrl", page, false}, {principal, "loginUrl", page, false}, {object, "web.redirectUris", redirect, true}, {principal, "replyUrls", redirect, true}} {
+			var value any = address
+			if member.list {
+				value = []string{address}
+			}
+			name, status := strings.TrimPrefix(member.name, "web."), 400
+			body := map[string]any{name: value}
+			if name != member.name {
+				body = map[string]any{"web": body}
+			}
+			if use >= member.needs {
+				status = 204
+			}
+			before := c.call(admin, "GET", member.path, nil, 200)
+			c.call(admin, "PATCH", member.path, body, status)
+			if status == 400 && !reflect.DeepEqual(c.call(admin, "GET", member.path, nil, 200), before) {
+				t.Fatalf("a refusal of %q changed %s", address, member.name)
+			}
+			var stored settings
+			switch name {
+			case "identifierUris":
+				stored.Identifiers = []string{address}
+			case "homePageUrl":
+				stored.HomePage = address
+			case "loginUrl":
+				stored.LoginURL = address
+			default:
+				stored.RedirectURIs = []string{address}
+			}
+			text, _ := json.Marshal(stored)
+			if err := new(settings).load(string(text)); (err == nil) != (status == 204) {
+				t.Fatalf("stored %s %q: %v", member.name, address, err)
+			}
+		}
+		c.call(admin, "PATCH", object, `{"web":{"redirectUris":[]}}`, 204)
+	}
+}
+
 func TestSignOnSettingsStorage(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "directory.db")
 	open := func() (*core.Store, operator) {
@@ -271,6 +343,11 @@ func TestOpenRefusesDuplicateIdentifiers(t *testing.T) {
 	c := operator{t, d, admin}
 	one := c.enterprise(admin, "One")
 	two := c.enterprise(admin, "Two")
+	// A generated ID can have digits only, which have no case.
+	one.client = "0a1b2c3d-0000-4000-8000-00000000abcd"
+	if _, err := db.Exec(`UPDATE entra_saml SET client=? WHERE object=?`, one.client, one.object); err != nil {
+		t.Fatal(err)
+	}
 	// A lookup would find both of them, because it ignores the case.
 	for _, client := range []string{strings.ToUpper(one.client), "", "two"} {
 		if _, err := db.Exec(`UPDATE entra_saml SET client=? WHERE object=?`, client, two.object); err != nil {
@@ -284,7 +361,7 @@ func TestOpenRefusesDuplicateIdentifiers(t *testing.T) {
 		t.Fatal(err)
 	}
 	// SQLite keeps the same characters as text and as bytes next to each other.
-	for _, column := range []string{"object", "client", "principal", "role"} {
+	for _, column := range []string{"object", "client", "name", "principal", "role", "assignment", "settings"} {
 		var before string
 		if err := db.QueryRow(`SELECT ` + column + ` FROM entra_saml WHERE rowid=2`).Scan(&before); err != nil {
 			t.Fatal(err)
@@ -315,10 +392,43 @@ func TestOpenRefusesDuplicateIdentifiers(t *testing.T) {
 	if _, _, err := Open(db); err == nil {
 		t.Fatal("bytes as a policy ID")
 	}
-	if _, err := db.Exec(`DELETE FROM entra_claims WHERE typeof(id)='blob'`); err != nil {
+	if _, err := db.Exec(`UPDATE entra_claims SET id=? WHERE typeof(id)='blob'`, second); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := Open(db); err != nil {
+	for _, column := range []string{"name", "definition"} {
+		if _, err := db.Exec(`UPDATE entra_claims SET `+column+`=CAST(`+column+` AS BLOB) WHERE id=?`, first); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Open(db); err == nil {
+			t.Fatal("bytes in a policy", column)
+		}
+		if _, err := db.Exec(`UPDATE entra_claims SET `+column+`=CAST(`+column+` AS TEXT) WHERE id=?`, first); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The last of two references would win. An earlier writer without foreign
+	// keys could leave them.
+	if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
+		t.Fatal(err)
+	}
+	for _, rows := range []string{`(?1,?2),(CAST(?1 AS BLOB),?3),(?4,?3)`, `(CAST(?1 AS BLOB),?3),(?1,?2),(?4,?3)`, `(?1,CAST(?2 AS BLOB)),(?4,?3)`} {
+		if _, err := db.Exec(`INSERT INTO entra_claim_refs VALUES`+rows, one.object, first, second, two.object); err != nil {
+			t.Fatal(rows, err)
+		}
+		if _, _, err := Open(db); err == nil {
+			t.Fatal("bytes in a reference", rows)
+		}
+		if _, err := db.Exec(`DELETE FROM entra_claim_refs`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO entra_claim_refs VALUES(?,?)`, one.object, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys=ON`); err != nil {
+		t.Fatal(err)
+	}
+	if again, _, err := Open(db); err != nil || again.apps[one.object].policy != first {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE entra_saml SET settings='{"identifierUris":["urn:same"]}'`); err != nil {
@@ -530,10 +640,13 @@ func TestSAMLApplicationLookup(t *testing.T) {
 	d, admin := New()
 	c := operator{t, d, admin}
 	app := c.enterprise(admin, "Ferry")
+	app.client = "0a1b2c3d-0000-4000-8000-00000000abcd" // A generated ID can have digits only.
+	d.apps[app.object].AppID = app.client
 	c.call(admin, "PATCH", "/v1.0/applications/"+app.object, `{"identifierUris":["urn:ferry"],"web":{"redirectUris":["https://127.0.0.1:9443/acs"]}}`, 204)
 	registration := c.call(admin, "POST", "/v1.0/applications", `{"displayName":"Client"}`, 201)["appId"].(string)
 	for name, find := range map[string]func() (SAMLApplication, bool){
-		"client":     func() (SAMLApplication, bool) { return d.SAMLApplication(strings.ToUpper(app.client)) },
+		"client":     func() (SAMLApplication, bool) { return d.SAMLApplication(app.client) },
+		"upper case": func() (SAMLApplication, bool) { return d.SAMLApplication(strings.ToUpper(app.client)) },
 		"identifier": func() (SAMLApplication, bool) { return d.SAMLApplicationByIdentifier("urn:ferry") },
 	} {
 		found, ok := find()
