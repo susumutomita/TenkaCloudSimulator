@@ -213,6 +213,9 @@ func groupClaims(value string) bool {
 // An identifier is compared as text and never resolved.
 func identifierURI(value string) bool {
 	u, ok := absoluteURI(value)
+	if ok && (u.Scheme == "https" || u.Scheme == "http") {
+		return webURL(value)
+	}
 	return ok && (u.Host != "" || u.Opaque != "")
 }
 
@@ -226,9 +229,9 @@ func webURL(value string) bool {
 	return !found || err == nil && number > 0
 }
 
-// A host name of ASCII letters, digits, dots and hyphens, or an IPv4 address.
-// Entra supports neither internationalized names nor the IPv6 loopback address.
-var redirectHost = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
+// Labels of ASCII letters, digits and hyphens, or an IPv4 address. Entra
+// supports neither internationalized names nor the IPv6 loopback address.
+var redirectHost = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$`)
 
 // Redirect URIs are exact. Plain HTTP is for this computer only, and a
 // wildcard would never match a request.
@@ -242,6 +245,12 @@ func redirectURI(value string) bool {
 func absoluteURI(value string) (*url.URL, bool) {
 	if !utf8.ValidString(value) || utf8.RuneCountInString(value) > maxURI || strings.ContainsFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\\' }) {
 		return nil, false
+	}
+	// url.Parse does not look at the escapes of a query or of a URN.
+	for _, escape := range strings.Split(value, "%")[1:] {
+		if len(escape) < 2 || strings.Trim(escape[:2], "0123456789ABCDEFabcdef") != "" {
+			return nil, false
+		}
 	}
 	u, err := url.Parse(value)
 	return u, err == nil && u.Scheme != ""

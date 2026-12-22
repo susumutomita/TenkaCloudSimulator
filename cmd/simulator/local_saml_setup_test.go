@@ -137,6 +137,38 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	}
 }
 
+// A failed write leaves no part of a private file. A file that somebody else
+// put in its place stays.
+func TestLocalSAMLSetupRemovesAFileItCouldNotFill(t *testing.T) {
+	path := localSAMLSetupTestRoot(t)
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for _, replaced := range []bool{false, true} {
+		name := filepath.Join(path, "code")
+		if err := os.WriteFile(name, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		readOnly, err := root.Open("code")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if replaced {
+			if err := errors.Join(os.Rename(name, name+".old"), os.WriteFile(name, []byte("operator-owned"), 0600)); err != nil {
+				t.Skip("this system does not rename an open file")
+			}
+		}
+		if err := localSAMLSetupSave(root, "code", readOnly, []byte("synthetic")); err == nil {
+			t.Fatal("a failed write was reported as saved")
+		}
+		if _, err := os.Lstat(name); os.IsNotExist(err) == replaced {
+			t.Fatal("replaced:", replaced, "left:", err)
+		}
+	}
+}
+
 func TestLocalSAMLSetupDoesNotDeleteUnownedFilesInFixtureDirectory(t *testing.T) {
 	path := filepath.Join(localSAMLSetupTestRoot(t), "fixture")
 	root, cleanup, err := localSAMLSetupWorkspace(path)

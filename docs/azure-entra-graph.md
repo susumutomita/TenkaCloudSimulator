@@ -47,8 +47,9 @@ and 256 active grants. Its lifetime is bounded to eight hours.
 
 A refusal by a Graph operation has the JSON form of Graph, with an `error.code`
 such as `Request_BadRequest`, `Authorization_RequestDenied` or
-`Request_ResourceNotFound`. The token endpoint has the OAuth form instead, where
-`error` is a string. A request that the listener itself refuses, for example
+`Request_ResourceNotFound`. When the token endpoint refuses the content of a form,
+the answer has the OAuth form, where `error` is a string. For another method or
+content type it has the Graph form. A request that the listener itself refuses, for example
 because of its `Host`, gets a 403 without JSON.
 
 Separate Graph and SAML processes do not share state. Registration
@@ -133,7 +134,11 @@ at `GET /v1.0/servicePrincipals/{id}`. Both reads return `id`, `appId` and
 `displayName`. With `$select`, request a subset or include `appRoles`,
 `preferredTokenSigningKeyThumbprint` and `keyCredentials`. The
 [sign-on settings](#configure-an-application) can be selected too. An
-application from the template shows them by default.
+application from the template shows `replyUrls`, `loginUrl`,
+`servicePrincipalNames` and, once they are set, `preferredSingleSignOnMode` and
+`appRoleAssignmentRequired` by default. The thumbprint and the keys appear only
+if they are selected.
+
 The non-gallery template supplies the default `msiam_access` role. Other
 registrations have no resource roles.
 
@@ -143,7 +148,8 @@ permission granted to this principal. The assignment ID matches the one
 returned at creation. This operation accepts no query options. As in Graph,
 it does not show the users assigned to the application, because the principal
 of their assignments is the user. Read those at `appRoleAssignedTo` or at
-`GET /v1.0/users/{id}/appRoleAssignments`.
+`GET /v1.0/users/{id}/appRoleAssignments`. The second address needs a client
+with [`AppRoleAssignment.ReadWrite.All`](#bind-saml-access-in-a-native-integration).
 
 Deleting the application
 removes its principal and assignment from this disposable directory.
@@ -164,7 +170,7 @@ at `PATCH /v1.0/applications/{id}`.
 | Member | Values |
 | --- | --- |
 | `displayName` | The name of the application and its service principal. |
-| `identifierUris` | Absolute URIs. Each one belongs to one application of the directory. |
+| `identifierUris` | Absolute URIs. One that starts with `http` or `https` needs a host name. Each one belongs to one application of the directory. |
 | `groupMembershipClaims` | `None`, `SecurityGroup`, `DirectoryRole`, `ApplicationGroup`, `All` or null. Stored and returned. There are no groups, so an assertion never holds a group claim. |
 | `api.requestedAccessTokenVersion` | 1, 2 or null. Stored and returned. The directory issues tokens for Graph only. |
 | `web.redirectUris` | HTTPS addresses with an ASCII host name. HTTP is accepted for `localhost` and `127.0.0.1`. A sign-in can use [some of them](#public-reply-urls) only. |
@@ -343,7 +349,8 @@ the private directory.
    other. The `clientId` of the client from step 1 has no metadata.
 5. Sign in from the application. The page names the application and asks for
    the login code. Read it from the file. The code changes after each use. A page
-   that was open at that time still accepts the previous code.
+   that was open at that time still accepts the previous code. If the next code
+   cannot be written to the file, new requests get 500 until it can.
 
 ### How a request is decided
 
@@ -361,7 +368,9 @@ No refusal sends a SAML response. Several applications can sign in at the same
 time in one browser. A form is valid for at most five minutes and for six
 attempts. It ends earlier with the directory, or when 64 newer forms are open.
 `RelayState` comes back unchanged. A value with a control character is refused,
-because an HTML form cannot carry it.
+because an HTML form cannot carry it. The SAML bindings allow 80 bytes. Longer
+values work here, so a test with this directory does not show that they work
+elsewhere.
 
 A signature on a request is not checked. Entra
 [does the same](https://learn.microsoft.com/entra/identity/enterprise-apps/howto-enforce-signed-saml-authentication)
@@ -371,8 +380,10 @@ therefore have the same result, and none of them counts as verified. Only the
 registered reply URLs protect the response.
 
 The [request rules](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol)
-of Entra apply. The name formats are persistent, email address, unspecified and
-transient.
+of Entra apply. A request is one XML document without a document type, and
+`IssueInstant` is a UTC time that ends with `Z`. A second `Issuer`, or an
+attribute that occurs twice, is refused. The name formats are persistent, email
+address, unspecified and transient.
 
 | Requested name format | Name identifier |
 | --- | --- |
@@ -531,8 +542,9 @@ rejected. No policy grants sign-in access.
 The generated UPN equals the synthetic email. With `--saml`, the persistent
 subject already uses the object ID, and mapping the name changes the default
 display name to the generated UPN. With `--saml-applications`, the name is the
-UPN from the start, and mapping the subject
-[changes it](#how-a-request-is-decided) to the object ID.
+UPN from the start. Mapping the subject [changes it](#how-a-request-is-decided)
+to the object ID, unless the request asks for a transient identifier or an email
+address.
 
 The embedded SQLite directory reloads definitions and bindings with the
 application. Each new owner still needs fresh credentials and a signing key.

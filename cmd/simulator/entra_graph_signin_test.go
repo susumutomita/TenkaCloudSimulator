@@ -258,7 +258,56 @@ func (x *signInRun) code() string {
 // complete enters the code and gives the answer to the application.
 func (x *signInRun) complete(s signInAttempt, code string) string {
 	x.Helper()
-	page := x.fetch("POST", x.record.SignInURL, url.Values{"flow": {s.flow}, "code": {code}}, 200)
+	return x.accept(s, x.fetch("POST", x.record.SignInURL, url.Values{"flow": {s.flow}, "code": {code}}, 200))
+}
+
+// together submits several forms at the same moment and returns the pages by
+// their position. A page is empty after a refusal.
+func (x *signInRun) together(code string, attempts ...signInAttempt) []string {
+	x.Helper()
+	type result struct {
+		at, status int
+		page       []byte
+		err        error
+	}
+	start, results := make(chan struct{}), make(chan result, len(attempts))
+	for at, s := range attempts {
+		r, err := http.NewRequestWithContext(x.Context(), "POST", x.record.SignInURL, strings.NewReader(url.Values{"flow": {s.flow}, "code": {code}}.Encode()))
+		if err != nil {
+			x.Fatal(err)
+		}
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", x.reg.endpoint)
+		go func() {
+			<-start
+			response, err := x.browser.Do(r)
+			if err != nil {
+				results <- result{at: at, err: err}
+				return
+			}
+			defer response.Body.Close()
+			page, err := io.ReadAll(response.Body)
+			results <- result{at, response.StatusCode, page, err}
+		}()
+	}
+	close(start)
+	pages := make([]string, len(attempts))
+	for range attempts {
+		switch r := <-results; {
+		case r.err != nil:
+			x.Fatal(r.err)
+		case r.status == 200:
+			pages[r.at] = string(r.page)
+		case r.status != 400 || bytes.Contains(r.page, []byte("SAMLResponse")):
+			x.Fatal("refusal", r.status)
+		}
+	}
+	return pages
+}
+
+// accept checks the answer as the application.
+func (x *signInRun) accept(s signInAttempt, page string) string {
+	x.Helper()
 	if x.field(page, "RelayState") != s.relay {
 		x.Fatal("relay state changed")
 	}
@@ -343,6 +392,16 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	if bakery.name == dairy.name {
 		t.Fatal("two applications share the name of the user")
 	}
+	// Two forms at the same moment both succeed. One form succeeds once.
+	first, second = x.begin(bakery, "first"), x.begin(dairy, "second")
+	pages := x.together(x.code(), first, second)
+	x.accept(first, pages[0])
+	x.accept(second, pages[1])
+	once := x.begin(bakery, "once")
+	if pages = x.together(x.code(), once, once); (pages[0] == "") == (pages[1] == "") {
+		t.Fatal("one form gave two answers or none")
+	}
+	x.accept(once, pages[0]+pages[1])
 
 	// The registered address of one application does not serve another.
 	own := bakery.sp.AcsURL
@@ -360,7 +419,7 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	if after.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data == before.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data {
 		t.Fatal("metadata kept the previous certificate")
 	}
-	x.metadata(dairy)
+	x.metadata(dairy) // The other application keeps its certificate.
 	bakery.sp.IDPMetadata = after
 	// A form from before the change and one from after it get the new signature.
 	for _, s := range []signInAttempt{waiting, x.begin(bakery, "rotated")} {

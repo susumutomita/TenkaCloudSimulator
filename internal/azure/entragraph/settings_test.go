@@ -86,6 +86,14 @@ func TestApplicationSignOnSettings(t *testing.T) {
 		"redirect scheme":      `{"web":{"redirectUris":["javascript:alert"]}}`,
 		"redirect user":        `{"web":{"redirectUris":["https://user@tides.example/acs"]}}`,
 		"repeated redirect":    `{"web":{"redirectUris":["https://tides.example/acs","https://tides.example/acs"]}}`,
+		"identifier, no host":  `{"identifierUris":["https://:9443/acs"]}`,
+		"identifier port":      `{"identifierUris":["https://tides.example:65536/acs"]}`,
+		"identifier escape":    `{"identifierUris":["urn:tides:%zz"]}`,
+		"short escape":         `{"identifierUris":["urn:tides:%4"]}`,
+		"redirect escape":      `{"web":{"redirectUris":["https://tides.example/acs?x=%zz"]}}`,
+		"empty label":          `{"web":{"redirectUris":["https://tides..example/acs"]}}`,
+		"last label":           `{"web":{"redirectUris":["https://tides.example./acs"]}}`,
+		"home page escape":     `{"web":{"homePageUrl":"https://tides.example/?x=%"}}`,
 		"redirect port":        `{"web":{"redirectUris":["https://tides.example:65536/acs"]}}`,
 		"redirect port zero":   `{"web":{"redirectUris":["https://tides.example:0/acs"]}}`,
 		"redirect, no port":    `{"web":{"redirectUris":["https://tides.example:/acs"]}}`,
@@ -130,7 +138,7 @@ func TestApplicationSignOnSettings(t *testing.T) {
 			t.Fatal(code, message)
 		}
 	}
-	for _, body := range []string{`{"replyUrls":null}`, `{` + login + `,"logoutUrl":"https://tides.example/out"}`, `{"loginUrl":"tides"}`, `{"loginUrl":"https://tides.example:65536/"}`} {
+	for _, body := range []string{`{"replyUrls":null}`, `{` + login + `,"logoutUrl":"https://tides.example/out"}`, `{"loginUrl":"tides"}`, `{"loginUrl":"https://tides.example:65536/"}`, `{"loginUrl":"https://tides.example/?x=%zz"}`} {
 		c.call(rw, "PATCH", principal, body, 400)
 	}
 	expect(principal+addresses, map[string]any{"replyUrls": replies, "loginUrl": nil, "servicePrincipalNames": names})
@@ -147,7 +155,7 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	expect(object+all, kept)
 	c.call(rw, "PATCH", object, set(many[1:]), 204)
 	c.call(rw, "PATCH", object, map[string]any{"web": map[string]any{"redirectUris": kept["web"].(map[string]any)["redirectUris"]}}, 204)
-	c.call(rw, "PATCH", principal, `{"loginUrl":"https://[2001:db8::1]:65535/潮"}`, 204)
+	c.call(rw, "PATCH", principal, `{"loginUrl":"https://[2001:db8::1]:65535/潮?x=%e6%BD%ae"}`, 204)
 	c.call(rw, "PATCH", principal, `{"loginUrl":null}`, 204)
 	expect(principal+"?$select=loginUrl", map[string]any{"loginUrl": nil})
 
@@ -220,7 +228,8 @@ func TestSignOnSettingsStorage(t *testing.T) {
 		`{"groupMembershipClaims":"Everyone"}`, `{"homePageUrl":"orchard"}`, `{"loginUrl":"orchard"}`,
 		// The next change would silently drop or rewrite these.
 		`null`, `{"tags":["x"]}`, `{"IdentifierUris":["urn:orchard"]}`, `{"requestedAccessTokenVersion":0}`, `{"identifierUris":[]}`, `{"loginUrl":"https://a.example/","loginUrl":"https://b.example/"}`,
-		`{"identifierUris":["urn:orchard","urn:orchard"]}`, `{"redirectUris":["https://潮.example/acs"]}`} {
+		`{"identifierUris":["urn:orchard","urn:orchard"]}`, `{"redirectUris":["https://潮.example/acs"]}`,
+		`{"identifierUris":["https://:9443/acs"]}`, `{"identifierUris":["urn:orchard:%zz"]}`, `{"redirectUris":["https://orchard.example/acs?x=%zz"]}`} {
 		if _, err := store.Database().Exec(`UPDATE entra_saml SET settings=?`, damaged); err != nil {
 			t.Fatal(err)
 		}
@@ -242,8 +251,23 @@ func TestOpenRefusesDuplicateIdentifiers(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := operator{t, d, admin}
-	c.enterprise(admin, "One")
-	c.enterprise(admin, "Two")
+	one := c.enterprise(admin, "One")
+	two := c.enterprise(admin, "Two")
+	// A lookup would find both of them, because it ignores the case.
+	for _, client := range []string{strings.ToUpper(one.client), "", "two"} {
+		if _, err := db.Exec(`UPDATE entra_saml SET client=? WHERE object=?`, client, two.object); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Open(db); err == nil {
+			t.Fatal("stored client ID", client)
+		}
+	}
+	if _, err := db.Exec(`UPDATE entra_saml SET client=? WHERE object=?`, two.client, two.object); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Open(db); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`UPDATE entra_saml SET settings='{"identifierUris":["urn:same"]}'`); err != nil {
 		t.Fatal(err)
 	}
@@ -351,6 +375,17 @@ func TestTenantReads(t *testing.T) {
 				}
 				c.call(token, "GET", path, nil, status)
 			}
+		}
+	}
+	// A token keeps the consents of the moment when it was issued.
+	growing, reader := c.newClient(readApplications)
+	for consent, paths := range reads {
+		before := reader()
+		c.consent(growing, consent, 201)
+		after := reader()
+		for _, path := range paths {
+			c.call(before, "GET", path, nil, 403)
+			c.call(after, "GET", path, nil, 200)
 		}
 	}
 	organization, users, assigner := tokens[OrganizationReadAll], tokens[UserReadAll], tokens[AppRoleAssignmentReadWriteAll]
@@ -488,8 +523,20 @@ func TestSAMLApplicationLookup(t *testing.T) {
 	if sign(found) == nil {
 		t.Fatal("an earlier lookup still signs with the replaced certificate")
 	}
+	// Nobody signs in with the claims of a policy that does not exist.
+	attached := d.apps[app.object].policy
+	d.apps[app.object].policy = "missing"
+	bound, err := d.BindSAML(app.principal)
+	if next, _ := d.SAMLApplicationByIdentifier("urn:ferry"); err != nil || next.Assigned || bound.Allows(d.TenantID, d.user) {
+		t.Fatal("signs in without the attached policy", err)
+	}
+	d.apps[app.object].policy = attached
+	if !bound.Allows(d.TenantID, d.user) {
+		t.Fatal("does not sign in with the attached policy")
+	}
 	c.call(admin, "DELETE", path+"/appRoleAssignedTo/"+assignment, nil, 204)
-	if next, _ := d.SAMLApplicationByIdentifier("urn:ferry"); next.Assigned || next.Mapping.ObjectIDAsSubject || next.Signer == nil {
+	// The policy stays attached to the application without the assignment.
+	if next, _ := d.SAMLApplicationByIdentifier("urn:ferry"); next.Assigned || !next.Mapping.ObjectIDAsSubject || next.Signer == nil {
 		t.Fatal("the lookup does not follow the assignment")
 	}
 }

@@ -3,12 +3,12 @@
 \* principal and secret. A deleted ID cannot be assigned to a new application.
 Clients == {"first", "second"}
 Actors == {"operator", "application", "unknown"}
-Changes == {"create", "principal", "grant", "password", "remove"}
+Changes == {"create", "provision", "principal", "grant", "password", "remove"}
 Kinds == Changes \cup {"initial", "token", "expire", "instantiate", "discard", "read", "verify", "write"}
 Proofs == {"matched", "wrong-client", "wrong-secret", "wrong-tenant", "wrong-scope"}
 
 VARIABLES used, apps, principals, grants, passwords, issued, live,
-          templates, \* created by an application; the mark outlives the object
+          templates, \* created from a template; the mark outlives the object
           checked, written, last
 directory == <<used, apps, principals, grants, passwords, issued, live, templates>>
 vars == <<directory, checked, written, last>>
@@ -32,6 +32,7 @@ ClientProof(proof) == proof = "matched"
 CurrentToken(c) == c \in live
 \* Only the second client represents an explicit read/write grant.
 TemplateAllowed(c) == c = "second"
+DiscardAllowed(c) == c = "second"
 Discardable(c) == c \in templates /\ c \notin (grants \cup passwords)
 ExactObject(c, target, same) == c = target /\ same
 CheckedBeforeWrite(c) == c \in checked
@@ -67,6 +68,14 @@ Manage(c, actor, private) ==
           /\ last' = Receipt("remove", actor, c, private,
                              apps' = apps \ {c} /\ live' = live \ {c})
 
+\* The operator can use a template too. A reader can face the result.
+Provision(c, actor, private) ==
+    /\ CanManage(actor) /\ c \notin used
+    /\ used' = used \cup {c} /\ apps' = apps \cup {c}
+    /\ principals' = principals \cup {c} /\ templates' = templates \cup {c}
+    /\ UNCHANGED <<grants, passwords, issued, live, checked, written>>
+    /\ last' = Receipt("provision", actor, c, private, TRUE)
+
 \* One representative token per application. Expiry retires its authority.
 Issue(c, proof, private) ==
     /\ c \in principals /\ ReadGranted(c) /\ HasPassword(c) /\ ClientProof(proof)
@@ -79,8 +88,8 @@ Expire(c) ==
     /\ last' = Receipt("expire", "unknown", c, TRUE, TRUE)
     /\ UNCHANGED <<used, apps, principals, grants, passwords, issued, templates, checked, written>>
 
-\* Represent the application path. The operator can already create both
-\* objects through Manage. A template never grants credentials or permissions.
+\* Represent the application path. A template never grants credentials or
+\* permissions.
 Instantiate(c, target, private) ==
     /\ CurrentToken(c) /\ TemplateAllowed(c)
     /\ target \notin used
@@ -95,7 +104,7 @@ Instantiate(c, target, private) ==
 \* An application removes what a template created, until the operator gives it
 \* credentials or permissions.
 Discard(c, target, private) ==
-    /\ CurrentToken(c) /\ TemplateAllowed(c)
+    /\ CurrentToken(c) /\ DiscardAllowed(c)
     /\ target \in apps /\ Discardable(target)
     /\ apps' = apps \ {target} /\ principals' = principals \ {target}
     /\ grants' = grants \ {target} /\ passwords' = passwords \ {target}
@@ -132,7 +141,7 @@ Next ==
         \/ \E ready \in BOOLEAN : Publish(c, ready)
         \/ \E private \in BOOLEAN :
             /\ LocalRequest(private)
-            /\ \/ \E actor \in Actors : Manage(c, actor, private) \/ Read(c, actor, private)
+            /\ \/ \E actor \in Actors : Manage(c, actor, private) \/ Provision(c, actor, private) \/ Read(c, actor, private)
                \/ \E proof \in Proofs : Issue(c, proof, private)
                \/ \E target \in Clients : Instantiate(c, target, private) \/ Discard(c, target, private)
                \/ \E target \in Clients, same \in BOOLEAN : Verify(c, target, same, private)

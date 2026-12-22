@@ -28,12 +28,13 @@ var (
 
 // ParseLocalReply reads PUBLIC=LOCAL, for example
 // https://*.login.example=https://127.0.0.1:9443/*. The asterisk stands for
-// one label of the public host. A local address without a port accepts the
+// one label of the public host, in lower case. A local address without a port accepts the
 // port of the request, as Entra does for localhost redirect URIs.
 func ParseLocalReply(text string) (LocalReply, error) {
 	malformed := errors.New("a local reply address has the form https://HOST=https://127.0.0.1:PORT/PATH, with at most one asterisk on each side")
 	public, local, _ := strings.Cut(text, "=")
 	host, https := strings.CutPrefix(public, "https://")
+	host = strings.ToLower(host)
 	target := replyTarget.FindStringSubmatch(local)
 	wild := strings.Count(host, "*")
 	if !https || !replyHost.MatchString(host) || target == nil || wild > 1 || strings.Count(local, "*") != wild {
@@ -57,7 +58,7 @@ func (l LocalReply) translate(registered, requested string) (string, bool) {
 	if err != nil || u.Scheme != "https" || u.RawQuery != "" || u.ForceQuery {
 		return "", false
 	}
-	match := l.host.FindStringSubmatch(u.Host)
+	match := l.host.FindStringSubmatch(strings.ToLower(u.Host))
 	if match == nil {
 		return "", false
 	}

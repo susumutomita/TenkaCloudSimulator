@@ -60398,7 +60398,7 @@
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory.",
+      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory.",
       "source_scope": [
         "cmd/simulator/local_identity_transport.go",
         "internal/azure/entragraph/directory.go",
@@ -60617,6 +60617,17 @@
             {
               "old": "Discardable(c) == c \\in templates /\\ c \\notin (grants \\cup passwords)",
               "new": "Discardable(c) == c \\in templates",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
+        },
+        {
+          "id": "ReaderDiscards",
+          "edits": [
+            {
+              "old": "DiscardAllowed(c) == c = \"second\"",
+              "new": "DiscardAllowed(c) == TRUE",
               "count": 1
             }
           ],
@@ -75645,6 +75656,7 @@
         "SignAssigned",
         "SignSelected",
         "OwnKey",
+        "FormConsumed",
         "CodeAfterOpen",
         "CodeReplaced"
       ],
@@ -75796,6 +75808,28 @@
             }
           ],
           "expect_invariant": "CodeReplaced"
+        },
+        {
+          "id": "KeepSubmittedForm",
+          "edits": [
+            {
+              "old": "form' = None /\\ code' = NextCode(used)",
+              "new": "form' = form /\\ code' = NextCode(used)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FormConsumed"
+        },
+        {
+          "id": "OpenWithoutCertificate",
+          "edits": [
+            {
+              "old": "KnownReply(holder, to) /\\ holder \\in selected",
+              "new": "KnownReply(holder, to)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenRegistered"
         }
       ]
     }

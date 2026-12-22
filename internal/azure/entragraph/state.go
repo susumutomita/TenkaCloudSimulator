@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 )
 
 // Open keeps non-secret template registrations and the single synthetic
@@ -68,6 +69,10 @@ func Open(db *sql.DB) (*Directory, string, error) {
 		if err := a.settings.load(stored); err != nil {
 			return nil, "", err
 		}
+		// A lookup ignores the case of a client ID.
+		if !storedClientID.MatchString(a.AppID) {
+			return nil, "", errors.New("invalid stored client ID")
+		}
 		if d.identifierTaken(a) {
 			return nil, "", errors.New("duplicate stored identifier URI")
 		}
@@ -88,6 +93,8 @@ func Open(db *sql.DB) (*Directory, string, error) {
 	}
 	return d, operator, nil
 }
+
+var storedClientID = regexp.MustCompile("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 
 func (d *Directory) current() bool {
 	if d.db == nil {

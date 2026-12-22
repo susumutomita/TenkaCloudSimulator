@@ -239,9 +239,19 @@ func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
 	if err != nil {
 		return errors.New("could not create local SAML setup fixture file")
 	}
+	return localSAMLSetupSave(root, name, f, contents)
+}
+
+// localSAMLSetupSave fills a file that this process just created. A failure
+// leaves no part of the contents behind.
+func localSAMLSetupSave(root *os.Root, name string, f *os.File, contents []byte) error {
+	created, statErr := f.Stat()
 	_, writeErr := f.Write(contents)
-	if errors.Join(writeErr, f.Close()) != nil {
-		return errors.New("could not save local SAML setup fixture file")
+	if errors.Join(writeErr, f.Close()) == nil {
+		return nil
 	}
-	return nil
+	if current, err := root.Lstat(name); statErr == nil && err == nil && os.SameFile(created, current) {
+		_ = root.Remove(name)
+	}
+	return errors.New("could not save local SAML setup fixture file")
 }

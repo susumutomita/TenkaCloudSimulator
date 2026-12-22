@@ -90,12 +90,13 @@ TypeOK ==
 ConfigureAuthority == last.kind \in {"identify", "release", "reply", "certificate"} => last.actor = "writer"
 AssignAuthority == last.kind = "assign" => last.actor = "assigner"
 IdentifierUnique == last.kind = "identify" => last.valid
-OpenRegistered == last.kind = "open" => last.to \in replies[last.app]
+OpenRegistered == last.kind = "open" => last.to \in replies[last.app] /\ last.app \in selected
 SignIdentified == Signed => holder = last.app
 SignRegistered == Signed => last.to \in replies[last.app]
 SignAssigned == Signed => last.app \in assigned
 SignSelected == Signed => last.app \in selected
 OwnKey == Signed => last.key = last.app
+FormConsumed == last.kind \in {"sign", "deny"} => form = None
 CodeAfterOpen == last.kind \in {"sign", "deny"} => last.valid
 \* The use of an earlier code replaces the current one too.
 CodeReplaced == code = prior + (IF last.kind \in {"sign", "deny", "other"} THEN 1 ELSE 0)

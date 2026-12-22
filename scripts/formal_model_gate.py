@@ -12412,6 +12412,7 @@ REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'AcceptOtherConsent',
     'DiscardRegistration',
     'DiscardTrustedApplication',
+    'ReaderDiscards',
     'IgnoreUserConsent',
     'AdmitOtherListener',
     'ApplicationMayManage',
@@ -12456,6 +12457,7 @@ BASE_INVARIANTS['EntraTenantSignIn'] = {
     'SignAssigned',
     'SignSelected',
     'OwnKey',
+    'FormConsumed',
     'CodeAfterOpen',
     'CodeReplaced',
 }
@@ -12472,6 +12474,8 @@ REQUIRED_MUTANTS['EntraTenantSignIn'] = {
     'AcceptEarlierCode',
     'KeepUsedCode',
     'KeepCurrentCode',
+    'KeepSubmittedForm',
+    'OpenWithoutCertificate',
 }
 REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
     'cmd/simulator/entra_graph.go',

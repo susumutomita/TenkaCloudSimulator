@@ -71,20 +71,28 @@ func (b *SAMLAccess) AssertionMapping(tenant, user string) (entraclaims.Mapping,
 	if a == nil || a.principal != b.principal || tenant != d.TenantID || user != d.user {
 		return entraclaims.Mapping{}, false
 	}
-	return d.userMapping(a)
+	mapping, ok := d.mapping(a)
+	if !ok || !d.assigned(a) {
+		return entraclaims.Mapping{}, false
+	}
+	return mapping, true
 }
 
-// userMapping tells whether the user may sign in to an application, and with
-// which claims. The caller holds the directory mutex.
-func (d *Directory) userMapping(a *application) (entraclaims.Mapping, bool) {
-	var empty entraclaims.Mapping
-	allowed := a.mode == "saml" && a.required && a.assignment != "" && d.current()
-	if !allowed || a.policy == "" {
-		return empty, allowed
+// assigned tells whether the user may sign in to an application. The caller
+// holds the directory mutex, also for mapping.
+func (d *Directory) assigned(a *application) bool {
+	return a.mode == "saml" && a.required && a.assignment != "" && d.current()
+}
+
+// mapping reads the claims of the attached policy. It reports false for a
+// policy that does not exist.
+func (d *Directory) mapping(a *application) (entraclaims.Mapping, bool) {
+	if a.policy == "" {
+		return entraclaims.Mapping{}, true
 	}
 	p := d.policies[a.policy]
 	if p == nil {
-		return empty, false
+		return entraclaims.Mapping{}, false
 	}
 	return p.mapping, true
 }
@@ -94,8 +102,8 @@ func (d *Directory) userMapping(a *application) (entraclaims.Mapping, bool) {
 type SAMLApplication struct {
 	AppID, Name string
 	ReplyURLs   []string
-	Assigned    bool // The user may sign in, with the claims of Mapping.
-	Mapping     entraclaims.Mapping
+	Assigned    bool                // The user may sign in, with the claims of Mapping.
+	Mapping     entraclaims.Mapping // The attached policy, also without an assignment.
 	// Both are nil without a valid selected certificate. The signer asks the
 	// live directory again and refuses after a change of certificate or access.
 	Signer      crypto.Signer
@@ -122,7 +130,9 @@ func (d *Directory) samlApplication(match func(*application) bool) (SAMLApplicat
 	for _, a := range d.apps {
 		if a.TemplateID == nonGalleryTemplate && match(a) && d.current() {
 			found := SAMLApplication{AppID: a.AppID, Name: a.Name, ReplyURLs: slices.Clone(a.RedirectURIs)}
-			found.Mapping, found.Assigned = d.userMapping(a)
+			var ok bool
+			found.Mapping, ok = d.mapping(a)
+			found.Assigned = ok && d.assigned(a)
 			if signer, der, err := (&SAMLAccess{d, a.ID, a.principal}).signer(a); err == nil {
 				found.Signer, found.Certificate = signer, der
 			}

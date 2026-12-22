@@ -92,7 +92,7 @@ type tenantTest struct {
 	directory *tenantTestDirectory
 	code      string // the content of the private file
 	broken    bool   // the private file cannot be written
-	reading   func() // runs when the issuer reads the content of a request
+	received  func() // runs when the issuer has read the content of a request
 	bakery    *tenantTestApp
 	dairy     *tenantTestApp
 }
@@ -115,10 +115,12 @@ func (c *tenantTestClient) check() {
 func (c *tenantTestClient) Close() error { return nil }
 func (c *tenantTestClient) Read(b []byte) (int, error) {
 	c.check()
-	if c.x.reading != nil {
-		c.x.reading()
+	n, err := c.content.Read(b)
+	if done := c.x.received; err == io.EOF && done != nil {
+		c.x.received = nil
+		done()
 	}
-	return c.content.Read(b)
+	return n, err
 }
 func (c *tenantTestClient) Write(b []byte) (int, error) {
 	c.check()
@@ -297,9 +299,33 @@ func TestTenantRequestRules(t *testing.T) {
 		"empty ACS":                {replace(tenantTestACS, ""), "", 400},
 		"ID with a colon":          {replace(`ID="_one"`, `ID="_one:1"`), "", 400},
 		"time of another zone":     {replace(`04:05:06Z`, `04:05:06+09:00`), "", 400},
+		"time without a zone":      {replace(`04:05:06Z`, `04:05:06`), "", 400},
+		"time with a comma":        {replace(`04:05:06Z`, `04:05:06,123Z`), "", 400},
+		"no such time":             {replace(`T04:`, `T94:`), "", 400},
+		"two documents":            {plainRequest + plainRequest, "", 400},
+		"empty second document":    {plainRequest + `<AuthnRequest ID="_two" Version="2.0" IssueInstant="2026-01-02T04:05:06Z"/>`, "", 400},
+		"two kinds":                {plainRequest + plainLogout, "", 400},
+		"text after the end":       {plainRequest + "x", "", 400},
+		"space after the end":      {plainRequest + "\n", "", 200},
+		"document type":            {"<!DOCTYPE x>" + plainRequest, "", 400},
+		"declaration, comment":     {`<?xml version="1.0"?><!-- x -->` + plainRequest, "", 200},
+		"two issuers":              {child("<Issuer>urn:bakery</Issuer>"), "", 400},
+		"two name rules":           {child("<samlp:NameIDPolicy/><samlp:NameIDPolicy/>"), "", 400},
+		"two IDs":                  {replace(`ID="_one"`, `ID="_one" ID="_one"`), "", 400},
+		"prefix called ID":         {replace(`ID="_one"`, `ID="_one" xmlns:ID="urn:a"`), "", 400},
+		"foreign ID":               {replace(`ID="_one"`, `xmlns:a="urn:a" a:ID="_one"`), "", 400},
+		"two formats":              {child(`<samlp:NameIDPolicy Format="` + string(saml.TransientNameIDFormat) + `" Format="` + string(saml.PersistentNameIDFormat) + `"/>`), "", 400},
+		"schema location":          {replace(`ID="_one"`, `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="a b" ID="_one"`), "", 200},
+		"repeated below a member":  {child("<samlp:Extensions><a/><a/></samlp:Extensions>"), "", 200},
 		"time in long form":        {replace(`04:05:06Z`, `04:05:06.1839884Z`), "", 200},
 		"logout":                   {plainLogout, "&RelayState=a", 200},
 		"logout, no time":          {logout(` IssueInstant="2001-02-03T04:05:06Z"`, ""), "", 400},
+		"logout, time, no zone":    {logout(`04:05:06Z`, `04:05:06`), "", 400},
+		"logout, time, comma":      {logout(`04:05:06Z`, `04:05:06,123Z`), "", 400},
+		"logout, two documents":    {plainLogout + plainLogout, "", 400},
+		"logout, two issuers":      {logout("<Issuer>", "<Issuer>urn:bakery</Issuer><Issuer>"), "", 400},
+		"logout, two names":        {logout("<NameID>", "<NameID>someone</NameID><NameID>"), "", 400},
+		"logout, two sessions":     {logout("</samlp:LogoutRequest>", "<samlp:SessionIndex>a</samlp:SessionIndex><samlp:SessionIndex>b</samlp:SessionIndex></samlp:LogoutRequest>"), "", 200},
 		"logout, other zone":       {logout(`04:05:06Z`, `04:05:06+09:00`), "", 400},
 		"logout, no name":          {logout("<NameID>someone</NameID>", ""), "", 400},
 		"logout, empty name":       {logout("someone", ""), "", 400},
@@ -467,6 +493,13 @@ func TestTenantNameIDs(t *testing.T) {
 	// The value of an email address for the object ID is not documented.
 	email := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy Format="`+string(saml.EmailAddressNameIDFormat)+`"/>`, 1)
 	body(t, x.send("GET", redirectTo(email, ""), "", nil), 400)
+	x.bakery.assigned = false
+	body(t, x.send("GET", redirectTo(email, ""), "", nil), 400)
+	x.bakery.assigned = true
+	// The policy does not change a transient identifier.
+	if a, b := name(transient), name(transient); a.Format != string(saml.TransientNameIDFormat) || a.Value == b.Value || a.Value == tenantTestUser || b.Value == tenantTestUser {
+		t.Fatal("transient identifier with the policy", a, b)
+	}
 	x.bakery.mapping.ObjectIDAsSubject = false
 	open := x.open(email, "")
 	x.bakery.mapping.ObjectIDAsSubject = true
@@ -535,11 +568,45 @@ func TestTenantCodes(t *testing.T) {
 	}
 	body(t, x.submit(guess, x.code), 400)
 
-	broken := x.open(plainRequest, "")
+	// A code is used up even if the next one cannot be published. Until that
+	// works there is no new form, because nobody could complete it.
+	broken, parallel, used := x.open(plainRequest, ""), x.open(plainRequest, ""), x.code
 	x.broken = true
-	body(t, x.submit(broken, x.code), 500)
+	body(t, x.submit(broken, used), 500)
+	body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 500)
 	x.broken = false
-	body(t, x.submit(broken, x.code), 400)
+	body(t, x.submit(broken, used), 400)
+	next := x.open(plainRequest, "")
+	if x.code == used {
+		t.Fatal("a new form without a new code")
+	}
+	body(t, x.submit(next, used), 400)
+	body(t, x.submit(parallel, used), 200)
+	body(t, x.submit(next, x.code), 200)
+}
+
+// The form and the code are gone before the settings are read, whatever the
+// decision is.
+func TestTenantUsesUpBeforeItDecides(t *testing.T) {
+	for name, tc := range map[string]struct {
+		assigned bool
+		status   int
+	}{"sign-in": {true, 200}, "denial": {false, 403}} {
+		t.Run(name, func(t *testing.T) {
+			x := newTenantTest(t)
+			f, code, seen := x.open(plainRequest, ""), x.code, false
+			x.bakery.assigned = tc.assigned
+			x.directory.found = func() { seen = x.tenant.flows[f.flow] == nil && x.code != code }
+			body(t, x.submit(f, code), tc.status)
+			x.directory.found = nil
+			if !seen {
+				t.Fatal("the decision came first")
+			}
+			x.bakery.assigned = true
+			body(t, x.submit(f, x.code), 400)
+			body(t, x.submit(f, code), 400)
+		})
+	}
 }
 
 func TestTenantDecidesWithCurrentSettings(t *testing.T) {
@@ -636,8 +703,27 @@ func TestTenantFlowLimits(t *testing.T) {
 
 	// A form that expires while its content arrives is not usable.
 	slow := forms[len(forms)-1]
-	x.reading = func() { x.tenant.flows[slow.flow].expires = time.Now(); x.reading = nil }
+	x.received = func() { x.tenant.flows[slow.flow].expires = time.Now() }
 	body(t, x.submit(slow, x.code), 400)
+
+	// The wait for another request counts too.
+	slow = forms[len(forms)-2]
+	x.received = func() {
+		x.tenant.mu.Lock()
+		x.tenant.flows[slow.flow].expires = time.Now().Add(20 * time.Millisecond)
+		time.AfterFunc(100*time.Millisecond, x.tenant.mu.Unlock)
+	}
+	body(t, x.submit(slow, x.code), 400)
+
+	// The life of a form starts when it opens, not before a slow lookup.
+	x.tenant.until = time.Now().Add(time.Hour)
+	var found time.Time
+	x.directory.found = func() { time.Sleep(20 * time.Millisecond); found = time.Now() }
+	young := x.open(plainRequest, "")
+	x.directory.found = nil
+	if end := x.tenant.flows[young.flow].expires; end.Before(found.Add(tenantFlowLife)) || end.After(time.Now().Add(tenantFlowLife)) {
+		t.Fatal("the life of the form", end)
+	}
 
 	x.tenant.until = time.Now().Add(-time.Second)
 	body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 410)
@@ -757,6 +843,23 @@ func TestLocalReplies(t *testing.T) {
 	for _, good := range []string{"https://a.example=https://127.0.0.1:65535", "https://a.example=https://127.0.0.1", "https://*.example=https://127.0.0.1:1/x.y/*"} {
 		if _, err := ParseLocalReply(good); err != nil {
 			t.Error("refused", good)
+		}
+	}
+	// A host name has no case. The path has.
+	for mapping, address := range map[string]string{"https://*.LOGIN.example=https://127.0.0.1:1/*/In": "https://127.0.0.1:1/bakery/In/Acs", "https://Bakery.login.example=https://127.0.0.1:1": "https://127.0.0.1:1/Acs"} {
+		local, err := ParseLocalReply(mapping)
+		if err != nil {
+			t.Fatal(mapping, err)
+		}
+		const registered = "https://bakerY.Login.Example/Acs"
+		tenant := &Tenant{origin: tenantTestOrigin, local: []LocalReply{local}}
+		for _, requested := range []string{"", registered, address} {
+			if to, ok := tenant.destination([]string{registered}, requested); !ok || to.address != address || requested != "" && to.recipient != requested {
+				t.Error(mapping, requested, to, ok)
+			}
+		}
+		if _, ok := tenant.destination([]string{registered}, strings.ToLower(registered)); ok {
+			t.Error("another spelling of the registered address", mapping)
 		}
 	}
 	const wildcard, exact, openPort = "https://*.login.example=https://127.0.0.1:9443/*", "https://shop.example=https://127.0.0.1:9445/shop", "https://*.id.example=https://127.0.0.1/*"
