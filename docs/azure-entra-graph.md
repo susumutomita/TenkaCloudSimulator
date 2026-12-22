@@ -49,8 +49,7 @@ and 256 active grants. Its lifetime is bounded to eight hours.
 Separate Graph and SAML processes do not share state. Registration
 alone establishes no browser session. Groups, group membership, B2B
 invitations and deleting the user are not supported. Programs with the fixed
-addresses of Microsoft can reach this directory through a
-[host mapping](#use-the-public-host-names).
+addresses of Microsoft need a [forwarder](#use-the-public-host-names).
 
 ## List directory users
 
@@ -393,23 +392,20 @@ is used.
 ### Use the public host names
 
 Programs often have `graph.microsoft.com` and `login.microsoftonline.com` built
-in. The simulator can lead both names to this directory for
-[CodeBuild builds](aws-codebuild.md) and [Lambda functions](aws-service-routing.md).
-`$address` is the listener's address, for example `https://127.0.0.1:50123`.
+in. The listener has no certificate for these names, and it refuses a request
+whose `Host` is not its own address. Such a program needs a forwarder that:
 
-```sh
---build-host "graph.microsoft.com=$address,$workspace/directory/ca.pem" \
---build-host "login.microsoftonline.com=$address,$workspace/directory/ca.pem"
-
---aws-lambda-host "graph.microsoft.com=$address" \
---aws-lambda-host "login.microsoftonline.com=$address" \
---aws-lambda-host-ca "$workspace/directory/ca.pem"
-```
+- answers for both names with a certificate that the program trusts
+- keeps the method, path, query and body
+- sends the request to `endpoint` with that address in `Host`, and checks the
+  listener with `ca.pem`
+- adds no `Forwarded` or `X-Forwarded-` header
 
 The token endpoint, Graph and the federation metadata then answer at their
 official addresses. An `@odata.id` with `https://graph.microsoft.com` works
 without a change. The metadata and the assertions name the local addresses,
-because a browser opens them.
+because a browser opens them. The simulator contains no such forwarder, also
+not for its CodeBuild builds and Lambda functions.
 
 ## Bind SAML access in a native integration
 
