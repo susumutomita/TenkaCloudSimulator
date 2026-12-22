@@ -1,40 +1,12 @@
 {
   "version": 1,
-  "base_sha": "60605cb3a7a85c4d79599c1eafb95bc0570c6f86",
+  "base_sha": "94f2132e8e2ba5d3258ee6e9eea2863b60e938e9",
   "changes": [
     {
-      "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "bfd31b595d54acc584601be8e156c4b16db7eeca6b429cc326c74d2a34019ac9",
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "d9ec394b9193aa20403b5498dab76a29b4183789e00a8facc5c3420edba59786",
       "disposition": "test-support",
-      "reason": "Validate dedicated views, operation-only descriptors and generic resource forms against a real sandboxed browser. Keep the exact total of resource kinds and fail on unexpected view shapes.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/catalog_read_state.py",
-      "sha256": "c0beba837d87150a54c543c08b6275917f4fcd4a1c5edb7d1a0d3cf2dff4f622",
-      "disposition": "test-support",
-      "reason": "Check the entire stored state on catalog reads and verify the exact appended CloudTrail events including identity, service, region and read-only flags.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/resource_groups_scalar.py",
-      "sha256": "2401ffcdfa60316f17e8f70cbb9a7069c719aa80dd68026656698d23e958c702",
-      "disposition": "test-support",
-      "reason": "Use the common audit read checker and preserve ordered Resource Groups checks and denial assertions.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/service_quotas_catalog_sweep.py",
-      "sha256": "aebb5ed29bd38d9febe54352d8a0ed7f625f82fc4a27d72ee08131d6bf4fcd59",
-      "disposition": "test-support",
-      "reason": "Check six expected Service Quotas read events independently of concurrent response ordering and reject all other state changes.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/test_catalog_read_state.py",
-      "sha256": "ba32bd8758835adb132122dfe1c7a77b5d6827cd6116e30426e8c11b31728a64",
-      "disposition": "test-support",
-      "reason": "Test ordered and concurrent reads and detect unexpected audit, identity, schema and application state changes in isolated SQLite files.",
+      "reason": "Run each catalog fixture that creates a prerequisite organization with its own pair of teams. Preserve the SDK lifecycle, restart, permission, coverage and cleanup assertions.",
       "models": []
     }
   ]

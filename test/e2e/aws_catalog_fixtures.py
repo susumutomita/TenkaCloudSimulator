@@ -164,9 +164,6 @@ def main(selected=None):
     health = [f for f in fixtures if f.stem == 'health']
     advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
     optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
-    # Firewall Manager needs the organization and the Shield Advanced subscription
-    # of its own team, which the Organizations and Shield fixtures also create.
-    firewall = [f for f in fixtures if f.stem == 'fms']
     artifact = [f for f in fixtures if f.stem == 'artifact']
     # A Bytes usage budget measures every visible S3 object of the team, so the
     # objects other fixtures keep until their cleanup would change its spend.
@@ -174,9 +171,17 @@ def main(selected=None):
     # ACM creates its own Private CA in the shared team before the Private CA
     # fixture verifies its cleanup. Isolate ACM when both fixtures are selected.
     acm = [f for f in fixtures if f.stem == 'acm' and any(p.stem == 'acm-pca' for p in fixtures)]
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets and f not in guru and f not in acm]
-    if firewall:
-        run_group(firewall)
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in budgets and f not in guru and f not in acm]
+    # A team can own only one organization. Keep each fixture that creates
+    # one as a prerequisite (FMS, Serverless Application Repository) apart
+    # from Organizations and from each other through restart and cleanup.
+    shared = []
+    for fixture in own:
+        steps = json.loads(fixture.read_text())['steps']
+        if any(step.get('client') == 'organizations' and step.get('op') == 'create_organization' for step in steps):
+            run_group([fixture])
+        else:
+            shared.append(fixture)
     if budgets:
         run_group(budgets)
     if metered:
@@ -218,11 +223,11 @@ def main(selected=None):
         from artifact_documents import documents_flags
         with documents_flags() as flags:
             run_group(artifact, flags)
-    bedrock = [p for p in own if p.stem == 'bedrock']
+    bedrock = [p for p in shared if p.stem == 'bedrock']
     # Config snapshots the whole team, including resources that other
     # fixtures deliberately keep until the shared restart.
-    config = [p for p in own if p.stem == 'config']
-    for group in ([p for p in own if p not in bedrock and p not in config], config, borrowed, acm):
+    config = [p for p in shared if p.stem == 'config']
+    for group in ([p for p in shared if p not in bedrock and p not in config], config, borrowed, acm):
         if group:
             run_group(group)
     if bedrock:
