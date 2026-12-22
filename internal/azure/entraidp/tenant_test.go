@@ -358,7 +358,7 @@ func TestTenantRequestRules(t *testing.T) {
 		"attribute not declared":    {child(`<samlp:Extensions><x q:a="1"/></samlp:Extensions>`), "", 400},
 		"broken query":              {plainRequest, "&%zz", 400},
 		"one of two not declared":   {child(`<samlp:Extensions><x q:a="1" b="2"/></samlp:Extensions>`), "", 400},
-		"logout, all members":       {logout("<NameID>", `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/><samlp:Extensions/><NameID>`), "", 200},
+		"logout, optional members":  {logout("<NameID>", `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/><samlp:Extensions/><NameID>`), "", 200},
 		"year zero":                 {replace(`2001-02-03T`, `0000-02-03T`), "", 400},
 		"short true":                {attribute(`IsPassive="t"`), "", 400},
 		"short false":               {attribute(`IsPassive="f"`), "", 400},
@@ -983,7 +983,7 @@ func TestTenantMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	long := x.bakery.der
+	long, end := x.bakery.der, x.tenant.until
 	before := time.Now().Truncate(time.Millisecond)
 	usual := x.assertion(body(t, x.submit(x.open(plainRequest, ""), x.code), 200))
 	issued := usual.IssueInstant
@@ -1004,7 +1004,7 @@ func TestTenantMetadata(t *testing.T) {
 			}
 		}
 	}
-	x.bakery.der = long
+	x.bakery.der, x.tenant.until = long, end
 	official := strings.Replace(base, "/federationmetadata/2007-06/federationmetadata.xml", "/FederationMetadata/2007-06/FederationMetadata.xml", 1)
 	if certificate(read(official+"?appid=app-dairy")) != base64.StdEncoding.EncodeToString(x.dairy.der) {
 		t.Fatal("metadata of another application")
@@ -1092,28 +1092,39 @@ func TestTenantAdmission(t *testing.T) {
 // pages of the directory have no form.
 func TestTenantPagesPermitOnlyTheirForm(t *testing.T) {
 	x := newTenantTest(t)
-	check := func(r *http.Response, status int, form, referrer string) {
+	const signIn, retry = "<h1>サインイン</h1>", `role="alert"`
+	check := func(r *http.Response, status int, title string, form bool) string {
 		t.Helper()
-		body(t, r, status)
+		page := body(t, r, status)
+		action, referrer := "'none'", "no-referrer"
+		if form {
+			action, referrer = tenantTestOrigin, "origin"
+		}
 		policy := r.Header.Get("Content-Security-Policy")
-		if !strings.HasPrefix(policy, "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action "+form+"; style-src 'nonce-") || r.Header.Get("Referrer-Policy") != referrer ||
+		if !strings.HasPrefix(policy, "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action "+action+"; style-src 'nonce-") || r.Header.Get("Referrer-Policy") != referrer ||
 			r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("X-Content-Type-Options") != "nosniff" || r.Header.Get("X-Frame-Options") != "DENY" {
 			t.Fatal(r.Header)
 		}
+		forms := map[bool]int{true: 1}[form]
+		if strings.Count(page, "<form") != forms || strings.Count(page, `<form method="post" action="`+x.tenant.Public().SignInURL+`"`) != forms || !strings.Contains(page, title) || strings.Contains(page, "<a ") {
+			t.Fatal("content of the page", page)
+		}
+		return page
 	}
-	check(x.send("GET", redirectTo(plainRequest, ""), "", nil), 200, tenantTestOrigin, "origin")
-	page := body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 200)
-	if !strings.Contains(page, `action="`+x.tenant.Public().SignInURL+`"`) || !strings.Contains(page, tenantTestID) {
-		t.Fatal("the form belongs to another address", page)
+	page := check(x.send("GET", redirectTo(plainRequest, ""), "", nil), 200, signIn, true)
+	for _, text := range []string{"<title>Entra サインイン · Bakery · ", "tenant-" + tenantTestID, `data-setting="name">Bakery<`, "最長 5 分間"} {
+		if !strings.Contains(page, text) || strings.Contains(page, retry) {
+			t.Fatal(text, page)
+		}
 	}
-	check(x.submit(x.open(plainRequest, ""), "wrong"), 400, tenantTestOrigin, "origin")
-	check(x.send("GET", redirectTo("hello", ""), "", nil), 400, "'none'", "no-referrer")
-	check(x.send("GET", redirectTo(plainLogout, ""), "", nil), 200, "'none'", "no-referrer")
+	if page := check(x.submit(x.open(plainRequest, ""), "wrong"), 400, signIn, true); !strings.Contains(page, retry) {
+		t.Fatal("the page does not say that the code is wrong", page)
+	}
+	check(x.send("GET", redirectTo("hello", ""), "", nil), 400, "<h1>この要求は使用できません</h1>", false)
+	check(x.send("GET", redirectTo(plainLogout, ""), "", nil), 200, "<h1>サインアウトしました</h1>", false)
 	x.bakery.assigned = false
-	denied := x.open(plainRequest, "")
-	check(x.submit(denied, x.code), 403, "'none'", "no-referrer")
-	if page := body(t, x.submit(x.open(plainRequest, ""), x.code), 403); !strings.Contains(page, "このアプリにはサインインできません") {
-		t.Fatal("the page does not name the reason", page)
+	if page := check(x.submit(x.open(plainRequest, ""), x.code), 403, "<h1>このアプリにはサインインできません</h1>", false); !strings.Contains(page, "<code>Bakery</code>") {
+		t.Fatal("the page does not name the application", page)
 	}
 }
 
@@ -1263,7 +1274,13 @@ func TestLocalReplies(t *testing.T) {
 		"local":   {plainRequest, tenantTestACS, tenantTestACS},
 		"second":  {strings.Replace(plainRequest, tenantTestACS, second, 1), second, second},
 	} {
-		page := body(t, x.submit(x.open(tc.request, ""), x.code), 200)
+		answer := x.submit(x.open(tc.request, ""), x.code)
+		page := body(t, answer, 200)
+		// The browser needs the permission for the address that it really uses.
+		address, _ := url.Parse(tc.address)
+		if policy := answer.Header.Get("Content-Security-Policy"); !strings.Contains(policy, "form-action https://"+address.Host+";") {
+			t.Fatal(name, policy)
+		}
 		r := x.response(page)
 		if recipient := r.Assertion.Subject.SubjectConfirmations[0].SubjectConfirmationData.Recipient; r.Destination != tc.recipient || recipient != tc.recipient || !strings.Contains(page, `action="`+tc.address+`"`) {
 			t.Fatal(name, r.Destination, recipient, page)
