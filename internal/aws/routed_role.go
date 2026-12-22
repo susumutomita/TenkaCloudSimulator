@@ -64,6 +64,9 @@ func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
 	}
 	key, token := c.AccessKeyId[0], c.SessionToken[0]
 	exp, err := time.Parse(time.RFC3339Nano, c.Expiration[0])
+	if g.keep && (len(c.SecretAccessKey) != 1 || c.SecretAccessKey[0] == "") {
+		return false // Every request for a stack would fail.
+	}
 	if err != nil || !exp.After(now) || exp.After(now.Add(12*time.Hour+time.Minute)) ||
 		len(key) < 8 || len(key) > 128 || strings.HasPrefix(key, "TCSIM") ||
 		len(token) < 8 || len(token) > 16384 {
@@ -82,7 +85,7 @@ func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
 		return false
 	}
 	g.until[id] = exp
-	if g.keep && len(c.SecretAccessKey) == 1 {
+	if g.keep {
 		if g.keys == nil {
 			g.keys = map[[32]byte]string{}
 		}
@@ -113,6 +116,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if routes == nil || routes.roles == nil || routes.emulator == nil || r.Header.Get("X-Amz-Security-Token") == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
 		return false
 	}
+	held := &heldResponse{ResponseWriter: w}
+	defer held.send() // This runs after every release below.
+	w = held
 	deny := func() bool {
 		cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
 		return true
@@ -148,6 +154,11 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if !live || prepares && !caller.verify(r, sig, body, time.Now()) {
 		return deny()
 	}
+	// Every later step for the role ends with the grant: a wait, a preparation, a
+	// signature and the call itself.
+	granted, expire := context.WithDeadline(r.Context(), end)
+	defer expire()
+	r = r.WithContext(granted)
 	var stack url.Values
 	if sig.service == "cloudformation" {
 		if stack, err = stackForm(body); err != nil {
@@ -169,17 +180,13 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		}
 	}
 	if prepares {
-		// Every request that the role's key signs ends with the grant.
-		granted, expire := context.WithDeadline(r.Context(), end)
-		defer expire()
-		prepare, done := context.WithTimeout(granted, provisionDeadline)
+		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
 		defer done()
 		prepared, err := routes.prepareStack(prepare, caller, sig.region, stack, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
-		routes.expectRequests(sig.region, stack.Get("Action"))
 		if !bytes.Equal(prepared, body) {
 			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
 			if err != nil {

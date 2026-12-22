@@ -70,7 +70,7 @@ func (s *deploymentStage) open(t *testing.T, messages ...string) {
 	s.mu.Lock()
 	s.messages = messages
 	s.mu.Unlock()
-	if _, err := s.channel.open(t.Context(), "us-east-1"); err != nil {
+	if err := s.channel.open(t.Context(), "us-east-1"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -171,12 +171,12 @@ func TestASlowRequestKeepsNoOtherOneWaiting(t *testing.T) {
 	}
 	// The queue shows the message of the slow request to no other reader.
 	s.until(t, 5*time.Second, "a renewed message", func() bool { return len(s.hidden) >= 2 })
-	if s.hidden[0] != channelHidden.Seconds() {
-		t.Errorf("hidden for %v", s.hidden)
-	}
 	s.channel.close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.hidden[0] != channelHidden.Seconds() {
+		t.Errorf("hidden for %v", s.hidden)
+	}
 	if len(s.answers) != 1 || len(s.removed) != 1 || len(s.channel.requests) != 1 {
 		t.Errorf("a stop ended the slow request: %+v, deleted %v, kept %d", s.answers, s.removed, len(s.channel.requests))
 	}
@@ -217,14 +217,21 @@ func TestACopyOfAStoppedRequestHasNoAnswer(t *testing.T) {
 	s.pending = 1 << 30
 	message := []byte(s.deployment(t, "one", deploymentProperties()))
 	first, stop := context.WithCancel(t.Context())
-	results := make(chan error, 2)
+	results := make(chan error, 1)
 	go func() { results <- s.channel.answer(first, "us-east-1", time.Now(), message) }()
 	s.until(t, 5*time.Second, "the work", func() bool { return len(s.started) == 1 })
-	go func() { results <- s.channel.answer(t.Context(), "us-east-1", time.Now(), message) }()
-	time.Sleep(50 * time.Millisecond)
+	s.channel.mu.Lock()
+	work := s.channel.requests[sha256.Sum256(message)]
+	s.channel.mu.Unlock()
 	stop()
-	if a, b := <-results, <-results; a == nil || b == nil || len(s.answers) != 0 || len(s.channel.requests) != 0 {
-		t.Errorf("%v, %v, answers %+v", a, b, s.answers)
+	if err := soon(t, "the stopped request", results); err == nil || work == nil || work.body != nil || len(s.answers) != 0 || len(s.channel.requests) != 0 {
+		t.Fatalf("%v, work %+v, answers %+v", err, work, s.answers)
+	}
+	// The copy found this work before it stopped.
+	s.channel.requests[sha256.Sum256(message)] = work
+	go func() { results <- s.channel.answer(t.Context(), "us-east-1", time.Now(), message) }()
+	if err := soon(t, "the copy", results); err == nil || len(s.answers) != 0 {
+		t.Errorf("%v, answers %+v", err, s.answers)
 	}
 }
 
@@ -294,13 +301,15 @@ func TestANewRequestEndsTheOneBefore(t *testing.T) {
 	go func() {
 		waiting <- s.channel.answer(t.Context(), "us-east-1", time.Now().Add(-time.Minute), []byte(s.deployment(t, "waiting", deploymentProperties())))
 	}()
-	for s.channel.count() != 2 {
-		time.Sleep(time.Millisecond)
+	for deadline := time.Now().Add(5 * time.Second); s.channel.count() != 2; time.Sleep(time.Millisecond) {
+		if len(waiting) != 0 || time.Now().After(deadline) {
+			t.Fatalf("the earlier request does not wait: %d are active, %d ended", s.channel.count(), len(waiting))
+		}
 	}
 	if err := s.channel.answer(t.Context(), "us-east-1", time.Now(), []byte(s.deployment(t, "back", deploymentProperties("DistributionId", nil)))); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(<-ended, <-waiting); err != nil {
+	if err := errors.Join(soon(t, "the first request", ended), soon(t, "the waiting request", waiting)); err != nil {
 		t.Fatal(err)
 	}
 	slices.SortFunc(s.answers, func(a, b customResponse) int { return strings.Compare(a.RequestId, b.RequestId) })
@@ -500,6 +509,28 @@ func TestTagsThatNobodyCanCheckFailTheDeletion(t *testing.T) {
 			t.Errorf("%s: %+v %q", name, got, s.scaling)
 		}
 	}
+	// The emulator says that something is missing, but not what Tenka asked for.
+	for operation, message := range map[string]string{
+		"DescribeStackResource": "Resource Other does not exist for stack " + testStack, "DescribeStackResource of another stack": "Resource Scale does not exist for stack s", "GetTemplate": "Stack with id s does not exist",
+	} {
+		s := newDeploymentStage(t)
+		s.resources = map[string]string{"ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
+		s.template = scale
+		next := s.more
+		s.more = func(w http.ResponseWriter, r *http.Request, asked string, form url.Values, body []byte) bool {
+			if asked != strings.Fields(operation)[0] || form.Get("LogicalResourceId") == "ScaleTenkaTags" {
+				return next(w, r, asked, form, body)
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>%s</Message></Error></ErrorResponse>", message)
+			return true
+		}
+		got := s.send(t, map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
+			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}}}})
+		if got.Status != "FAILED" || slices.ContainsFunc(s.scaling, func(call string) bool { return strings.HasPrefix(call, "UntagResource") }) {
+			t.Errorf("%s: %+v %q", operation, got, s.scaling)
+		}
+	}
 }
 
 // A stack whose requests cannot reach the queue would wait for its whole
@@ -558,15 +589,19 @@ func TestTheTopicServesTheQueueAndNobodyElse(t *testing.T) {
 			_, _ = io.WriteString(w, answer)
 			return true
 		}
-		_, err := s.channel.open(t.Context(), "us-east-1")
+		err := s.channel.open(t.Context(), "us-east-1")
 		if (err == nil) != (test.reason == "") || err != nil && !strings.Contains(err.Error(), test.reason) {
 			t.Errorf("%s: %v", name, err)
 		}
 		s.channel.mu.Lock()
-		if serving := s.channel.topics["us-east-1"] != ""; serving != (err == nil) {
+		if serving := s.channel.serving["us-east-1"]; serving != (err == nil) {
 			t.Errorf("%s: serves the queue: %v", name, serving)
 		}
 		s.channel.mu.Unlock()
+		// Another look would only find the foreign subscription again.
+		if lists := s.called("ListSubscriptionsByTopic"); test.reason == "has a subscription" && lists > len(test.pages) {
+			t.Errorf("%s: %d lists", name, lists)
+		}
 	}
 }
 
@@ -597,8 +632,8 @@ func TestEachStackNeedsAQueueThatWorks(t *testing.T) {
 	}
 }
 
-// After a restart, the call that changes a stack is the only sign that its
-// requests will arrive. The answer to that call can get lost.
+// The answer to the call that changes a stack can get lost. Its requests still
+// arrive.
 func TestALostAnswerStillServesTheQueue(t *testing.T) {
 	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
 	const composite = "a composite stack"
@@ -619,7 +654,7 @@ func TestALostAnswerStillServesTheQueue(t *testing.T) {
 		}},
 	} {
 		f := newFakeEmulator(t)
-		f.resources = map[string]string{}
+		f.resources, f.template = map[string]string{}, testAsking
 		f.holdsPool("UPDATE_IN_PROGRESS")
 		routes := typedRoutes(t, f, test.types)
 		if name == composite {

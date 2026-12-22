@@ -938,6 +938,18 @@ func RequestSeal(key, stack, kind, logical string) string {
 	return seal([]byte(strings.Join([]string{sealProperty, stack, kind, logical}, "\n")), key)
 }
 
+// Calls reports whether a resource sends its requests to the SNS topic with
+// this name.
+func (t *Template) Calls(topic string) bool {
+	for _, resource := range t.resources {
+		token, _ := fields(fields(resource)["Properties"])["ServiceToken"].(string)
+		if strings.HasPrefix(token, "arn:aws:sns:") && strings.HasSuffix(token, ":"+topic) {
+			return true
+		}
+	}
+	return false
+}
+
 // Sealed reports whether the properties of a request carry this seal.
 func Sealed(properties json.RawMessage, seal string) bool {
 	var stated struct{ TenkaSeal string }

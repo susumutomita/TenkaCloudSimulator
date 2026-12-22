@@ -362,16 +362,29 @@ most five minutes. It leaves 12 seconds for the answer, or half of the time if
 that is less. In each region, up to 16 requests are answered at the same time.
 Only one bucket deployment of all regions holds its files in memory.
 After a restart, the simulator looks for the queue of a region when it receives
-the first request that describes or lists stacks there, and before each request
-that changes one. A client that polls `DescribeStacks` or `DescribeStackEvents`
-is enough. Without such a request, the stack goes on waiting.
+the first request that describes or lists stacks there. It repeats the look until
+the emulator says clearly whether the queue exists. A client that polls
+`DescribeStacks` or `DescribeStackEvents` is enough. Without such a request, the
+stack goes on waiting.
 The policies of the topic and the queue let only CloudFormation send a request
-and only the local operator read one. Each stack that needs the topic first
-checks its subscriptions. The stack fails before it is created if the queue has
-no subscription with raw message delivery, or if somebody else subscribed.
-Delete the wrong subscription first. Tenka also refuses a request without the
-seal that it wrote into the template of the stack, and a request from before the
-operation that runs now.
+and only the local operator read one. Before each call that can make a stack
+send a request, Tenka creates the missing parts and checks the subscriptions of
+the topic:
+
+- `CreateStack`, `UpdateStack`, `ExecuteChangeSet`, `DeleteStack`,
+  `RollbackStack` and `CancelUpdateStack`, if one of these three is in the new
+  template, in the template that the stack has now or in the one of the change
+  set. Tenka reads the last two as the local operator.
+- `ContinueUpdateRollback`, if the region has the queue. The resource that it
+  ends is in no template any more.
+
+Tenka refuses the call, also a deletion, and the stack does not change if the
+queue has no subscription with raw message delivery, if somebody else subscribed,
+or if the emulator does not return these templates. Delete a wrong subscription,
+then try again. A call for another stack needs no queue. `CreateChangeSet` and a
+template that Tenka refuses do not touch it.
+Tenka also refuses a request without the seal that it wrote into the template of
+the stack, and a request from before the operation that runs now.
 Everybody who may read the events of a stack can read why a request failed. The
 reason names the operation, the property and the kind of error, but no value of
 the template and no message of the emulator.
@@ -391,8 +404,9 @@ To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates
 resources, or has a bucket deployment or a user pool that can lack an MFA
 property. A simulator without these statements does it for every update that
-brings a template. Only the answer that the stack does not exist means that there
-is no such template. After any other error the update is refused.
+brings a template. Only a complete answer that repeats the name of the stack and
+says that it does not exist means that there is no such template. After any other
+error, or a present template that is cut or damaged, the update is refused.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of
@@ -581,8 +595,11 @@ update from S3 as that role, to refuse an update that would undo
 policy. If a type belongs to Tenka, it can also change the template, which the
 role's signature covers, and signs the changed request again as the same role. For
 each CloudFormation request, it verifies the caller's signature before any other
-step. To keep no key, do not delegate `cloudformation` together with
-`sts.assumed-roles`.
+step. An AssumeRole response without exactly one secret key fails with HTTP 502,
+because every later request for a stack would fail. To keep no key, do not
+delegate `cloudformation` together with `sts.assumed-roles`.
+When a grant expires, each request of the role that is still in progress ends,
+too. That includes a wait for another stack and the preparation of a template.
 
 A subsequent signed request must use TLS on numeric loopback and a service
 assigned to that emulator. The router forwards the original signed request
@@ -614,13 +631,18 @@ Deletion checks ownership and verifies removal before deleting the parent.
 needs longer, they succeed, and the stack stays in `CREATE_IN_PROGRESS`. Poll
 `DescribeStacks` with the name of the stack: the first call after the emulator
 has finished adds the settings of Tenka and then reports `CREATE_COMPLETE`. If the
-emulator does not answer Tenka about the resources or the user pools of the stack,
-this call fails with `Throttling`, the stack stays, and the next call tries again.
+emulator gives Tenka no complete answer about the stack, its resources or its user
+pools, this call fails with `Throttling`, the stack stays, and the next call tries
+again. An answer about another stack, an incomplete list and an error without a
+known code are not complete, either. If this never changes, delete the stack.
 Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
-`DeleteStack` only. A limit of the client or of this wait never starts a rollback. While Tenka
-works on such a stack, other requests for CloudFormation, user pools and global
-web ACLs wait. They fail with `Retry later` after 25 seconds, or end when their
-client leaves.
+`DeleteStack` only. A limit of the client or of this wait never starts a rollback.
+While Tenka works on such a stack, other requests for CloudFormation, user pools
+and global web ACLs wait. They fail with `Retry later` after 25 seconds, or end
+when their client leaves. A client that reads its answer slowly holds nobody up.
+A logging configuration or global Web ACL cannot have the logical ID of an
+[extra resource](#fill-gaps-in-emulator-stacks) in the same stack, such as
+`<logical ID>TenkaMfa` or `<logical ID>TenkaTags`.
 Use one writer per exercise. WAF provides no conditional update token for
 logging configurations.
 
@@ -684,6 +706,9 @@ only to their owner. Missing or conflicting records, pending cleanup and
 pagination fail the aggregate read. Individual DescribeStacks calls remain
 available by name or ID. Use a named stack with DescribeChangeSet, GetTemplate,
 DescribeStackResources, ListStackResources and DescribeStackEvents.
+DescribeStackResources with a PhysicalResourceId and DescribeEvents with an
+OperationId fail while a composite stack in the region is not complete, because
+the ID can belong to that stack.
 The resource group uses backend-issued identities for mutations. Unsupported
 policies, references and updates fail. A provisioning error initiates cleanup
 of owned resources. Template retention policies still apply to the delegated

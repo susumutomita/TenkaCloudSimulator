@@ -197,11 +197,14 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 	for _, logical := range ids {
 		pool, mode := p.physical[logical], p.poolMFA[logical]
 		out, err := e.poolOperation(ctx, p.region, "ListUserPoolClients", map[string]any{"UserPoolId": pool, "MaxResults": 1})
-		clients, valid := out["UserPoolClients"].([]any)
+		clients, listed := out["UserPoolClients"].([]any)
+		if err == nil && (!listed || len(clients) == 0 && len(out) != 1) {
+			err = errPoolUnread // There can be a client that this answer leaves out.
+		}
 		if errors.Is(err, errPoolUnread) {
 			return errStackRunning
 		}
-		if err != nil || len(out) != 1 || !valid || len(clients) != 0 {
+		if err != nil || len(clients) != 0 {
 			return errPoolMFA
 		}
 		for _, op := range []string{"SetUserPoolMfaConfig", "GetUserPoolMfaConfig"} {
@@ -211,6 +214,9 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 				in["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
 			}
 			result, err := e.poolOperation(ctx, p.region, op, in)
+			if _, said := result["MfaConfiguration"].(string); err == nil && !said {
+				err = errPoolUnread
+			}
 			if errors.Is(err, errPoolUnread) {
 				return errStackRunning
 			}
@@ -222,9 +228,15 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 	return nil
 }
 
+// poolRefusals are the errors after which the same request can never succeed.
+var poolRefusals = map[string]bool{"InvalidParameterException": true, "NotAuthorizedException": true, "ResourceNotFoundException": true}
+
+// poolOperation calls the owner of the user pools. Only a complete answer
+// decides: a result, or one of poolRefusals, which is errPoolMFA. Every other one
+// is errPoolUnread. The state of the pool is then unknown, not wrong.
 func (e *localEmulator) poolOperation(ctx context.Context, region, op string, input map[string]any) (map[string]any, error) {
 	payload, err := json.Marshal(input)
-	if err != nil || ctx.Err() != nil {
+	if err != nil {
 		return nil, errPoolMFA
 	}
 	const service = "cognito-idp"
@@ -233,19 +245,20 @@ func (e *localEmulator) poolOperation(ctx context.Context, region, op string, in
 		return nil, errPoolUnread
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
-		return nil, errPoolUnread
-	}
-	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("X-Amzn-Errortype")) != 0 {
-		return nil, errPoolMFA
-	}
 	const max = 64 << 10
 	body, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	var result map[string]any
 	if err != nil || len(body) > max || !utf8.Valid(body) || !stsUniqueJSON(body) || json.Unmarshal(body, &result) != nil {
+		return nil, errPoolUnread
+	}
+	kind, failed := result["__type"].(string)
+	switch {
+	case resp.StatusCode == http.StatusOK && !failed && resp.Header.Get("X-Amzn-Errortype") == "":
+		return result, nil
+	case resp.StatusCode/100 == 4 && poolRefusals[kind[strings.LastIndex(kind, "#")+1:]]:
 		return nil, errPoolMFA
 	}
-	return result, nil
+	return nil, errPoolUnread
 }
 
 // Do not infer ownership from a display name after an ambiguous write.
@@ -270,7 +283,7 @@ func (p *routedPlan) confirmPoolDeletion(ctx context.Context, e *localEmulator) 
 	}
 	for {
 		state, err := p.query(ctx, e, "DescribeStacks")
-		if err != nil || len(state.Stacks) != 1 || state.Stacks[0].ID != p.id {
+		if err != nil {
 			return false
 		}
 		switch state.Stacks[0].Status {

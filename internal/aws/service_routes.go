@@ -43,7 +43,6 @@ type ServiceRoutes struct {
 	signIn          *cognitoidp.FederatedSignIn
 	signInOrigin    string
 	metadataCAs     []string
-	watched         sync.Map // regions where a client asked how a stack is doing
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -552,6 +551,9 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if routes == nil {
 		return false
 	}
+	held := &heldResponse{ResponseWriter: w}
+	defer held.send() // This runs after every release below.
+	w = held
 	s, ok := r.Context().Value(routedSignatureKey{}).(sdkSignature)
 	if !ok {
 		return false
@@ -636,7 +638,6 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			cfnError(w, err)
 			return true
 		}
-		routes.expectRequests(s.region, stack.Get("Action"))
 		renewed, stop := context.WithTimeout(r.Context(), relayDeadline)
 		defer stop()
 		ctx = renewed
@@ -649,36 +650,53 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	return routes.relayResponse(w, r, resp, s, body)
 }
 
-// prepareStack returns the body to send for a CloudFormation request. Without
-// a type for Tenka, it only refuses an update that would undo what Tenka did
-// for the stack under an earlier policy.
+// prepareStack returns the body to send for a CloudFormation request, and gets
+// ready for what the stack will ask of Tenka. Without a type for Tenka, it adds
+// nothing to a template. It then refuses an update that would undo what Tenka
+// did for the stack under an earlier policy.
 func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
+	var template []byte
 	if routes.provisioner != nil {
-		return routes.provisioner.prepare(ctx, caller, region, form, body)
+		var err error
+		if body, template, err = routes.provisioner.prepare(ctx, caller, region, form, body); err != nil {
+			return nil, err
+		}
+	} else if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
-	if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+	if err := routes.channel.expect(ctx, region, form, template); err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
 	return body, nil
 }
 
-// expectRequests starts reading the provisioning queue of a region before a
-// call to CloudFormation that can end a resource of a stack there. It does not
-// wait for the answer to the call: the answer can get lost, and the stack still
-// waits for its resource. A call that Tenka refuses changes no stack. The change
-// can also have begun before this process, so the first question about stacks
-// in a region starts the reading, too.
-func (routes *ServiceRoutes) expectRequests(region, action string) {
-	if routes.channel == nil {
-		return
+// heldResponse keeps an answer until send. A client can read as slowly as it
+// likes, so no gate may be held while an answer is written to it.
+type heldResponse struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+}
+
+func (h *heldResponse) WriteHeader(status int) {
+	if h.status == 0 {
+		h.status = status
 	}
-	expected := stackChanges[action]
-	if strings.HasPrefix(action, "Describe") || strings.HasPrefix(action, "List") {
-		_, asked := routes.watched.LoadOrStore(region, true)
-		expected = !asked
-	}
-	if expected {
-		routes.channel.drain(region)
+}
+
+func (h *heldResponse) Write(data []byte) (int, error) {
+	h.WriteHeader(http.StatusOK)
+	return h.body.Write(data)
+}
+
+// Unwrap gives a ResponseController the deadlines of the connection.
+func (h *heldResponse) Unwrap() http.ResponseWriter { return h.ResponseWriter }
+
+// send writes the answer, if there is one.
+func (h *heldResponse) send() {
+	if h.status != 0 {
+		h.ResponseWriter.WriteHeader(h.status)
+		_, _ = h.ResponseWriter.Write(h.body.Bytes())
 	}
 }
 
@@ -765,6 +783,9 @@ func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, 
 }
 
 func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err // The key signs nothing after the end of its grant.
+	}
 	endpoint := url.URL{Scheme: "https", Host: e.host, Path: path, RawQuery: query}
 	if s.service == "s3" {
 		// Amazon S3 signs a path in which every reserved character is escaped.
