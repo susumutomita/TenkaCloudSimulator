@@ -173,14 +173,14 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "7adab2c68a3a1f04b90e19ab746560e7e14ac8b923dbe63c8d89d6610a5fd9b0",
+      "sha256": "b297eaa8b0036b71557d14430df6701e092732dc7f6474b1d9e0077b99c68a2e",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "67f9f8d039297b200912859a7b706ea5310bbd66f5bd2fe0686ab87bbd9577fb",
+      "sha256": "8d786e8caa4ec36bc8c2f16ad58d5222d4e89ef4668df94348fbc73898991a44",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []

@@ -327,7 +327,8 @@ the private directory.
 4. Give `<metadataUrl>?appid=<client ID>` to the application. It holds the
    certificate that the application selected, and no other.
 5. Sign in from the application. The page names the application and asks for
-   the login code. Read it from the file. The code changes after each use.
+   the login code. Read it from the file. The code changes after each use. A page
+   that was open at that time still accepts the previous code.
 
 ### How a request is decided
 
@@ -342,7 +343,7 @@ code is entered.
 | The mode is `saml`, assignment is required, and the user is assigned | Otherwise 403 after the code |
 
 No refusal sends a SAML response. Several applications can sign in at the same
-time in one browser. A form is valid for five minutes and accepts six codes.
+time in one browser. A form is valid for five minutes and for six attempts.
 `RelayState` comes back unchanged. A value with a control character is refused,
 because an HTML form cannot carry it.
 
@@ -355,12 +356,18 @@ registered reply URLs protect the response.
 
 The [request rules](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol)
 of Entra apply. The name formats are persistent, email address, unspecified and
-transient. The persistent identifier is the object ID. The assertion holds the
-object ID, the tenant, the email address and the name, which is the user
-principal name. [Claims mapping policies](#claims-mapping-policies) apply. The
-directory keeps no browser session, so each sign-in asks for a code, and
-`IsPassive="true"` is refused. A requested authentication context and `Scoping`
-are refused too. Sign-in that starts at the directory is not supported.
+transient. The persistent identifier is the object ID.
+
+The assertion holds the object ID, the tenant, the email address and the name,
+which is the user principal name.
+[Claims mapping policies](#claims-mapping-policies) apply.
+
+These requests are refused or not supported:
+
+- `IsPassive="true"`, because the directory keeps no browser session and each
+  sign-in asks for a code
+- a requested authentication context, and `Scoping`
+- sign-in that starts at the directory
 
 A sign-out request goes to `signInUrl` with the redirect binding. It ends at a
 page of the directory. The application gets no `LogoutResponse`, because
