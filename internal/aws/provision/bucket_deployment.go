@@ -66,14 +66,16 @@ type markersConfig struct {
 	MarkerEncodings map[string]string
 }
 
-// flag is a boolean that CloudFormation may send as text.
+// flag is a boolean that CloudFormation may send as text. The function reads
+// "True" as true for one property and as false for another, so only the text that
+// CloudFormation writes for a boolean is one.
 type flag bool
 
 func (f *flag) UnmarshalJSON(data []byte) error {
-	switch strings.ToLower(strings.Trim(string(data), `"`)) {
-	case "true":
+	switch string(data) {
+	case `true`, `"true"`:
 		*f = true
-	case "false":
+	case `false`, `"false"`:
 		*f = false
 	default:
 		return errors.New("not a boolean")

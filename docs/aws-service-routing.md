@@ -309,10 +309,14 @@ resolve:
   Before it changes a bucket, Tenka reads the sources and refuses what it cannot
   deploy exactly. This includes sources that need one path for a file and for a
   folder, and a marker whose value has an object with more than one key, because
-  the prepared template does not keep the order of the keys. It also includes a
-  key with a dot segment or with more than 1,024 bytes, a line of more than
-  16 MiB in a source with markers, and metadata whose name HTTP does not allow or
-  whose value is not printable ASCII.
+  the prepared template does not keep the order of the keys. It also includes:
+  - A flag, such as `Prune`, that is neither a boolean nor the text `true` or
+    `false`. The function of AWS CDK reads `"True"` as true for some flags and as
+    false for others.
+  - A key with a dot segment or with more than 1,024 bytes.
+  - A line of more than 16 MiB in a source with markers.
+  - Metadata whose name HTTP does not allow, or whose value is not printable
+    ASCII.
 - A bucket deployment with `RetainOnDelete` set to `false` removes the files of
   a place that it leaves only if Tenka knows that it wrote there. Its physical ID
   names the place where its creation stored files, and no other place counts:
@@ -355,7 +359,8 @@ owner. An update with `UsePreviousTemplate` keeps the earlier changes.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
-and the update is refused. Set `RetainOnDelete` to `true`, update the stack with
+and the update is refused. So is one with the text `"True"`, which the function
+reads as `false`. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates

@@ -57,7 +57,7 @@ func TestParseBucketDeployment(t *testing.T) {
 	if !bool(d.Extract && d.RetainOnDelete && d.Prune && d.OutputObjectKeys && d.WaitForDistributionInvalidation && !d.OutputObjectVersionIds) || !slices.Equal(d.DistributionPaths, []string{"/*"}) {
 		t.Errorf("unexpected defaults: %+v", d)
 	}
-	d = deploymentOf(t, `,"Extract":"false","Prune":"False","RetainOnDelete":false,"OutputObjectVersionIds":"true","DestinationBucketKeyPrefix":"/web/app"`)
+	d = deploymentOf(t, `,"Extract":"false","Prune":"false","RetainOnDelete":false,"OutputObjectVersionIds":"true","DestinationBucketKeyPrefix":"/web/app"`)
 	if bool(d.Extract || d.Prune || d.RetainOnDelete || !d.OutputObjectVersionIds) {
 		t.Errorf("unexpected values: %+v", d)
 	}
@@ -77,11 +77,32 @@ func TestParseBucketDeployment(t *testing.T) {
 		`{"SourceBucketNames":["a","b"],"SourceObjectKeys":["b"],"DestinationBucketName":"d"}`: "SourceObjectKeys: each source needs one bucket and one key",
 		`{` + deploymentBase + `,"SourceMarkers":[{},{}]}`:                                     "SourceMarkers: more markers than sources",
 		`{` + deploymentBase + `,"Prune":"maybe"}`:                                             "Prune: the value has the wrong type",
+		`{` + deploymentBase + `,"DistributionPaths":"/a"}`:                                    "DistributionPaths: the value has the wrong type",
 		`{` + deploymentBase + `,"SourceMarkersConfig":[{"jsonEscape":"maybe"}]}`:              "SourceMarkersConfig: the value has the wrong type",
 	} {
 		if _, err := ParseBucketDeployment([]byte(properties)); err == nil || err.Error() != "BucketDeployment failed: "+want {
 			t.Errorf("%s: %v", properties, err)
 		}
+	}
+}
+
+// The function takes "True" for true in Prune and for false in the others. This
+// refuses more than that on purpose: only the text of a boolean counts.
+func TestAFlagHasOneSpelling(t *testing.T) {
+	for _, name := range []string{"Extract", "RetainOnDelete", "Prune", "OutputObjectKeys", "OutputObjectVersionIds", "WaitForDistributionInvalidation"} {
+		for value, want := range map[string]bool{`true`: true, `"true"`: true, `false`: false, `"false"`: false} {
+			if d := deploymentOf(t, `,"`+name+`":`+value); reflect.ValueOf(d).FieldByName(name).Bool() != want {
+				t.Errorf("%s of %s is %v", name, value, !want)
+			}
+		}
+		for _, value := range []string{`"True"`, `"TRUE"`, `"False"`, `" true"`, `""`, `1`, `null`, `["true"]`} {
+			if _, err := ParseBucketDeployment([]byte(`{` + deploymentBase + `,"` + name + `":` + value + `}`)); err == nil || err.Error() != "BucketDeployment failed: "+name+": the value has the wrong type" {
+				t.Errorf("%s of %s: %v", name, value, err)
+			}
+		}
+	}
+	if _, err := ParseBucketDeployment([]byte(`{` + deploymentBase + `,"SourceMarkersConfig":[{"jsonEscape":"True"}]}`)); err == nil {
+		t.Error("accepted another spelling for the markers")
 	}
 }
 
