@@ -583,24 +583,90 @@ func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
 	}
 	filled := url.Values{"username": {"u"}, "password": {"p"}}
 	page := reservedPools(pools)
-	const plain = "password=p&username=u"
-	for shown, sent := range map[string]string{
-		"": plain,
-		`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sign in</title></head><body><form method="post" action="/x?a=1&amp;b=2">
-<input type="hidden" name="_csrf" value="a&amp;b"><input name="username" type="text"><INPUT TYPE=HIDDEN NAME=step><br></form></body></html>`: "_csrf=a%26b&" + "password=p&step=&username=u",
-		`<input type="hidden" name="username" value="other"><input type="hidden" value="x"><input name="lang" value="en">`: plain,
-		`<input type="hidden" name="_csrf" value="1"><script>if (1 < 2) {}</script`:                                        "_csrf=1&" + plain,
-	} {
-		form, want = shown, sent
-		if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled); err != nil || u.Query().Get("code") != "x" {
-			t.Errorf("%s: %v %v", shown, u, err)
-		}
+	form, want = loginPage(""), "password=p&username=u"
+	if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled); err != nil || u.Query().Get("code") != "x" {
+		t.Errorf("%v %v", u, err)
 	}
 	if u, err := page.SignIn(t.Context(), "books", nil, filled); err == nil {
 		t.Fatalf("a page without a code gave %v", u)
 	}
+	form, want = "<p>no form</p>", ""
+	if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled); err == nil || u != nil {
+		t.Errorf("a page without a login form: %v %v", u, err)
+	}
 	if len(filled) != 2 {
 		t.Errorf("the caller's form changed: %v", filled)
+	}
+}
+
+const loginControls = `<input id="username" name="username" type="text"><input id="password" name="password" type="password">`
+
+// loginPage is a login form with these controls before its own.
+func loginPage(controls string) string {
+	return `<form method="post">` + controls + loginControls + `</form>`
+}
+
+func TestLoginFieldsAreTheHiddenOnesOfTheLoginForm(t *testing.T) {
+	const stage = `<input type="hidden" name="stage" value="login">`
+	for name, tc := range map[string]struct{ page, want string }{
+		// The page of the AWS Emulator.
+		"the emulator's page": {`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sign in</title></head>
+<body>
+<h1>Sign in</h1>
+<p id="notice">This sign-in form has expired. Sign in again.</p>
+<form method="post" action="https://127.0.0.1:9328/pool/login?client_id=c&amp;state=abc">
+<input type="hidden" name="_csrf" value="ce13172207b14803">
+<label for="username">Username</label>
+<input id="username" name="username" type="text" autocomplete="username">
+<label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password">
+<input name="signInSubmitButton" type="submit" value="Sign in">
+</form>
+</body>
+</html>
+`, "_csrf=ce13172207b14803"},
+		"a script with a < before the form": {`<script>if(1 < 2) {}</script>` + loginPage(stage), "stage=login"},
+		"a disabled hidden field":           {loginPage(stage + `<input type="hidden" name="old" value="off" disabled>`), "stage=login"},
+		"another form":                      {loginPage(stage) + `<form><input type="hidden" name="stage" value="reset"></form>`, "stage=login"},
+		"controls in text and outside":      {`<!-- <input type="hidden" name="a"> --><title><input type="hidden" name="b"></title><style><input type="hidden" name="c"></style><input type="hidden" name="d"><p>1 < 2</p>` + loginPage(stage), "stage=login"},
+		"plain values and references":       {loginPage("<INPUT TYPE=HIDDEN NAME=step><input type='hidden' name=\"_csrf\"\r\nvalue='a&amp;b&#33;&#x21;'/>"), "_csrf=a%26b%21%21&step="},
+	} {
+		if got, err := loginFields([]byte(tc.page)); err != nil || got.Encode() != tc.want {
+			t.Errorf("%s: %q %v", name, got.Encode(), err)
+		}
+	}
+}
+
+func TestLoginFieldsRefusesAPageThatItCannotReadExactly(t *testing.T) {
+	login := loginPage("")
+	for name, page := range map[string]string{
+		"nothing":                     "",
+		"no login form":               `<form><input name="username"></form>`,
+		"the login fields are apart":  `<form><input name="username"></form><form><input name="password"></form>`,
+		"a disabled login field":      `<form><input name="username"><input name="password" disabled></form>`,
+		"two login forms":             login + login,
+		"an unclosed form":            `<form>` + loginControls,
+		"a form inside a form":        `<form>` + login,
+		"a stray end of a form":       `</form>` + login,
+		"an unclosed script":          login + `<script>if (1 < 2) {}`,
+		"a comment in a script":       `<script><!--<script></script>` + login,
+		"an unclosed comment":         login + `<!-- `,
+		"a comment that ends at once": `<!-->` + login + `-->`,
+		"an unclosed tag":             login + `<input type="hidden"`,
+		"an unclosed quote":           `<p class="x>` + login,
+		"a template":                  `<template>` + login + `</template>`,
+		"a disabled field set":        loginPage(`<fieldset disabled><input type="hidden" name="old"></fieldset>`),
+		"a repeated attribute":        loginPage(`<input type="hidden" name="a" name="b">`),
+		"a control of another form":   loginPage(`<input type="hidden" name="a" form="other">`),
+		"a named reference":           loginPage(`<input type="hidden" name="a" value="&copy">`),
+		"a processing instruction":    `<?xml version="1.0"?>` + login,
+		"a NUL character":             login + "\x00",
+	} {
+		if got, err := loginFields([]byte(page)); err == nil {
+			t.Errorf("%s: %q", name, got.Encode())
+		}
 	}
 }
 

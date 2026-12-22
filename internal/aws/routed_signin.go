@@ -8,11 +8,13 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -76,8 +78,8 @@ func (p emulatorPools) Trigger(ctx context.Context, function string, event []byt
 	return answer, failed, err
 }
 
-// SignIn fills in the owner's sign-in page as a browser does. The page can have
-// hidden fields that the owner wants back.
+// SignIn fills in the owner's sign-in page as a browser does. The login form
+// can have hidden fields that the owner wants back.
 func (p reservedPools) SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error) {
 	page := url.URL{Scheme: "https", Host: p.emulator.host, Path: "/" + domain + "/login", RawQuery: query.Encode()}
 	send := func(method, body string) (*http.Response, []byte, error) {
@@ -103,7 +105,10 @@ func (p reservedPools) SignIn(ctx context.Context, domain string, query, form ur
 	if err != nil {
 		return nil, err
 	}
-	filled := hiddenFields(shown)
+	filled, err := loginFields(shown)
+	if err != nil {
+		return nil, err
+	}
 	maps.Copy(filled, form)
 	response, _, err := send(http.MethodPost, filled.Encode())
 	if err != nil {
@@ -115,29 +120,132 @@ func (p reservedPools) SignIn(ctx context.Context, domain string, query, form ur
 	return url.Parse(response.Header.Get("Location"))
 }
 
-// hiddenFields reads the hidden fields of an HTML page. It ends where the page
-// is not readable. The owner refuses a form without a field that it needs.
-func hiddenFields(page []byte) url.Values {
-	fields := url.Values{}
-	reader := xml.NewDecoder(bytes.NewReader(page))
-	reader.Strict, reader.AutoClose, reader.Entity = false, xml.HTMLAutoClose, xml.HTMLEntity
-	for {
-		token, err := reader.Token()
-		if err != nil {
-			return fields
-		}
-		input, ok := token.(xml.StartElement)
-		if !ok || !strings.EqualFold(input.Name.Local, "input") {
+// The part of HTML that loginFields reads. A start or end tag has quoted or
+// plain attribute values. The elements are the ones that do not change how a
+// browser reads the controls of a form, or that hold only text.
+var (
+	pageTag       = regexp.MustCompile("^<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:[\t\n\f ]+[^\t\n\f \"'<>/=]+(?:[\t\n\f ]*=[\t\n\f ]*(?:\"[^\"]*\"|'[^']*'|[^\t\n\f \"'<>=`]+))?)*)[\t\n\f ]*/?>")
+	pageAttribute = regexp.MustCompile("([^\t\n\f \"'<>/=]+)(?:[\t\n\f ]*=[\t\n\f ]*(?:\"([^\"]*)\"|'([^']*)'|([^\t\n\f \"'<>=`]+)))?")
+	pageReference = regexp.MustCompile(`&(amp|lt|gt|quot|#[0-9]+|#x[0-9a-fA-F]+);`)
+	pageTextEnds  = map[string]*regexp.Regexp{}
+)
+
+const pageElements = " html head title meta link style script body main header footer section div p span h1 h2 h3 h4 h5 h6 a label br hr img strong em b i small ul ol li form input button "
+
+func init() {
+	for _, name := range []string{"script", "style", "title"} {
+		pageTextEnds[name] = regexp.MustCompile(`(?i)</` + name + `[\t\n\f />]`)
+	}
+}
+
+func startsMarkup(c byte) bool {
+	return c == '/' || c == '!' || c == '?' || 'a' <= c|0x20 && c|0x20 <= 'z'
+}
+
+// loginFields returns the enabled hidden fields of the one form that has the
+// inputs username and password. A page with anything that it does not read is
+// refused: a guess could send other fields than a browser does.
+func loginFields(page []byte) (url.Values, error) {
+	text := strings.ReplaceAll(strings.ReplaceAll(string(page), "\r\n", "\n"), "\r", "\n")
+	unread := func(what string) (url.Values, error) {
+		return nil, fmt.Errorf("the AWS Emulator's sign-in page has %s, which Tenka does not read", what)
+	}
+	if strings.ContainsRune(text, 0) {
+		return unread("a NUL character")
+	}
+	var logins []url.Values
+	var form url.Values // the hidden fields of the open form
+	inputs := map[string]bool{}
+	for at := strings.IndexByte(text, '<'); at >= 0; at = strings.IndexByte(text, '<') {
+		text = text[at:]
+		if body, comment := strings.CutPrefix(text, "<!--"); comment {
+			body, rest, closed := strings.Cut(body, "-->")
+			if !closed || strings.HasPrefix(body, ">") || strings.HasPrefix(body, "->") || strings.Contains(body, "--!>") {
+				return unread("an unclear comment")
+			}
+			text = rest
 			continue
 		}
-		field := map[string]string{}
-		for _, attribute := range input.Attr {
-			field[strings.ToLower(attribute.Name.Local)] = attribute.Value
+		if len(text) >= 9 && strings.EqualFold(text[:9], "<!doctype") {
+			_, rest, closed := strings.Cut(text, ">")
+			if !closed {
+				return unread("an unclosed doctype")
+			}
+			text = rest
+			continue
 		}
-		if strings.EqualFold(field["type"], "hidden") && field["name"] != "" {
-			fields.Add(field["name"], field["value"])
+		// A "<" before anything else is text.
+		if len(text) < 2 || !startsMarkup(text[1]) {
+			text = text[1:]
+			continue
+		}
+		tag := pageTag.FindStringSubmatch(text)
+		if tag == nil {
+			return unread("markup other than tags and comments")
+		}
+		text = text[len(tag[0]):]
+		name := strings.ToLower(tag[2])
+		if !strings.Contains(pageElements, " "+name+" ") {
+			return unread("a <" + name + "> element")
+		}
+		if tag[1] == "/" {
+			if name == "form" {
+				if form == nil {
+					return unread("the end of a form that is not open")
+				}
+				if inputs["username"] && inputs["password"] {
+					logins = append(logins, form)
+				}
+				form = nil
+			}
+			continue
+		}
+		attributes := map[string]string{}
+		for _, attribute := range pageAttribute.FindAllStringSubmatch(tag[3], -1) {
+			key := strings.ToLower(attribute[1])
+			if _, repeated := attributes[key]; repeated {
+				return unread("a repeated attribute")
+			}
+			attributes[key] = attribute[2] + attribute[3] + attribute[4]
+		}
+		if _, elsewhere := attributes["form"]; elsewhere {
+			return unread("a control that names its form")
+		}
+		switch name {
+		case "script", "style", "title": // Their content is text up to the end tag.
+			end := pageTextEnds[name].FindStringIndex(text)
+			if end == nil || name == "script" && strings.Contains(text[:end[0]], "<!--") {
+				return unread("an unclear <" + name + "> element")
+			}
+			text = text[end[0]:]
+		case "form":
+			if form != nil {
+				return unread("a form inside a form")
+			}
+			form, inputs = url.Values{}, map[string]bool{}
+		case "input":
+			if _, disabled := attributes["disabled"]; disabled || form == nil {
+				continue
+			}
+			for _, key := range []string{"name", "type", "value"} {
+				if strings.Contains(pageReference.ReplaceAllString(attributes[key], ""), "&") {
+					return unread("a character reference other than &amp; &lt; &gt; &quot; and a number")
+				}
+				attributes[key] = html.UnescapeString(attributes[key])
+			}
+			inputs[attributes["name"]] = true
+			if strings.EqualFold(attributes["type"], "hidden") && attributes["name"] != "" {
+				form.Add(attributes["name"], attributes["value"])
+			}
 		}
 	}
+	if form != nil {
+		return unread("an unclosed form")
+	}
+	if len(logins) != 1 {
+		return nil, fmt.Errorf("the AWS Emulator's sign-in page has %d forms with the inputs username and password instead of one", len(logins))
+	}
+	return logins[0], nil
 }
 
 const importPause = 200 * time.Millisecond

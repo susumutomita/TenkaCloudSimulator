@@ -705,6 +705,11 @@ After a valid answer from the identity provider, Tenka does the following:
 4. It signs that user in at the emulator and returns the emulator's code to
    the application.
 
+For step 4 Tenka reads the emulator's sign-in page. It sends back the enabled
+hidden fields of the one form that has the `username` and `password` inputs.
+It reads only the elements of a plain form page, comments, and the text of
+`script`, `style` and `title`. The sign-in fails if the page has anything else.
+
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
 sets MFA to optional for the length of step 4 and then restores it. Requests
 to user pools through the simulator wait during that time, and get HTTP 503 if
