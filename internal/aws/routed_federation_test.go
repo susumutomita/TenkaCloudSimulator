@@ -145,9 +145,9 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "MfaConfiguration": e.mode, "UserPoolTags": e.tags,
 			"LambdaConfig": map[string]string{"PreSignUp": "arn:aws:lambda:us-east-1:000000000000:function:guard"}}
 	case "DescribeUserPoolDomain":
-		answer["DomainDescription"] = map[string]string{"UserPoolId": readersPool}
+		answer["DomainDescription"] = map[string]string{"Domain": in.Domain, "UserPoolId": readersPool}
 	case "DescribeUserPoolClient":
-		answer["UserPoolClient"] = map[string]any{"ClientId": readersClient, "CallbackURLs": []string{readersViewer + "/back"}, "LogoutURLs": []string{readersViewer + "/bye"},
+		answer["UserPoolClient"] = map[string]any{"ClientId": readersClient, "UserPoolId": readersPool, "CallbackURLs": []string{readersViewer + "/back"}, "LogoutURLs": []string{readersViewer + "/bye"},
 			"AllowedOAuthFlows": []string{"code"}, "AllowedOAuthScopes": []string{"openid"}, "SupportedIdentityProviders": []string{"Directory"}, "AllowedOAuthFlowsUserPoolClient": true}
 	case "DescribeIdentityProvider":
 		answer["IdentityProvider"] = e.provider
@@ -244,7 +244,7 @@ func openReadersDesk(t *testing.T) readersDesk {
 	t.Helper()
 	_, metadata := readersDirectory()
 	e := &readersEmulator{t: t, mode: "ON", tags: map[string]string{}, users: map[string]map[string]string{}, passwords: map[string]string{}, fails: map[string]bool{},
-		provider: map[string]any{"ProviderName": "Directory", "ProviderType": "SAML", "ProviderDetails": map[string]string{"MetadataFile": metadata}}}
+		provider: map[string]any{"UserPoolId": readersPool, "ProviderName": "Directory", "ProviderType": "SAML", "ProviderDetails": map[string]string{"MetadataFile": metadata}}}
 	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, browser: true, viewers: true, federation: true, emulator: signInEmulator(t, e.serve)}
 	signIn, err := routes.OpenFederatedSignIn(readersOrigin)
 	if err != nil {

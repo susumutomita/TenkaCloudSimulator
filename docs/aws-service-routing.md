@@ -745,14 +745,23 @@ the pool:
 | Single logout | `<origin>/<domain>/saml2/logout` |
 
 `GetSigningCertificate` returns the certificate that signs the requests, for
-each pool and caller that the emulator accepts. It changes with every start. The provider's `MetadataURL` must use HTTPS on
-`127.0.0.1`. It can have a query, such as `?appid=<application ID>`.
+each pool and caller that the emulator accepts. It changes with every start.
+
+The provider's `MetadataURL` must use HTTPS with a numeric loopback host, such
+as `127.0.0.1`, and a port. It can have a query, such as
+`?appid=<application ID>`. The sign-in page in the metadata must be an HTTPS
+address of `127.0.0.1` with any port, and so must the sign-out page if the
+provider has `IDPSignout`. From any other host, or without TLS, the browser
+would not send the cookie that belongs to the sign-in, so Tenka refuses the
+sign-in before it starts.
 
 A browser that opens `/oauth2/authorize` with `identity_provider`, or
 `/logout`, moves to this listener. Without `identity_provider` it reaches the
 emulator's own page. As in Cognito, PKCE is optional. A request that uses it
 needs `code_challenge_method=S256` and a valid `code_challenge`, or it is
-refused at once.
+refused at once. So is a callback URL with a query or a fragment, because the
+emulator appends `?code=` to it as it is, and an empty `state`, because the
+emulator does not return it.
 
 After a valid answer from the identity provider, Tenka does the following:
 
