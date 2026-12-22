@@ -88,7 +88,8 @@ TypeOK ==
   /\ applied \in {"no", "confirmed", "failed"} /\ answer \in {"none", "success", "failed"}
   /\ {verified, copied, acknowledged} \subseteq BOOLEAN
 VerifiedFirst == reader # "none" \/ copied \/ stack # "none" => caller.signature = "valid"
-CallerReads == reader # "none" /\ template.stored => caller.identity = "operator" \/ caller.mayRead
+CallerReads == reader # "none" => /\ reader = caller.identity
+                                  /\ template.stored => caller.identity = "operator" \/ caller.mayRead
 CallerSigns == stack # "none" => signer = caller.identity
 MinimalChange == stack = "prepared" => template.gap # "none" \/ template.pool
 NoGapSent == stack # "none" => template.gap # "missing" /\ (template.gap = "supplied" => copied)

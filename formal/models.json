@@ -76216,6 +76216,17 @@
           "expect_invariant": "CallerReads"
         },
         {
+          "id": "RecordOperatorRead",
+          "edits": [
+            {
+              "old": "reader' = IF ReadAllowed THEN ReadAs ELSE \"none\"",
+              "new": "reader' = IF ReadAllowed THEN \"operator\" ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallerReads"
+        },
+        {
           "id": "SignAsOperator",
           "edits": [
             {
