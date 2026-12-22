@@ -179,7 +179,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			cfnError(w, err)
 			return true
 		}
-		routes.expectRequests(sig.region, body)
+		routes.expectRequests(sig.region, stack.Get("Action"))
 		if !bytes.Equal(prepared, body) {
 			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
 			if err != nil {

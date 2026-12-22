@@ -60,6 +60,9 @@ type signer struct{ key, secret, token string }
 func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error {
 	if routes != nil && routes.emulator != nil && routes.external["cloudformation"] {
 		routes.channel = newProvisionChannel(routes.emulator)
+		if routes.stacks != nil {
+			routes.stacks.expect = routes.expectRequests
+		}
 		if routes.roles != nil {
 			routes.roles.keep = true
 		}

@@ -23,6 +23,16 @@ type routedStacks struct {
 	plans   map[string]*routedPlan
 	// render prepares the delegated part of a template, if a policy asks for it.
 	render func(ctx context.Context, region, stack string, source []byte) ([]byte, error)
+	// expect learns of a request before the backend does. See expectRequests.
+	expect func(region, action string)
+}
+
+// send passes the request of a caller on to the backend.
+func (rs *routedStacks) send(ctx context.Context, e *localEmulator, region string, fields url.Values) ([]byte, int, error) {
+	if rs.expect != nil {
+		rs.expect(region, fields.Get("Action"))
+	}
+	return e.stackQuery(ctx, region, fields)
 }
 
 type routedPlan struct {
@@ -261,7 +271,7 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		}
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
-	data, status, err := e.stackQuery(ctx, region, fields)
+	data, status, err := rs.send(ctx, e, region, fields)
 	var result *routedResult
 	if err == nil && status == http.StatusOK {
 		result, err = routedResponse(action, data)
@@ -342,7 +352,7 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 		}
 		pending[plan.id] = plan
 	}
-	data, status, err := e.stackQuery(ctx, region, fields)
+	data, status, err := rs.send(ctx, e, region, fields)
 	if err == nil && status == http.StatusOK {
 		data, err = includeStackSnapshot(data, pending)
 	} else if err == nil && status < http.StatusBadRequest {

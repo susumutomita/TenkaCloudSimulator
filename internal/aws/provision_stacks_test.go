@@ -1292,15 +1292,49 @@ func TestADeploymentKeepsItsOwnerIfItsEndDeletesFiles(t *testing.T) {
 		"to the emulator with the files": {kept, deploy("true"), nil, true},
 		"the same owner":                 {byTenka, deploy("false"), provision.Types, true},
 	} {
-		f := newFakeEmulator(t)
-		f.template = test.present
-		routes := typedRoutes(t, f, test.types)
-		w := operatorCall(t, routes, updateStack(test.next))
-		if routes.channel.reads() != test.allowed {
-			t.Errorf("%s: the queue is read: %v", name, !test.allowed)
+		for _, composite := range []bool{false, true} {
+			f := newFakeEmulator(t)
+			f.template = test.present
+			routes := typedRoutes(t, f, test.types)
+			if composite {
+				routes = compositeRoutes(t, f, test.types)
+			}
+			form := updateStack(test.next)
+			form.Set("Version", "2010-05-15")
+			w := operatorCall(t, routes, form)
+			if routes.channel.reads() != test.allowed {
+				t.Errorf("%s: the queue is read: %v", name, !test.allowed)
+			}
+			if (w.Code == http.StatusOK) != test.allowed || (f.stack != nil) != test.allowed || !test.allowed && (!strings.Contains(w.Body.String(), "Deploy: this bucket deployment changes its owner") || f.changes() != nil) {
+				t.Errorf("%s: %d %s, changes %v", name, w.Code, w.Body, f.changes())
+			}
 		}
-		if (w.Code == http.StatusOK) != test.allowed || (f.stack != nil) != test.allowed || !test.allowed && (!strings.Contains(w.Body.String(), "Deploy: this bucket deployment changes its owner") || f.changes() != nil) {
-			t.Errorf("%s: %d %s, changes %v", name, w.Code, w.Body, f.changes())
+	}
+}
+
+// A composite stack can refuse a request, too.
+func TestARefusedChangeOfACompositeStackReadsNoQueue(t *testing.T) {
+	for name, test := range map[string]struct {
+		change  url.Values
+		allowed bool
+	}{
+		"a new web ACL in an update": {url.Values{"Action": {"UpdateStack"}, "StackName": {"t"}, "TemplateBody": {edgeTemplate}}, false},
+		"an update":                  {url.Values{"Action": {"UpdateStack"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}}, false},
+		"a deletion with a role":     {url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}, "RoleARN": {"arn:aws:iam::000000000000:role/r"}}, false},
+		"a deletion":                 {url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}}, true},
+	} {
+		f := newFakeEmulator(t)
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "DeleteStack" {
+				fmt.Fprint(w, "<DeleteStackResponse/>")
+			}
+			return operation == "DeleteStack"
+		}
+		routes := compositeRoutes(t, f, nil)
+		routes.stacks.plans[testStack] = &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "2026-01-01T00:00:00Z"}
+		test.change.Set("Version", "2010-05-15")
+		if w := operatorCall(t, routes, test.change); (w.Code == http.StatusOK) != test.allowed || routes.channel.reads() != test.allowed || (f.changes() == nil) == test.allowed {
+			t.Errorf("%s: %d %s, changes %v, the queue is read: %v", name, w.Code, w.Body, f.changes(), routes.channel.reads())
 		}
 	}
 }

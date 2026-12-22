@@ -603,11 +603,8 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(ctx, w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
 		return true
 	}
-	if s.service == "cloudformation" && routes.stacks != nil {
-		routes.expectRequests(s.region, body)
-		if routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
-			return true
-		}
+	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
+		return true
 	}
 	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
 		release, err := routes.stacks.mu.read(ctx)
@@ -638,7 +635,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			cfnError(w, err)
 			return true
 		}
-		routes.expectRequests(s.region, body)
+		routes.expectRequests(s.region, stack.Get("Action"))
 		renewed, stop := context.WithTimeout(r.Context(), relayDeadline)
 		defer stop()
 		ctx = renewed
@@ -664,15 +661,15 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 	return body, nil
 }
 
-// expectRequests starts reading the provisioning queue of a region if a call
-// to CloudFormation can end a resource of a stack there. It does not wait for
-// the answer to the call: the answer can get lost, and the stack still waits
-// for its resource. A call that Tenka refuses changes no stack.
-func (routes *ServiceRoutes) expectRequests(region string, body []byte) {
+// expectRequests starts reading the provisioning queue of a region before a
+// call to CloudFormation that can end a resource of a stack there. It does not
+// wait for the answer to the call: the answer can get lost, and the stack still
+// waits for its resource. A call that Tenka refuses changes no stack.
+func (routes *ServiceRoutes) expectRequests(region, action string) {
 	if routes.channel == nil {
 		return
 	}
-	if fields, _ := url.ParseQuery(string(body)); stackChanges[fields.Get("Action")] {
+	if stackChanges[action] {
 		routes.channel.drain(region)
 	}
 }
