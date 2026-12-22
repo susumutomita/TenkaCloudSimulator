@@ -168,6 +168,111 @@ test("follows the first aborted signal", () => {
   assert.equal(AbortSignal.abort().reason.name, "AbortError");
 });
 
+// What the listeners of two sources see and in which order, when one of them aborts the other source.
+const reentrant = (any, first, make) => {
+  const [a, b] = [make(), make()];
+  const sources = {a, b};
+  const [outer, inner] = first === "a" ? [a, b] : [b, a];
+  const seen = [];
+  let signal, nested;
+  const thrown = () => {
+    try {
+      return signal.throwIfAborted();
+    } catch (reason) {
+      return reason;
+    }
+  };
+  const watch = name => () => seen.push([name, signal.aborted, signal.reason, thrown(), nested.aborted, nested.reason]);
+  outer.signal.addEventListener("abort", () => { watch("outer")(); inner.abort("inner"); });
+  inner.signal.addEventListener("abort", watch("inner"));
+  signal = any([sources.a.signal, sources.b.signal, sources.a.signal]);
+  nested = any([signal, new AbortController().signal]);
+  for (const [name, source] of Object.entries({...sources, signal: {signal}, nested: {signal: nested}})) source.signal.addEventListener("abort", watch(name));
+  outer.abort("outer");
+  return [...seen, signal.reason, nested.reason, Object.keys(signal)];
+};
+
+test("keeps the first reason when a listener aborts another source", () => {
+  assert.notEqual(AbortSignal.any, native.any);
+  for (const first of ["a", "b"]) {
+    for (const make of [() => new AbortController(), () => new (class extends AbortController {})()]) {
+      const seen = reentrant(AbortSignal.any, first, make);
+      assert.deepEqual(seen, reentrant(native.any.bind(AbortSignal), first, make));
+      assert.deepEqual(seen[0].slice(0, 5), ["outer", true, "outer", "outer", true]);
+    }
+  }
+});
+
+// The runtime of the emulator keeps the state of a signal in its own properties.
+test("combines signals that keep their own state", () => {
+  const original = {AbortController, AbortSignal};
+  class Signal {
+    aborted = false;
+    reason = undefined;
+    listeners = [];
+    addEventListener(_, listener) { this.listeners.push(listener); }
+    removeEventListener(_, listener) { this.listeners = this.listeners.filter(one => one !== listener); }
+    throwIfAborted() { if (this.aborted) throw this.reason; }
+  }
+  class Controller {
+    signal = new Signal();
+    abort(reason) {
+      if (this.signal.aborted) return;
+      Object.assign(this.signal, {aborted: true, reason});
+      for (const listener of this.signal.listeners) listener();
+    }
+  }
+  try {
+    Object.assign(globalThis, {AbortController: Controller, AbortSignal: Signal});
+    delete require.cache[require.resolve(path)];
+    require(path);
+    const [source, other] = [new Controller(), new Controller()];
+    const signal = Signal.any([source.signal, other.signal]);
+    assert.deepEqual([signal.aborted, signal.reason], [false, undefined]);
+    const seen = [];
+    source.signal.addEventListener("abort", () => seen.push(["source", signal.aborted, signal.reason]));
+    signal.addEventListener("abort", () => seen.push(["signal", signal.aborted, signal.reason]));
+    source.abort("first");
+    other.abort("late");
+    assert.deepEqual(seen, [["source", true, "first"], ["signal", true, "first"]]);
+    assert.deepEqual([signal.aborted, signal.reason], [true, "first"]);
+    assert.throws(() => signal.throwIfAborted(), error => error === "first");
+  } finally {
+    Object.assign(globalThis, original);
+  }
+});
+
+test("replaces a timeout that aborts without a controller", async () => {
+  const added = {any: AbortSignal.any, timeout: AbortSignal.timeout};
+  const {abort} = AbortController.prototype;
+  Object.assign(AbortSignal, {any: undefined, timeout: native.timeout});
+  delete require.cache[require.resolve(path)];
+  require(path);
+  const other = new AbortController();
+  const source = AbortSignal.timeout(1);
+  const seen = new Promise(resolve => source.addEventListener("abort", () => { other.abort("late"); resolve([signal.aborted, signal.reason?.name]); }));
+  const signal = AbortSignal.any([other.signal, source]);
+  assert.deepEqual(await Promise.race([seen, sleep(1000)]), [true, "TimeoutError"]);
+  AbortController.prototype.abort = abort;
+  Object.assign(AbortSignal, added);
+});
+
+test("follows a signal that aborts without a controller", async () => {
+  const signal = AbortSignal.any([native.timeout.call(AbortSignal, 1), new AbortController().signal]);
+  await new Promise(resolve => { signal.addEventListener("abort", resolve); setTimeout(resolve, 1000); });
+  assert.deepEqual([signal.aborted, signal.reason?.name], [true, "TimeoutError"]);
+});
+
+test("gives a controller without a reason the reason of Node.js", () => {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal]);
+  controller.abort();
+  controller.abort("late");
+  assert.equal(signal.reason, controller.signal.reason);
+  assert.deepEqual([signal.reason.name, signal.reason.message, signal.reason.code], [AbortSignal.abort().reason.name, "This operation was aborted", 20]);
+  assert.throws(() => AbortController.prototype.abort.call({}), TypeError);
+});
+
 test("combines only signals", () => {
   for (const value of [undefined, 3, "ab", {length: 0}, null, [AbortSignal.abort(), 1]]) {
     assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)));
@@ -193,8 +298,11 @@ test("refuses an address that is no text", () => {
       assert.throws(() => URL[name](...values), TypeError, `${name} ${values.length}`);
       assert.throws(() => native[name](...values), TypeError);
     }
-    for (const values of [[undefined], [null, null], ["/a", null], [{toString: () => "https://example.com/x"}]]) {
-      assert.deepEqual(URL[name](...values)?.href, native[name](...values)?.href);
+    for (const values of [[undefined], [null, null], ["/a", null], [{toString: () => "https://example.com/x"}], ["https://example.org", undefined, Symbol()],
+      ["/a", "https://example.org", {toString: () => assert.fail("reads an extra argument")}], ["/a", undefined, "https://example.org"]]) {
+      const [actual, expected] = [URL, native].map(urls => urls[name](...values));
+      assert.equal(typeof actual, typeof expected);
+      assert.equal(actual?.href ?? actual, expected?.href ?? expected, `${name} ${String(values[0])}`);
     }
   }
 });

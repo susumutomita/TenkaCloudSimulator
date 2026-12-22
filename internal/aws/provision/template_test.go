@@ -309,6 +309,33 @@ func TestOriginalNeedsTheSealOfTheWholeTemplate(t *testing.T) {
 	}
 }
 
+// GetTemplate has a question mark in the place of every character that is not
+// ASCII.
+func TestAPreparedTemplateIsASCII(t *testing.T) {
+	const text = "警告 é \u2028 😀 ? \\u00e9"
+	source, err := json.Marshal(map[string]any{"Description": text, "Resources": map[string]any{"名前": map[string]any{"Type": "AWS::Lambda::Function", "Properties": map[string]any{"Description": text}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := parse(t, string(source)).Render(Types, nil, nil, "", "", "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at := bytes.IndexFunc(rendered, func(char rune) bool { return char > 126 }); at >= 0 {
+		t.Fatalf("not ASCII at %d: %s", at, rendered)
+	}
+	if original, ok := Original(rendered, "key"); !ok || string(original) != string(source) {
+		t.Errorf("the original: %v %s", ok, original)
+	}
+	document, err := decode(rendered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fields(fields(fields(document["Resources"])["名前"])["Properties"])["Description"]; got != text || document["Description"] != text {
+		t.Errorf("the values: %q %q", got, document["Description"])
+	}
+}
+
 func TestCheckMetadataRefusesWhatRenderWouldReplace(t *testing.T) {
 	for source, reason := range map[string]string{
 		`{"Resources":{}}`:                                     "",

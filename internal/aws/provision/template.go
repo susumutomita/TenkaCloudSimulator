@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -819,12 +821,24 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 	return output, err
 }
 
+// encode writes only ASCII, because GetTemplate has a question mark in the
+// place of every other character.
 func encode(document map[string]any) ([]byte, error) {
-	var output bytes.Buffer
-	encoder := json.NewEncoder(&output)
+	var text bytes.Buffer
+	encoder := json.NewEncoder(&text)
 	encoder.SetEscapeHTML(false)
 	err := encoder.Encode(document)
-	return bytes.TrimSpace(output.Bytes()), err
+	var output bytes.Buffer
+	for _, char := range strings.TrimSpace(text.String()) {
+		if char < utf8.RuneSelf {
+			output.WriteRune(char)
+			continue
+		}
+		for _, unit := range utf16.Encode([]rune{char}) {
+			fmt.Fprintf(&output, `\u%04x`, unit)
+		}
+	}
+	return output.Bytes(), err
 }
 
 // seal covers the whole prepared template. Whoever may write a template can

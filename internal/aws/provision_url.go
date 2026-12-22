@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -84,11 +85,11 @@ func (c functionURLConfig) text() string {
 
 // functionURL creates, changes and deletes the function URL of a stack through
 // the Lambda API of the emulator. It only reaches functions of the stack.
-func (c *provisionChannel) functionURL(ctx context.Context, region string, request customRequest, status string) (string, map[string]any, error) {
+func (c *provisionChannel) functionURL(ctx context.Context, region string, request customRequest) (string, map[string]any, error) {
 	if request.RequestType == "Delete" {
 		return "", nil, c.deleteFunctionURL(ctx, region, request)
 	}
-	if err := c.asks(ctx, region, request, status); err != nil {
+	if err := c.asks(ctx, region, request); err != nil {
 		return "", nil, about(createsURL, "StackId", err)
 	}
 	var wanted struct {
@@ -150,7 +151,7 @@ func urlKeys(auth string) map[string]string {
 
 // presentURL is a function URL that exists.
 type presentURL struct {
-	FunctionUrl, FunctionArn string
+	FunctionUrl, FunctionArn, CreationTime string
 	functionURLConfig
 }
 
@@ -211,16 +212,7 @@ func (c *provisionChannel) deleteFunctionURL(ctx context.Context, region string,
 	case arn != physical:
 		return provision.NewFault(deletesURL, field, "it is not the ARN of a function of the stack")
 	}
-	// The stack keeps no URL that it has replaced.
-	current, err := c.listed(ctx, region, request.StackId, request.LogicalResourceId)
-	if err != nil {
-		return about(deletesURL, "StackId", err)
-	}
-	status := "DELETE_IN_PROGRESS"
-	if current.Type == provision.FunctionURLType && current.Physical != physical {
-		status = "" // No event names the old one.
-	}
-	if err := c.asks(ctx, region, request, status); err != nil {
+	if err := c.asks(ctx, region, request); err != nil {
 		return about(deletesURL, "StackId", err)
 	}
 	if err := c.unusedURL(ctx, region, request, arn); err != nil {
@@ -247,19 +239,61 @@ func (c *provisionChannel) deleteFunctionURL(ctx context.Context, region string,
 // since its caller's last change began, or nothing. A rollback is an operation
 // of its own and follows that change.
 func (c *provisionChannel) createdURL(ctx context.Context, region string, request customRequest) (arn string, err error) {
-	begins := []string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS"}
+	change, complete := "", false
 	err = c.poll(ctx, func(ctx context.Context) error {
-		return c.events(ctx, region, request.StackId, func(event stackEvent) bool {
-			if event.Physical == request.StackId {
-				return !slices.Contains(begins, event.Status)
+		return c.events(ctx, region, request.StackId, "", func(event stackEvent) bool {
+			if strings.HasSuffix(event.Kind, "ROLLBACK") || event.Kind == "CREATE_CHANGESET" {
+				return true
 			}
-			if event.Logical == request.LogicalResourceId && event.Type == request.ResourceType && event.Status == "CREATE_COMPLETE" && strings.HasPrefix(event.Physical, "arn:") {
+			if change == "" {
+				change = event.Operation
+			}
+			switch {
+			case event.Operation != change || event.Physical == request.StackId && event.Status == "CREATE_IN_PROGRESS":
+				complete = true
+			case event.Logical == request.LogicalResourceId && event.Type == request.ResourceType && event.Status == "CREATE_COMPLETE" && strings.HasPrefix(event.Physical, "arn:"):
 				arn = event.Physical
 			}
-			return arn == ""
+			return !complete && arn == ""
 		})
 	})
-	return arn, err
+	if err != nil || complete || arn != "" {
+		return arn, err
+	}
+	return c.recentURL(ctx, region, request)
+}
+
+// recentURL does the same if the emulator has dropped events of the change. A
+// function has one URL for each qualifier, and nobody but the stack creates the
+// URL of its resource while it changes.
+func (c *provisionChannel) recentURL(ctx context.Context, region string, request customRequest) (string, error) {
+	var wanted struct{ TargetFunctionArn, Qualifier string }
+	if json.Unmarshal(request.ResourceProperties, &wanted) != nil {
+		return "", nil // The creation was refused.
+	}
+	if _, err := parseFunctionTarget(region, wanted.TargetFunctionArn, wanted.Qualifier); err != nil {
+		return "", nil
+	}
+	address, arn, err := c.urlOfStack(ctx, region, request.StackId, wanted.TargetFunctionArn, wanted.Qualifier)
+	if err != nil || arn == "" {
+		return "", err
+	}
+	present, err := c.presentURL(ctx, region, address)
+	if err != nil || present.FunctionArn == "" {
+		return "", err
+	}
+	last, err := c.lastChange(ctx, region, request.StackId)
+	if err != nil {
+		return "", err
+	}
+	created, err := time.Parse(time.RFC3339Nano, present.CreationTime)
+	if err != nil {
+		return "", provision.NewFault(readsURL, "CreationTime", incomplete)
+	}
+	if created.Before(last.start()) {
+		return "", nil
+	}
+	return arn, nil
 }
 
 // unusedURL refuses a function URL that another resource of the stack has.

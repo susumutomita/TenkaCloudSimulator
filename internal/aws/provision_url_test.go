@@ -19,11 +19,9 @@ const urlFunction = "arn:aws:lambda:us-east-1:000000000000:function:"
 // another one.
 type urlCloud struct {
 	*fakeEmulator
-	urls map[string]string // ARN to the last settings
-	list []stackResource   // DescribeStackResources, without URLs of its own
-	// current is the physical ID that the stack lists, if it is not the one of
-	// the request.
-	current string
+	urls    map[string]string // ARN to the last settings
+	list    []stackResource   // DescribeStackResources, without URLs of its own
+	created string            // when the emulator created the URLs
 }
 
 func newURLCloud(t *testing.T) *urlCloud {
@@ -75,6 +73,7 @@ func (c *urlCloud) serve(w http.ResponseWriter, r *http.Request, operation strin
 		_, settings, _ := strings.Cut(c.urls[arn], " ")
 		_ = json.Unmarshal([]byte(settings), &answer)
 		answer["FunctionUrl"], answer["FunctionArn"] = "https://"+strings.ReplaceAll(strings.TrimPrefix(arn, urlFunction), ":", "-")+".example/", arn
+		answer["CreationTime"] = c.created
 		_ = json.NewEncoder(w).Encode(answer)
 	default:
 		return false
@@ -85,11 +84,10 @@ func (c *urlCloud) serve(w http.ResponseWriter, r *http.Request, operation strin
 // ask sends a request for the resource Url as CloudFormation does.
 func (c *urlCloud) ask(t *testing.T, channel *provisionChannel, kind, status, physical string, properties map[string]any) customResponse {
 	t.Helper()
-	listed := physical
-	if c.current != "" {
-		listed = c.current
+	c.resources = map[string]string{"Url": fmt.Sprintf("<PhysicalResourceId>%s</PhysicalResourceId><ResourceType>%s</ResourceType><ResourceStatus>%s</ResourceStatus>", physical, provision.FunctionURLType, status)}
+	if strings.HasSuffix(status, "_COMPLETE") {
+		c.state = status
 	}
-	c.resources = map[string]string{"Url": fmt.Sprintf("<PhysicalResourceId>%s</PhysicalResourceId><ResourceType>%s</ResourceType><ResourceStatus>%s</ResourceStatus>", listed, provision.FunctionURLType, status)}
 	if properties == nil {
 		properties = map[string]any{}
 	}
@@ -132,26 +130,21 @@ func TestAFunctionURLFollowsItsStack(t *testing.T) {
 		wind, `POST {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":false,"MaxAge":5}}`)
 	step("go back", "Update", "UPDATE_IN_PROGRESS", wind, map[string]any{"TargetFunctionArn": tide, "AuthType": "NONE"},
 		tide, `PUT {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{}}`)
-	// The resource has another URL now, so no event names the old one.
-	c.current, c.state = tide, "UPDATE_COMPLETE"
 	if got := c.ask(t, channel, "Delete", "UPDATE_COMPLETE", wind, nil); got.Status != "FAILED" || c.urls[wind] == "" {
 		t.Errorf("a stack at rest deleted a URL: %+v, %v", got, c.urls)
 	}
 	c.state = "UPDATE_IN_PROGRESS"
-	step("delete the replaced one", "Delete", "UPDATE_COMPLETE", wind, nil, wind, "")
+	step("delete the replaced one", "Delete", "DELETE_IN_PROGRESS", wind, nil, wind, "")
 	// The emulator undoes a creation under a name of its own, and does not list
 	// the resource then. Its events tell whether there is a URL.
-	c.current, c.rollback = "", true
+	c.rollback = true
 	c.urls[wind] = "kept"
 	step("undo a creation that failed", "Delete", "DELETE_IN_PROGRESS", "s-Url-1", nil, "s-Url-1", "")
 	if c.urls[wind] != "kept" {
 		t.Error("the URL of another resource was deleted")
 	}
-	c.earlier = "<member><LogicalResourceId>Url</LogicalResourceId><PhysicalResourceId>" + wind + "</PhysicalResourceId><ResourceType>" + provision.FunctionURLType + "</ResourceType><ResourceStatus>CREATE_COMPLETE</ResourceStatus>" + runningEvent + "</member>"
-	if got := c.ask(t, channel, "Delete", "DELETE_IN_PROGRESS", "s-Url-1", nil); got.Status != "SUCCESS" || c.urls[wind] != "" {
-		t.Errorf("undo a creation: %+v, %v", got, c.urls)
-	}
-	c.earlier, c.rollback = "", false
+	c.rollback = false
+	delete(c.urls, wind)
 	step("add an alias", "Create", "CREATE_IN_PROGRESS", "", map[string]any{"TargetFunctionArn": "000000000000:function:tide", "Qualifier": "live", "AuthType": "NONE"},
 		tide+":live", `POST {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{}}`)
 	step("name the alias in the ARN", "Update", "UPDATE_IN_PROGRESS", tide+":live", map[string]any{"TargetFunctionArn": tide + ":live", "Qualifier": "live", "AuthType": "AWS_IAM"},
@@ -182,7 +175,6 @@ func TestAFunctionURLStaysWithinItsStack(t *testing.T) {
 		want                   string
 	}{
 		"an idle stack":              {"Create", "CREATE_COMPLETE", "", good(), nil, "CreateFunctionUrlConfig failed: StackId: "},
-		"another change":             {"Update", "CREATE_IN_PROGRESS", tide, good(), nil, "CreateFunctionUrlConfig failed: StackId: "},
 		"another account":            {"Delete", "DELETE_IN_PROGRESS", strings.Replace(tide, "000000000000", "111111111111", 1), nil, nil, "it is not the ARN of a function of the stack"},
 		"an idle stack deletes":      {"Delete", "UPDATE_COMPLETE", tide, nil, nil, "DeleteFunctionUrlConfig failed: StackId: "},
 		"a function elsewhere":       {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "moon"), nil, "GetFunction failed: TargetFunctionArn: "},
@@ -227,36 +219,58 @@ func TestAFunctionURLStaysWithinItsStack(t *testing.T) {
 }
 
 // A rollback is an operation of its own. The URL that it undoes is in the
-// events of the change before it.
+// events of the change before it. In a large stack, the emulator has dropped
+// them. Then the time of the URL and that of the change decide.
 func TestARollbackDeletesTheFunctionURLOfItsChange(t *testing.T) {
-	event := func(logical, kind, physical, status, operation, at string) string {
-		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId><ResourceType>" + kind + "</ResourceType><PhysicalResourceId>" + physical + "</PhysicalResourceId><ResourceStatus>" + status + "</ResourceStatus><OperationId>" + operation + "</OperationId><Timestamp>2026-12-22T" + at + "Z</Timestamp></member>"
+	event := func(logical, kind, physical, status, operation, operationKind string) string {
+		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId><ResourceType>" + kind + "</ResourceType><PhysicalResourceId>" + physical + "</PhysicalResourceId><ResourceStatus>" + status + "</ResourceStatus><OperationId>" + operation + "</OperationId><OperationType>" + operationKind + "</OperationType><StartTime>2026-12-22T10:00:00Z</StartTime></member>"
 	}
-	const stack = "AWS::CloudFormation::Stack"
+	const stack, during, before = "AWS::CloudFormation::Stack", "2026-12-22T10:00:01.5Z", "2026-12-22T10:00:00.5Z"
 	tide, wind := urlFunction+"tide", urlFunction+"wind"
+	undo := event("Url", provision.FunctionURLType, "s-Url-1", "DELETE_IN_PROGRESS", "undo", "ROLLBACK") + event("s", stack, testStack, "UPDATE_ROLLBACK_IN_PROGRESS", "undo", "ROLLBACK")
+	begun := event("s", stack, testStack, "UPDATE_IN_PROGRESS", "change", "UPDATE_STACK")
+	older := event("Url", provision.FunctionURLType, tide, "CREATE_COMPLETE", "older", "CREATE_STACK") + event("s", stack, testStack, "CREATE_IN_PROGRESS", "older", "CREATE_STACK")
+	older = strings.ReplaceAll(older, "T10:", "T09:")
+	made := event("Url", provision.FunctionURLType, wind, "CREATE_COMPLETE", "change", "UPDATE_STACK")
+	other := event("Other", provision.FunctionURLType, tide, "CREATE_COMPLETE", "change", "UPDATE_STACK")
+	target := map[string]any{"TargetFunctionArn": wind}
 	for name, test := range map[string]struct {
-		change string
-		stays  bool
+		events     string
+		created    string // when the emulator created the URLs
+		properties map[string]any
+		want       string // a part of the reason, or nothing
+		stays      bool
 	}{
-		"a URL that was created":       {event("Url", provision.FunctionURLType, wind, "CREATE_COMPLETE", "change", "10:00:02"), false},
-		"a URL that was never created": {event("Url", provision.FunctionURLType, "s-Url-1", "CREATE_FAILED", "change", "10:00:02"), true},
-		"a URL of another resource":    {event("Other", provision.FunctionURLType, wind, "CREATE_COMPLETE", "change", "10:00:02"), true},
+		"a URL that was created":               {undo + made + begun + older, before, target, "", false},
+		"a URL that was never created":         {undo + event("Url", provision.FunctionURLType, "s-Url-1", "CREATE_FAILED", "change", "UPDATE_STACK") + begun + older, during, target, "", true},
+		"a URL of another resource":            {undo + other + begun + older, during, target, "", true},
+		"a URL of a new stack":                 {undo + strings.ReplaceAll(made, "UPDATE_STACK", "CREATE_STACK") + event("s", stack, testStack, "CREATE_IN_PROGRESS", "change", "CREATE_STACK"), before, target, "", false},
+		"no URL of a new stack":                {undo + event("s", stack, testStack, "CREATE_IN_PROGRESS", "change", "CREATE_STACK"), during, target, "", true},
+		"a change set between":                 {undo + event("s", stack, testStack, "REVIEW_IN_PROGRESS", "set", "CREATE_CHANGESET") + made + begun + older, before, target, "", false},
+		"a continued rollback":                 {strings.ReplaceAll(strings.ReplaceAll(undo, ">undo<", ">again<"), ">ROLLBACK<", ">CONTINUE_ROLLBACK<") + undo + made + begun + older, before, target, "", false},
+		"without the start of the change":      {undo + made + other, before, target, "", false},
+		"without the creation":                 {undo + other, during, target, "", false},
+		"without any event of the change":      {undo, during, target, "", false},
+		"without the creation of an older one": {undo + other, before, target, "", true},
+		"without the creation or a target":     {undo, during, nil, "", true},
+		"with properties of another type":      {undo, during, map[string]any{"TargetFunctionArn": 1}, "", true},
+		"without the creation or its time":     {undo, "", target, "CreationTime", true},
+		"the function is gone":                 {undo, during, map[string]any{"TargetFunctionArn": urlFunction + "gone"}, "", true},
 	} {
 		c := newURLCloud(t)
-		c.urls[tide], c.urls[wind], c.rollback = "kept", "kept", true
-		c.trail = []trailEvent{{1, trailCall("UpdateStack", "EmulatorOperator", `"responseElements":{"operationId":"change"}`)}}
+		c.urls[tide], c.urls[wind], c.rollback, c.created = "kept", "kept", true, test.created
+		c.state = "UPDATE_ROLLBACK_IN_PROGRESS"
+		c.operations = []fakeOperation{{"undo", "ROLLBACK", trailStart.Add(2 * time.Second), time.Time{}}, {"change", "UPDATE_STACK", trailStart.Add(time.Second), trailStart.Add(2 * time.Second)}, {"older", "CREATE_STACK", trailStart.Add(-time.Hour), trailStart.Add(-time.Hour)}}
+		c.trail = []trailEvent{{1, trailCall("UpdateStack", "EmulatorOperator", `"responseElements":{"operationId":"change"}`)}, {0, trailCall("ContinueUpdateRollback", "EmulatorOperator", `"requestParameters":{"stackName":"s"}`)}}
 		c.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
-			if operation != "DescribeStackEvents" {
+			if operation != "DescribeEvents" || form.Get("OperationId") != "" {
 				return c.serve(w, r, operation, form, body)
 			}
-			_, _ = io.WriteString(w, "<R><DescribeStackEventsResult><StackEvents>"+
-				event("Url", provision.FunctionURLType, "s-Url-1", "DELETE_IN_PROGRESS", "undo", "10:00:04")+event("s", stack, testStack, "UPDATE_ROLLBACK_IN_PROGRESS", "undo", "10:00:03")+
-				test.change+event("s", stack, testStack, "UPDATE_IN_PROGRESS", "change", "10:00:01")+
-				event("Url", provision.FunctionURLType, tide, "CREATE_COMPLETE", "older", "09:00:01")+event("s", stack, testStack, "CREATE_IN_PROGRESS", "older", "09:00:00")+"</StackEvents></DescribeStackEventsResult></R>")
+			_, _ = io.WriteString(w, "<R><DescribeEventsResult><OperationEvents>"+test.events+"</OperationEvents></DescribeEventsResult></R>")
 			return true
 		}
-		got := c.ask(t, urlChannel(t, c), "Delete", "DELETE_IN_PROGRESS", "s-Url-1", nil)
-		if got.Status != "SUCCESS" || got.PhysicalResourceId != "s-Url-1" || (c.urls[wind] != "") != test.stays || c.urls[tide] == "" {
+		got := c.ask(t, urlChannel(t, c), "Delete", "DELETE_IN_PROGRESS", "s-Url-1", test.properties)
+		if (got.Status == "SUCCESS") != (test.want == "") || !strings.Contains(got.Reason, test.want) || got.PhysicalResourceId != "s-Url-1" || (c.urls[wind] != "") != test.stays || c.urls[tide] == "" {
 			t.Errorf("%s: %+v, %v", name, got, c.urls)
 		}
 	}

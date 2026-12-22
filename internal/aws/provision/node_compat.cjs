@@ -5,10 +5,10 @@
 "use strict";
 
 const crypto = require("node:crypto");
-const {addAbortListener} = require("node:events");
 
+const set = (owner, name, value) => Object.defineProperty(owner, name, {value, writable: true, configurable: true});
 const add = (owner, name, value) => {
-  if (owner[name] === undefined) Object.defineProperty(owner, name, {value, writable: true, configurable: true});
+  if (owner[name] === undefined) set(owner, name, value);
 };
 
 const invalid = (name, kind) => Object.assign(new TypeError(`The "${name}" argument must be ${kind}`), {code: "ERR_INVALID_ARG_TYPE"});
@@ -27,7 +27,8 @@ add(AbortSignal, "abort", reason => {
   return controller.signal;
 });
 
-add(AbortSignal, "timeout", milliseconds => {
+// Without a native `any`, a timeout has to abort through a controller too.
+(AbortSignal.any === undefined ? set : add)(AbortSignal, "timeout", milliseconds => {
   if (typeof milliseconds !== "number") throw invalid("delay", "of type number");
   if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > 2 ** 32 - 1) {
     throw new RangeError(`The value of "delay" is out of range. Received ${milliseconds}`);
@@ -38,38 +39,65 @@ add(AbortSignal, "timeout", milliseconds => {
   return controller.signal;
 });
 
+// Signals that follow others have the order of the DOM standard: they are
+// aborted, with the reason of the first source, before a listener of that
+// source runs, and their own listeners run after those of the source.
+const followers = new WeakMap(); // The signals that follow a signal.
+const origins = new WeakMap(); // The signals that such a signal follows.
+const {abort} = AbortController.prototype;
+const follow = sources => {
+  const controller = new AbortController();
+  const {signal} = controller;
+  const origin = new Set(sources.flatMap(source => origins.get(source) ?? source));
+  const listeners = new Map();
+  const follower = {
+    settle(reason) {
+      for (const [source, listener] of listeners) {
+        followers.get(source).delete(follower);
+        source.removeEventListener("abort", listener);
+      }
+      const values = {aborted: true, reason, throwIfAborted: () => { throw reason; }};
+      for (const [name, value] of Object.entries(values)) Object.defineProperty(signal, name, {value, configurable: true});
+    },
+    fire(reason) {
+      for (const name of ["aborted", "reason", "throwIfAborted"]) delete signal[name];
+      abort.call(controller, reason);
+    },
+  };
+  for (const source of origin) {
+    if (!followers.has(source)) followers.set(source, new Set());
+    followers.get(source).add(follower);
+    // A signal that the runtime aborts without a controller still has its event.
+    listeners.set(source, () => { follower.settle(source.reason); follower.fire(source.reason); });
+    source.addEventListener("abort", listeners.get(source));
+  }
+  origins.set(signal, [...origin]);
+  return signal;
+};
+
+if (AbortSignal.any === undefined) {
+  AbortController.prototype.abort = function (reason = new DOMException("This operation was aborted", "AbortError")) {
+    const reached = this.signal.aborted ? [] : [...followers.get(this.signal) ?? []];
+    for (const follower of reached) follower.settle(reason);
+    try {
+      abort.call(this, reason);
+    } finally {
+      for (const follower of reached) follower.fire(reason);
+    }
+  };
+}
 add(AbortSignal, "any", signals => {
   if (typeof signals?.[Symbol.iterator] !== "function") throw invalid("signals", "a sequence");
   const sources = [...signals];
   if (!sources.every(source => source instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
-  const controller = new AbortController();
   const aborted = sources.find(source => source.aborted);
-  if (aborted) {
-    controller.abort(aborted.reason);
-    return controller.signal;
-  }
-  const stops = [];
-  for (const source of new Set(sources)) {
-    const follow = () => {
-      for (const stop of stops) stop();
-      controller.abort(source.reason);
-    };
-    if (addAbortListener) {
-      // Another listener cannot keep this one from running.
-      const listener = addAbortListener(source, follow);
-      stops.push(() => listener[Symbol.dispose]?.());
-    } else {
-      source.addEventListener("abort", follow);
-      stops.push(() => source.removeEventListener("abort", follow));
-    }
-  }
-  return controller.signal;
+  return aborted ? AbortSignal.abort(aborted.reason) : follow(sources);
 });
 
 // Only an address that is no URL gives null. A value that is no text throws.
 const parse = (...values) => {
   if (values.length === 0) throw Object.assign(new TypeError('The "url" argument must be specified'), {code: "ERR_MISSING_ARGS"});
-  const [url, base] = values.map(value => value === undefined ? value : `${value}`);
+  const [url, base] = values.slice(0, 2).map(value => value === undefined ? value : `${value}`);
   try {
     return new URL(url, base);
   } catch {
