@@ -5403,14 +5403,12 @@ _CHILD_KEYS = ('schema', 'items_schema', 'keys_schema', 'values_schema', 'extras
 
 
 def _child_schemas(value):
+    """The schemas in one entry: a schema, a wrapper of one such as an argument, a choice with its label, or a list."""
     if isinstance(value, dict):
         if isinstance(value.get('type'), str):
             yield value
         elif 'schema' in value:
             yield from _child_schemas(value['schema'])
-        else:
-            for item in value.values():
-                yield from _child_schemas(item)
     elif isinstance(value, (list, tuple)):
         for item in value:
             yield from _child_schemas(item)
@@ -5432,7 +5430,10 @@ def _gather_schemas_for_cleaning(schema, definitions):
         else:
             for key in _CHILD_KEYS:
                 if key in s:
-                    for child in _child_schemas(s[key]):
+                    entries = s[key]
+                    if key in ('fields', 'choices') and isinstance(entries, dict):
+                        entries = list(entries.values())  # a field or a tag may have the name `schema` or `type`
+                    for child in _child_schemas(entries):
                         visit(child)
         if 'pydantic_internal_union_discriminator' in (s.get('metadata') or {}):
             deferred.append(s)

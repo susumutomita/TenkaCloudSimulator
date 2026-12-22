@@ -14,6 +14,7 @@ import fractions
 import json
 import os
 import pathlib
+import pickle
 import random
 import re
 import shutil
@@ -1167,6 +1168,33 @@ def serializer_boundary_cases():
                 record(f'tag {key}{name} {value}', lambda: getattr(SchemaSerializer(schema), name)([value] if key == 'list ' else value))
 
 
+def sibling_cases():
+    """A field or a tag with the name of a key of a schema does not hide the definitions of its siblings."""
+    from pydantic import BaseModel, Field
+
+    class Item(BaseModel):
+        x: int
+
+    for name in ('schema', 'type', 'other'):
+        def made():
+            from pydantic import create_model
+
+            box = create_model('Box', **{name: (str, ...), 'child': (Item, ...), 'again': (Item, ...)})
+            return box.model_validate({name: 'v', 'child': {'x': '5'}, 'again': {'x': 1}}).model_dump()
+
+        record(f'sibling of a field {name}', made)
+
+        def tagged():
+            from pydantic import create_model
+
+            first = create_model('First', kind=(Literal[name], ...), child=(Item, ...))
+            second = create_model('Second', kind=(Literal['b'], ...), child=(Item, ...))
+            box = create_model('Box', pick=(Union[first, second], Field(discriminator='kind')), child=(Item, ...))
+            return box.model_validate({'pick': {'kind': name, 'child': {'x': 1}}, 'child': {'x': 2}}).model_dump()
+
+        record(f'sibling of a choice {name}', tagged)
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1210,7 +1238,8 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, drawn_cases):
+                      openapi_cases, sibling_cases,
+                      drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()
         print(json.dumps(results))
