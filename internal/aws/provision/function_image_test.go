@@ -164,7 +164,7 @@ func TestAConditionChoosesTheImage(t *testing.T) {
 
 // resolve gives every Fn::If its first or its second value.
 func resolve(value any, first bool) any {
-	if arguments := conditional(value); arguments != nil {
+	if arguments := conditional(fields(value)); arguments != nil {
 		if first {
 			return resolve(arguments[1], first)
 		}

@@ -10,7 +10,8 @@ vars == <<request, phase, verified, reader, copied, stack, signer, readback, cha
 
 Callers == [identity : {"operator", "role"}, signature : {"valid", "forged"}, mayRead : BOOLEAN]
 Templates == [stored : BOOLEAN, gap : {"none", "supplied", "missing"}, pool : BOOLEAN]
-Messages == [kind : {"apply", "delete"}, host : {"pinned", "other"}, own : BOOLEAN]
+\* "delete" ends a resource without work. "remove" ends one whose files go too.
+Messages == [kind : {"apply", "delete", "remove"}, host : {"pinned", "other"}, own : BOOLEAN]
 
 Init ==
   /\ caller \in Callers /\ template \in Templates /\ message \in Messages
@@ -53,12 +54,12 @@ ReadBack ==
   /\ readback' = "original"
   /\ UNCHANGED <<request, phase, verified, reader, copied, stack, signer, channel>>
 
-\* The pool must belong to the stack that sent the message. The MFA policy is
-\* read back before the answer. Either call can fail.
+\* The pool or the bucket must belong to the stack that sent the message. The
+\* change is confirmed before the answer. Either call can fail.
 PoolOwned == message.own
 Apply ==
   /\ phase = "sent" /\ template.pool /\ message.host = "pinned"
-  /\ message.kind = "apply" /\ applied = "no"
+  /\ message.kind # "delete" /\ applied = "no"
   /\ applied' \in IF PoolOwned THEN {"confirmed", "failed"} ELSE {"failed"}
   /\ UNCHANGED <<request, phase, verified, reader, copied, stack, signer, readback, message, answer, acknowledged>>
 
@@ -93,7 +94,7 @@ MinimalChange == stack = "prepared" => template.gap # "none" \/ template.pool
 NoGapSent == stack # "none" => template.gap # "missing" /\ (template.gap = "supplied" => copied)
 OriginalReadback == readback # "none" => readback = "original"
 PinnedAnswer == answer # "none" => message.host = "pinned"
-HonestAnswer == answer = "success" /\ message.kind = "apply" => applied = "confirmed"
+HonestAnswer == answer = "success" /\ message.kind # "delete" => applied = "confirmed"
 OwnPoolOnly == applied = "confirmed" => message.own
 AnsweredBeforeAck == acknowledged /\ message.host = "pinned" => answer # "none"
 ======================================================================

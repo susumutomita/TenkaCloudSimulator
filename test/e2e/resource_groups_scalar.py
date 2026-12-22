@@ -3,19 +3,20 @@
 This is a browser/native HTTP witness, not official SDK compatibility evidence.
 The ordinary SDK fixture is resource_group_ecr_members.py.
 """
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
+from functools import partial
 import hashlib
 from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
 import re
-import sqlite3
 import tempfile
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from sakura_cli import frame
+from catalog_read_state import read_state as audited_read_state
 from sts_session_lifecycle import LocalSimulator
 
 TYPE = 'AWS::ECR::Repository'
@@ -48,42 +49,7 @@ def native(team, method, path, fields=None, *, service=None, operation=None, sta
         connection.close()
 
 
-def read_state(path, *, since=None, operations=(), principal='simulator-admin', denied=False):
-    """Require an unchanged database except for the exact CloudTrail append."""
-    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-        db.execute('BEGIN')
-        audit = 'aws_cloudtrail_events'
-        high, = db.execute('SELECT seq FROM sqlite_sequence WHERE name=?', (audit,)).fetchone()
-        assert db.execute('SELECT max(seq) FROM aws_cloudtrail_events').fetchone() == (high,)
-        start = high if since is None else since[1]
-        assert high == start + len(operations), 'Unexpected CloudTrail sequence change'
-        # Retain all old audit records, all other sequence values and every application table.
-        content = {}
-        for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
-            query = 'SELECT * FROM "' + name.replace('"', '""') + '"'
-            if name == audit:
-                rows = db.execute(query + ' WHERE seq <= ?', (start,))
-            elif name == 'sqlite_sequence':
-                rows = db.execute(query + ' WHERE name <> ?', (audit,))
-            else:
-                rows = db.execute(query)
-            content[name] = sorted(map(repr, rows))
-        digest = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).digest()
-        if since is None:
-            return digest, high
-        assert digest == since[0], 'A read modified stored state or previous audit history'
-        events = db.execute('SELECT seq,region,source,name,read_only,username,record '
-                            'FROM aws_cloudtrail_events WHERE seq > ? ORDER BY seq', (start,))
-        for index, (row, expected) in enumerate(zip(events, operations, strict=True), 1):
-            seq, region, source, name, flag, user, record = row
-            assert seq == start + index and flag == 'true' and name == expected
-            assert region == 'us-east-1' and source == 'resource-groups.amazonaws.com'
-            assert user == principal
-            event = json.loads(record)
-            assert event['readOnly'] is True and event['eventName'] == name
-            assert event['eventSource'] == source and event['awsRegion'] == region
-            assert event['userIdentity']['principalId'] == principal
-            assert event.get('errorCode') == ('ForbiddenException' if denied else None)
+read_state = partial(audited_read_state, source_name='resource-groups.amazonaws.com')
 
 
 def members(team, name=NAME):

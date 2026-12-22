@@ -9,11 +9,14 @@ import os
 import sys
 from importlib import util
 
+# This file has the same name. A path entry with its layer would find it again.
+_own = os.path.realpath(os.path.dirname(globals().get("__file__") or ""))
+_path = [entry for entry in sys.path if os.path.realpath(entry) != _own]
 _spec = next(
     spec
     for finder in sys.meta_path
     if finder.__class__ is type
-    for spec in [finder.find_spec("pkgutil")]
+    for spec in [finder.find_spec("pkgutil", _path)]
     if spec is not None
 )
 _runtime = util.module_from_spec(_spec)
@@ -24,13 +27,11 @@ __all__ = _runtime.__all__
 
 def get_data(package, resource):
     spec = util.find_spec(package)
-    if spec is None or spec.loader is None:
+    if spec is None:
         return None
     if hasattr(spec.loader, "get_data"):
         return _runtime.get_data(package, resource)
-    module = sys.modules.get(package)
-    if module is None:
-        module = __import__(package, fromlist=["__name__"])
+    module = __import__(package, fromlist=["__name__"])
     if getattr(module, "__file__", None) is None:
         return None
     with open(os.path.join(os.path.dirname(module.__file__), *resource.split("/")), "rb") as file:

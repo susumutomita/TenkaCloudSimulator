@@ -6,6 +6,8 @@ package provision
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -40,6 +42,8 @@ const (
 	MFAType = "Custom::TenkaUserPoolMfa"
 	// MFASuffix ends its logical ID, after the pool's own.
 	MFASuffix = "TenkaMfa"
+	// TargetType is a scalable target.
+	TargetType = targetType
 	// TagsType is the resource that applies the tags of a scalable target.
 	TagsType = "Custom::TenkaScalableTargetTags"
 	// TagsSuffix ends its logical ID, after the target's own.
@@ -52,6 +56,8 @@ const (
 
 	metadataKey = "TenkaProvisioning"
 	maxSource   = 1 << 20
+
+	maxLogicalID = 255
 )
 
 // Template is a parsed template and the exact text it came from.
@@ -64,6 +70,10 @@ type Template struct {
 
 // ErrDuplicate reports a key that two parsers could read differently.
 var ErrDuplicate = errors.New("duplicate key in template")
+
+// ErrUnsupported reports YAML that has no exact JSON form. CloudFormation
+// accepts none of it.
+var ErrUnsupported = errors.New("unsupported YAML in a template that Tenka may prepare")
 
 // Replacements maps an ARN the emulator lacks to a local equivalent.
 type Replacements map[string]string
@@ -100,8 +110,12 @@ func decode(source []byte) (map[string]any, error) {
 		}
 	}
 	var root yaml.Node
-	if err := yaml.Unmarshal(source, &root); err != nil || len(root.Content) != 1 {
+	decoder := yaml.NewDecoder(bytes.NewReader(source))
+	if err := decoder.Decode(&root); err != nil || len(root.Content) != 1 {
 		return nil, errors.New("template is not valid JSON or YAML")
+	}
+	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
+		return nil, fmt.Errorf("%w: more than one document", ErrUnsupported)
 	}
 	value, err := fromYAML(root.Content[0])
 	if err != nil {
@@ -140,7 +154,7 @@ func duplicateKey(decoder *json.Decoder) bool {
 // as CloudFormation treats a policy Version.
 func fromYAML(node *yaml.Node) (any, error) {
 	if node.Kind == yaml.AliasNode || node.Anchor != "" {
-		return nil, errors.New("YAML anchors are not supported in a prepared template")
+		return nil, fmt.Errorf("%w: an anchor or alias on line %d", ErrUnsupported, node.Line)
 	}
 	value, err := yamlValue(node)
 	if err != nil || strings.HasPrefix(node.Tag, "!!") || !strings.HasPrefix(node.Tag, "!") || node.Tag == "!" {
@@ -165,7 +179,11 @@ func yamlValue(node *yaml.Node) (any, error) {
 	case yaml.MappingNode:
 		result := make(map[string]any, len(node.Content)/2)
 		for i := 0; i < len(node.Content); i += 2 {
-			key := node.Content[i].Value
+			name := node.Content[i]
+			if name.Kind != yaml.ScalarNode || name.Anchor != "" || name.Tag == "!!merge" || !strings.HasPrefix(name.Tag, "!!") {
+				return nil, fmt.Errorf("%w: a key on line %d is not plain text", ErrUnsupported, name.Line)
+			}
+			key := name.Value
 			if _, duplicate := result[key]; duplicate {
 				return nil, ErrDuplicate
 			}
@@ -193,11 +211,23 @@ func yamlValue(node *yaml.Node) (any, error) {
 	case "!!null":
 		return nil, nil
 	case "!!int", "!!float":
-		if json.Valid([]byte(node.Value)) {
-			return json.Number(node.Value), nil
-		}
+		return yamlNumber(node)
 	}
 	return node.Value, nil
+}
+
+// yamlNumber keeps the digits of a number that JSON writes in the same way.
+func yamlNumber(node *yaml.Node) (any, error) {
+	if json.Valid([]byte(node.Value)) {
+		return json.Number(node.Value), nil
+	}
+	var value any
+	if node.Decode(&value) == nil {
+		if text, err := json.Marshal(value); err == nil {
+			return json.Number(text), nil
+		}
+	}
+	return nil, fmt.Errorf("%w: the number %s on line %d", ErrUnsupported, node.Value, node.Line)
 }
 
 func fields(value any) map[string]any {
@@ -220,7 +250,13 @@ func (t *Template) each(selected []string, visit func(id, kind string, resource,
 	return nil
 }
 
-// Reserved reports metadata that only Render may write. GetTemplate trusts it.
+// Untagged reports a scalable target of the template without tags.
+func (t *Template) Untagged(id string) bool {
+	resource := fields(t.resources[id])
+	return resource["Type"] == targetType && fields(resource["Properties"])["Tags"] == nil
+}
+
+// Reserved reports metadata that Render would replace.
 func (t *Template) Reserved() bool {
 	_, found := fields(t.document["Metadata"])[metadataKey]
 	return found
@@ -260,7 +296,8 @@ func (t *Template) External(selected []string) []string {
 	return slices.Sorted(maps.Keys(found))
 }
 
-// replace returns value with each constant string that choose accepts.
+// replace returns value with each constant string that choose accepts. The
+// arguments of a function whose result depends on the stack are no ARNs.
 func (t *Template) replace(value any, choose func(string) (string, bool)) any {
 	if text, ok := t.constant(value); ok {
 		if replacement, ok := choose(text); ok {
@@ -274,11 +311,42 @@ func (t *Template) replace(value any, choose func(string) (string, bool)) any {
 			node[i] = t.replace(node[i], choose)
 		}
 	case map[string]any:
-		for key := range node {
-			node[key] = t.replace(node[key], choose)
+		if branches := conditional(node); branches != nil {
+			branches[1], branches[2] = t.replace(branches[1], choose), t.replace(branches[2], choose)
 		}
 	}
 	return value
+}
+
+// conditional returns the arguments of Fn::If: a condition and two values.
+func conditional(value map[string]any) []any {
+	if arguments, _ := value["Fn::If"].([]any); len(value) == 1 && len(arguments) == 3 {
+		return arguments
+	}
+	return nil
+}
+
+// eachBranch visits a value, or both results of a condition instead.
+func eachBranch(value any, visit func(any)) {
+	if branches := conditional(fields(value)); branches != nil {
+		eachBranch(branches[1], visit)
+		eachBranch(branches[2], visit)
+		return
+	}
+	visit(value)
+}
+
+// eachItem visits the items of a list, or the one item that stands for a list.
+func eachItem(value any, visit func(any)) {
+	eachBranch(value, func(value any) {
+		items, ok := value.([]any)
+		if !ok {
+			visit(value)
+		}
+		for _, item := range items {
+			eachItem(item, visit)
+		}
+	})
 }
 
 // constant evaluates the forms CDK uses to build an ARN from pseudo
@@ -344,7 +412,7 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 			changed = true
 			return v.String()
 		case map[string]any:
-			if branches, ok := v["Fn::If"].([]any); ok && len(v) == 1 && len(branches) == 3 {
+			if branches := conditional(v); branches != nil {
 				branches[1], branches[2] = text(branches[1]), text(branches[2])
 			}
 		}
@@ -353,23 +421,27 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
 		switch kind {
 		case providerType:
-			details := fields(properties["ProviderDetails"])
-			for name, value := range details {
-				details[name] = text(value)
-			}
+			eachBranch(properties["ProviderDetails"], func(value any) {
+				details := fields(value)
+				if computed(details) {
+					return
+				}
+				for name, value := range details {
+					details[name] = text(value)
+				}
+			})
 		case functionType:
 			if layer := layers[compatLayer(properties)]; layer != "" {
 				changed = loadCompat(properties, layer) || changed
 			}
 		case bucketPolicyType:
-			statements := fields(properties["PolicyDocument"])["Statement"]
-			if one := fields(statements); one != nil {
-				statements = []any{one}
-			}
-			list, _ := statements.([]any)
-			for _, statement := range list {
-				changed = t.nameIdentity(fields(fields(statement)["Principal"])) || changed
-			}
+			eachBranch(properties["PolicyDocument"], func(document any) {
+				eachItem(fields(document)["Statement"], func(statement any) {
+					eachBranch(fields(statement)["Principal"], func(principal any) {
+						changed = t.nameIdentity(fields(principal)) || changed
+					})
+				})
+			})
 		case permissionType:
 			if source := properties["SourceArn"]; source != nil && properties["Principal"] == "apigateway.amazonaws.com" {
 				properties["SourceArn"] = anyParameter(source, &changed)
@@ -452,8 +524,8 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 	err = t.each(selected, func(id, kind string, _, properties map[string]any) error {
 		switch {
 		case kind == targetType && properties["Tags"] != nil:
-			if _, taken := t.resources[id+TagsSuffix]; taken {
-				return fmt.Errorf("logical ID %s is reserved", id+TagsSuffix)
+			if err := t.free(id + TagsSuffix); err != nil {
+				return err
 			}
 			ids = append(ids, id)
 		case kind == urlType:
@@ -479,6 +551,20 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 }
 
 var urlProperties = []string{"AuthType", "Cors", "InvokeMode", "Qualifier", "TargetFunctionArn"}
+
+// free reports whether the template can hold one more resource with this name.
+// Parameters and resources share their names.
+func (t *Template) free(id string) error {
+	_, resource := t.resources[id]
+	_, parameter := fields(t.document["Parameters"])[id]
+	switch {
+	case resource || parameter:
+		return fmt.Errorf("logical ID %s is reserved", id)
+	case len(id) > maxLogicalID:
+		return fmt.Errorf("logical ID %s has more than %d characters", id, maxLogicalID)
+	}
+	return nil
+}
 
 // deploymentFunction returns the logical ID of the function that a bucket
 // deployment calls.
@@ -521,8 +607,8 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 		if properties["MfaConfiguration"] == nil {
 			return errors.New("EnabledMfas requires MfaConfiguration")
 		}
-		if _, taken := t.resources[id+MFASuffix]; taken {
-			return fmt.Errorf("logical ID %s is reserved", id+MFASuffix)
+		if err := t.free(id + MFASuffix); err != nil {
+			return err
 		}
 		pools = append(pools, id)
 		return nil
@@ -531,9 +617,9 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 }
 
 // Render applies the replacements and sends the work of the custom resources
-// to topic. The original text travels in the template's metadata, so a later
-// process can return it.
-func (t *Template) Render(selected []string, replacements Replacements, custom []string, topic string) ([]byte, error) {
+// to topic, for the stack with this name or ARN. The original text travels in the
+// template's metadata, so a later process with the same key can return it.
+func (t *Template) Render(selected []string, replacements Replacements, custom []string, topic, stack, key string) ([]byte, error) {
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
 		if source, ok := arnProperties[kind]; ok && properties[source.property] != nil {
 			properties[source.property] = t.replace(properties[source.property], func(arn string) (string, bool) {
@@ -567,18 +653,20 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			}}
 		case urlType:
 			resource["Type"], properties["ServiceToken"] = FunctionURLType, topic
+			properties[sealProperty] = RequestSeal(key, stack, FunctionURLType, id)
 			continue
 		case deploymentType:
 			// The function keeps its role, which limits what Tenka may do. The
 			// reference also keeps both until the deployment is deleted.
 			function := t.deploymentFunction(properties)
-			properties["ServiceToken"] = topic
+			properties["ServiceToken"], properties[sealProperty] = topic, RequestSeal(key, stack, deploymentType, id)
 			properties["TenkaFunction"] = map[string]any{"LogicalId": function, "Name": map[string]any{"Ref": function}}
 			continue
 		}
 		if condition := resource["Condition"]; condition != nil {
 			added["Condition"] = condition
 		}
+		fields(added["Properties"])[sealProperty] = RequestSeal(key, stack, fmt.Sprint(added["Type"]), id+suffix)
 		t.resources[id+suffix] = added
 	}
 	var packed bytes.Buffer
@@ -591,27 +679,71 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 	if !ok {
 		metadata = map[string]any{}
 	}
-	metadata[metadataKey] = map[string]any{"Source": base64.StdEncoding.EncodeToString(packed.Bytes())}
+	record := map[string]any{"Source": base64.StdEncoding.EncodeToString(packed.Bytes())}
+	metadata[metadataKey] = record
 	t.document["Metadata"] = metadata
+	unsealed, err := encode(t.document)
+	if err != nil {
+		return nil, err
+	}
+	record["Seal"] = seal(unsealed, key)
+	output, err := encode(t.document)
+	if err == nil && len(output) > maxSource {
+		err = fmt.Errorf("the prepared template exceeds %d bytes", maxSource)
+	}
+	return output, err
+}
+
+func encode(document map[string]any) ([]byte, error) {
 	var output bytes.Buffer
 	encoder := json.NewEncoder(&output)
 	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(t.document); err != nil {
-		return nil, err
+	err := encoder.Encode(document)
+	return bytes.TrimSpace(output.Bytes()), err
+}
+
+// seal covers the whole prepared template. Whoever may write a template can
+// read a sealed one, and must not be able to show its original for another.
+func seal(unsealed []byte, key string) string {
+	code := hmac.New(sha256.New, []byte(metadataKey+key))
+	code.Write(unsealed)
+	return base64.StdEncoding.EncodeToString(code.Sum(nil))
+}
+
+// sealProperty holds the RequestSeal of a custom resource.
+const sealProperty = "TenkaSeal"
+
+// RequestSeal marks the requests of a custom resource that Render wrote into
+// the template of a stack. stack is its name or its ARN.
+func RequestSeal(key, stack, kind, logical string) string {
+	if _, resource, ok := strings.Cut(stack, ":stack/"); ok {
+		stack, _, _ = strings.Cut(resource, "/")
 	}
-	return bytes.TrimSpace(output.Bytes()), nil
+	return seal([]byte(strings.Join([]string{sealProperty, stack, kind, logical}, "\n")), key)
+}
+
+// Sealed reports whether the properties of a request carry this seal.
+func Sealed(properties json.RawMessage, seal string) bool {
+	var stated struct{ TenkaSeal string }
+	return json.Unmarshal(properties, &stated) == nil && hmac.Equal([]byte(stated.TenkaSeal), []byte(seal))
 }
 
 // Original returns the text that Render started from. ok is false for a
-// template that was never rendered.
-func Original(rendered []byte) (source []byte, ok bool) {
-	// Maps compare names exactly. Struct fields would also match "metadata".
-	var document, metadata map[string]json.RawMessage
-	var record struct{ Source string }
-	if json.Unmarshal(rendered, &document) != nil || json.Unmarshal(document["Metadata"], &metadata) != nil || json.Unmarshal(metadata[metadataKey], &record) != nil {
+// template that Render did not write with this key.
+func Original(rendered []byte, key string) (source []byte, ok bool) {
+	document, err := decode(rendered)
+	if err != nil {
 		return nil, false
 	}
-	packed, err := base64.StdEncoding.DecodeString(record.Source)
+	record := fields(fields(document["Metadata"])[metadataKey])
+	content, _ := record["Source"].(string)
+	stated, _ := record["Seal"].(string)
+	delete(record, "Seal")
+	unsealed, err := encode(document)
+	if err != nil || !hmac.Equal([]byte(stated), []byte(seal(unsealed, key))) {
+		return nil, false
+	}
+	packed, err := base64.StdEncoding.DecodeString(content)
 	if err != nil {
 		return nil, false
 	}

@@ -136,6 +136,7 @@ type linkedIdentity struct{ UserId, ProviderName string }
 type poolUser struct {
 	attributes map[string]string
 	enabled    bool
+	created    float64 // seconds since 1970, or zero if the owner does not say
 }
 
 func (u poolUser) linkedTo(who federatedUser) bool {
@@ -149,6 +150,7 @@ func (f *FederatedSignIn) find(ctx context.Context, pool, name string) (*poolUse
 	var found struct {
 		UserAttributes []poolAttribute
 		Enabled        bool
+		UserCreateDate float64
 	}
 	err := f.owner.Pool(ctx, "AdminGetUser", map[string]string{"UserPoolId": pool, "Username": name}, &found)
 	if ownerSays(err, "UserNotFoundException") {
@@ -157,7 +159,7 @@ func (f *FederatedSignIn) find(ctx context.Context, pool, name string) (*poolUse
 	if err != nil {
 		return nil, err
 	}
-	user := &poolUser{attributes: map[string]string{}, enabled: found.Enabled}
+	user := &poolUser{attributes: map[string]string{}, enabled: found.Enabled, created: found.UserCreateDate}
 	for _, a := range found.UserAttributes {
 		user.attributes[a.Name] = a.Value
 	}
@@ -175,24 +177,35 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 	if sensitive := pool.UsernameConfiguration.CaseSensitive; sensitive != nil && !*sensitive {
 		name = strings.ToLower(name)
 	}
-	user, err := f.find(ctx, pool.Id, name)
-	if err != nil {
+	if err := f.admit(ctx, pool, triggers, triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}, client, who); err != nil {
 		return nil, err
 	}
-	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
+	return f.code(ctx, pool, domain, query, name)
+}
+
+// admit registers a new user or recognizes a known one, then applies the claims
+// of the token trigger. Two sign-ins of one user run after each other, so none
+// removes the other's user or claims.
+func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) error {
+	release, err := f.hold(ctx, call.pool+" "+call.user)
+	if err != nil {
+		return err
+	}
+	defer release()
+	user, err := f.find(ctx, call.pool, call.user)
+	if err != nil {
+		return err
+	}
 	var now userAttributes
 	if user == nil {
 		now, err = f.register(ctx, pool, triggers, call, who)
 	} else {
 		now, err = f.recognize(ctx, triggers, call, who, *user)
 	}
-	if err == nil {
-		err = f.applyClaims(ctx, triggers.PreTokenGeneration, call, client, now)
-	}
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return f.code(ctx, pool, domain, query, name)
+	return f.applyClaims(ctx, triggers.PreTokenGeneration, call, client, now)
 }
 
 func externalAttributes(values map[string]string) map[string]string {
@@ -210,15 +223,19 @@ func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers 
 	if err != nil {
 		return userAttributes{}, err
 	}
-	if err := f.create(ctx, pool, triggers.PreSignUp, call, who.attributes); err != nil {
+	subject, err := f.create(ctx, pool, triggers.PreSignUp, call, who.attributes)
+	if err != nil {
 		return userAttributes{}, err
 	}
 	if err := f.link(ctx, call, who); err != nil {
-		return userAttributes{}, errors.Join(err, f.discard(ctx, call))
+		return userAttributes{}, errors.Join(err, f.discard(ctx, call, subject, time.Time{}))
 	}
 	created, err := f.find(ctx, call.pool, call.user)
-	if err != nil || created == nil || !created.linkedTo(who) {
-		return userAttributes{}, errors.Join(err, errors.New("the user pool did not keep the federated user"))
+	if err != nil {
+		return userAttributes{}, err // The next sign-in finds what the pool has.
+	}
+	if created == nil || !created.linkedTo(who) {
+		return userAttributes{}, errors.Join(errors.New("the user pool did not keep the federated user"), f.discard(ctx, call, subject, time.Time{}))
 	}
 	call.attributes = externalAttributes(created.attributes)
 	return userAttributes{created.attributes, created.attributes}, f.run(ctx, triggers.PostConfirmation, "PostConfirmation", "PostConfirmation_ConfirmSignUp", call, map[string]any{}, map[string]any{})
@@ -314,11 +331,25 @@ func (f *FederatedSignIn) change(ctx context.Context, call triggerCall, before, 
 // every user of a pool that requires it. The requirement is lifted for that
 // one request, while no other caller of the simulator reaches the pools.
 func (f *FederatedSignIn) code(ctx context.Context, pool userPool, domain string, query url.Values, name string) (target *url.URL, err error) {
+	release, err := f.owner.Reserve(ctx)
+	if err != nil {
+		return nil, err
+	}
+	restored := true
+	defer func() {
+		if restored {
+			release()
+			return
+		}
+		// Nobody else reaches the pool before its requirement is back.
+		f.repair.Go(func() {
+			defer release()
+			Retry(f.repairs, func(ctx context.Context) error { return RestoreMFA(ctx, f.owner, pool.Id, pool.Arn) })
+		})
+	}()
 	// Complete the change and its reversal even if the browser leaves.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
-	release := f.owner.Reserve()
-	defer release()
 	password := "Aa1!" + hostedRandom() + hostedRandom()
 	if err := f.owner.Pool(ctx, "AdminSetUserPassword", map[string]any{"UserPoolId": pool.Id, "Username": name, "Password": password, "Permanent": true}, nil); err != nil {
 		return nil, err
@@ -329,6 +360,7 @@ func (f *FederatedSignIn) code(ctx context.Context, pool userPool, domain string
 			restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
 			if failure := RestoreMFA(restore, f.owner, pool.Id, pool.Arn); failure != nil {
+				restored = false
 				target, err = nil, errors.Join(err, failure)
 			}
 		}()
@@ -367,8 +399,28 @@ func answersSignIn(target *url.URL, query url.Values) bool {
 }
 
 // PoolMFATag marks a pool whose MFA requirement a sign-in has lifted. If the
-// simulator stops in between, the next one restores the requirement.
-const PoolMFATag = "tenka:mfa-required"
+// simulator stops in between, the next one restores the requirement. Its value
+// is PoolMFAMark.
+const (
+	PoolMFATag  = "tenka:mfa-required"
+	PoolMFAMark = "true"
+)
+
+// Retry repeats an attempt until it succeeds or ctx ends.
+func Retry(ctx context.Context, attempt func(context.Context) error) {
+	for wait := 250 * time.Millisecond; ctx.Err() == nil; wait = min(2*wait, 10*time.Second) {
+		limited, cancel := context.WithTimeout(ctx, time.Minute)
+		err := attempt(limited)
+		cancel()
+		if err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+	}
+}
 
 type poolMFA map[string]any
 
@@ -390,16 +442,24 @@ func liftMFA(ctx context.Context, owner PoolOwner, pool userPool) (bool, error) 
 	if err != nil || config["MfaConfiguration"] != "ON" {
 		return false, err
 	}
-	if err := owner.Pool(ctx, "TagResource", map[string]any{"ResourceArn": pool.Arn, "Tags": map[string]string{PoolMFATag: "true"}}, nil); err != nil {
-		return true, err
+	if err := owner.Pool(ctx, "TagResource", map[string]any{"ResourceArn": pool.Arn, "Tags": map[string]string{PoolMFATag: PoolMFAMark}}, nil); err != nil {
+		// The requirement stands. The mark can exist although the answer is lost.
+		return false, errors.Join(err, unmark(ctx, owner, pool.Arn))
 	}
 	return true, config.apply(ctx, owner, pool.Id, "OPTIONAL")
 }
 
-// RestoreMFA makes MFA required again in a marked pool. A value that somebody
-// else has set in the meantime stays.
+func unmark(ctx context.Context, owner PoolOwner, arn string) error {
+	return owner.Pool(ctx, "UntagResource", map[string]any{"ResourceArn": arn, "TagKeys": []string{PoolMFATag}}, nil)
+}
+
+// RestoreMFA makes MFA required again in a marked pool. A pool that no longer
+// allows MFA stays as it is. The caller has reserved the pools.
 func RestoreMFA(ctx context.Context, owner PoolOwner, pool, arn string) error {
 	config, err := readMFA(ctx, owner, pool)
+	if ownerSays(err, "ResourceNotFoundException") {
+		return nil // Somebody has deleted the pool.
+	}
 	if err != nil {
 		return err
 	}
@@ -414,5 +474,5 @@ func RestoreMFA(ctx context.Context, owner PoolOwner, pool, arn string) error {
 			return errors.New("the user pool did not restore its MFA requirement")
 		}
 	}
-	return owner.Pool(ctx, "UntagResource", map[string]any{"ResourceArn": arn, "TagKeys": []string{PoolMFATag}}, nil)
+	return unmark(ctx, owner, arn)
 }

@@ -62,8 +62,7 @@ func (v *looseValue) UnmarshalJSON(data []byte) error {
 func (v looseValue) MarshalJSON() ([]byte, error) { return []byte(v), nil }
 
 // functionURL creates, changes and deletes the function URL of a stack through
-// the Lambda API of the emulator. Anyone who may publish to the topic can send
-// such a request, so it only reaches functions of the stack that it names.
+// the Lambda API of the emulator. It only reaches functions of the stack.
 func (c *provisionChannel) functionURL(ctx context.Context, region string, request customRequest, status string) (string, map[string]any, error) {
 	if request.RequestType == "Delete" {
 		return "", nil, c.deleteFunctionURL(ctx, region, request)
@@ -136,19 +135,22 @@ func (c *provisionChannel) deleteFunctionURL(ctx context.Context, region string,
 	if err != nil {
 		return err
 	}
-	// The stack keeps no URL that it has replaced.
-	current, ok := c.listed(ctx, region, request.StackId, request.LogicalResourceId)
-	replaced := ok && current.Type == provision.FunctionURLType && current.Physical != physical
-	if !replaced && !c.asks(ctx, region, request, "DELETE_IN_PROGRESS") {
-		return errors.New("the function URL belongs to a stack that keeps it")
-	}
 	function, err := c.stackFunction(ctx, region, request.StackId, address.name)
 	if err != nil {
 		return err
 	}
 	arn := function.url(address)
-	if arn == "" {
+	switch {
+	case arn == "":
 		return nil // The URL ended with its function.
+	case arn != physical:
+		return fmt.Errorf("%s is not the ARN of a function of the stack", physical)
+	}
+	// The stack keeps no URL that it has replaced.
+	current, ok := c.listed(ctx, region, request.StackId, request.LogicalResourceId)
+	replaced := ok && current.Type == provision.FunctionURLType && current.Physical != physical && len(c.operation(ctx, region, request)) != 0
+	if !replaced && !c.asks(ctx, region, request, "DELETE_IN_PROGRESS") {
+		return errors.New("the function URL belongs to a stack that keeps it")
 	}
 	if err := c.unusedURL(ctx, region, request, arn); err != nil {
 		return err
@@ -163,8 +165,6 @@ func (c *provisionChannel) deleteFunctionURL(ctx context.Context, region string,
 	return nil
 }
 
-type stackFunction struct{ FunctionArn, Role string }
-
 // url is the physical ID of a URL of this function, or "" if the function does
 // not exist.
 func (f stackFunction) url(address functionURLAddress) string {
@@ -172,27 +172,6 @@ func (f stackFunction) url(address functionURLAddress) string {
 		return f.FunctionArn
 	}
 	return f.FunctionArn + ":" + address.qualifier
-}
-
-// stackFunction reads a function of a stack. It returns none if the function
-// does not exist. The emulator writes the tag, and no caller can.
-func (c *provisionChannel) stackFunction(ctx context.Context, region, stack, name string) (stackFunction, error) {
-	var none stackFunction
-	data, code, err := c.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2015-03-31/functions/"+name, nil, nil)
-	if err != nil || code == http.StatusNotFound {
-		return none, err
-	}
-	var function struct {
-		Configuration stackFunction
-		Tags          map[string]string
-	}
-	if code != http.StatusOK || json.Unmarshal(data, &function) != nil {
-		return none, fmt.Errorf("cannot read the function %s: %s", name, lambdaReason(data, code))
-	}
-	if function.Tags["aws:cloudformation:stack-id"] != stack {
-		return none, fmt.Errorf("the function %s does not belong to the stack", name)
-	}
-	return function.Configuration, nil
 }
 
 // unusedURL refuses a function URL that another resource of the stack has.

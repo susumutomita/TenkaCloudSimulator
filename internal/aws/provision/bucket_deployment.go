@@ -9,11 +9,14 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -70,7 +73,10 @@ func (f *flag) UnmarshalJSON(data []byte) error {
 // ParseBucketDeployment reads the properties of a custom resource request.
 func ParseBucketDeployment(properties []byte) (BucketDeployment, error) {
 	d := BucketDeployment{Extract: true, RetainOnDelete: true, Prune: true, OutputObjectKeys: true, WaitForDistributionInvalidation: true}
-	if err := json.Unmarshal(properties, &d); err != nil {
+	// A number can have more digits than a float64 keeps.
+	decoder := json.NewDecoder(bytes.NewReader(properties))
+	decoder.UseNumber()
+	if err := decoder.Decode(&d); err != nil {
 		return d, fmt.Errorf("invalid bucket deployment: %w", err)
 	}
 	if d.DestinationBucketName == "" || len(d.SourceBucketNames) == 0 || len(d.SourceBucketNames) != len(d.SourceObjectKeys) || len(d.SourceMarkers) > len(d.SourceBucketNames) {
@@ -139,15 +145,40 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 	return files, nil
 }
 
+// replaceMarkers replaces all markers at once. The function replaces one after
+// the other, in an order that CloudFormation does not keep, so a content for
+// which the order matters is refused. Markers do not overlap each other.
 func replaceMarkers(content []byte, markers map[string]string, limit int64) ([]byte, error) {
-	for _, marker := range slices.Sorted(maps.Keys(markers)) {
-		growth := int64(bytes.Count(content, []byte(marker))) * int64(len(markers[marker])-len(marker))
-		if int64(len(content))+growth > limit {
-			return nil, errTooLarge
+	text, size := string(content), int64(len(content))
+	found := map[string]int{}
+	for marker, value := range markers {
+		if count := strings.Count(text, marker); count != 0 {
+			found[marker] = count
+			size += int64(count) * int64(len(value)-len(marker))
 		}
-		content = bytes.ReplaceAll(content, []byte(marker), []byte(markers[marker]))
 	}
-	return content, nil
+	if size > limit {
+		return nil, errTooLarge
+	}
+	if len(found) == 0 {
+		return content, nil
+	}
+	replaced := func(except string) string {
+		var pairs []string
+		for marker := range found {
+			if marker != except {
+				pairs = append(pairs, marker, markers[marker])
+			}
+		}
+		return strings.NewReplacer(pairs...).Replace(text)
+	}
+	for marker := range markers {
+		// The value of another marker can complete this one.
+		if others := len(found) > 1 || found[marker] == 0; others && strings.Count(replaced(marker), marker) != found[marker] {
+			return nil, fmt.Errorf("the value of a marker completes the marker %s", marker)
+		}
+	}
+	return []byte(replaced("")), nil
 }
 
 // entryName drops the parts of a name that would leave the target directory.
@@ -189,7 +220,31 @@ func (d BucketDeployment) markers(source int) (map[string]string, error) {
 		}
 		result[marker] = text
 	}
+	// See replaceMarkers. The function also reads one line at a time.
+	for marker := range result {
+		if strings.Contains(marker, "\n") {
+			return nil, fmt.Errorf("the marker %q has a line break", marker)
+		}
+		for other, text := range result {
+			if marker != other && (strings.Contains(other, marker) || strings.Contains(text, marker)) {
+				return nil, fmt.Errorf("the marker %s is a part of the marker %s or of its value", marker, other)
+			}
+			if len(result) > 1 && overlap(marker, other) {
+				return nil, fmt.Errorf("the marker %s can begin inside the marker %s", other, marker)
+			}
+		}
+	}
 	return result, nil
+}
+
+// overlap reports whether an end of first is a beginning of second.
+func overlap(first, second string) bool {
+	for i := 1; i < len(first); i++ {
+		if strings.HasPrefix(second, first[i:]) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -198,13 +253,10 @@ var (
 )
 
 func (c markersConfig) encode(marker string, value any) (string, error) {
-	var output bytes.Buffer
-	encoder := json.NewEncoder(&output)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(value); err != nil {
+	quoted, err := pythonJSON(value)
+	if err != nil {
 		return "", err
 	}
-	quoted := strings.TrimSpace(output.String())
 	text, isText := value.(string)
 	encoding := c.MarkerEncodings[marker]
 	if encoding == "" {
@@ -224,6 +276,71 @@ func (c markersConfig) encode(marker string, value any) (string, error) {
 		return "", fmt.Errorf("marker %s needs text for the encoding %s", marker, encoding)
 	case encoding == "YAML_STRING" && (!plainYAML.MatchString(text) || slices.Contains(reservedYAML, strings.ToLower(text))):
 		return quoted, nil
+	}
+	return text, nil
+}
+
+// pythonJSON writes a value as json.dumps of Python does, with sorted keys.
+func pythonJSON(value any) (string, error) {
+	switch value := value.(type) {
+	case string:
+		var output strings.Builder
+		output.WriteByte('"')
+		for _, unit := range utf16.Encode([]rune(value)) {
+			switch short := strings.IndexRune("\"\\\n\r\t\f\b", rune(unit)); {
+			case short >= 0:
+				output.WriteString(`\` + `"\nrtfb`[short:short+1])
+			case unit < ' ' || unit > '~':
+				fmt.Fprintf(&output, `\u%04x`, unit)
+			default:
+				output.WriteByte(byte(unit))
+			}
+		}
+		return output.String() + `"`, nil
+	case []any:
+		items := make([]string, len(value))
+		for i, item := range value {
+			var err error
+			if items[i], err = pythonJSON(item); err != nil {
+				return "", err
+			}
+		}
+		return "[" + strings.Join(items, ", ") + "]", nil
+	case map[string]any:
+		items := make([]string, 0, len(value))
+		for _, key := range slices.Sorted(maps.Keys(value)) {
+			name, _ := pythonJSON(key)
+			item, err := pythonJSON(value[key])
+			if err != nil {
+				return "", err
+			}
+			items = append(items, name+": "+item)
+		}
+		return "{" + strings.Join(items, ", ") + "}", nil
+	case json.Number:
+		return pythonNumber(value)
+	}
+	text, err := json.Marshal(value) // null, true or false
+	return string(text), err
+}
+
+// pythonNumber keeps the digits of an integer and writes any other number as
+// Python writes a float.
+func pythonNumber(number json.Number) (string, error) {
+	text := number.String()
+	if !strings.ContainsAny(text, ".eE") {
+		return text, nil
+	}
+	value, err := number.Float64()
+	if err != nil {
+		return "", fmt.Errorf("unsupported number %s", text)
+	}
+	if size := math.Abs(value); size != 0 && (size < 1e-4 || size >= 1e16) {
+		return strconv.FormatFloat(value, 'e', -1, 64), nil
+	}
+	text = strconv.FormatFloat(value, 'f', -1, 64)
+	if !strings.Contains(text, ".") {
+		text += ".0"
 	}
 	return text, nil
 }
@@ -329,7 +446,12 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 		headers.Set(header, value)
 	}
 	for key, value := range d.UserMetadata {
-		headers.Set("X-Amz-Meta-"+key, value)
+		header := http.CanonicalHeaderKey("X-Amz-Meta-" + key)
+		if seen[header] {
+			return nil, fmt.Errorf("repeated user metadata %s", key)
+		}
+		seen[header] = true
+		headers.Set(header, value)
 	}
 	return headers, nil
 }
@@ -344,11 +466,13 @@ func contentType(name string) string {
 	// Leading dots start a name, not an extension.
 	base := strings.TrimLeft(path.Base(name), ".")
 	found := path.Ext(base)
-	switch found {
+	switch strings.ToLower(found) {
 	case ".svgz":
 		found = ".svg"
 	case ".tgz", ".taz", ".tz", ".tbz2", ".txz":
 		found = ".tar"
+	}
+	switch found { // An encoding counts only in this spelling.
 	case ".gz", ".Z", ".bz2", ".xz", ".br":
 		found = path.Ext(strings.TrimSuffix(base, found))
 	}

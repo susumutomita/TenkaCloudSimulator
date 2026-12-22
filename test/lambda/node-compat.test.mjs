@@ -1,6 +1,7 @@
 // Removes the APIs that the emulator lacks, loads the compatibility file and
 // compares its versions with the originals of this Node.js.
 import assert from "node:assert/strict";
+import {getEventListeners} from "node:events";
 import {createRequire} from "node:module";
 import {setTimeout as sleep} from "node:timers/promises";
 import test from "node:test";
@@ -8,7 +9,7 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 const path = "../../internal/aws/provision/node_compat.cjs";
 const crypto = require("node:crypto");
-const native = {sign: crypto.sign, createSign: crypto.createSign, any: AbortSignal.any, timeout: AbortSignal.timeout, canParse: URL.canParse, encodeInto: TextEncoder.prototype.encodeInto};
+const native = {sign: crypto.sign, createSign: crypto.createSign, any: AbortSignal.any, timeout: AbortSignal.timeout, parse: URL.parse.bind(URL), canParse: URL.canParse, encodeInto: TextEncoder.prototype.encodeInto};
 const pairs = {
   pkcs8: crypto.generateKeyPairSync("rsa", {modulusLength: 2048}),
   odd: crypto.generateKeyPairSync("rsa", {modulusLength: 1031}),
@@ -84,6 +85,61 @@ test("refuses keys and algorithms that it cannot sign with", () => {
     ["RSA-SHA256", undefined], ["RSA-SHA256", {key: rsa, padding: crypto.constants.RSA_PKCS1_PSS_PADDING}], ["RSA-SHA256", {key: rsa, passphrase: "x"}]]) {
     assert.throws(() => crypto.createSign(algorithm).update("x").sign(key), /does not support/);
   }
+  assert.throws(() => crypto.sign("RSA-SHA256", Buffer.from("x"), rsa, "no function"), {name: "TypeError", code: "ERR_INVALID_ARG_TYPE"});
+});
+
+// The same error, or the same result.
+const outcome = call => {
+  try {
+    return {result: call()};
+  } catch (error) {
+    return {name: error.name, code: error.code};
+  }
+};
+
+test("signs the bytes of a view like Node.js", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  const words = new Uint16Array([0, 257, 258, 9]);
+  const views = [words, words.subarray(1, 3), new DataView(words.buffer, 1, 5), new Float64Array([1.5]), Buffer.from("text"), "text", new Uint8Array()];
+  for (const view of views) {
+    const expected = native.sign("sha256", view, key);
+    assert.deepEqual(crypto.sign("sha256", view, key), expected);
+    for (const method of ["update", "write", "end"]) {
+      const signer = crypto.createSign("sha256");
+      signer[method](view);
+      assert.deepEqual(signer.sign(key, "buffer"), expected, method);
+    }
+  }
+  const [bytes, signer] = [Buffer.from("before"), crypto.createSign("sha256")];
+  signer.update(bytes);
+  bytes.fill(0);
+  assert.deepEqual(signer.sign(key), native.sign("sha256", Buffer.from("before"), key));
+  assert.deepEqual(crypto.createSign("sha256").update("é", "latin1").sign(key), native.createSign("sha256").update("é", "latin1").sign(key));
+});
+
+test("finishes a signature once like Node.js", async () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  for (const misuse of [
+    create => { const signer = create("sha256"); signer.sign(key); return signer.sign(key); },
+    create => { const signer = create("sha256"); signer.sign(key); return signer.update("x"); },
+    create => create("sha256").update(new ArrayBuffer(4)),
+    create => create("sha256").update(4),
+    create => create("sha256").update(),
+  ]) assert.deepEqual(outcome(() => misuse(crypto.createSign)), outcome(() => misuse(native.createSign)));
+  for (const callback of [null, 1]) {
+    assert.deepEqual(outcome(() => crypto.sign("sha256", "x", key, callback)), outcome(() => native.sign("sha256", "x", key, callback)));
+  }
+  const [error, signature] = await new Promise(resolve => {
+    let returned = false;
+    assert.equal(crypto.sign("sha256", "x", key, (...result) => { assert.ok(returned); resolve(result); }), undefined);
+    returned = true;
+  });
+  assert.deepEqual([error, signature], [null, native.sign("sha256", "x", key)]);
+  const signer = crypto.createSign("sha256").end("x");
+  assert.throws(() => signer.write("y"), {code: "ERR_STREAM_WRITE_AFTER_END"});
+  assert.throws(() => crypto.createSign("sha256").write("x", "utf8", () => {}), /does not support/);
+  assert.throws(() => crypto.createSign("sha256").end(() => {}), /does not support/);
+  assert.throws(() => crypto.sign(undefined, "x", key), TypeError);
 });
 
 test("aborts after a timeout", async () => {
@@ -92,7 +148,11 @@ test("aborts after a timeout", async () => {
   await sleep(60);
   assert.equal(signal.reason.name, "TimeoutError");
   assert.equal(signal.reason.message, native.timeout(0) && "The operation was aborted due to timeout");
-  for (const value of [-1, 1.5, "5", 2 ** 32]) assert.throws(() => AbortSignal.timeout(value), RangeError);
+  for (const value of [-1, 1.5, NaN, 2 ** 32, "5", undefined, 1n]) {
+    const {name} = outcome(() => native.timeout(value));
+    assert.ok(name);
+    assert.throws(() => AbortSignal.timeout(value), {name});
+  }
 });
 
 test("follows the first aborted signal", () => {
@@ -106,6 +166,37 @@ test("follows the first aborted signal", () => {
   assert.equal(AbortSignal.any([new AbortController().signal, AbortSignal.abort("early")]).reason, "early");
   assert.equal(AbortSignal.any([]).aborted, false);
   assert.equal(AbortSignal.abort().reason.name, "AbortError");
+});
+
+test("combines only signals", () => {
+  for (const value of [undefined, 3, "ab", {length: 0}, null, [AbortSignal.abort(), 1]]) {
+    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)));
+  }
+  assert.throws(() => AbortSignal.any([{aborted: true, reason: 1}]), TypeError); // Node.js 22 accepts it.
+  assert.equal(AbortSignal.any(new Set([AbortSignal.abort("set")])).reason, "set");
+});
+
+test("follows a signal whose listeners stop the event", () => {
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    const [source, other] = [new AbortController(), new AbortController()];
+    source.signal.addEventListener("abort", event => event.stopImmediatePropagation());
+    const signal = any([source.signal, other.signal, source.signal]);
+    source.abort("reason");
+    assert.deepEqual([signal.aborted, signal.reason], [true, "reason"]);
+    assert.equal(getEventListeners(other.signal, "abort").length, 0); // A long-lived signal keeps nothing.
+  }
+});
+
+test("refuses an address that is no text", () => {
+  for (const name of ["parse", "canParse"]) {
+    for (const values of [[], [Symbol()], ["/a", Symbol()], ["https://example.com/", Symbol()]]) {
+      assert.throws(() => URL[name](...values), TypeError, `${name} ${values.length}`);
+      assert.throws(() => native[name](...values), TypeError);
+    }
+    for (const values of [[undefined], [null, null], ["/a", null], [{toString: () => "https://example.com/x"}]]) {
+      assert.deepEqual(URL[name](...values)?.href, native[name](...values)?.href);
+    }
+  }
 });
 
 test("parses URLs without throwing", () => {

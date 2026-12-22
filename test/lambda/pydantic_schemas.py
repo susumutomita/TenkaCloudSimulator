@@ -1,0 +1,250 @@
+"""Draws random pydantic schemas and values. The same seed gives the same ones in both processes of
+test_pydantic_core.py, whichever pydantic_core each of them imports."""
+import dataclasses
+import enum
+import json
+import random
+
+import pydantic_core
+from pydantic_core import core_schema as cs
+
+KEYS = ['a', 'b', 'tag', 'c', '1']
+SCALARS = [1, 2, 0, -3, 1.5, 1.0, True, False, None, 'x', 'y', 'a', '1', float('inf'), b'b', 'é']
+
+
+class One(enum.IntEnum):
+    ONE = 1
+
+
+ODD_KEYS = [1, None, 1.5, True, float('inf'), (1, 'x'), (), frozenset({1}), One.ONE, b'b', b'\xff']
+
+
+class Letter(enum.Enum):
+    X = 'x'
+    ONE = 1
+
+
+class Word(str, enum.Enum):
+    X = 'x'
+
+
+class Text(str):
+    pass
+
+
+class Record:
+    """An object whose attributes a model can read."""
+
+    def __init__(self, values):
+        self.__dict__.update(values)
+
+    def __hash__(self):
+        return 7  # not the address, because the order of a set would depend on it
+
+    def __repr__(self):
+        return f'Record({self.__dict__})'
+
+
+def same(value):
+    return value
+
+
+def upper(value):
+    return value.upper()
+
+
+def add_one(value):
+    return value + 1
+
+
+def fail(value):
+    raise ValueError('refused')
+
+
+def omit_x(value):
+    if value == 'x':
+        raise pydantic_core.PydanticOmit
+    return value
+
+
+def default_x(value):
+    if value == 'x':
+        raise pydantic_core.PydanticUseDefault
+    return value
+
+
+def passed(value, handler):
+    return handler(value)
+
+
+def caught(value, handler):
+    try:
+        return handler(value)
+    except pydantic_core.ValidationError:
+        return 'caught'
+
+
+def informed(value, info):
+    return info.field_name, info.mode, None if info.data is None else dict(info.data), value
+
+
+class Drawer:
+    def __init__(self, seed):
+        self.random = random.Random(seed)
+        self.classes = 0
+
+    def chance(self, part):
+        return self.random.random() < part
+
+    def pick(self, choices):
+        return self.random.choice(choices)
+
+    def some(self, choices, low, high):
+        return self.random.sample(choices, self.random.randint(low, high))
+
+    # schemas
+
+    def schema(self, depth):
+        if depth <= 0:
+            return self.pick([
+                cs.int_schema, cs.str_schema, cs.float_schema, cs.bool_schema, cs.any_schema, cs.none_schema, cs.url_schema,
+                lambda: cs.int_schema(strict=True), lambda: cs.literal_schema(self.some(['x', 'y', 1, 2, True, None], 2, 2)),
+                lambda: cs.enum_schema(Letter, list(Letter)), lambda: cs.enum_schema(Word, list(Word), sub_type='str')])()
+        return self.pick([self.typed_dict, self.typed_dict, self.model, self.dataclass, self.union, self.union, self.tagged_union,
+                          self.container, self.container, self.function, self.wrapper])(depth)
+
+    def field(self, depth, kind):
+        schema, options = self.schema(depth - 1), {}
+        if self.chance(.3):
+            options['serialization_alias'] = self.pick(['z', 'a', 'Z'])
+        if self.chance(.3):
+            options['validation_alias'] = self.pick(['b', 'z', ['a', 'b'], [['c', 0], ['b']]])
+        if self.chance(.15):
+            options['serialization_exclude'] = True
+        if schema['type'] != 'default' and self.chance(.2):
+            schema = cs.with_default_schema(schema, default=self.pick([1, 'x', None]), on_error=self.pick(['default', 'raise']))
+        elif kind == 'typed-dict-field' and self.chance(.3):
+            options['required'] = self.pick([True, False])
+        return {'type': kind, 'schema': schema, **options}
+
+    def extra(self):
+        options = {'extra_behavior': self.pick(['allow', 'forbid', 'ignore'])} if self.chance(.3) else {}
+        if options.get('extra_behavior') == 'allow' and self.chance(.4):
+            return options, {'extras_schema': self.schema(0)}
+        return options, {}
+
+    def typed_dict(self, depth):
+        extra, extras = self.extra()
+        fields = {key: self.field(depth, 'typed-dict-field') for key in self.some(KEYS, 1, 3)}
+        config = {self.pick(['serialize_by_alias', 'validate_by_name', 'strict']): True} if self.chance(.2) else None
+        return cs.typed_dict_schema(fields, total=self.chance(.7), config=config, **extra, **extras)
+
+    def model(self, depth):
+        extra, extras = self.extra()
+        fields = {key: self.field(depth, 'model-field') for key in self.some(KEYS, 1, 3)}
+        self.classes += 1
+        cls = type(f'Model{self.classes}', (), {
+            '__slots__': ('__dict__', '__pydantic_fields_set__', '__pydantic_extra__', '__pydantic_private__'),
+            '__repr__': lambda self: f'{type(self).__name__}({self.__dict__}, {sorted(self.__pydantic_fields_set__)}, '
+                                     f'{self.__pydantic_extra__})'})
+        flag = self.pick(['from_attributes', 'validate_by_name', 'strict', 'loc_by_alias'])
+        return cs.model_schema(
+            cls, cs.model_fields_schema(fields, model_name=cls.__name__, from_attributes=flag == 'from_attributes', **extra, **extras),
+            config={flag: self.pick([True, False])} if self.chance(.3) else None,
+            revalidate_instances=self.pick(['never', 'always', 'subclass-instances']), **extra)
+
+    def dataclass(self, depth):
+        fields = []
+        for name in self.some(KEYS[:4], 1, 3):
+            field = {**self.field(depth, 'dataclass-field'), 'name': name, 'kw_only': self.chance(.5)}
+            if field['schema']['type'] == 'default':
+                field['schema'].pop('on_error', None)
+                field['init'] = self.chance(.7)
+            fields.append({**field, 'init_only': self.chance(.15)})
+        fields.sort(key=lambda field: field['kw_only'])
+        names, extra = [field['name'] for field in fields], self.extra()[0]
+        self.classes += 1
+        cls = dataclasses.make_dataclass(f'Data{self.classes}', [(name, object, None) for name in names], repr=False, namespace={
+            '__repr__': lambda self: f'{type(self).__name__}({self.__dict__})',
+            '__post_init__': lambda self, *values: self.__dict__.update(post=values)})
+        return cs.dataclass_schema(cls, cs.dataclass_args_schema(cls.__name__, fields, collect_init_only=True, **extra), names,
+                                   post_init=True, config={'validate_by_name': True} if self.chance(.2) else None)
+
+    def union(self, depth):
+        choices = [self.schema(depth - 1) for _ in range(self.random.randint(1, 3))]
+        return cs.union_schema(choices, mode=self.pick(['smart', 'smart', 'left_to_right']))
+
+    def tagged_union(self, depth):
+        choices = {tag: self.typed_dict(depth - 1) if self.chance(.8) else self.schema(depth - 1)
+                   for tag in self.some(['x', 'y', 1, 'z'], 1, 3)}
+        return cs.tagged_union_schema(choices, self.pick(['tag', 'a', [['c', 0], ['tag']], lambda value: value['tag']]))
+
+    def container(self, depth):
+        item, limits = self.schema(depth - 1), {'max_length': self.random.randint(0, 2)} if self.chance(.3) else {}
+        return self.pick([
+            lambda: cs.list_schema(item, **limits), lambda: cs.set_schema(self.schema(0), **limits),
+            lambda: cs.frozenset_schema(self.schema(0), **limits), lambda: cs.dict_schema(self.schema(self.pick([0, 0, 1])), item, **limits),
+            lambda: cs.tuple_schema([item, self.schema(0)], variadic_item_index=self.pick([None, 0, 1]), **limits)])()
+
+    def function(self, depth):
+        inner = self.schema(depth - 1)
+        return self.pick([
+            lambda: cs.no_info_plain_validator_function(self.pick([same, upper, fail, add_one, omit_x, default_x])),
+            lambda: cs.no_info_before_validator_function(self.pick([same, upper, fail, omit_x, default_x]), inner),
+            lambda: cs.no_info_after_validator_function(self.pick([same, upper, fail, add_one]), inner),
+            lambda: cs.no_info_wrap_validator_function(self.pick([passed, caught]), inner),
+            lambda: cs.with_info_plain_validator_function(informed),
+            lambda: self.written(inner)])()
+
+    def written(self, inner):
+        """A schema with a serializer of its own."""
+        when = self.pick(['always', 'unless-none', 'json', 'json-unless-none'])
+        return {**inner, 'serialization': self.pick([
+            lambda: cs.plain_serializer_function_ser_schema(self.pick([same, upper, add_one]), when_used=when),
+            lambda: cs.plain_serializer_function_ser_schema(same, when_used=when, return_schema=self.schema(0)),
+            lambda: cs.wrap_serializer_function_ser_schema(passed, when_used=when, schema=self.pick([None, inner])),
+            lambda: cs.to_string_ser_schema(when_used=when)])()}
+
+    def wrapper(self, depth):
+        inner = self.schema(depth - 1)
+        options = {'default': self.pick([1, 'x', None, [1], (1, [2])]), 'validate_default': self.chance(.3)}
+        return self.pick([
+            lambda: cs.nullable_schema(inner), lambda: cs.lax_or_strict_schema(inner, self.schema(depth - 1)),
+            lambda: cs.json_or_python_schema(inner, self.schema(depth - 1)), lambda: cs.with_default_schema(inner, on_error='omit'),
+            lambda: cs.with_default_schema(inner, on_error=self.pick(['default', 'raise', 'omit']), **options)])()
+
+    # values and options
+
+    def value(self, depth):
+        if depth <= 0 or self.chance(.25):
+            return self.pick([*SCALARS, Text('x'), One.ONE])
+        named = {key: self.value(depth - 1) for key in self.some(KEYS + ['z'], 0, 3)}
+        listed = [self.value(depth - 1) for _ in range(self.random.randint(0, 3))]
+        return self.pick([
+            named, {**named, 'tag': self.pick(['x', 'y', 1, 'q'])}, {**named, self.pick(ODD_KEYS): 1}, {self.pick(ODD_KEYS): 1}, listed, tuple(listed),
+            {1, self.pick([1, 2, 'x'])}, Record(named), pydantic_core.ArgsKwargs(tuple(listed), named)])
+
+    def text(self, depth):
+        """JSON for a value, sometimes with a key that is repeated, or None."""
+        try:
+            text = json.dumps(self.value(depth))
+            return f'{{"a": {json.dumps(self.value(1))}, "tag": "x", "a": {text}}}' if self.chance(.15) else text
+        except TypeError:
+            return None
+
+    def filter(self, depth):
+        keys = [*KEYS, 0, 1, -1, -3, '__all__']
+        if depth <= 0 or self.chance(.3):
+            return set(self.some(keys, 0, 2))
+        return {self.pick(keys): self.pick([True, ..., self.filter(depth - 1)]) for _ in range(self.random.randint(0, 3))}
+
+    def options(self, parts):
+        return {name: self.pick(values) for name, (part, values) in parts.items() if self.chance(part)}
+
+    def validation(self):
+        return self.options({'strict': (.2, [True]), 'by_name': (.1, [True, False]), 'by_alias': (.1, [True, False]),
+                             'extra': (.1, ['allow', 'forbid', 'ignore'])})
+
+    def serialization(self):
+        options = self.options({name: (.15, [True]) for name in ('by_alias', 'exclude_none', 'exclude_defaults', 'round_trip')})
+        return {**options, **{name: self.filter(2) for name in ('include', 'exclude') if self.chance(.2)}}

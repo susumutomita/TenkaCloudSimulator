@@ -51,7 +51,7 @@ func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunc
 		}
 		f := ImageFunction{id: id, properties: properties, Certain: true}
 		code := properties["Code"]
-		if branches := conditional(code); branches != nil {
+		if branches := conditional(fields(code)); branches != nil {
 			f.condition, _ = branches[0].(string)
 			first, second := fields(branches[1])["ImageUri"], fields(branches[2])["ImageUri"]
 			f.otherwise = first == nil
@@ -86,20 +86,11 @@ func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunc
 	return found, err
 }
 
-// conditional returns the arguments of an Fn::If.
-func conditional(value any) []any {
-	arguments, _ := fields(value)["Fn::If"].([]any)
-	if len(arguments) != 3 {
-		return nil
-	}
-	return arguments
-}
-
 // split returns what a property is for the image and for the other kind of
 // code. A value that does not depend on this condition is the same for both.
 func (f ImageFunction) split(value any) (image, other any) {
 	image, other = value, value
-	if arguments := conditional(value); arguments != nil && arguments[0] == f.condition {
+	if arguments := conditional(fields(value)); arguments != nil && arguments[0] == f.condition {
 		if image, other = arguments[1], arguments[2]; f.otherwise {
 			image, other = other, image
 		}

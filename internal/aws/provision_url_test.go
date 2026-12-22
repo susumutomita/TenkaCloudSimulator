@@ -85,8 +85,12 @@ func (c *urlCloud) ask(t *testing.T, channel *provisionChannel, kind, status, ph
 		listed = c.current
 	}
 	c.resources = map[string]string{"Url": fmt.Sprintf("<PhysicalResourceId>%s</PhysicalResourceId><ResourceType>%s</ResourceType><ResourceStatus>%s</ResourceStatus>", listed, provision.FunctionURLType, status)}
-	message, _ := json.Marshal(map[string]any{"RequestType": kind, "ResponseURL": "https://" + c.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r", "LogicalResourceId": "Url",
-		"ResourceType": provision.FunctionURLType, "PhysicalResourceId": physical, "ResourceProperties": properties})
+	if properties == nil {
+		properties = map[string]any{}
+	}
+	message, _ := json.Marshal(sealed(map[string]any{"RequestType": kind, "ResponseURL": "https://" + c.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r", "LogicalResourceId": "Url",
+		"ResourceType": provision.FunctionURLType, "PhysicalResourceId": physical, "ResourceProperties": properties}))
+	defer channel.forget(message)
 	c.answers = nil
 	if err := channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil || len(c.answers) != 1 {
 		t.Fatalf("%v %v", err, c.answers)
@@ -124,7 +128,11 @@ func TestAFunctionURLFollowsItsStack(t *testing.T) {
 	step("go back", "Update", "UPDATE_IN_PROGRESS", wind, map[string]any{"TargetFunctionArn": tide, "AuthType": "NONE"},
 		tide, `PUT {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{}}`)
 	// The resource has another URL now, so no event names the old one.
-	c.current = tide
+	c.current, c.state = tide, "UPDATE_COMPLETE"
+	if got := c.ask(t, channel, "Delete", "UPDATE_COMPLETE", wind, nil); got.Status != "FAILED" || c.urls[wind] == "" {
+		t.Errorf("a stack at rest deleted a URL: %+v, %v", got, c.urls)
+	}
+	c.state = "UPDATE_IN_PROGRESS"
 	step("delete the replaced one", "Delete", "UPDATE_COMPLETE", wind, nil, wind, "")
 	// The emulator undoes a creation under a name of its own, and does not list
 	// the resource then. Its events tell whether there is a URL.
@@ -170,6 +178,7 @@ func TestAFunctionURLStaysWithinItsStack(t *testing.T) {
 	}{
 		"an idle stack":              {"Create", "CREATE_COMPLETE", "", good(), nil, "does not belong to a stack that is changing it"},
 		"another change":             {"Update", "CREATE_IN_PROGRESS", tide, good(), nil, "does not belong to a stack that is changing it"},
+		"another account":            {"Delete", "DELETE_IN_PROGRESS", strings.Replace(tide, "000000000000", "111111111111", 1), nil, nil, "is not the ARN of a function of the stack"},
 		"an idle stack deletes":      {"Delete", "UPDATE_COMPLETE", tide, nil, nil, "belongs to a stack that keeps it"},
 		"a function elsewhere":       {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "moon"), nil, "the function moon does not belong to the stack"},
 		"delete elsewhere":           {"Delete", "DELETE_IN_PROGRESS", urlFunction + "moon", nil, nil, "the function moon does not belong to the stack"},
@@ -217,7 +226,7 @@ func TestATemplateWithAFunctionURL(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	sent, _ := json.Marshal(c.sent())
-	if want := `{"Url":{"Condition":"C","DependsOn":"Fn","Properties":{"AuthType":"NONE","ServiceToken":"` + testTopic + `","TargetFunctionArn":{"Ref":"Fn"}},"Type":"Custom::TenkaFunctionUrl"}}`; string(sent) != want {
+	if want := `{"Url":{"Condition":"C","DependsOn":"Fn","Properties":{"AuthType":"NONE","ServiceToken":"` + testTopic + `","TargetFunctionArn":{"Ref":"Fn"},"TenkaSeal":"` + provision.RequestSeal("operator-secret", testStack, provision.FunctionURLType, "Url") + `"},"Type":"Custom::TenkaFunctionUrl"}}`; string(sent) != want {
 		t.Errorf("%s", sent)
 	}
 	for change, want := range map[string]string{`"AuthType":"NONE"|"AuthType":"NONE","Tags":[]`: "does not know the property Tags", `"AuthType":"NONE"|"InvokeMode":"BUFFERED"`: "needs TargetFunctionArn and AuthType", `"TargetFunctionArn"|"Qualifier"`: "needs TargetFunctionArn and AuthType"} {

@@ -1,6 +1,7 @@
 package cognitoidp
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -29,42 +30,55 @@ type federatedLogout struct {
 
 func federatedSessionCookie(domain string) string { return "tcs_session_" + domain }
 
-func (f *FederatedSignIn) startSession(w http.ResponseWriter, domain, pool string, request federatedRequest, a *saml.Assertion) {
+// startSession replaces the browser's session with the one of a new sign-in.
+// Without a new one, a sign-out would end the session of the user before.
+func (f *FederatedSignIn) startSession(w http.ResponseWriter, r *http.Request, domain, pool string, request federatedRequest, a *saml.Assertion, signsOut bool) {
 	until := time.Now().Add(federatedSessionTTL)
 	statement := a.AuthnStatements[0]
 	if end := statement.SessionNotOnOrAfter; end != nil && end.Before(until) {
 		until = *end
 	}
-	if !printableNonSpace(statement.SessionIndex, 256) {
-		return
-	}
 	secret := hostedRandom()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	dropExpired(f.sessions, func(s federatedSession) time.Time { return s.until })
-	if len(f.sessions) >= federatedLimit {
+	f.endSession(w, r, domain)
+	if !signsOut || !printableNonSpace(statement.SessionIndex, 256) || len(f.sessions) >= federatedLimit {
 		return // The user can still leave the application, not the provider.
 	}
 	f.sessions[hostedDigest(secret)] = federatedSession{pool: pool, provider: request.query.Get("identity_provider"), idp: request.idp,
 		name: *a.Subject.NameID, index: statement.SessionIndex, until: until}
-	http.SetCookie(w, &http.Cookie{Name: federatedSessionCookie(domain), Value: secret, Path: "/" + domain + "/" + hostedLogoutStart,
+	// The path covers the next sign-in, which has to find this session.
+	http.SetCookie(w, &http.Cookie{Name: federatedSessionCookie(domain), Value: secret, Path: "/" + domain + "/",
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: until})
 }
 
-// endSession forgets the browser's session and returns it if it was current.
-func (f *FederatedSignIn) endSession(w http.ResponseWriter, r *http.Request, domain, pool string) (federatedSession, bool) {
-	cookies := r.CookiesNamed(federatedSessionCookie(domain))
-	if len(cookies) == 0 {
-		return federatedSession{}, false
-	}
-	http.SetCookie(w, &http.Cookie{Name: federatedSessionCookie(domain), Path: "/" + domain + "/" + hostedLogoutStart,
-		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
-	key := hostedDigest(cookies[0].Value)
+// session returns the browser's session if it is current.
+func (f *FederatedSignIn) session(r *http.Request, domain, pool string) (federatedSession, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	session, ok := f.sessions[key]
-	delete(f.sessions, key)
-	return session, ok && session.pool == pool && time.Now().Before(session.until)
+	for _, cookie := range r.CookiesNamed(federatedSessionCookie(domain)) {
+		if session, ok := f.sessions[hostedDigest(cookie.Value)]; ok && session.pool == pool && time.Now().Before(session.until) {
+			return session, true
+		}
+	}
+	return federatedSession{}, false
+}
+
+// endSession forgets the browser's session and reports whether there was one.
+// The caller holds the lock.
+func (f *FederatedSignIn) endSession(w http.ResponseWriter, r *http.Request, domain string) bool {
+	cookies := r.CookiesNamed(federatedSessionCookie(domain))
+	if len(cookies) == 0 {
+		return false
+	}
+	http.SetCookie(w, &http.Cookie{Name: federatedSessionCookie(domain), Path: "/" + domain + "/",
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	before := len(f.sessions)
+	for _, cookie := range cookies {
+		delete(f.sessions, hostedDigest(cookie.Value))
+	}
+	return len(f.sessions) < before
 }
 
 func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain string) error {
@@ -80,19 +94,33 @@ func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain 
 	if err != nil {
 		return err
 	}
-	target, err := url.Parse(q.Get("logout_uri"))
-	if err != nil || !slices.Contains(client.LogoutURLs, q.Get("logout_uri")) {
+	registered := slices.Index(client.LogoutURLs, q.Get("logout_uri"))
+	if registered < 0 {
 		return refuse("logout_uri is not a sign-out URL of this client.")
 	}
-	session, ok := f.endSession(w, r, domain, pool.Id)
+	target, err := url.Parse(client.LogoutURLs[registered])
+	if err != nil {
+		return err
+	}
+	session, ok := f.session(r, domain, pool.Id)
 	if ok {
 		// The provider may have been removed or replaced since the sign-in.
 		provider, err := f.provider(r.Context(), pool.Id, session.provider)
+		var gone refusal
+		if err != nil && !errors.As(err, &gone) {
+			return err // The browser keeps its session and can try again.
+		}
 		ok = err == nil && signsOut(provider)
 	}
-	if !ok || session.idp.SignoutURL == "" {
+	leave := func() error {
 		http.Redirect(w, r, target.String(), http.StatusFound)
 		return nil
+	}
+	if !ok || session.idp.SignoutURL == "" {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.endSession(w, r, domain)
+		return leave()
 	}
 	sp := f.serviceProvider(domain, pool.Id, &session.idp)
 	request, err := sp.MakeLogoutRequest(session.idp.SignoutURL, session.name.Value, saml.WithSessionIndex(session.index), func(request *saml.LogoutRequest) {
@@ -114,6 +142,9 @@ func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain 
 	dropExpired(f.logouts, func(l federatedLogout) time.Time { return l.until })
 	if len(f.logouts) >= federatedLimit {
 		return refusal{http.StatusServiceUnavailable, "Too many sign-outs are waiting for an identity provider."}
+	}
+	if !f.endSession(w, r, domain) {
+		return leave() // Another tab has just signed out.
 	}
 	browser := f.bindBrowser(w, "/"+domain+"/"+hostedLogoutACS, relay, until)
 	f.logouts[hostedDigest(relay)] = federatedLogout{browser: browser, id: request.ID, pool: pool.Id, idp: session.idp, target: target, until: until}

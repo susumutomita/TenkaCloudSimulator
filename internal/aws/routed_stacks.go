@@ -21,6 +21,8 @@ type routedStacks struct {
 	poolMFA bool
 	waf     bool
 	plans   map[string]*routedPlan
+	// render prepares the delegated part of a template, if a policy asks for it.
+	render func(ctx context.Context, region, stack string, source []byte, given map[string]string, kept []string) ([]byte, error)
 }
 
 type routedPlan struct {
@@ -158,6 +160,19 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			fields.Has("TemplateURL") || fields.Has("RoleARN") || fields.Has("UsePreviousTemplate") ||
 			fields.Has("OnStackFailure") || fields.Get("IncludeNestedStacks") == "true" {
 			return reject("Resource extensions require a new inline creation in a disposable account.")
+		}
+		if rs.render != nil {
+			given, kept := stackParameters(fields)
+			prepared, err := rs.render(ctx, region, stack, []byte(rest), given, kept)
+			if err != nil {
+				return reject(err.Error())
+			}
+			if len(prepared) > inlineTemplateLimit {
+				return reject("The prepared template exceeds 51200 bytes.")
+			}
+			if prepared != nil {
+				rest = string(prepared)
+			}
 		}
 		delegates, err := routedDelegates(rest)
 		if err != nil {

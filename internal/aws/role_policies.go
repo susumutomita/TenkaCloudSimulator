@@ -44,6 +44,9 @@ func (r roleRefusal) Error() string { return string(r) }
 // It is an error if the role changed or if its policies ask for something that
 // Tenka cannot state.
 func (e *localEmulator) refusal(ctx context.Context, region string, principal rolePrincipal, action string, resources ...string) (string, error) {
+	if len(resources) == 0 {
+		return "", nil // Without a request, no condition matters.
+	}
 	entries, err := e.requestContext(ctx, region, principal, action)
 	if err != nil {
 		return "", err
@@ -124,7 +127,9 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 		"aws:resourceaccount":       {"string", account},
 		"aws:securetransport":       {"boolean", "true"},
 		"aws:viaawsservice":         {"boolean", "false"},
-		"s3:resourceaccount":        {"string", account},
+	}
+	if strings.HasPrefix(action, "s3:") {
+		entries["s3:resourceaccount"] = contextEntry{"string", account}
 	}
 	if principal.session != "" {
 		entries["aws:userid"] = contextEntry{"string", role.ID + ":" + principal.session}
