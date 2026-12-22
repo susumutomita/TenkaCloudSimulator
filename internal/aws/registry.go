@@ -56,6 +56,10 @@ func (e *localEmulator) registry(ctx context.Context, region string) (*emulatorR
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&url.URL{Scheme: "https", Host: e.host})
 			r.Out.Host = registry.authority()
+			// A Connection header can name other headers, and the proxy drops those.
+			if token := r.In.Header.Get("Authorization"); token != "" {
+				r.Out.Header.Set("Authorization", token)
+			}
 			for name := range r.Out.Header {
 				if strings.HasPrefix(name, "X-Amz-") {
 					r.Out.Header.Del(name)
@@ -83,7 +87,11 @@ func (r *emulatorRegistry) accepts(request *http.Request) bool {
 	if len(tokens) == 0 && request.URL.Path != "/v2/" || len(tokens) > 1 || len(tokens) == 1 && !strings.HasPrefix(tokens[0], "Basic ") {
 		return false
 	}
-	for name := range request.URL.Query() {
+	query, err := url.ParseQuery(request.URL.RawQuery)
+	if err != nil {
+		return false // The emulator could read it in another way.
+	}
+	for name := range query {
 		if strings.HasPrefix(strings.ToLower(name), "x-amz-") {
 			return false
 		}
@@ -131,7 +139,7 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 		}
 		method := http.MethodPatch
 		if last {
-			method, target.RawQuery = request.Method, request.URL.RawQuery
+			method, target.RawQuery = request.Method, request.URL.Query().Encode()
 		}
 		part, err := http.NewRequestWithContext(request.Context(), method, target.String(), bytes.NewReader(buffer[:n]))
 		if err != nil {

@@ -102,6 +102,7 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 		"two authorizations":   {host, manifest, "Authorization", token, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
 		"no authorization":     {host, manifest},
 		"a signed query":       {host, manifest + "?x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
+		"an unclear query":     {host, manifest + "?a;x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
 		"another host":         {"forecasts.s3.amazonaws.com", manifest, "Authorization", token},
 		"another port":         {tideRegistry + ":1", manifest, "Authorization", token},
 		"no port":              {tideRegistry, manifest, "Authorization", token},
@@ -112,7 +113,7 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 			t.Fatalf("%s: %d, %v", reason, w.Code, seen)
 		}
 	}
-	if w := ask("PUT", strings.ToUpper(host), manifest, "{}", "Authorization", token, "X-Amz-Target", "Other.Operation"); w.Code != http.StatusAccepted || w.Body.String() != "manifest" || w.Header().Get("Docker-Content-Digest") != "sha256:0" {
+	if w := ask("PUT", strings.ToUpper(host), manifest, "{}", "Authorization", token, "X-Amz-Target", "Other.Operation", "Connection", "Authorization"); w.Code != http.StatusAccepted || w.Body.String() != "manifest" || w.Header().Get("Docker-Content-Digest") != "sha256:0" {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	ask("GET", host, "/v2/", "")
@@ -167,10 +168,10 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 		want                  []string
 	}{
 		{"PATCH", start + "a", "", len(layer), []string{"PATCH " + start + "a 8388608", "PATCH " + start + "part-1 8388608", "PATCH " + start + "part-2 " + strconv.Itoa(size)}},
-		{"PUT", start + "a?digest=sha256:1", "", len(layer), []string{"PATCH " + start + "a 8388608", "PATCH " + start + "part-1 8388608", "PUT " + start + "part-2?digest=sha256:1 " + strconv.Itoa(size)}},
+		{"PUT", start + "a?digest=sha256:1", "", len(layer), []string{"PATCH " + start + "a 8388608", "PATCH " + start + "part-1 8388608", "PUT " + start + "part-2?digest=sha256%3A1 " + strconv.Itoa(size)}},
 		{"PATCH", start + "a", "0-20", 16 << 20, []string{"PATCH " + start + "a 8388608", "PATCH " + start + "part-1 8388608"}},
 		{"PATCH", start + "a", "0-8", 9, []string{"PATCH " + start + "a 90-8"}},
-		{"PUT", start + "a?digest=sha256:1", "", 0, []string{"PUT " + start + "a?digest=sha256:1 0"}},
+		{"PUT", start + "a?digest=sha256:1", "", 0, []string{"PUT " + start + "a?digest=sha256%3A1 0"}},
 	} {
 		w := send(tc.method, tc.target, tc.place, bytes.NewReader(layer[:tc.size]))
 		if w.Code != http.StatusCreated || !slices.Equal(seen, tc.want) || !bytes.Equal(stored.Bytes(), layer[:tc.size]) {
