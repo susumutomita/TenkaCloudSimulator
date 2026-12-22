@@ -222,7 +222,7 @@
     },
     {
       "path": "internal/aws/delegation/policy_test.go",
-      "sha256": "d886356f48e86b2c2770133113e7ecb8229e051efaf77578df11a47d7fdd9cc3",
+      "sha256": "628d94325d9b69537d2c60bd7d3221ccf63574951de272d643de4abd06605412",
       "disposition": "modeled",
       "reason": "Exercises owner selection and refusals.",
       "models": [
