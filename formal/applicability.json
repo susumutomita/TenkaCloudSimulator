@@ -52,9 +52,22 @@
     {
       "path": "cmd/simulator/main_test.go",
       "sha256": "922e15e149becfb9625fe9ef8ccab9b736937c72687f4e121cb5f8e22162e992",
-      "disposition": "test-support",
+      "disposition": "modeled",
       "reason": "Starts the simulator with an emulator directory once from route flags and once from an equivalent policy.",
-      "models": []
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
     },
     {
       "path": "docs/aws-delegation.cedar",
@@ -65,7 +78,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "67a616b0fd127438de1d697dc94df1dc11ac5474e2ba37d516952d4184768ad6",
+      "sha256": "73f9fd0c7e14c806e2c50001c13e364ab4802c0961e79ce1e116a529d012a183",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -206,7 +219,7 @@
     },
     {
       "path": "internal/aws/delegation/syntax.go",
-      "sha256": "8b2c2b433d42372c746f111343ddb0840697554ff7daff643416a48fa66efd1c",
+      "sha256": "db358281fc7fedee10954c740bb13b1b35594bfecc4c41438539aa04224dde36",
       "disposition": "modeled",
       "reason": "States the small part of Cedar that a policy may contain and refuses every other text with its position before the library parses it.",
       "models": [
@@ -226,7 +239,7 @@
     },
     {
       "path": "internal/aws/delegation/syntax_test.go",
-      "sha256": "8ec4126c662e682ef8fa8b4b2a92e8eaedd3dcd203b1669aa3b638d7fca5ba81",
+      "sha256": "82b9db4596763e4b37b5674c87b1cbeba6512badd39bfe6dc1dd19512aa6b3f6",
       "disposition": "modeled",
       "reason": "Exercises permitted and refused texts, the reported positions and the owners that the permitted conditions select.",
       "models": [

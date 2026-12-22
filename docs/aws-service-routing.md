@@ -159,7 +159,8 @@ text is valid Cedar.
   action scope accepts `==`, `in` and `in [ … ]`. A scope has no parentheses.
 - Conditions in `when { … }` and `unless { … }` combine tests with `&&` and
   `||`. Parentheses can group tests, up to 16 levels deep. One `!` can stand
-  in front of `( … )` or `[ … ].contains( … )`.
+  in front of `( … )` or `[ … ].contains( … )`. A statement has at most 100
+  tests. Use a list for more names.
 
 | Test | Example |
 |---|---|

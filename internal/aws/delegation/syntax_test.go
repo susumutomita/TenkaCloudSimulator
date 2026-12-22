@@ -192,6 +192,33 @@ func TestParenthesesAreBounded(t *testing.T) {
 	}
 }
 
+func TestTheTestsOfAStatementAreBounded(t *testing.T) {
+	const one = `resource == Feature::"stack.extension"`
+	statement := func(conditions string) string {
+		return "forbid (principal, action, resource) when { " + conditions + " };\n"
+	}
+	for name, full := range map[string]string{
+		"or":          strings.Repeat(one+" || ", 99) + one,
+		"and":         strings.Repeat(one+" && ", 99) + one,
+		"clauses":     strings.Repeat(one+" } unless { ", 99) + one,
+		"parentheses": strings.Repeat("!("+one+") && ", 99) + "((" + one + "))",
+		"lists":       strings.Repeat(`[Service::"s3"].contains(resource) || `, 99) + one,
+	} {
+		// The count starts again with each statement.
+		if at := refused([]byte(base + statement(full) + statement(full))); at >= 0 {
+			t.Errorf("%s: refused at %d", name, at)
+		}
+		document := base + statement(full+" && resource is Service")
+		if at := refused([]byte(document)); at != strings.Index(document, "resource is Service") {
+			t.Errorf("%s: one more test: refused at %d", name, at)
+		}
+	}
+	names := strings.Repeat(`Service::"s3", `, 2000) + `Service::"s3"`
+	if _, err := Parse("test.cedar", []byte(base+`forbid (principal == Emulator::"tenka", action, resource) when { resource in [`+names+`] };`), universe); err != nil {
+		t.Error(err)
+	}
+}
+
 // The conditions decide the same with cedar-policy 4.16.0.
 func TestConditionsSelectTheOwner(t *testing.T) {
 	for condition, moved := range map[string][]string{

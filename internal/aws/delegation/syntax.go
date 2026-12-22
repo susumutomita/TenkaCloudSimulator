@@ -34,6 +34,7 @@ type syntax struct {
 	at       int    // where the current token starts
 	token    string // "" at the end and in front of a text that is no token
 	depth    int
+	tests    int // in the current statement, without parentheses
 }
 
 var reserved = []string{"__cedar", "else", "false", "has", "if", "in", "is", "like", "then", "true"}
@@ -42,8 +43,10 @@ var word = regexp.MustCompile(`^[A-Za-z_]`)
 var between = regexp.MustCompile(`^(?:[ \t\r\n]|//[^\n]*)*`)
 var token = regexp.MustCompile(`^(?:"[^"\\\t\n]*"|[A-Za-z_][A-Za-z0-9_]*|::|[=!]=|&&|\|\||[(){}\[\],;.!])`)
 
-// maxDepth bounds nested parentheses, which other tools bound as well.
-const maxDepth = 16
+// Other tools parse and evaluate a condition with recursion. The reference
+// implementation runs out of stack at about 400 joined tests, so both bounds
+// stay far below that. A list can hold any number of names.
+const maxDepth, maxTests = 16, 100
 
 // refused returns the offset of the first text that a document may not
 // contain, or -1.
@@ -79,6 +82,7 @@ func (s *syntax) take(texts ...string) bool {
 }
 
 func (s *syntax) statement() bool {
+	s.tests = 0
 	if !s.take("permit", "forbid") || !s.take("(") || !s.scope("principal") || !s.take(",") || !s.action() || !s.take(",") || !s.scope("resource") || !s.take(")") {
 		return false
 	}
@@ -125,13 +129,17 @@ func (s *syntax) condition() bool {
 
 func (s *syntax) test() bool {
 	negated := s.take("!")
-	switch {
-	case s.token == "(" && s.depth < maxDepth:
+	if s.token == "(" && s.depth < maxDepth {
 		s.advance()
 		s.depth++
 		complete := s.condition() && s.take(")")
 		s.depth--
 		return complete
+	}
+	s.tests++
+	switch {
+	case s.tests > maxTests:
+		return false
 	case s.token == "[":
 		return s.list() && s.take(".") && s.take("contains") && s.take("(") && s.operand() && s.take(")")
 	case negated || !s.operand():
