@@ -309,9 +309,94 @@ func TestOriginalNeedsTheSealOfTheWholeTemplate(t *testing.T) {
 	}
 }
 
-func TestReserved(t *testing.T) {
-	if !parse(t, `{"Metadata":{"TenkaProvisioning":{}},"Resources":{}}`).Reserved() || parse(t, `{"Metadata":{"Mine":1},"Resources":{}}`).Reserved() || parse(t, `{"Resources":{}}`).Reserved() {
-		t.Error("wrong reserved metadata")
+func TestCheckMetadataRefusesWhatRenderWouldReplace(t *testing.T) {
+	for source, reason := range map[string]string{
+		`{"Resources":{}}`:                                     "",
+		`{"Metadata":{"Mine":1},"Resources":{}}`:               "",
+		`{"Metadata":{"TenkaProvisioning":{}},"Resources":{}}`: "reserved",
+		`{"Metadata":[1],"Resources":{}}`:                      "must be an object",
+		`{"Metadata":null,"Resources":{}}`:                     "must be an object",
+		"Metadata: text\nResources: {}\n":                      "must be an object",
+		"Metadata:\nResources: {}\n":                           "must be an object",
+	} {
+		err := parse(t, source).CheckMetadata()
+		if (err == nil) != (reason == "") || err != nil && !strings.Contains(err.Error(), reason) {
+			t.Errorf("%s: %v", source, err)
+		}
+	}
+}
+
+// An update takes a pool or a deployment over from the template that the stack
+// has now.
+func TestSucceedKeepsWhatTheEarlierTemplateSet(t *testing.T) {
+	resources := func(list ...string) string { return `{"Resources":{` + strings.Join(list, ",") + `}}` }
+	pool := func(properties string) string {
+		return `"Pool":{"Type":"AWS::Cognito::UserPool","Properties":{` + properties + `}}`
+	}
+	deploy := func(more string) string {
+		return `"Fn":{"Type":"AWS::Lambda::Function"},"Deploy":{"Type":"Custom::CDKBucketDeployment","Properties":{"ServiceToken":{"Fn::GetAtt":["Fn","Arn"]}` + more + `}}`
+	}
+	const required, computed = `"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]`, `"MfaConfiguration":{"Ref":"Mode"},"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`
+	const deletes, lost, moved = `,"RetainOnDelete":false`, "no longer states the MFA policy", "changes its owner"
+	others := []string{roleType}
+	prepared := func(source string) string {
+		template := parse(t, source)
+		custom, err := template.Custom(Types)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rendered, err := template.Render(Types, nil, custom, "topic", "s", "key")
+		if err != nil || !parse(t, string(rendered)).Managed() || parse(t, source).Managed() {
+			t.Fatalf("%v: %s", err, rendered)
+		}
+		return string(rendered)
+	}
+	for name, test := range map[string]struct {
+		present, next string
+		selected      []string
+		mode          any
+		refusal       string
+	}{
+		"MFA left out":                     {prepared(resources(pool(required))), resources(pool(`"UserPoolName":"n"`)), Types, "ON", ""},
+		"every property left out":          {prepared(resources(pool(required))), resources(`"Pool":{"Type":"AWS::Cognito::UserPool"}`), Types, "ON", ""},
+		"MFA set to no value":              {prepared(resources(pool(required))), resources(pool(`"MfaConfiguration":{"Ref":"AWS::NoValue"},"EnabledMfas":{"Ref":"AWS::NoValue"}`)), Types, "ON", ""},
+		"MFA ended":                        {prepared(resources(pool(required))), resources(pool(`"MfaConfiguration":"OFF"`)), Types, "OFF", ""},
+		"MFA ended under another policy":   {prepared(resources(pool(required))), resources(pool(`"MfaConfiguration":"OFF"`)), others, "OFF", ""},
+		"MFA left out under another":       {prepared(resources(pool(required))), resources(pool("")), others, nil, lost},
+		"computed MFA left out":            {prepared(resources(pool(computed))), resources(pool("")), Types, nil, lost},
+		"invalid properties":               {prepared(resources(pool(required))), resources(`"Pool":{"Type":"AWS::Cognito::UserPool","Properties":"x"}`), Types, nil, ""},
+		"never MFA":                        {resources(pool("")), resources(pool("")), others, nil, ""},
+		"a new pool":                       {prepared(resources(strings.Replace(pool(required), "Pool", "Old", 1))), resources(pool("")), Types, nil, ""},
+		"a resource of another type":       {prepared(resources(pool(required))), resources(`"Pool":{"Type":"AWS::SNS::Topic"}`), others, nil, ""},
+		"unreadable, a pool":               {"Resources: &a {}", resources(pool("")), others, nil, ""},
+		"to Tenka":                         {resources(deploy("")), resources(deploy(`,"RetainOnDelete":"True"`)), Types, nil, ""},
+		"to Tenka, the old one deletes":    {resources(deploy(deletes)), resources(deploy("")), Types, nil, moved},
+		"to Tenka, the new one deletes":    {resources(deploy("")), resources(deploy(deletes)), Types, nil, moved},
+		"to Tenka, computed":               {resources(deploy(`,"RetainOnDelete":{"Ref":"Keep"}`)), resources(deploy("")), Types, nil, moved},
+		"to the emulator":                  {prepared(resources(deploy(""))), resources(deploy("")), others, nil, ""},
+		"to the emulator, the old deletes": {prepared(resources(deploy(deletes))), resources(deploy("")), others, nil, moved},
+		"to the emulator, the new deletes": {prepared(resources(deploy(""))), resources(deploy(deletes)), others, nil, moved},
+		"Tenka again":                      {prepared(resources(deploy(deletes))), resources(deploy(deletes)), Types, nil, ""},
+		"the emulator again":               {resources(deploy(deletes)), resources(deploy(deletes)), others, nil, ""},
+		"a new deployment":                 {resources(pool("")), resources(deploy(deletes)), Types, nil, ""},
+		"unreadable, a deployment":         {"Resources: &a {}", resources(deploy("")), Types, nil, "cannot read the present template"},
+		"unreadable, the emulator again":   {"Resources: &a {}", resources(deploy(deletes)), others, nil, ""},
+	} {
+		template := parse(t, test.next)
+		err := template.Succeed([]byte(test.present), test.selected)
+		if (err == nil) != (test.refusal == "") || err != nil && !strings.Contains(err.Error(), test.refusal) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := at(template.resources, "Pool", "Properties", "MfaConfiguration"); err == nil && test.mode != nil && got != test.mode {
+			t.Errorf("%s: mode %v", name, got)
+		} else if test.mode == nil && got != nil {
+			t.Errorf("%s: gained the mode %v", name, got)
+		}
+	}
+	for source, want := range map[string]bool{resources(pool("")): true, resources(deploy("")): true, resources(pool(required)): false, resources(`"T":{"Type":"AWS::SNS::Topic"}`): false} {
+		if parse(t, source).Succeeds() != want {
+			t.Errorf("%s: wrong need for the present template", source)
+		}
 	}
 }
 
@@ -431,6 +516,12 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 		join("/*/*/items"):                                                  "",
 		`{"Fn::Sub":"arn:${AWS::Partition}:execute-api:${Api}/*/*/items"}`:  "",
 		`{"Ref":"Source"}`:                                                  "",
+		`{"Fn::If":["{c}",` + join("/*/*/{id}") + `,{"Fn::Sub":["${A}/*/*/{id}",{"A":{"Ref":"{x}"},"B":"/{id}"}]}]}`: `{"Fn::If":["{c}",` + join("/*/*/*") + `,{"Fn::Sub":["${A}/*/*/*",{"A":{"Ref":"{x}"},"B":"/*"}]}]}`,
+		// The braces of a dynamic reference and of the arguments of another function are no parameters.
+		join("{{resolve:ssm:ApiId}}/*/*/items"):                              "",
+		join("{{resolve:ssm:ApiId}}/*/*/{id}"):                               join("{{resolve:ssm:ApiId}}/*/*/*"),
+		`{"Fn::Select":[0,{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`:        "",
+		`{"Fn::Join":["{sep}",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`: "",
 	} {
 		template := parse(t, permission(gateway, source))
 		if template.Adapt([]string{roleType}, nil) {

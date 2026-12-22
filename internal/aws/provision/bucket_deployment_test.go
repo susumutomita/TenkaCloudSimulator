@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -56,27 +57,43 @@ func TestParseBucketDeployment(t *testing.T) {
 		t.Errorf("unexpected defaults: %+v", d)
 	}
 	d = deploymentOf(t, `,"Extract":"false","Prune":"False","RetainOnDelete":false,"OutputObjectVersionIds":"true","DestinationBucketKeyPrefix":"/web/app"`)
-	if bool(d.Extract || d.Prune || d.RetainOnDelete || !d.OutputObjectVersionIds) || d.Prefix() != "web/app/" || !slices.Equal(d.DistributionPaths, []string{"/web/app/*"}) {
+	if bool(d.Extract || d.Prune || d.RetainOnDelete || !d.OutputObjectVersionIds) {
 		t.Errorf("unexpected values: %+v", d)
 	}
-	for prefix, want := range map[string]string{"": "", "/": "", "a": "a/", "a/": "a/"} {
-		if got := deploymentOf(t, `,"DestinationBucketKeyPrefix":"`+prefix+`"`).Prefix(); got != want {
-			t.Errorf("prefix %q became %q", prefix, got)
+	// The prefixes and paths that the function gives to S3 and CloudFront.
+	for prefix, want := range map[string][2]string{"": {"", "/*"}, "/": {"", "/*"}, "a": {"a/", "/a/*"}, "a/": {"a/", "/a/*"}, "/web/app": {"/web/app/", "/web/app/*"}, "//web": {"//web/", "//web/*"}} {
+		if d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"`+prefix+`"`); d.Prefix() != want[0] || !slices.Equal(d.DistributionPaths, want[1:]) {
+			t.Errorf("prefix %q became %q and %q", prefix, d.Prefix(), d.DistributionPaths)
 		}
 	}
 	if d := deploymentOf(t, `,"DistributionPaths":["/a"]`); !slices.Equal(d.DistributionPaths, []string{"/a"}) {
 		t.Errorf("paths %q", d.DistributionPaths)
 	}
-	for name, properties := range map[string]string{
-		"no JSON":        `[`,
-		"no bucket":      `{"SourceBucketNames":["a"],"SourceObjectKeys":["b"]}`,
-		"no source":      `{"DestinationBucketName":"d"}`,
-		"missing key":    `{"SourceBucketNames":["a","b"],"SourceObjectKeys":["b"],"DestinationBucketName":"d"}`,
-		"excess markers": `{` + deploymentBase + `,"SourceMarkers":[{},{}]}`,
-		"not a boolean":  `{` + deploymentBase + `,"Prune":"maybe"}`,
+	for properties, want := range map[string]string{
+		`[`: "ResourceProperties: not an object",
+		`{"SourceBucketNames":["a"],"SourceObjectKeys":["b"]}`:                                 "DestinationBucketName: missing",
+		`{"DestinationBucketName":"d"}`:                                                        "SourceBucketNames: missing",
+		`{"SourceBucketNames":["a","b"],"SourceObjectKeys":["b"],"DestinationBucketName":"d"}`: "SourceObjectKeys: each source needs one bucket and one key",
+		`{` + deploymentBase + `,"SourceMarkers":[{},{}]}`:                                     "SourceMarkers: more markers than sources",
+		`{` + deploymentBase + `,"Prune":"maybe"}`:                                             "Prune: the value has the wrong type",
+		`{` + deploymentBase + `,"SourceMarkersConfig":[{"jsonEscape":"maybe"}]}`:              "SourceMarkersConfig: the value has the wrong type",
 	} {
-		if _, err := ParseBucketDeployment([]byte(properties)); err == nil {
-			t.Errorf("%s: accepted", name)
+		if _, err := ParseBucketDeployment([]byte(properties)); err == nil || err.Error() != "BucketDeployment failed: "+want {
+			t.Errorf("%s: %v", properties, err)
+		}
+	}
+}
+
+// A rollback gets the properties that failed as the old ones.
+func TestAnOldDestinationNeedsNoOtherProperty(t *testing.T) {
+	for prefix, want := range map[string]string{"": "", "/": "/", "web": "web/", "/web/": "/web/"} {
+		if old, err := ParseOldDestination([]byte(`{"DestinationBucketName":"d","DestinationBucketKeyPrefix":"` + prefix + `","Prune":"maybe"}`)); err != nil || old.DestinationBucketName != "d" || old.Prefix() != want {
+			t.Errorf("%q: %q in %q, %v", prefix, old.Prefix(), old.DestinationBucketName, err)
+		}
+	}
+	for _, properties := range []string{"", "null", `{"DestinationBucketKeyPrefix":"web"}`, `{"DestinationBucketName":["d"]}`} {
+		if _, err := ParseOldDestination([]byte(properties)); err == nil {
+			t.Errorf("accepted %q", properties)
 		}
 	}
 }
@@ -107,6 +124,70 @@ func TestDeploymentFiles(t *testing.T) {
 	}
 	if _, err := d.Files([][]byte{site(t, "a\xff.txt", "")}); err == nil {
 		t.Error("accepted a name that is not UTF-8")
+	}
+}
+
+// The function extracts all sources into one directory. The results are its own,
+// except that it loses a file instead of failing in the cases marked as lost.
+func TestSourcesShareOneDirectory(t *testing.T) {
+	for name, test := range map[string]struct {
+		sources        [][]string
+		plain, markers string // the files, or nothing for a failure
+	}{
+		"a file, then a folder":               {[][]string{{"asset", "asset/index.html"}}, "", ""},
+		"a folder, then a file":               {[][]string{{"asset/index.html", "asset"}}, "", ""},
+		"an entry for a folder, then a file":  {[][]string{{"asset/", "asset"}}, "", ""},
+		"a file, then an entry for a folder":  {[][]string{{"asset", "asset/"}}, "", ""},
+		"a file, then a folder in the second": {[][]string{{"asset"}, {"asset/index.html"}}, "", ""},
+		"a folder, then a file in the second": {[][]string{{"asset/index.html"}, {"asset"}}, "", ""},
+		"a file, then a deeper folder":        {[][]string{{"a/b", "a/b/c/d"}}, "", ""},
+		"an excluded conflict":                {[][]string{{"skip", "skip/a"}}, "", ""},
+		"one file in two sources":             {[][]string{{"asset"}, {"asset"}}, "asset=1", "asset=1"},
+		"one folder in two entries":           {[][]string{{"a/", "a/b", "a/", "a/c"}}, "a/b=0 a/c=0", "a/b=0 a/c=0"},
+		"a file without a name":               {[][]string{{".."}}, "", ""},
+		"a folder without a name":             {[][]string{{"../", "x"}}, "x=0", "x=0"},
+		"an absolute path":                    {[][]string{{"/abs"}}, "abs=0", ""},
+		"a path to the parent":                {[][]string{{"../up"}}, "up=0", ""},
+		"a path through the parent":           {[][]string{{"a/x", "a/../b"}}, "a/b=0 a/x=0", ""},
+		"a file that ends with a dot":         {[][]string{{"a/."}}, "a=0", ""},
+		"a path with empty parts":             {[][]string{{"./x//y"}}, "x/y=0", "x/y=0"},
+		"a, then a.new":                       {[][]string{{"a", "a.new"}}, "a=0 a.new=0", ""},
+		"a.new, then a (lost)":                {[][]string{{"a.new", "a"}}, "a=0 a.new=0", ""},
+		"a and the folder a.new":              {[][]string{{"a", "a.new/b"}}, "a=0 a.new/b=0", ""},
+		"a.new in the first source (lost)":    {[][]string{{"a.new"}, {"a"}}, "a=1 a.new=0", ""},
+		"a.new in the second source":          {[][]string{{"a"}, {"a.new"}}, "a=0 a.new=1", "a=0 a.new=1"},
+	} {
+		sources, keys := make([][]byte, len(test.sources)), make([]string, len(test.sources))
+		markers := make([]map[string]any, len(test.sources))
+		for i, names := range test.sources {
+			var files []string
+			for _, name := range names {
+				content := strconv.Itoa(i)
+				if strings.HasSuffix(name, "/") {
+					content = ""
+				}
+				files = append(files, name, content)
+			}
+			sources[i], keys[i], markers[i] = site(t, files...), "s.zip", map[string]any{"m": "x"}
+		}
+		for _, with := range []struct {
+			markers []map[string]any
+			want    string
+		}{{nil, test.plain}, {markers, test.markers}} {
+			files, err := BucketDeployment{Extract: true, SourceObjectKeys: keys, SourceMarkers: with.markers, Exclude: []string{"skip*"}}.Files(sources)
+			var got []string
+			for _, name := range slices.Sorted(maps.Keys(files)) {
+				got = append(got, name+"="+string(files[name]))
+			}
+			if strings.Join(got, " ") != with.want || (err != nil) != (with.want == "") {
+				t.Errorf("%s with the markers %v: %q, %v", name, with.markers, got, err)
+			}
+		}
+	}
+	// The function reads the list of names, so it replaces twice.
+	d := deploymentOf(t, `,"SourceMarkers":[{"M":"M!"}]`)
+	if files, err := d.Files([][]byte{site(t, "a", "1", "a", "M")}); err != nil || string(files["a"]) != "M!!" {
+		t.Errorf("a file with two entries: %q, %v", files, err)
 	}
 }
 
@@ -216,7 +297,10 @@ func TestMarkerEncodings(t *testing.T) {
 		{`{"jsonEscape":true}`, `["a"]`, `["a"]`},
 		{`{"jsonEscape":true}`, `"\u65e5\u007f<\ud83d\ude00/"`, `\u65e5\u007f<\ud83d\ude00/`},
 		{`{"jsonEscape":true}`, `"\\\n\r\t\f\b\u0001"`, `\\\n\r\t\f\b\u0001`},
-		{`{"jsonEscape":true}`, `{"b":[1,{"c":null}],"a":true}`, `{"a": true, "b": [1, {"c": null}]}`},
+		{`{"jsonEscape":true}`, `{"b":[1,{"c":null}],"a":true}`, ""}, // The prepared template has another order.
+		{`{"jsonEscape":true}`, `[{"b":[1,{"c":null}]},{"\u65e5":{}}]`, `[{"b": [1, {"c": null}]}, {"\u65e5": {}}]`},
+		{`{"jsonEscape":true}`, `[{"b":{"c":1,"d":2}}]`, ""},
+		{`{"jsonEscape":true}`, `[-0,-0.0,-0e0,-1]`, `[0, -0.0, -0.0, -1]`},
 		{`{"jsonEscape":true}`, `[12345678901234567890,1.0,1.50,1e2,1e16,0.00001,-2.5e-7,0.0]`, `[12345678901234567890, 1.0, 1.5, 100.0, 1e+16, 1e-05, -2.5e-07, 0.0]`},
 		{`{"jsonEscape":true}`, `1e999`, ""},
 		{`{"jsonEscape":true,"markerEncodings":{"m":"LITERAL"}}`, `"a\"b"`, `a"b`},
@@ -226,6 +310,7 @@ func TestMarkerEncodings(t *testing.T) {
 		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `"Yes"`, `"Yes"`},
 		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `1`, ""},
 		{`{"markerEncodings":{"m":"OTHER"}}`, `"a"`, ""},
+		{`{"markerEncodings":{"m":""}}`, `"a"`, ""},
 	} {
 		var config markersConfig
 		var value any
@@ -283,14 +368,14 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 
 func TestStale(t *testing.T) {
 	d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"web","Exclude":["keep/*"]`)
-	keys := []string{"web/index.html", "web/old.js", "web/keep/a", "web/folder/", "website/x", "other"}
-	got, err := d.Stale(keys, map[string][]byte{"index.html": nil})
-	if err != nil || !slices.Equal(got, []string{"web/old.js"}) {
-		t.Errorf("%q %v", got, err)
+	objects := []Object{{"web/", 1}, {"web/index.html", 1}, {"web/old.js", 0}, {"web/keep/a", 1}, {"web/keep/", 1}, {"web/folder/", 0}, {"web/data/", 1}, {"website/x", 1}, {"other", 1}}
+	got, err := d.Stale(objects, map[string][]byte{"index.html": nil})
+	if err != nil || !slices.Equal(got, []Object{{"web/", 1}, {"web/old.js", 0}, {"web/data/", 1}}) {
+		t.Errorf("%v %v", got, err)
 	}
 	d.Prune = false
-	if got, err := d.Stale(keys, nil); got != nil || err != nil {
-		t.Errorf("%q %v", got, err)
+	if got, err := d.Stale(objects, nil); got != nil || err != nil {
+		t.Errorf("%v %v", got, err)
 	}
 }
 
@@ -313,7 +398,7 @@ func TestDeploymentHeaders(t *testing.T) {
 		t.Errorf("one of two spellings was chosen: %v", headers)
 	}
 	d.SystemMetadata = map[string]string{"grants": "all"}
-	if _, err := d.Headers("index.html"); err == nil || !strings.Contains(err.Error(), "grants") {
+	if _, err := d.Headers("index.html"); err == nil || err.Error() != "BucketDeployment failed: SystemMetadata: unsupported key" {
 		t.Errorf("unsupported metadata: %v", err)
 	}
 }

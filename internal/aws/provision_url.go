@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,13 +17,22 @@ import (
 // TargetFunctionArn: a name, an ARN or a part of an ARN.
 var functionTarget = regexp.MustCompile(`^(?:(?:arn:aws:lambda:([a-z0-9-]+):)?(?:[0-9]{12}:)?function:)?([a-zA-Z0-9_-]{1,64})(?::([a-zA-Z0-9_-]{1,128}))?$`)
 
+// The operations of the Lambda API, and the property that names the function.
+const (
+	readsURL   = "GetFunctionUrlConfig"
+	createsURL = "CreateFunctionUrlConfig"
+	updatesURL = "UpdateFunctionUrlConfig"
+	deletesURL = "DeleteFunctionUrlConfig"
+	urlTarget  = "TargetFunctionArn"
+)
+
 // functionURLAddress names one function URL.
 type functionURLAddress struct{ name, qualifier string }
 
 func parseFunctionTarget(region, target, qualifier string) (functionURLAddress, error) {
 	parts := functionTarget.FindStringSubmatch(target)
 	if parts == nil || parts[1] != "" && parts[1] != region || parts[3] != "" && qualifier != "" && parts[3] != qualifier {
-		return functionURLAddress{}, errors.New("invalid TargetFunctionArn or Qualifier of a function URL")
+		return functionURLAddress{}, provision.NewFault(readsURL, urlTarget, "invalid TargetFunctionArn or Qualifier")
 	}
 	return functionURLAddress{parts[2], parts[3] + strings.TrimPrefix(qualifier, parts[3])}, nil
 }
@@ -61,117 +69,197 @@ func (v *looseValue) UnmarshalJSON(data []byte) error {
 
 func (v looseValue) MarshalJSON() ([]byte, error) { return []byte(v), nil }
 
+// text is the configuration without the settings that change nothing, so two
+// equal ones have the same text.
+func (c functionURLConfig) text() string {
+	if c.Cors.AllowCredentials != nil && *c.Cors.AllowCredentials == "false" {
+		c.Cors.AllowCredentials = nil
+	}
+	if c.Cors.MaxAge != nil && *c.Cors.MaxAge == "0" {
+		c.Cors.MaxAge = nil
+	}
+	data, _ := json.Marshal(c)
+	return string(data)
+}
+
 // functionURL creates, changes and deletes the function URL of a stack through
 // the Lambda API of the emulator. It only reaches functions of the stack.
 func (c *provisionChannel) functionURL(ctx context.Context, region string, request customRequest, status string) (string, map[string]any, error) {
 	if request.RequestType == "Delete" {
 		return "", nil, c.deleteFunctionURL(ctx, region, request)
 	}
-	if !c.asks(ctx, region, request, status) {
-		return "", nil, errors.New("the function URL does not belong to a stack that is changing it")
+	if err := c.asks(ctx, region, request, status); err != nil {
+		return "", nil, about(createsURL, "StackId", err)
 	}
 	var wanted struct {
 		TargetFunctionArn, Qualifier string
 		functionURLConfig
 	}
-	if err := json.Unmarshal(request.ResourceProperties, &wanted); err != nil {
-		return "", nil, errors.New("invalid properties of a function URL")
+	if json.Unmarshal(request.ResourceProperties, &wanted) != nil {
+		return "", nil, provision.NewFault(createsURL, "ResourceProperties", "invalid properties of a function URL")
 	}
 	if wanted.InvokeMode == "" {
 		wanted.InvokeMode = "BUFFERED" // An update must also undo another mode.
 	}
-	address, err := parseFunctionTarget(region, wanted.TargetFunctionArn, wanted.Qualifier)
+	address, arn, err := c.urlOfStack(ctx, region, request.StackId, wanted.TargetFunctionArn, wanted.Qualifier)
 	if err != nil {
 		return "", nil, err
 	}
-	function, err := c.stackFunction(ctx, region, request.StackId, address.name)
-	if err != nil {
-		return "", nil, err
-	}
-	arn := function.url(address)
 	if arn == "" {
-		return "", nil, fmt.Errorf("the function %s does not exist", address.name)
+		return "", nil, provision.NewFault(createsURL, urlTarget, "the function does not exist")
 	}
-	method := http.MethodPost
+	method, operation := http.MethodPost, provision.Word(createsURL)
 	if request.RequestType == "Update" {
-		// The URL exists if only its settings change, or if CloudFormation goes
-		// back to the function that it had before.
 		if err := c.unusedURL(ctx, region, request, arn); err != nil {
 			return "", nil, err
 		}
-		_, code, err := c.callFunctionURL(ctx, region, http.MethodGet, address, nil)
+		// The URL exists if only its settings change, or if CloudFormation goes
+		// back to the function that it had before.
+		present, err := c.presentURL(ctx, region, address)
 		if err != nil {
 			return "", nil, err
 		}
-		if code == http.StatusOK {
-			method = http.MethodPut
+		if present.FunctionArn == arn && present.text() == wanted.text() {
+			return arn, present.attributes(), nil // The rollback of a refused change needs no permission.
+		}
+		if present.FunctionArn != "" {
+			method, operation = http.MethodPut, updatesURL
 		}
 	}
-	data, code, err := c.callFunctionURL(ctx, region, method, address, wanted.functionURLConfig)
-	if err != nil {
+	if err := c.allow(ctx, region, request, "lambda:"+operation, urlTarget, arn, urlKeys(wanted.AuthType)); err != nil {
 		return "", nil, err
 	}
-	var created struct{ FunctionUrl, FunctionArn string }
-	if code/100 != 2 || json.Unmarshal(data, &created) != nil || created.FunctionUrl == "" || created.FunctionArn != arn {
-		return "", nil, fmt.Errorf("the AWS Emulator refused the function URL: %s", lambdaReason(data, code))
+	data, code, err := c.callFunctionURL(ctx, region, method, address, wanted.functionURLConfig)
+	var created presentURL
+	switch {
+	case err != nil:
+		return "", nil, publicly(unanswered(operation, urlTarget, 0), err)
+	case code == http.StatusConflict:
+		return "", nil, provision.NewFault(operation, urlTarget, "the function already has a function URL")
+	case code/100 != 2:
+		return "", nil, unanswered(operation, urlTarget, code)
+	case json.Unmarshal(data, &created) != nil || created.FunctionUrl == "" || created.FunctionArn != arn:
+		return "", nil, provision.NewFault(operation, urlTarget, incomplete)
 	}
-	return arn, map[string]any{"FunctionUrl": created.FunctionUrl, "FunctionArn": arn}, nil
+	return arn, created.attributes(), nil
+}
+
+func urlKeys(auth string) map[string]string {
+	return map[string]string{"lambda:functionurlauthtype": auth}
+}
+
+// presentURL is a function URL that exists.
+type presentURL struct {
+	FunctionUrl, FunctionArn string
+	functionURLConfig
+}
+
+func (u presentURL) attributes() map[string]any {
+	return map[string]any{"FunctionUrl": u.FunctionUrl, "FunctionArn": u.FunctionArn}
+}
+
+// presentURL returns nothing if the function has no such URL.
+func (c *provisionChannel) presentURL(ctx context.Context, region string, address functionURLAddress) (found presentURL, err error) {
+	data, code, err := c.callFunctionURL(ctx, region, http.MethodGet, address, nil)
+	switch {
+	case err != nil:
+		return found, publicly(unanswered(readsURL, urlTarget, 0), err)
+	case code == http.StatusNotFound:
+		return found, nil
+	case code != http.StatusOK:
+		return found, unanswered(readsURL, urlTarget, code)
+	case json.Unmarshal(data, &found) != nil || found.FunctionUrl == "" || found.FunctionArn == "":
+		return presentURL{}, provision.NewFault(readsURL, urlTarget, incomplete)
+	}
+	return found, nil
+}
+
+// urlOfStack finds a function of the stack. The ARN of the URL is its physical
+// ID. It is empty if the function does not exist.
+func (c *provisionChannel) urlOfStack(ctx context.Context, region, stack, target, qualifier string) (address functionURLAddress, arn string, err error) {
+	if address, err = parseFunctionTarget(region, target, qualifier); err != nil {
+		return address, "", err
+	}
+	function, err := c.stackFunction(ctx, region, stack, address.name)
+	if err != nil {
+		return address, "", publicly(provision.NewFault("GetFunction", urlTarget, "the function cannot be read or does not belong to the stack"), err)
+	}
+	if arn = function.FunctionArn; arn != "" && address.qualifier != "" {
+		arn += ":" + address.qualifier
+	}
+	return address, arn, nil
 }
 
 func (c *provisionChannel) deleteFunctionURL(ctx context.Context, region string, request customRequest) error {
+	const field = "PhysicalResourceId"
 	physical := request.PhysicalResourceId
 	if !strings.HasPrefix(physical, "arn:") {
 		// The creation failed, or an update is undone: then the emulator sends a
 		// name of its own, and only its events have the ARN.
-		created := slices.IndexFunc(c.operation(ctx, region, request), func(event stackResource) bool {
-			physical = event.Physical
-			return event.Status == "CREATE_COMPLETE" && strings.HasPrefix(physical, "arn:")
-		})
-		if created < 0 {
-			return nil
+		created, err := c.createdURL(ctx, region, request)
+		if err != nil || created == "" {
+			return about(deletesURL, field, err)
 		}
+		physical = created
 	}
-	address, err := parseFunctionTarget(region, physical, "")
-	if err != nil {
-		return err
-	}
-	function, err := c.stackFunction(ctx, region, request.StackId, address.name)
-	if err != nil {
-		return err
-	}
-	arn := function.url(address)
+	address, arn, err := c.urlOfStack(ctx, region, request.StackId, physical, "")
 	switch {
+	case err != nil:
+		return err
 	case arn == "":
 		return nil // The URL ended with its function.
 	case arn != physical:
-		return fmt.Errorf("%s is not the ARN of a function of the stack", physical)
+		return provision.NewFault(deletesURL, field, "it is not the ARN of a function of the stack")
 	}
 	// The stack keeps no URL that it has replaced.
-	current, ok := c.listed(ctx, region, request.StackId, request.LogicalResourceId)
-	replaced := ok && current.Type == provision.FunctionURLType && current.Physical != physical && len(c.operation(ctx, region, request)) != 0
-	if !replaced && !c.asks(ctx, region, request, "DELETE_IN_PROGRESS") {
-		return errors.New("the function URL belongs to a stack that keeps it")
+	current, err := c.listed(ctx, region, request.StackId, request.LogicalResourceId)
+	if err != nil {
+		return about(deletesURL, "StackId", err)
+	}
+	status := "DELETE_IN_PROGRESS"
+	if current.Type == provision.FunctionURLType && current.Physical != physical {
+		status = "" // No event names the old one.
+	}
+	if err := c.asks(ctx, region, request, status); err != nil {
+		return about(deletesURL, "StackId", err)
 	}
 	if err := c.unusedURL(ctx, region, request, arn); err != nil {
 		return err
 	}
-	data, code, err := c.callFunctionURL(ctx, region, http.MethodDelete, address, nil)
-	if err != nil {
+	present, err := c.presentURL(ctx, region, address)
+	if err != nil || present.FunctionArn == "" {
 		return err
 	}
+	if err := c.allow(ctx, region, request, "lambda:"+deletesURL, field, arn, urlKeys(present.AuthType)); err != nil {
+		return err
+	}
+	_, code, err := c.callFunctionURL(ctx, region, http.MethodDelete, address, nil)
+	if err != nil {
+		return publicly(unanswered(deletesURL, field, 0), err)
+	}
 	if code/100 != 2 && code != http.StatusNotFound {
-		return fmt.Errorf("the AWS Emulator refused to delete the function URL: %s", lambdaReason(data, code))
+		return unanswered(deletesURL, field, code)
 	}
 	return nil
 }
 
-// url is the physical ID of a URL of this function, or "" if the function does
-// not exist.
-func (f stackFunction) url(address functionURLAddress) string {
-	if f.FunctionArn == "" || address.qualifier == "" {
-		return f.FunctionArn
-	}
-	return f.FunctionArn + ":" + address.qualifier
+// createdURL returns the ARN of the URL that a stack created for a resource
+// since its caller's last change began, or nothing. A rollback is an operation
+// of its own and follows that change.
+func (c *provisionChannel) createdURL(ctx context.Context, region string, request customRequest) (arn string, err error) {
+	begins := []string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS"}
+	err = c.poll(ctx, func(ctx context.Context) error {
+		return c.events(ctx, region, request.StackId, func(event stackEvent) bool {
+			if event.Physical == request.StackId {
+				return !slices.Contains(begins, event.Status)
+			}
+			if event.Logical == request.LogicalResourceId && event.Type == request.ResourceType && event.Status == "CREATE_COMPLETE" && strings.HasPrefix(event.Physical, "arn:") {
+				arn = event.Physical
+			}
+			return arn == ""
+		})
+	})
+	return arn, err
 }
 
 // unusedURL refuses a function URL that another resource of the stack has.
@@ -179,13 +267,13 @@ func (c *provisionChannel) unusedURL(ctx context.Context, region string, request
 	var stack struct {
 		Resources []stackResource `xml:"DescribeStackResourcesResult>StackResources>member"`
 	}
-	if !c.describe(ctx, region, "DescribeStackResources", request.StackId, &stack) {
-		return errors.New("cannot read the stack of a function URL")
+	if err := c.describe(ctx, region, "DescribeStackResources", request.StackId, &stack); err != nil {
+		return provision.NewFault("DescribeStackResources", "StackId", "the resources of the stack cannot be read")
 	}
-	for _, resource := range stack.Resources {
-		if resource.Type == provision.FunctionURLType && resource.Physical == arn && resource.Logical != request.LogicalResourceId {
-			return fmt.Errorf("the function URL belongs to the resource %s", resource.Logical)
-		}
+	if slices.ContainsFunc(stack.Resources, func(resource stackResource) bool {
+		return resource.Type == provision.FunctionURLType && resource.Physical == arn && resource.Logical != request.LogicalResourceId
+	}) {
+		return provision.NewFault(readsURL, urlTarget, "the function URL belongs to another resource of the stack")
 	}
 	return nil
 }
@@ -203,13 +291,4 @@ func (c *provisionChannel) callFunctionURL(ctx context.Context, region, method s
 		}
 	}
 	return c.emulator.rest(ctx, region, "lambda", method, "/2021-10-31/functions/"+address.name+"/url", query, body)
-}
-
-// lambdaReason is the message of a Lambda error.
-func lambdaReason(data []byte, code int) string {
-	var failure struct{ Message string }
-	if json.Unmarshal(data, &failure) == nil && failure.Message != "" {
-		return failure.Message
-	}
-	return fmt.Sprintf("HTTP %d", code)
 }

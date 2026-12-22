@@ -23,8 +23,9 @@ import (
 // signature and evaluates its own IAM policy.
 //
 // Two uses need more, so keep retains the signing keys in memory until the
-// grant expires. Stack provisioning changes a template, which the role's
-// signature covers. A request for a service of Tenka never reaches the issuer.
+// grant expires. Tenka can change a template, which the role's signature
+// covers, and reads a template in S3 as the role. A request for a service of
+// Tenka never reaches the issuer.
 type emulatorRoleGrants struct {
 	mu     sync.Mutex
 	keep   bool
@@ -67,12 +68,30 @@ func (g *emulatorRoleGrants) lend(as signer, session string, until time.Time) (r
 	})
 }
 
-// find returns a live grant.
+// withKey finds a session by its access key alone. It proves nothing about who
+// sends a request.
+func (g *emulatorRoleGrants) withKey(key string, now time.Time) (roleGrant, bool) {
+	if g == nil {
+		return roleGrant{}, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, grant := range g.grants {
+		if grant.key == key && now.Before(grant.until) {
+			return grant, true
+		}
+	}
+	return roleGrant{}, false
+}
+
+// find returns a live grant. Nobody may use its identity after its end.
 func (g *emulatorRoleGrants) find(key, token string, now time.Time) (roleGrant, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	grant := g.grants[roleGrantID(key, token)]
-	return grant, now.Before(grant.until)
+	if grant := g.grants[roleGrantID(key, token)]; now.Before(grant.until) {
+		return grant, true
+	}
+	return roleGrant{}, false
 }
 
 func roleGrantID(key, token string) [32]byte {
@@ -135,7 +154,9 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 		time.AfterFunc(exp.Sub(now), func() {
 			g.mu.Lock()
 			defer g.mu.Unlock()
-			delete(g.grants, id)
+			if g.grants[id].until.Equal(exp) {
+				delete(g.grants, id)
+			}
 		})
 	}
 	g.grants[id] = grant
@@ -203,12 +224,32 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if err != nil || int64(len(body)) > relayedLimit(sig.service) {
 		return deny()
 	}
-	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
+	if grant, live = routes.roles.find(sig.key, token, time.Now()); !live {
 		return deny()
 	}
+	prepares := sig.service == "cloudformation" && routes.channel != nil
+	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
+	if !verified && (grant.secret != "" || prepares) {
+		return deny()
+	}
+	if sig.service == "cloudformation" {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
+	}
+	if routes.stacks != nil {
+		wait, done := context.WithTimeout(r.Context(), relayDeadline)
+		reserved, err := routes.stacks.reserved(wait, sig.service, sig.region, body)
+		done()
+		if err != nil {
+			cfnError(w, ssmFailure{"Throttling", "A change of a composite stack did not finish in time. Retry later."})
+			return true
+		}
+		if reserved {
+			return deny()
+		}
+	}
 	leave, err := routes.enterPools(ctx, sig, r.Header.Values("X-Amz-Target"), body)
-	if errors.Is(err, errPoolsBusy) {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	if busy := poolsBusy(""); errors.As(err, &busy) {
+		http.Error(w, string(busy), http.StatusServiceUnavailable)
 		return true
 	}
 	if err != nil {
@@ -216,19 +257,23 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	defer leave()
 	var as *signer
-	if caller := grant.signer; caller.secret != "" {
-		if !caller.verify(r, sig, body, time.Now()) {
-			return deny()
-		}
-		completed, err := routes.complete(ctx, r, sig, caller, body)
+	if verified {
+		// Every request that the role's key signs ends with the grant.
+		granted, expire := context.WithDeadline(ctx, grant.until)
+		defer expire()
+		completed, err := routes.complete(granted, r, sig, grant.signer, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
 		if !bytes.Equal(completed, body) {
-			body, as = completed, &caller
+			if granted.Err() != nil {
+				return deny()
+			}
+			ctx, body, as = granted, completed, &grant.signer
 		}
 	}
+	routes.expectRequests(sig, body)
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
@@ -236,26 +281,27 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 
 // Resource extensions are operator-only. Role calls cannot mutate the
 // delegated portion of a composite stack independently of its owner.
-func (rs *routedStacks) reserved(service, region string, body []byte) bool {
+func (rs *routedStacks) reserved(ctx context.Context, service, region string, body []byte) (bool, error) {
 	switch service {
 	case "cloudformation":
 		fields, err := url.ParseQuery(string(body))
 		if err != nil {
-			return true
+			return true, nil
 		}
 		for _, values := range fields {
 			if len(values) != 1 {
-				return true
+				return true, nil
 			}
 		}
-		rs.mu.Lock()
-		defer rs.mu.Unlock()
-		p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
-		return err != nil || p != nil || rs.partialRead(region, fields)
-	case "wafv2":
-		if rs.edge {
-			return true
+		release, err := rs.mu.read(ctx)
+		if err != nil {
+			return false, err
 		}
+		defer release()
+		p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
+		return err != nil || p != nil || rs.partialRead(region, fields), nil
+	case "wafv2":
+		return rs.edge, nil
 	}
-	return false
+	return false, nil
 }

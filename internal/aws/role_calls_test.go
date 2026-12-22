@@ -49,7 +49,7 @@ func roleFront(t *testing.T) (*egressCloud, *ServiceRoutes, testOwner, func(*htt
 	return c, routes, owner, func(r *http.Request) (int, http.Header, string) { return deliver(t, front, r) }
 }
 
-func roleRequest(key, secret, operation, target, body string) *http.Request {
+func roleCall(key, secret, operation, target, body string) *http.Request {
 	path, query, _ := strings.Cut(target, "?")
 	return signedAs(key, secret, "codebuild", http.MethodPost, target, path, query, map[string]string{"X-Amz-Security-Token": rolesToken, "X-Amz-Target": operation, "Content-Type": jsonOneOne}, []byte(body))
 }
@@ -61,14 +61,14 @@ func TestARoleUsesTenkasService(t *testing.T) {
 		c.allowed["codebuild:BatchGetBuilds "+project+"archive"] = true
 		c.allowed["codebuild:ListBuilds *"] = true
 	})
-	status, header, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1","archive:2"]}`))
+	status, header, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1","archive:2"]}`))
 	if status != http.StatusOK || body != `{"build":{}}` || header.Get("Content-Type") != jsonOneOne || header.Get("X-Simulator-AWS-Backend") != "tenka" {
 		t.Error(status, header, body)
 	}
 	if got, want := <-owner.calls, []string{"us-east-1", egressTestRole, "codebuild", buildTarget + "BatchGetBuilds", `{"ids":["archive:1","archive:2"]}`}; !slices.Equal(got, want) {
 		t.Errorf("the owner got %q", got)
 	}
-	if status, _, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"ListBuilds", "/", `{}`)); status != http.StatusOK || len(<-owner.calls) != 5 {
+	if status, _, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"ListBuilds", "/", `{}`)); status != http.StatusOK || len(<-owner.calls) != 5 {
 		t.Error(status, body)
 	}
 	if c.called("ListRoles") != 2 {
@@ -83,7 +83,7 @@ func TestARoleUsesTenkasService(t *testing.T) {
 		"no service":        {"BatchGetBuilds", `{"ids":["archive:1"]}`, "UnknownOperationException", "BatchGetBuilds"},
 		"no build":          {buildTarget + "BatchGetBuilds", `{}`, "UnknownOperationException", "BatchGetBuilds"},
 	} {
-		status, header, body := send(roleRequest(rolesKey, rolesSecret, test.operation, "/", test.body))
+		status, header, body := send(roleCall(rolesKey, rolesSecret, test.operation, "/", test.body))
 		var failure struct {
 			Code    string `json:"__type"`
 			Message string `json:"message"`
@@ -103,7 +103,7 @@ func TestARoleUsesTenkasService(t *testing.T) {
 		changed := role
 		test.change(&changed)
 		c.locked(func() { c.roles["reports"] = changed })
-		if status, _, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != http.StatusBadRequest || !strings.Contains(body, "AccessDeniedException") || !strings.Contains(body, test.text) {
+		if status, _, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != http.StatusBadRequest || !strings.Contains(body, "AccessDeniedException") || !strings.Contains(body, test.text) {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}
@@ -111,7 +111,7 @@ func TestARoleUsesTenkasService(t *testing.T) {
 		c.roles["reports"] = role
 		c.status["SimulatePrincipalPolicy"] = http.StatusInternalServerError
 	})
-	if status, _, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != http.StatusInternalServerError || !strings.Contains(body, "InternalFailure") {
+	if status, _, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != http.StatusInternalServerError || !strings.Contains(body, "InternalFailure") {
 		t.Error("without a decision:", status, body)
 	}
 	if len(owner.calls) != 0 {
@@ -126,14 +126,14 @@ func TestOnlyTheRolesOwnSessionReachesTenka(t *testing.T) {
 		c.allowed["codebuild:BatchGetBuilds arn:aws:codebuild:us-east-1:000000000000:project/archive"] = true
 	})
 	usual := func() *http.Request {
-		return roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
+		return roleCall(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
 	}
 	remember := func(key, session, extra string) func() *http.Request {
 		if !routes.roles.remember([]byte("Action=AssumeRole&RoleArn=r"+extra), issuedSession(key, session, time.Now().Add(time.Hour)), false, time.Now()) {
 			t.Fatal("no session for", key)
 		}
 		return func() *http.Request {
-			return roleRequest(key, rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
+			return roleCall(key, rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
 		}
 	}
 	now := time.Now()
@@ -145,7 +145,7 @@ func TestOnlyTheRolesOwnSessionReachesTenka(t *testing.T) {
 		code    string
 	}{
 		"another key": {func() *http.Request {
-			return roleRequest(rolesKey, "another", buildTarget+"BatchGetBuilds", "/", builds)
+			return roleCall(rolesKey, "another", buildTarget+"BatchGetBuilds", "/", builds)
 		}, "InvalidSignatureException"},
 		"a changed body": {func() *http.Request {
 			r := usual()
@@ -160,13 +160,13 @@ func TestOnlyTheRolesOwnSessionReachesTenka(t *testing.T) {
 		"a path":  {func() *http.Request { r := usual(); r.URL.Path = "/builds"; return r }, "InvalidSignatureException"},
 		"a query": {func() *http.Request { r := usual(); r.URL.RawQuery = "ids=other"; return r }, "InvalidSignatureException"},
 		"a large body": {func() *http.Request {
-			return roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", strings.Repeat(" ", 1<<20)+builds)
+			return roleCall(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", strings.Repeat(" ", 1<<20)+builds)
 		}, "RequestEntityTooLargeException"},
 		"an unknown key": {func() *http.Request {
-			return roleRequest("ASIAUNKNOWN", rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
+			return roleCall("ASIAUNKNOWN", rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
 		}, "AccessDenied"},
 		"an expired session": {func() *http.Request {
-			return roleRequest("ASIAEXPIRED", rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
+			return roleCall("ASIAEXPIRED", rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
 		}, "AccessDenied"},
 		"a session policy": {remember("ASIAPOLICY1", egressTestSender, "&Policy="+url.QueryEscape(`{"Statement":[]}`)), "AccessDeniedException"},
 		"managed policies": {remember("ASIAPOLICY2", egressTestSender, "&PolicyArns.member.1.arn=arn:aws:iam::aws:policy/ReadOnlyAccess"), "AccessDeniedException"},
@@ -191,7 +191,7 @@ func TestOnlyTheRolesOwnSessionReachesTenka(t *testing.T) {
 func TestARoleReachesTheOwnerOfEachOperation(t *testing.T) {
 	c, routes, owner, send := roleFront(t)
 	request := func() *http.Request {
-		return roleRequest(rolesKey, rolesSecret, buildTarget+"CreateProject", "/", `{"name":"archive"}`)
+		return roleCall(rolesKey, rolesSecret, buildTarget+"CreateProject", "/", `{"name":"archive"}`)
 	}
 	if status, _, body := send(request()); status != http.StatusBadRequest || !strings.Contains(body, "does not offer CreateProject") || c.called("CreateProject") != 0 {
 		t.Error("Tenka owns the projects:", status, body)
@@ -208,7 +208,7 @@ func TestARoleReachesTheOwnerOfEachOperation(t *testing.T) {
 		t.Error("another operation left its service")
 	}
 	routes.external["codebuild"] = true
-	if status, _, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); !received("BatchGetBuilds") {
+	if status, _, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); !received("BatchGetBuilds") {
 		t.Error("the emulator owns the service:", status, body)
 	}
 	delete(routes.external, buildProjectGroup)
@@ -275,7 +275,7 @@ func TestALimitedSessionPassesItsLimitsOn(t *testing.T) {
 	assume("TCSIMOPERATOR", "ASIAOPERATE1", "")
 	assume("TCSIMOPERATOR", "ASIAOPERATE2", "&Policy="+url.QueryEscape(`{"Statement":[]}`))
 	for key, want := range map[string]int{"ASIACHAINED1": 200, "ASIATAGGING1": 403, "ASIACHAINED2": 403, "ASIACHAINED3": 403, "ASIAOPERATE1": 200, "ASIAOPERATE2": 403} {
-		if status, _, body := send(roleRequest(key, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != want {
+		if status, _, body := send(roleCall(key, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != want {
 			t.Errorf("%s: %d %s", key, status, body)
 		}
 	}

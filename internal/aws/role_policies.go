@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -25,7 +27,12 @@ import (
 
 // rolePrincipal is a role and, if they are known, the ID that the role had and
 // the name of the session.
-type rolePrincipal struct{ arn, id, session string }
+type rolePrincipal struct {
+	arn, id, session string
+	forwarded        bool // an AWS service asks in the name of the role
+	// stated holds text condition keys that only this request has, in lower case.
+	stated map[string]string
+}
 
 var emulatorRoleARN = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
 
@@ -36,9 +43,34 @@ type contextEntry struct{ kind, value string }
 
 // roleRefusal says why nobody can decide for this role. The role's caller may
 // read it, unlike other errors.
-type roleRefusal string
+type roleRefusal struct {
+	reason string
+	cause  error
+}
 
-func (r roleRefusal) Error() string { return string(r) }
+func (r roleRefusal) Error() string { return r.reason }
+
+func (r roleRefusal) Unwrap() error { return r.cause }
+
+// errUndetermined is the cause if a policy needs a condition key which Tenka
+// cannot state.
+var errUndetermined = errors.New("TenkaCloud Simulator cannot determine")
+
+// permit refuses what a role may not do. Everybody who may read the events of a
+// stack can read the reason. role describes the role in it, and field names the
+// property that the resources come from.
+func (e *localEmulator) permit(ctx context.Context, region string, principal rolePrincipal, role, action, field provision.Word, resources ...string) error {
+	refused, err := e.refusal(ctx, region, principal, string(action), resources...)
+	switch {
+	case errors.Is(err, errUndetermined):
+		return provision.NewFault(action, field, role+" has a policy with a condition that TenkaCloud Simulator cannot determine")
+	case err != nil:
+		return provision.NewFault(action, field, "the permissions of "+role+" cannot be read")
+	case refused != "":
+		return provision.NewFault(action, field, role+" is not allowed to do this")
+	}
+	return nil
+}
 
 // refusal names the first resource on which the role may not perform action.
 // It is an error if the role changed or if its policies ask for something that
@@ -109,7 +141,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	}
 	// A new role can have the name of a deleted one.
 	if role.ARN != principal.arn || role.ID == "" || principal.id != "" && role.ID != principal.id {
-		return nil, roleRefusal("the role " + principal.arn + " is not the role of this session")
+		return nil, roleRefusal{reason: "the role " + principal.arn + " is not the role of this session"}
 	}
 	keys, err := e.policyKeys(ctx, region, name, role.Boundary, action)
 	if err != nil {
@@ -126,7 +158,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 		"aws:requestedregion":       {"string", region},
 		"aws:resourceaccount":       {"string", account},
 		"aws:securetransport":       {"boolean", "true"},
-		"aws:viaawsservice":         {"boolean", "false"},
+		"aws:viaawsservice":         {"boolean", strconv.FormatBool(principal.forwarded)},
 	}
 	if strings.HasPrefix(action, "s3:") {
 		entries["s3:resourceaccount"] = contextEntry{"string", account}
@@ -134,13 +166,17 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	if principal.session != "" {
 		entries["aws:userid"] = contextEntry{"string", role.ID + ":" + principal.session}
 	}
+	for key, value := range principal.stated {
+		entries[key] = contextEntry{"string", value}
+	}
 	for _, tag := range role.Tags {
 		entries[principalTag+strings.ToLower(tag.Key)] = contextEntry{"string", tag.Value}
 	}
 	for _, key := range keys {
-		known := strings.ToLower(key)
+		// A policy variable can state a default after its key.
+		known, _, _ := strings.Cut(strings.ToLower(key), ",")
 		if _, stated := entries[known]; !stated && !absent(known, action) {
-			return nil, roleRefusal("the policies of " + principal.arn + " depend on " + key + ", which TenkaCloud Simulator cannot determine")
+			return nil, roleRefusal{"the policies of " + principal.arn + " depend on " + key + ", which " + errUndetermined.Error(), errUndetermined}
 		}
 	}
 	return entries, nil
@@ -214,7 +250,7 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 	var documents []string
 	add := func(name, encoded string) error {
 		document, err := url.PathUnescape(encoded)
-		if err != nil {
+		if err != nil || document == "" {
 			return fmt.Errorf("the policy %s has no readable document", name)
 		}
 		documents = append(documents, document)
@@ -241,6 +277,9 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 		}
 		if err := e.iam(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
 			return nil, err
+		}
+		if policy.Version == "" {
+			return nil, fmt.Errorf("the policy %s has no version", arn)
 		}
 		var version struct {
 			Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
@@ -298,15 +337,21 @@ func namesAction(patterns []string, action string) bool {
 	})
 }
 
-// iam reads one answer. The answer must be the one to the operation, because a
-// missing list of keys means that there are none.
+// iam reads one answer. The answer must be the one to the operation and must
+// have its result, because an empty list of policies or keys means that there
+// are none.
 func (e *localEmulator) iam(ctx context.Context, region string, form url.Values, answer any) error {
 	data, status, err := e.query(ctx, region, "iam", form)
 	if err != nil {
 		return err
 	}
-	var root struct{ XMLName xml.Name }
-	if status != http.StatusOK || xml.Unmarshal(data, &root) != nil || root.XMLName.Local != form.Get("Action")+"Response" || xml.Unmarshal(data, answer) != nil {
+	var root struct {
+		XMLName xml.Name
+		Parts   []struct{ XMLName xml.Name } `xml:",any"`
+	}
+	complete := status == http.StatusOK && xml.Unmarshal(data, &root) == nil && root.XMLName.Local == form.Get("Action")+"Response" &&
+		len(root.Parts) != 0 && root.Parts[0].XMLName.Local == form.Get("Action")+"Result"
+	if !complete || xml.Unmarshal(data, answer) != nil {
 		return fmt.Errorf("the AWS Emulator did not answer %s (HTTP %d)", form.Get("Action"), status)
 	}
 	return nil

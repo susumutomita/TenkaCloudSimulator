@@ -282,7 +282,10 @@ func (r *ServiceRoutes) Close() {
 	}
 }
 
-const routeObjectLimit = 16 << 20
+const (
+	routeObjectLimit = 16 << 20
+	relayDeadline    = 25 * time.Second // for one call to the backend
+)
 
 func routedLimit(service string) int64 {
 	if service == "s3" {
@@ -606,15 +609,25 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Invalid local request", 400)
 		return true
 	}
-	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
+	if s.service == "cloudformation" {
+		// A preparation or a composite stack can take longer than the server
+		// gives an answer.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
+	}
+	wait, done := context.WithTimeout(r.Context(), relayDeadline)
+	defer done()
+	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(wait, w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
 		return true
 	}
-	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
-		return true
+	if s.service == "cloudformation" && routes.stacks != nil {
+		routes.expectRequests(s, body)
+		if routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
+			return true
+		}
 	}
 	leave, err := routes.enterPools(ctx, s, r.Header.Values("X-Amz-Target"), body)
-	if errors.Is(err, errPoolsBusy) {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	if busy := poolsBusy(""); errors.As(err, &busy) {
+		http.Error(w, string(busy), http.StatusServiceUnavailable)
 		return true
 	}
 	if err != nil {
@@ -627,18 +640,23 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		cfnError(w, err)
 		return true
 	}
+	routes.expectRequests(s, body)
 	return routes.finish(w, r, s, body, false, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, s, &operator, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
 }
 
-// poolPatience is the time that a request to a user pool waits for a sign-in.
-const poolPatience = 25 * time.Second
+// poolsBusy is the answer for a caller that has waited for the user pools.
+type poolsBusy string
 
-var (
-	errPoolsBusy      = errors.New("A sign-in still changes a user pool. Retry later.")
-	errPoolUnfinished = errors.New("User pool provisioning incomplete")
+func (b poolsBusy) Error() string { return string(b) }
+
+const (
+	errStacksBusy  poolsBusy = "A stack with user pools is still changing. Retry later."
+	errSignInsBusy poolsBusy = "A sign-in still changes a user pool. Retry later."
 )
+
+var errPoolUnfinished = errors.New("User pool provisioning incomplete")
 
 // enterPools holds a user pool request back while a sign-in changes a pool,
 // and refuses one for a pool that Tenka has not finished. A stack that is
@@ -647,21 +665,22 @@ func (routes *ServiceRoutes) enterPools(ctx context.Context, s sdkSignature, tar
 	if s.service != "cognito-idp" {
 		return func() {}, nil
 	}
+	wait, cancel := context.WithTimeout(ctx, relayDeadline)
+	defer cancel()
 	unlock := func() {}
 	if routes.stacks != nil && routes.stacks.poolMFA {
-		routes.stacks.mu.RLock()
-		unlock = routes.stacks.mu.RUnlock
+		if unlock, err = routes.stacks.mu.read(wait); err != nil {
+			return nil, errStacksBusy
+		}
 		if !routes.stacks.poolAccess(s.region, targets, body) {
 			unlock()
 			return nil, errPoolUnfinished
 		}
 	}
-	wait, cancel := context.WithTimeout(ctx, poolPatience)
-	defer cancel()
 	release, err := routes.emulator.pools.read(wait)
 	if err != nil {
 		unlock()
-		return nil, errPoolsBusy
+		return nil, errSignInsBusy
 	}
 	return func() {
 		release()
@@ -675,10 +694,34 @@ func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sd
 	switch {
 	case s.service == "cognito-idp":
 		return adaptAttributes(strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service]), body), nil
-	case s.service == "cloudformation" && routes.provisioner != nil:
-		return routes.provisioner.prepare(ctx, caller, s.region, body)
+	case s.service == "cloudformation" && routes.channel != nil:
+		ctx, cancel := context.WithTimeout(ctx, provisionDeadline)
+		defer cancel()
+		return routes.prepareStack(ctx, caller, s.region, body)
 	}
 	return body, nil
+}
+
+// prepareStack returns the body to send for a CloudFormation request. Without
+// a type for Tenka, it only refuses an update that would undo what Tenka did
+// for the stack under an earlier policy.
+func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+	if routes.provisioner != nil {
+		return routes.provisioner.prepare(ctx, caller, region, body)
+	}
+	if err := routes.emulator.guardUpdate(ctx, caller, region, body); err != nil {
+		return nil, ssmFailure{"ValidationError", err.Error()}
+	}
+	return body, nil
+}
+
+// expectRequests starts reading the provisioning queue of a region if a call
+// can end a resource of a stack there. It does not wait for the answer to the
+// call: the answer can get lost, and the stack still waits for its resource.
+func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
+	if s.service == "cloudformation" && routes.channel != nil && stackChanges[queryAction(body)] {
+		routes.channel.drain(s.region)
+	}
 }
 
 // finish sends a request to the AWS Emulator and returns its answer. A
@@ -686,6 +729,7 @@ func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sd
 func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, body []byte, limited bool, send func() (*http.Response, error)) bool {
 	resp, err := send()
 	if err != nil {
+		routes.expectRequests(s, body) // The emulator can have accepted the call.
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
@@ -706,8 +750,8 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	if resp.StatusCode == http.StatusOK && (s.service == "sts" || s.service == "cloudformation") {
 		action = queryAction(body)
 	}
-	if s.service == "cloudformation" && routes.channel != nil && stackChanges[action] {
-		routes.channel.drain(s.region)
+	if resp.StatusCode == http.StatusOK {
+		routes.expectRequests(s, body)
 	}
 	grant := s.service == "sts" && routes.roles != nil && action == "AssumeRole"
 	template := s.service == "cloudformation" && action == "GetTemplate"
@@ -726,8 +770,10 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	}
 	if template {
 		// The stack can come from an earlier policy.
-		response = restoreTemplate(response, routes.emulator.secret)
-		resp.Header.Del("Content-Length")
+		if restored := restoreTemplate(response, routes.emulator.secret); !bytes.Equal(restored, response) {
+			response = restored
+			resp.Header.Del("Content-Length")
+		}
 	}
 	copyResponse(w, resp, bytes.NewReader(response))
 	return true
@@ -771,7 +817,7 @@ func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, m
 		return nil, err
 	}
 	for _, k := range strings.Split(s.headers, ";") {
-		if strings.HasPrefix(k, "x-amz-") || k == "content-type" || k == "content-md5" || k == "content-encoding" || k == "cache-control" || k == "content-disposition" || k == "content-language" || k == "expires" || k == "range" || k == "if-match" || k == "if-none-match" {
+		if k != "host" {
 			req.Header[http.CanonicalHeaderKey(k)] = headers.Values(k)
 		}
 	}

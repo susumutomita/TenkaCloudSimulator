@@ -90,7 +90,11 @@ func TestRoutedRoleConfiguration(t *testing.T) {
 		}
 	}
 	s := &routedStacks{edge: true, plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
-	if !s.reserved("wafv2", "us-east-1", nil) || !s.reserved("cloudformation", "us-east-1", []byte("StackName=stackA")) || s.reserved("cloudformation", "us-east-1", []byte("StackName=stackB")) {
+	reserved := func(service, body string) bool {
+		held, err := s.reserved(t.Context(), service, "us-east-1", []byte(body))
+		return held && err == nil
+	}
+	if !reserved("wafv2", "") || !reserved("cloudformation", "StackName=stackA") || reserved("cloudformation", "StackName=stackB") {
 		t.Fatal("resource owner mismatch")
 	}
 }
@@ -98,7 +102,11 @@ func TestRoutedRoleConfiguration(t *testing.T) {
 func TestRoutedRoleCompositeReads(t *testing.T) {
 	p := &routedPlan{region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA", physical: map[string]string{"Dataset": "groupA"}}
 	s := &routedStacks{plans: map[string]*routedPlan{"idA": p}}
-	denied := func(query string) bool { return s.reserved("cloudformation", p.region, []byte(query)) }
+	deniedIn := func(region, query string) bool {
+		held, err := s.reserved(t.Context(), "cloudformation", region, []byte(query))
+		return held && err == nil
+	}
+	denied := func(query string) bool { return deniedIn(p.region, query) }
 	if denied("Action=ListStacks") || denied("Action=DescribeStackResources&PhysicalResourceId=groupB") {
 		t.Fatal("unrelated reads blocked")
 	}
@@ -107,8 +115,62 @@ func TestRoutedRoleCompositeReads(t *testing.T) {
 		"Action=DescribeStacks", "Action=ListStacks", "Action=DescribeStackResources&PhysicalResourceId=groupA",
 		"Action=DescribeChangeSet&ChangeSetName=changeA", "Action=ListStacks&Action=DeleteStack",
 	} {
-		if !denied(query) || s.reserved("cloudformation", "us-west-2", []byte("Action=ListStacks")) {
+		if !denied(query) || deniedIn("us-west-2", "Action=ListStacks") {
 			t.Fatal("composite read scope", query)
+		}
+	}
+}
+
+// A caller who cannot sign for the role learns nothing about composite stacks
+// and waits for none of them.
+func TestASignatureIsCheckedBeforeCompositeStacks(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	routes.stacks = &routedStacks{plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
+	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
+	release, err := routes.stacks.mu.write(t.Context()) // A stack is changing.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	answered := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{key, "another secret", token}, "cloudformation", "", "Action=DescribeStacks&StackName=stackA", time.Now()))
+		answered <- w.Code
+	}()
+	select {
+	case code := <-answered:
+		if code != http.StatusForbidden || len(f.calls) != 0 {
+			t.Errorf("HTTP %d, calls %v", code, f.calls)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a wrong signature waited for a composite stack")
+	}
+}
+
+func TestAnExpiredGrantSignsNothing(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	for name, form := range map[string]url.Values{
+		"a slow template":    {"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/app/t.json"}},
+		"a slow preparation": {"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateBody": {testTemplate(testPool)}},
+	} {
+		f := newFakeEmulator(t)
+		f.secrets[key] = secret
+		f.objects["/templates/app/t.json"] = testTemplate(testPool)
+		routes := provisioningRoutes(t, f)
+		end := time.Now().Add(300 * time.Millisecond)
+		f.more = func(_ http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "GET /templates/app/t.json" || operation == "Subscribe" {
+				time.Sleep(time.Until(end.Add(50 * time.Millisecond)))
+			}
+			return false
+		}
+		grantRole(t, routes, signer{key, secret, token}, end)
+		w := httptest.NewRecorder()
+		if !routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now())) || w.Code == http.StatusOK || f.called("CreateStack") != 0 {
+			t.Errorf("%s: HTTP %d %s, calls %v", name, w.Code, w.Body, f.calls)
 		}
 	}
 }

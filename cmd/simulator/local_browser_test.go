@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -8,8 +10,10 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,6 +112,69 @@ func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(sdk); err != nil || len(entries) != 0 {
 		t.Fatalf("left %v, %v", entries, err)
+	}
+}
+
+// Whoever stops the simulator learns that a sign-in did not end in time.
+func TestAnUnfinishedSignInIsReportedAtTheEnd(t *testing.T) {
+	backend := httptest.NewTLSServer(http.NotFoundHandler())
+	defer backend.Close()
+	_, port, err := net.SplitHostPort(backend.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	emulator, sdk := filepath.Join(t.TempDir(), port), filepath.Join(t.TempDir(), "sdk")
+	if err := os.Mkdir(emulator, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"ca.pem":               pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: backend.Certificate().Raw}),
+		"emulator_credentials": []byte("[default]\naws_access_key_id = EMULATORONLY\naws_secret_access_key = synthetic-secret\n"),
+	} {
+		if err := os.WriteFile(filepath.Join(emulator, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	routes, err := aws.NewServiceRoutes([]string{"*=aws-emulator", "browser.endpoints=aws-emulator", "cloudfront.viewers=aws-emulator", "cognito.federation=tenka"}, emulator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer routes.Close()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, cleanup, err := localSDKListener(l, sdk, strings.Repeat("t", 32), routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := os.ReadFile(filepath.Join(sdk, signInFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A sign-in waits for the rest of an answer that never arrives. The server
+	// asks for the rest when the sign-in reads it.
+	host := strings.TrimPrefix(strings.TrimSpace(string(origin)), "https://")
+	browser, err := tls.Dial("tcp4", host, &tls.Config{InsecureSkipVerify: true}) // The test above checks the certificate.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer browser.Close()
+	if _, err := io.WriteString(browser, "POST /books/saml2/idpresponse HTTP/1.1\r\nHost: "+host+"\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 9\r\nExpect: 100-continue\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(browser).ReadString('\n'); err != nil || !strings.Contains(line, " 100 ") {
+		t.Fatalf("answered %q, %v", line, err)
+	}
+	before := signInShutdown
+	defer func() { signInShutdown = before }()
+	signInShutdown = 50 * time.Millisecond
+	if err := cleanup(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the end reported %v", err)
+	}
+	if _, err := os.Stat(sdk); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the files are still there: %v", err)
 	}
 }
 

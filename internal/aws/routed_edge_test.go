@@ -205,7 +205,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 					t.Helper()
 					w := httptest.NewRecorder()
 					data, _ := json.Marshal(params)
-					if !s.serveEdge(w, region, op, data) || w.Code != status {
+					if !s.serveEdge(t.Context(), w, region, op, data) || w.Code != status {
 						t.Fatalf("%s returned %d", op, w.Code)
 					}
 					return w.Body.Bytes()
@@ -294,7 +294,7 @@ func TestRoutedEdgeDispatch(t *testing.T) {
 	for _, scope := range []string{"regional", "global"} {
 		arn := "arn:aws:wafv2:us-east-1:123456789012:" + scope + "/webacl/test/one"
 		w := httptest.NewRecorder()
-		handled := s.serveEdge(w, "us-east-1", "ListResourcesForWebACL", []byte(`{"WebACLArn":"`+arn+`"}`))
+		handled := s.serveEdge(t.Context(), w, "us-east-1", "ListResourcesForWebACL", []byte(`{"WebACLArn":"`+arn+`"}`))
 		if handled != (scope == "global") || handled && w.Code != 501 {
 			t.Fatalf("incorrect %s WAF routing", scope)
 		}
@@ -416,7 +416,7 @@ func TestRoutedEdgeRefusesUnsupportedReads(t *testing.T) {
 		{"us-east-1", "GetLoggingConfiguration", `{"Scope":"CLOUDFRONT"}`},
 	} {
 		w := httptest.NewRecorder()
-		if !s.serveEdge(w, tc.region, tc.operation, []byte(tc.body)) || w.Code != 400 {
+		if !s.serveEdge(t.Context(), w, tc.region, tc.operation, []byte(tc.body)) || w.Code != 400 {
 			t.Errorf("%s in %s was not refused by the edge owner", tc.operation, tc.region)
 		}
 	}

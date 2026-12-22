@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -70,7 +71,11 @@ func (c *urlCloud) serve(w http.ResponseWriter, r *http.Request, operation strin
 			_, _ = fmt.Fprintf(w, `{"Message":"no: %d"}`, code)
 			return true
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"FunctionUrl": "https://" + strings.ReplaceAll(strings.TrimPrefix(arn, urlFunction), ":", "-") + ".example/", "FunctionArn": arn})
+		answer := map[string]any{}
+		_, settings, _ := strings.Cut(c.urls[arn], " ")
+		_ = json.Unmarshal([]byte(settings), &answer)
+		answer["FunctionUrl"], answer["FunctionArn"] = "https://"+strings.ReplaceAll(strings.TrimPrefix(arn, urlFunction), ":", "-")+".example/", arn
+		_ = json.NewEncoder(w).Encode(answer)
 	default:
 		return false
 	}
@@ -92,7 +97,7 @@ func (c *urlCloud) ask(t *testing.T, channel *provisionChannel, kind, status, ph
 		"ResourceType": provision.FunctionURLType, "PhysicalResourceId": physical, "ResourceProperties": properties}))
 	defer channel.forget(message)
 	c.answers = nil
-	if err := channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil || len(c.answers) != 1 {
+	if err := channel.answer(t.Context(), "us-east-1", time.Now(), message); err != nil || len(c.answers) != 1 {
 		t.Fatalf("%v %v", err, c.answers)
 	}
 	return c.answers[0]
@@ -100,7 +105,7 @@ func (c *urlCloud) ask(t *testing.T, channel *provisionChannel, kind, status, ph
 
 func urlChannel(t *testing.T, c *urlCloud) *provisionChannel {
 	channel := provisioningRoutes(t, c.fakeEmulator).provisioner.channel
-	channel.patience = 0
+	channel.patience = time.Second
 	return channel
 }
 
@@ -142,7 +147,7 @@ func TestAFunctionURLFollowsItsStack(t *testing.T) {
 	if c.urls[wind] != "kept" {
 		t.Error("the URL of another resource was deleted")
 	}
-	c.earlier = "<member><LogicalResourceId>Url</LogicalResourceId><PhysicalResourceId>" + wind + "</PhysicalResourceId><ResourceType>" + provision.FunctionURLType + "</ResourceType><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member>"
+	c.earlier = "<member><LogicalResourceId>Url</LogicalResourceId><PhysicalResourceId>" + wind + "</PhysicalResourceId><ResourceType>" + provision.FunctionURLType + "</ResourceType><ResourceStatus>CREATE_COMPLETE</ResourceStatus>" + runningEvent + "</member>"
 	if got := c.ask(t, channel, "Delete", "DELETE_IN_PROGRESS", "s-Url-1", nil); got.Status != "SUCCESS" || c.urls[wind] != "" {
 		t.Errorf("undo a creation: %+v, %v", got, c.urls)
 	}
@@ -176,33 +181,36 @@ func TestAFunctionURLStaysWithinItsStack(t *testing.T) {
 		list                   []stackResource
 		want                   string
 	}{
-		"an idle stack":              {"Create", "CREATE_COMPLETE", "", good(), nil, "does not belong to a stack that is changing it"},
-		"another change":             {"Update", "CREATE_IN_PROGRESS", tide, good(), nil, "does not belong to a stack that is changing it"},
-		"another account":            {"Delete", "DELETE_IN_PROGRESS", strings.Replace(tide, "000000000000", "111111111111", 1), nil, nil, "is not the ARN of a function of the stack"},
-		"an idle stack deletes":      {"Delete", "UPDATE_COMPLETE", tide, nil, nil, "belongs to a stack that keeps it"},
-		"a function elsewhere":       {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "moon"), nil, "the function moon does not belong to the stack"},
-		"delete elsewhere":           {"Delete", "DELETE_IN_PROGRESS", urlFunction + "moon", nil, nil, "the function moon does not belong to the stack"},
-		"no function":                {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "gone"), nil, "the function gone does not exist"},
+		"an idle stack":              {"Create", "CREATE_COMPLETE", "", good(), nil, "CreateFunctionUrlConfig failed: StackId: "},
+		"another change":             {"Update", "CREATE_IN_PROGRESS", tide, good(), nil, "CreateFunctionUrlConfig failed: StackId: "},
+		"another account":            {"Delete", "DELETE_IN_PROGRESS", strings.Replace(tide, "000000000000", "111111111111", 1), nil, nil, "it is not the ARN of a function of the stack"},
+		"an idle stack deletes":      {"Delete", "UPDATE_COMPLETE", tide, nil, nil, "DeleteFunctionUrlConfig failed: StackId: "},
+		"a function elsewhere":       {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "moon"), nil, "GetFunction failed: TargetFunctionArn: "},
+		"delete elsewhere":           {"Delete", "DELETE_IN_PROGRESS", urlFunction + "moon", nil, nil, "GetFunction failed: TargetFunctionArn: "},
+		"no function":                {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "gone"), nil, "the function does not exist"},
 		"another Region":             {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", strings.Replace(tide, "us-east-1", "eu-west-1", 1)), nil, "invalid TargetFunctionArn"},
 		"a path":                     {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "tide/../moon"), nil, "invalid TargetFunctionArn"},
 		"two aliases":                {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", tide+":live", "Qualifier", "next"), nil, "invalid TargetFunctionArn"},
 		"a physical ID of a path":    {"Delete", "DELETE_IN_PROGRESS", "arn:aws:lambda:us-east-1:000000000000:function:tide/url", nil, nil, "invalid TargetFunctionArn"},
 		"an age that is no number":   {"Create", "CREATE_IN_PROGRESS", "", good("Cors", map[string]any{"MaxAge": "long"}), nil, "invalid properties"},
-		"an update to a used URL":    {"Update", "UPDATE_IN_PROGRESS", urlFunction + "wind", good(), []stackResource{{Logical: "Other", Physical: tide, Type: provision.FunctionURLType}}, "belongs to the resource Other"},
-		"a deletion of a used URL":   {"Delete", "DELETE_IN_PROGRESS", tide, nil, []stackResource{{Logical: "Other", Physical: tide, Type: provision.FunctionURLType}}, "belongs to the resource Other"},
-		"a second URL of a function": {"Create", "CREATE_IN_PROGRESS", "", good(), nil, "no: 409"},
+		"an update to a used URL":    {"Update", "UPDATE_IN_PROGRESS", urlFunction + "wind", good(), []stackResource{{Logical: "Other", Physical: tide, Type: provision.FunctionURLType}}, "belongs to another resource of the stack"},
+		"a deletion of a used URL":   {"Delete", "DELETE_IN_PROGRESS", tide, nil, []stackResource{{Logical: "Other", Physical: tide, Type: provision.FunctionURLType}}, "belongs to another resource of the stack"},
+		"a second URL of a function": {"Create", "CREATE_IN_PROGRESS", "", good(), nil, "the function already has a function URL"},
 	} {
-		c := newURLCloud(t)
-		c.list = test.list
-		c.urls[tide], c.urls[urlFunction+"moon"] = "kept", "kept"
-		got := c.ask(t, urlChannel(t, c), test.kind, test.status, test.physical, test.properties)
-		if got.Status != "FAILED" || !strings.Contains(got.Reason, test.want) || c.urls[tide] != "kept" || c.urls[urlFunction+"moon"] != "kept" || len(c.urls) != 2 {
-			t.Errorf("%s: %+v, %v", name, got, c.urls)
-		}
-		// The rollback deletes what this answer names.
-		if test.kind == "Create" && got.PhysicalResourceId != "Url" {
-			t.Errorf("%s: a failed creation names %s", name, got.PhysicalResourceId)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newURLCloud(t)
+			c.list = test.list
+			c.urls[tide], c.urls[urlFunction+"moon"] = "kept", "kept"
+			got := c.ask(t, urlChannel(t, c), test.kind, test.status, test.physical, test.properties)
+			if got.Status != "FAILED" || !strings.Contains(got.Reason, test.want) || c.urls[tide] != "kept" || c.urls[urlFunction+"moon"] != "kept" || len(c.urls) != 2 {
+				t.Errorf("%+v, %v", got, c.urls)
+			}
+			// The rollback deletes what this answer names.
+			if test.kind == "Create" && got.PhysicalResourceId != "Url" {
+				t.Errorf("a failed creation names %s", got.PhysicalResourceId)
+			}
+		})
 	}
 	for _, path := range []string{"GET /2015-03-31/functions/tide", "DescribeStackResources", "PUT /2021-10-31/functions/tide/url", "GET /2021-10-31/functions/tide/url", "DELETE /2021-10-31/functions/tide/url"} {
 		kind, status := "Update", "UPDATE_IN_PROGRESS"
@@ -212,8 +220,89 @@ func TestAFunctionURLStaysWithinItsStack(t *testing.T) {
 		c := newURLCloud(t)
 		c.urls[tide] = "kept"
 		c.status[path] = http.StatusForbidden
-		if got := c.ask(t, urlChannel(t, c), kind, status, tide, good()); got.Status != "FAILED" || got.PhysicalResourceId != tide || got.Reason == "" {
+		if got := c.ask(t, urlChannel(t, c), kind, status, tide, good()); got.Status != "FAILED" || got.PhysicalResourceId != tide || strings.Contains(got.Reason, "unexpected error") || !strings.Contains(got.Reason, " failed: ") {
 			t.Errorf("%s fails: %+v", path, got)
+		}
+	}
+}
+
+// A rollback is an operation of its own. The URL that it undoes is in the
+// events of the change before it.
+func TestARollbackDeletesTheFunctionURLOfItsChange(t *testing.T) {
+	event := func(logical, kind, physical, status, operation, at string) string {
+		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId><ResourceType>" + kind + "</ResourceType><PhysicalResourceId>" + physical + "</PhysicalResourceId><ResourceStatus>" + status + "</ResourceStatus><OperationId>" + operation + "</OperationId><Timestamp>2026-12-22T" + at + "Z</Timestamp></member>"
+	}
+	const stack = "AWS::CloudFormation::Stack"
+	tide, wind := urlFunction+"tide", urlFunction+"wind"
+	for name, test := range map[string]struct {
+		change string
+		stays  bool
+	}{
+		"a URL that was created":       {event("Url", provision.FunctionURLType, wind, "CREATE_COMPLETE", "change", "10:00:02"), false},
+		"a URL that was never created": {event("Url", provision.FunctionURLType, "s-Url-1", "CREATE_FAILED", "change", "10:00:02"), true},
+		"a URL of another resource":    {event("Other", provision.FunctionURLType, wind, "CREATE_COMPLETE", "change", "10:00:02"), true},
+	} {
+		c := newURLCloud(t)
+		c.urls[tide], c.urls[wind], c.rollback = "kept", "kept", true
+		c.trail = []trailEvent{{1, trailCall("UpdateStack", "EmulatorOperator", `"responseElements":{"operationId":"change"}`)}}
+		c.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+			if operation != "DescribeStackEvents" {
+				return c.serve(w, r, operation, form, body)
+			}
+			_, _ = io.WriteString(w, "<R><DescribeStackEventsResult><StackEvents>"+
+				event("Url", provision.FunctionURLType, "s-Url-1", "DELETE_IN_PROGRESS", "undo", "10:00:04")+event("s", stack, testStack, "UPDATE_ROLLBACK_IN_PROGRESS", "undo", "10:00:03")+
+				test.change+event("s", stack, testStack, "UPDATE_IN_PROGRESS", "change", "10:00:01")+
+				event("Url", provision.FunctionURLType, tide, "CREATE_COMPLETE", "older", "09:00:01")+event("s", stack, testStack, "CREATE_IN_PROGRESS", "older", "09:00:00")+"</StackEvents></DescribeStackEventsResult></R>")
+			return true
+		}
+		got := c.ask(t, urlChannel(t, c), "Delete", "DELETE_IN_PROGRESS", "s-Url-1", nil)
+		if got.Status != "SUCCESS" || got.PhysicalResourceId != "s-Url-1" || (c.urls[wind] != "") != test.stays || c.urls[tide] == "" {
+			t.Errorf("%s: %+v, %v", name, got, c.urls)
+		}
+	}
+}
+
+// A role can be limited to one kind of authorization.
+func TestAStackNeedsThePermissionForItsFunctionURL(t *testing.T) {
+	tide := urlFunction + "tide"
+	for name, test := range map[string]struct{ kind, status, action, present, wanted, asked string }{
+		"create":                {"Create", "CREATE_IN_PROGRESS", "lambda:CreateFunctionUrlConfig", "", "AWS_IAM", "AWS_IAM"},
+		"change":                {"Update", "UPDATE_IN_PROGRESS", "lambda:UpdateFunctionUrlConfig", "AWS_IAM", "NONE", "NONE"},
+		"move":                  {"Update", "UPDATE_IN_PROGRESS", "lambda:CreateFunctionUrlConfig", "", "NONE", "NONE"},
+		"delete":                {"Delete", "DELETE_IN_PROGRESS", "lambda:DeleteFunctionUrlConfig", "NONE", "AWS_IAM", "NONE"},
+		"undo a refused change": {"Update", "UPDATE_IN_PROGRESS", "", "NONE", "NONE", ""},
+		"delete what is gone":   {"Delete", "DELETE_IN_PROGRESS", "", "", "NONE", ""},
+	} {
+		for _, allowed := range []bool{true, false} {
+			c := newURLCloud(t)
+			before := ""
+			if test.present != "" {
+				before = `PUT {"AuthType":"` + test.present + `","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":false,"MaxAge":0}}`
+				c.urls[tide] = before
+			}
+			asked := ""
+			c.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", keys: []string{"lambda:FunctionUrlAuthType"}, allowed: func(action, resource string, stated map[string]string) bool {
+				asked += action + " " + resource + " " + stated["lambda:functionurlauthtype"]
+				return allowed
+			}}}
+			channel := deployChannel(t, c.fakeEmulator)
+			c.trail = startedBy(deployKey)
+			physical := tide
+			if test.kind == "Create" {
+				physical = ""
+			}
+			got := c.ask(t, channel, test.kind, test.status, physical, map[string]any{"TargetFunctionArn": tide, "AuthType": test.wanted})
+			want := ""
+			if test.action != "" {
+				want = test.action + " " + tide + " string " + test.asked
+			}
+			succeeds := allowed || test.action == ""
+			if asked != want || (got.Status == "SUCCESS") != succeeds || (c.urls[tide] != before) != (succeeds && test.action != "") {
+				t.Errorf("%s, allowed %v: %+v, asked %q, %v", name, allowed, got, asked, c.urls)
+			}
+			if !succeeds && !strings.Contains(got.Reason, "the role that changes the stack is not allowed to do this") {
+				t.Errorf("%s: %s", name, got.Reason)
+			}
 		}
 	}
 }

@@ -176,35 +176,76 @@ func routedResponse(action string, data []byte) (*routedResult, error) {
 	return &response.Results[0], nil
 }
 
+var (
+	errStackUnread  = errors.New("the delegated stack did not answer")
+	errStackRunning = errors.New("the delegated stack is still being created")
+)
+
 func (p *routedPlan) query(ctx context.Context, e *localEmulator, action string) (*routedResult, error) {
 	response, status, err := e.stackQuery(ctx, p.region, cfnFields(action, p.id))
-	if err != nil || status != 200 {
+	if err != nil || status >= 500 || status == http.StatusTooManyRequests || status == http.StatusBadRequest && strings.HasPrefix(queryErrorCode(response), "Throttling") {
+		return nil, errStackUnread
+	}
+	if status != 200 {
 		return nil, errors.New("cannot verify delegated stack")
 	}
 	return routedResponse(action, response)
 }
 
-func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *routedPlan) error {
+// commit finishes a stack that the backend creates, or rolls it back if that
+// fails. The backend can need minutes for one resource, so a stack that is still
+// in progress when ctx ends, or at once without wait, stays as it is. A later
+// request for the stack calls commit again. The result is a refusal or "".
+func (rs *routedStacks) commit(ctx context.Context, e *localEmulator, p *routedPlan, wait bool) string {
+	err := rs.provision(ctx, e, p, wait)
+	if p.running = errors.Is(err, errStackRunning); err == nil || p.running {
+		return ""
+	}
+	p.failed = true
+	// Roll back only this CREATE by its immutable backend ID.
+	rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	// A failed verification and cleanup already attempted rollback.
+	// Leave the parent fenced until an explicit DeleteStack can resolve it.
+	if !errors.Is(err, errRoutedWAFLogPending) && p.cleanup(rollback, e) == nil {
+		if _, failure := p.query(rollback, e, "DeleteStack"); failure == nil && p.confirmPoolDeletion(rollback, e) {
+			delete(rs.plans, p.id)
+			return "Resource provisioning failed (" + err.Error() + "). Stack rollback requested."
+		}
+	}
+	return "Resource provisioning failed. Stack cleanup remains pending."
+}
+
+// provision returns errStackRunning until the backend has created its resources.
+func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *routedPlan, wait bool) error {
 	var parameters []resolvedParameter
 	for {
 		stack, err := p.query(ctx, e, "DescribeStacks")
-		if err != nil || len(stack.Stacks) != 1 || stack.Stacks[0].ID != p.id {
-			return errors.New("unexpected delegated stack id")
+		if !errors.Is(err, errStackUnread) {
+			if err != nil || len(stack.Stacks) != 1 || stack.Stacks[0].ID != p.id {
+				return errors.New("unexpected delegated stack id")
+			}
+			state := stack.Stacks[0].Status
+			if state == "CREATE_COMPLETE" {
+				parameters = stack.Stacks[0].Parameters
+				break
+			}
+			if state != "CREATE_IN_PROGRESS" && state != "REVIEW_IN_PROGRESS" {
+				return errors.New("delegated resources did not complete")
+			}
 		}
-		state := stack.Stacks[0].Status
-		if state == "CREATE_COMPLETE" {
-			parameters = stack.Stacks[0].Parameters
-			break
-		}
-		if state != "CREATE_IN_PROGRESS" && state != "REVIEW_IN_PROGRESS" {
-			return errors.New("delegated resources did not complete")
+		if !wait {
+			return errStackRunning
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return errStackRunning
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+	// A caller that leaves now must not cause a rollback.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
+	defer cancel()
 	list, err := p.query(ctx, e, "DescribeStackResources")
 	if err != nil {
 		return err

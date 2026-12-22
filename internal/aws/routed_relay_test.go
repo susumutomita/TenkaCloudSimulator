@@ -405,17 +405,6 @@ func TestTheSimulatorRemembersEveryGrantOfARole(t *testing.T) {
 	}
 }
 
-func TestARestoredTemplateHasItsOwnLength(t *testing.T) {
-	routes := &ServiceRoutes{emulator: &localEmulator{secret: "synthetic-key"}}
-	w := httptest.NewRecorder()
-	routes.finish(w, httptest.NewRequest(http.MethodPost, "https://127.0.0.1/", nil), sdkSignature{service: "cloudformation"}, []byte("Action=GetTemplate"), false, func() (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Length": {"7"}}, Body: io.NopCloser(strings.NewReader("<a></a>"))}, nil
-	})
-	if w.Header().Get("Content-Length") != "" || w.Body.Len() == 0 {
-		t.Error(w.Header(), w.Body)
-	}
-}
-
 func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
 	front, routes, operator, seen := relayFront(t, []string{"s3", "ssm", "cognito-idp"}, nil)

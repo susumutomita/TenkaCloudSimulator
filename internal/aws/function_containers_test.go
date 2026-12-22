@@ -873,13 +873,13 @@ func TestAStackWithAContainerImage(t *testing.T) {
 }
 
 func TestParametersOfAStackRequest(t *testing.T) {
-	given, kept := stackParameters(url.Values{
+	input := inputOf(url.Values{
 		"Parameters.member.1.ParameterKey": {"Tide"}, "Parameters.member.1.ParameterValue": {"high"},
 		"Parameters.member.2.ParameterKey": {"Wind"}, "Parameters.member.2.UsePreviousValue": {"true"},
 		"Parameters.member.3.ParameterKey": {"Moon"}, "Parameters.member.3.UsePreviousValue": {"false"},
 		"Tags.member.1.ParameterKey": {"Other"}, "StackName": {"s"},
 	})
-	if len(given) != 2 || given["Tide"] != "high" || given["Moon"] != "" || !slices.Equal(kept, []string{"Wind"}) {
-		t.Errorf("%v, %v", given, kept)
+	if given := input.given; len(given) != 2 || given["Tide"] != "high" || given["Moon"] != "" || !slices.Equal(input.kept, []string{"Wind"}) || input.update {
+		t.Errorf("%+v", input)
 	}
 }
