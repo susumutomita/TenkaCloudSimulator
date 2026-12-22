@@ -8,11 +8,11 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -121,7 +121,7 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	if !slices.ContainsFunc(asked, func(s roleStatement) bool { return s.allow }) {
 		return nil, nil
 	}
-	view := requestTags(r, body).in(requestView{entries: callerContext(sig.region, caller.principal, caller.role)})
+	view := requestTags(r, sig.service, body).in(requestView{entries: callerContext(sig.region, caller.principal, caller.role)})
 	var resource provision.Tags
 	if tagged {
 		resource = s.emulator.resourceTags(ctx, sig.region, need.resource)
@@ -230,21 +230,73 @@ func (t sentTags) in(view requestView) requestView {
 	return view
 }
 
-// requestTags reads the tags of a request. They are unknown if the request says
-// something about tags in a form that is not one of these: a map or a list at the
-// top of a JSON body, and a list of the keys to remove.
-func requestTags(r *http.Request, body []byte) sentTags {
-	unknown, sent := sentTags{}, sentTags{set: provision.Tags{Complete: true, Values: map[string]string{}}}
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		return unknown
-	}
-	for name, values := range query {
-		if name == "tagKeys" {
-			sent.removed = append(sent.removed, values...)
-		} else if aboutTags(name) {
-			return unknown
+// tagForm is the member of a request that states tags. A list has objects with
+// the members key and value. A map and a list of keys have neither.
+type tagForm struct {
+	member     string
+	key, value string
+	removes    bool
+}
+
+// tagForms are the requests whose tags Tenka reads, by the service and the
+// operation. The forms are those of the API models of AWS.
+var tagForms = map[string]tagForm{
+	"cognito-idp CreateUserPool":   {member: "UserPoolTags"},
+	"cognito-idp TagResource":      {member: "Tags"},
+	"cognito-idp UntagResource":    {member: "TagKeys", removes: true},
+	"cognito-idp UpdateUserPool":   {member: "UserPoolTags"},
+	"dynamodb CreateTable":         {member: "Tags", key: "Key", value: "Value"},
+	"dynamodb TagResource":         {member: "Tags", key: "Key", value: "Value"},
+	"dynamodb UntagResource":       {member: "TagKeys", removes: true},
+	"events PutRule":               {member: "Tags", key: "Key", value: "Value"},
+	"events TagResource":           {member: "Tags", key: "Key", value: "Value"},
+	"events UntagResource":         {member: "TagKeys", removes: true},
+	"kms CreateKey":                {member: "Tags", key: "TagKey", value: "TagValue"},
+	"kms TagResource":              {member: "Tags", key: "TagKey", value: "TagValue"},
+	"kms UntagResource":            {member: "TagKeys", removes: true},
+	"lambda CreateFunction":        {member: "Tags"},
+	"lambda TagResource":           {member: "Tags"},
+	"logs CreateLogGroup":          {member: "tags"},
+	"logs TagLogGroup":             {member: "tags"},
+	"logs TagResource":             {member: "tags"},
+	"logs UntagLogGroup":           {member: "tags", removes: true},
+	"logs UntagResource":           {member: "tagKeys", removes: true},
+	"secretsmanager CreateSecret":  {member: "Tags", key: "Key", value: "Value"},
+	"secretsmanager TagResource":   {member: "Tags", key: "Key", value: "Value"},
+	"secretsmanager UntagResource": {member: "TagKeys", removes: true},
+	"ssm AddTagsToResource":        {member: "Tags", key: "Key", value: "Value"},
+	"ssm PutParameter":             {member: "Tags", key: "Key", value: "Value"},
+	"ssm RemoveTagsFromResource":   {member: "TagKeys", removes: true},
+	"states CreateActivity":        {member: "tags", key: "key", value: "value"},
+	"states CreateStateMachine":    {member: "tags", key: "key", value: "value"},
+	"states TagResource":           {member: "tags", key: "key", value: "value"},
+	"states UntagResource":         {member: "tagKeys", removes: true},
+}
+
+// tagOperation names a request as tagForms does.
+func tagOperation(r *http.Request, service string) string {
+	if service != "lambda" {
+		target := r.Header.Values("X-Amz-Target")
+		if len(target) != 1 {
+			return ""
 		}
+		return service + " " + target[0][strings.LastIndexByte(target[0], '.')+1:]
+	}
+	switch path := r.URL.EscapedPath(); {
+	case r.Method == http.MethodPost && path == "/2015-03-31/functions":
+		return "lambda CreateFunction"
+	case r.Method == http.MethodPost && strings.HasPrefix(path, "/2017-03-31/tags/"):
+		return "lambda TagResource"
+	}
+	return ""
+}
+
+// requestTags reads the tags of a request. Each operation states them in one
+// place. They are unknown if anything else in the request is about tags.
+func requestTags(r *http.Request, service string, body []byte) sentTags {
+	unknown, sent := sentTags{}, sentTags{set: provision.Tags{Complete: true, Values: map[string]string{}}}
+	if aboutTags(r.URL.RawQuery) || strings.Contains(r.URL.RawQuery, "%") {
+		return unknown
 	}
 	if len(body) == 0 {
 		return sent
@@ -253,33 +305,22 @@ func requestTags(r *http.Request, body []byte) sentTags {
 	if err != nil {
 		return unknown
 	}
-	stated := false
+	form := tagForms[tagOperation(r, service)]
 	for name, value := range members {
-		if !aboutTags(name) {
-			if mentionsTags(value) {
+		switch {
+		case name != form.member || form.member == "":
+			if aboutTags(name) || mentionsTags(value) {
 				return unknown
 			}
-			continue
-		}
-		if stated { // Two members could state the same tag.
-			return unknown
-		}
-		stated = true
-		switch strings.ToLower(name) {
-		case "tagkeys":
-			if json.Unmarshal(value, &sent.removed) != nil {
-				return unknown
-			}
-		case "tags", "userpooltags", "identitypooltags":
-			if sent.set.Values, err = tagValues(value); err != nil {
+		case form.removes:
+			if sent.removed, err = tagNames(value); err != nil {
 				return unknown
 			}
 		default:
-			return unknown
+			if sent.set.Values, err = form.values(value); err != nil {
+				return unknown
+			}
 		}
-	}
-	if len(sent.removed) != 0 && len(sent.set.Values) != 0 {
-		return unknown
 	}
 	return sent
 }
@@ -311,50 +352,58 @@ func mentionsTags(value json.RawMessage) bool {
 
 var errUnclearTags = errors.New("the tags of the request are unclear")
 
-// tagValues reads the forms of tags that AWS services have.
-func tagValues(value json.RawMessage) (map[string]string, error) {
-	values := map[string]string{}
-	add := func(key, value json.RawMessage) error {
-		var name, text string
-		if json.Unmarshal(key, &name) != nil || value != nil && json.Unmarshal(value, &text) != nil || name == "" {
-			return errUnclearTags
-		}
-		if _, twice := values[name]; twice {
-			return errUnclearTags
-		}
-		values[name] = text
-		return nil
+// tagText reads a string that every reader takes for the same characters.
+func tagText(value json.RawMessage) (string, error) {
+	var text *string
+	if json.Unmarshal(value, &text) != nil || text == nil || strings.ContainsRune(*text, utf8.RuneError) {
+		return "", errUnclearTags
 	}
+	return *text, nil
+}
+
+func tagNames(value json.RawMessage) ([]string, error) {
 	var list []json.RawMessage
-	if json.Unmarshal(value, &list) != nil {
-		members, err := onlyMembers(value)
-		if err != nil {
-			return nil, err
-		}
-		for name, text := range members {
-			key, _ := json.Marshal(name)
-			if err := add(key, text); err != nil {
-				return nil, err
-			}
-		}
-		return values, nil
+	if json.Unmarshal(value, &list) != nil || len(list) == 0 {
+		return nil, errUnclearTags
 	}
-	for _, item := range list {
-		tag, err := onlyMembers(item)
-		if err != nil {
+	names := make([]string, len(list))
+	for i, one := range list {
+		var err error
+		if names[i], err = tagText(one); err != nil {
 			return nil, err
 		}
-		known := false
-		for _, names := range [][2]string{{"Key", "Value"}, {"key", "value"}, {"TagKey", "TagValue"}} {
-			text, valued := tag[names[1]]
-			if key, stated := tag[names[0]]; stated && len(tag) == 1+map[bool]int{true: 1}[valued] {
-				known = true
-				if err := add(key, text); err != nil {
-					return nil, err
-				}
-			}
+	}
+	return names, nil
+}
+
+func (f tagForm) values(value json.RawMessage) (map[string]string, error) {
+	members := map[string]json.RawMessage{}
+	if f.key == "" {
+		var err error
+		if members, err = onlyMembers(value); err != nil {
+			return nil, err
 		}
-		if !known {
+	} else {
+		var list []json.RawMessage
+		if json.Unmarshal(value, &list) != nil || list == nil {
+			return nil, errUnclearTags
+		}
+		for _, item := range list {
+			tag, err := onlyMembers(item)
+			if err != nil || len(tag) != 2 || tag[f.key] == nil || tag[f.value] == nil {
+				return nil, errUnclearTags
+			}
+			name, err := tagText(tag[f.key])
+			if _, twice := members[name]; err != nil || twice {
+				return nil, errUnclearTags
+			}
+			members[name] = tag[f.value]
+		}
+	}
+	values := map[string]string{}
+	for name, text := range members {
+		var err error
+		if values[name], err = tagText(text); err != nil || name == "" {
 			return nil, errUnclearTags
 		}
 	}
@@ -362,7 +411,8 @@ func tagValues(value json.RawMessage) (map[string]string, error) {
 }
 
 // onlyMembers returns the members of a JSON object. Two members with the same
-// name are an error, because two readers could choose different ones.
+// name are an error, because two readers could choose different ones. So are
+// characters that a reader replaces.
 func onlyMembers(text []byte) (map[string]json.RawMessage, error) {
 	decoder := json.NewDecoder(bytes.NewReader(text))
 	if start, err := decoder.Token(); err != nil || start != json.Delim('{') {
@@ -378,8 +428,8 @@ func onlyMembers(text []byte) (map[string]json.RawMessage, error) {
 		if err := decoder.Decode(&value); err != nil {
 			return nil, err
 		}
-		if _, twice := members[name.(string)]; twice {
-			return nil, errors.New("the member " + strconv.Quote(name.(string)) + " appears twice")
+		if _, twice := members[name.(string)]; twice || strings.ContainsRune(name.(string), utf8.RuneError) {
+			return nil, errors.New("the member " + strconv.Quote(name.(string)) + " is unclear")
 		}
 		members[name.(string)] = value
 	}

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -129,39 +130,65 @@ func (s *standIns) forChange(ctx context.Context, region string, caller roleGran
 var (
 	listField = regexp.MustCompile(`^(?:Parameters\.member\.[1-9][0-9]*\.(?:ParameterKey|ParameterValue|UsePreviousValue)|Tags\.member\.[1-9][0-9]*\.(?:Key|Value))$`)
 	switches  = []string{"", "true", "false"}
+
+	// plainFields decide what Tenka evaluates.
+	plainFields = []string{"Action", "ChangeSetName", "RoleARN", "StackName", "TemplateBody", "TemplateURL", "UsePreviousTemplate"}
 )
 
 // readsOneWay reports whether two readers of a request cannot understand it in
 // different ways. It knows the forms that are clear, and refuses any other.
 func readsOneWay(form url.Values) bool {
-	named := map[string]bool{}
+	items := map[string]map[string]string{} // such as Tags.member.1
 	for field, values := range form {
-		if len(values) != 1 {
+		if len(values) != 1 || !utf8.ValidString(values[0]) {
 			return false
 		}
-		if !strings.HasPrefix(field, "Parameters") && !strings.HasPrefix(field, "Tags") || (field == "Parameters" || field == "Tags") && values[0] == "" {
+		small := strings.ToLower(field)
+		if !strings.HasPrefix(small, "parameters") && !strings.HasPrefix(small, "tags") {
+			if slices.ContainsFunc(plainFields, func(name string) bool { return field != name && strings.EqualFold(field, name) }) {
+				return false
+			}
 			continue
+		}
+		if (field == "Parameters" || field == "Tags") && values[0] == "" {
+			continue // an empty list
 		}
 		if !listField.MatchString(field) {
 			return false
 		}
-		name := values[0]
-		switch {
-		case strings.HasSuffix(field, ".ParameterKey"):
-		case strings.HasSuffix(field, ".Key"):
-			name = "tag " + strings.ToLower(name) // as condition keys compare it
-		case strings.HasSuffix(field, ".UsePreviousValue"):
-			if !slices.Contains(switches, name) || name == "true" && form.Has(strings.TrimSuffix(field, "UsePreviousValue")+"ParameterValue") {
+		end := strings.LastIndexByte(field, '.')
+		if items[field[:end]] == nil {
+			items[field[:end]] = map[string]string{}
+		}
+		items[field[:end]][field[end+1:]] = values[0]
+	}
+	named, lists := map[string]bool{}, map[string]int{}
+	for item, fields := range items {
+		list, _, _ := strings.Cut(item, ".")
+		lists[list]++
+		name, stated := fields["ParameterKey"]
+		if list == "Tags" {
+			name, stated = "tag "+strings.ToLower(fields["Key"]), fields["Key"] != "" // as condition keys compare it
+			if _, valued := fields["Value"]; !valued {
 				return false
 			}
-			continue
-		default:
-			continue
+		} else if _, valued := fields["ParameterValue"]; !slices.Contains(switches, fields["UsePreviousValue"]) || valued == (fields["UsePreviousValue"] == "true") {
+			return false
 		}
-		if named[name] {
+		if !stated || named[name] {
 			return false
 		}
 		named[name] = true
+	}
+	for list, length := range lists { // A gap could end the list for one of them.
+		if form.Has(list) {
+			return false
+		}
+		for i := range length {
+			if items[list+".member."+strconv.Itoa(i+1)] == nil {
+				return false
+			}
+		}
 	}
 	sources := 0
 	for _, stated := range []bool{form.Has("TemplateBody"), form.Has("TemplateURL"), form.Get("UsePreviousTemplate") == "true"} {

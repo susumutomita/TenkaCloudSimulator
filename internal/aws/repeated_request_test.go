@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 const (
@@ -123,32 +126,30 @@ func TestARequestThatNeedsTwoPermissionsRunsAfterBoth(t *testing.T) {
 func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 	const (
 		create   = "logs:CreateLogGroup"
+		remove   = "logs:UntagResource"
 		team     = `{"StringEquals":{"aws:RequestTag/team":"books"}}`
 		justTeam = `{"ForAllValues:StringEquals":{"aws:TagKeys":["team"]},"Null":{"aws:TagKeys":"false"}}`
 	)
-	group := []neededPermission{{create, journalLogs}}
+	group, ungroup := []neededPermission{{create, journalLogs}}, []neededPermission{{remove, journalLogs}}
 	for name, tc := range map[string]struct {
 		policy, service, operation, body string
 		needs                            []neededPermission
 		runs                             bool
 	}{
 		"a tag of the request in a map":              {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
-		"a tag of the request in a list":             {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"Tags":[{"Key":"team","Value":"books"}]}`, group, true},
-		"a tag in a list with other names":           {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"Tags":[{"TagKey":"team","TagValue":"books"}]}`, group, true},
-		"the tags of a user pool":                    {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"UserPoolTags":{"team":"books"}}`, group, true},
 		"another value of the tag":                   {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"films"}}`, group, false},
 		"no tag":                                     {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"logGroupName":"x"}`, group, false},
 		"the tag deeper in the request":              {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"},"more":[{"Tags":{"team":"films"}}]}`, group, false},
 		"two members with tags":                      {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"},"Tags":{"team":"films"}}`, group, false},
 		"the same member twice":                      {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"films"},"tags":{"team":"books"}}`, group, false},
 		"the same tag twice in a map":                {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"films","team":"books"}}`, group, false},
-		"the same tag twice in a list":               {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"Tags":[{"Key":"team","Value":"films"},{"Key":"team","Value":"books"}]}`, group, false},
+		"a form of another operation":                {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"Tags":[{"Key":"team","Value":"films"},{"Key":"team","Value":"books"}]}`, group, false},
 		"a tag in two spellings":                     {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books","Team":"films"}}`, group, false},
 		"only permitted keys":                        {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"films"}}`, group, true},
 		"another key, too":                           {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"films","year":"1"}}`, group, false},
-		"removes a permitted key":                    {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tagKeys":["team"]}`, group, true},
-		"removes another key":                        {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tagKeys":["year"]}`, group, false},
-		"removes and adds tags":                      {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tagKeys":["team"],"tags":{"team":"books"}}`, group, false},
+		"removes a permitted key":                    {onePolicy(allowIf(remove, "*", justTeam)), "logs", "UntagResource", `{"tagKeys":["team"]}`, ungroup, true},
+		"removes another key":                        {onePolicy(allowIf(remove, "*", justTeam)), "logs", "UntagResource", `{"tagKeys":["year"]}`, ungroup, false},
+		"removes and adds tags":                      {onePolicy(allowIf(remove, "*", justTeam)), "logs", "UntagResource", `{"tagKeys":["team"],"tags":{"team":"books"}}`, ungroup, false},
 		"an unknown member about tags":               {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tagSpecification":{"team":"books"}}`, group, false},
 		"no JSON":                                    {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `tags`, group, false},
 		"two documents":                              {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}{}`, group, false},
@@ -302,23 +303,93 @@ func TestASimulatorRemovesTheRoleOfOneRequest(t *testing.T) {
 	}
 }
 
-func TestTagsInAURLAreTagsOfTheRequest(t *testing.T) {
-	for query, want := range map[string]sentTags{
-		"":                         {set: requestTags(httptest.NewRequest("GET", "/", nil), nil).set},
-		"tagKeys=team&tagKeys=a":   {set: requestTags(httptest.NewRequest("GET", "/", nil), nil).set, removed: []string{"team", "a"}},
-		"tagging=team%3Dbooks":     {},
-		"Tags.member.1.Key=a&x=%z": {},
+func TestEachOperationStatesItsTagsInOnePlace(t *testing.T) {
+	const map1, list1, list2, names = `{"team":"books"}`, `[{"Key":"team","Value":"books"}]`, `[{"TagKey":"team","TagValue":"books"}]`, `["team","year"]`
+	small, left := strings.ToLower(list1), maps.Clone(tagForms)
+	for operation, member := range map[string]string{
+		"cognito-idp CreateUserPool": `"UserPoolTags":` + map1, "cognito-idp UpdateUserPool": `"UserPoolTags":` + map1,
+		"cognito-idp TagResource": `"Tags":` + map1, "cognito-idp UntagResource": `"TagKeys":` + names,
+		"dynamodb CreateTable": `"Tags":` + list1, "dynamodb TagResource": `"Tags":` + list1, "dynamodb UntagResource": `"TagKeys":` + names,
+		"events PutRule": `"Tags":` + list1, "events TagResource": `"Tags":` + list1, "events UntagResource": `"TagKeys":` + names,
+		"kms CreateKey": `"Tags":` + list2, "kms TagResource": `"Tags":` + list2, "kms UntagResource": `"TagKeys":` + names,
+		"lambda CreateFunction": `"Tags":` + map1, "lambda TagResource": `"Tags":` + map1,
+		"logs CreateLogGroup": `"tags":` + map1, "logs TagLogGroup": `"tags":` + map1, "logs TagResource": `"tags":` + map1,
+		"logs UntagLogGroup": `"tags":` + names, "logs UntagResource": `"tagKeys":` + names,
+		"secretsmanager CreateSecret": `"Tags":` + list1, "secretsmanager TagResource": `"Tags":` + list1, "secretsmanager UntagResource": `"TagKeys":` + names,
+		"ssm PutParameter": `"Tags":` + list1, "ssm AddTagsToResource": `"Tags":` + list1, "ssm RemoveTagsFromResource": `"TagKeys":` + names,
+		"states CreateActivity": `"tags":` + small, "states CreateStateMachine": `"tags":` + small, "states TagResource": `"tags":` + small, "states UntagResource": `"tagKeys":` + names,
 	} {
-		if got := requestTags(httptest.NewRequest("DELETE", "/tags?"+query, nil), nil); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: %+v", query, got)
+		read := func(body string) sentTags {
+			service, name, _ := strings.Cut(operation, " ")
+			path := map[string]string{"lambda CreateFunction": "/2015-03-31/functions", "lambda TagResource": "/2017-03-31/tags/arn"}[operation]
+			r := httptest.NewRequest("POST", "https://127.0.0.1"+path, nil)
+			if path == "" {
+				r.Header.Set("X-Amz-Target", "Any_1."+name)
+			}
+			return requestTags(r, service, []byte(body))
+		}
+		got := read(`{"Name":"x",` + member + `}`)
+		want := sentTags{set: provision.Tags{Complete: true, Values: map[string]string{"team": "books"}}}
+		if strings.HasSuffix(member, names) {
+			want = sentTags{set: provision.Tags{Complete: true, Values: map[string]string{}}, removed: []string{"team", "year"}}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v", operation, got)
+		}
+		for _, other := range []string{`"Tags":` + map1, `"tags":` + map1, `"Tags":` + list1, `"Tags":` + list2, `"tags":` + small, `"TagKeys":` + names, `"tagKeys":` + names, `"tags":` + names, `"UserPoolTags":` + map1, `"TAGS":` + map1} {
+			if got := read(`{` + other + `}`); other != member && (got.set.Complete || got.removed != nil) {
+				t.Errorf("%s with %s: %+v", operation, other, got)
+			}
+		}
+		if got := read(`{"Name":"x"}`); !got.set.Complete || len(got.set.Values)+len(got.removed) != 0 {
+			t.Errorf("%s without tags: %+v", operation, got)
+		}
+		delete(left, operation)
+	}
+	if len(left) != 0 {
+		t.Errorf("no test for %v", left)
+	}
+}
+
+func TestUnclearTagsAreUnknown(t *testing.T) {
+	ask := func(method, target, operation, body string) sentTags {
+		r := httptest.NewRequest(method, target, nil)
+		r.Header.Set("X-Amz-Target", "Logs_20140328."+operation)
+		return requestTags(r, "logs", []byte(body))
+	}
+	for _, target := range []string{"/?tagKeys=team", "/?tagging=team", "/?Tags.member.1.Key=a", "/?t%61gKeys=team", "/?x=%zz"} {
+		if got := ask("POST", target, "CreateLogGroup", `{}`); got.set.Complete {
+			t.Errorf("%s: %+v", target, got)
 		}
 	}
-	for _, body := range []string{`{"Tags":"team"}`, `{"Tags":[{"Key":"team","Value":"a","Extra":1}]}`, `{"Tags":[{"Key":1}]}`, `{"Tags":[{"Value":"a"}]}`, `{"Tags":["team"]}`, `{"Tags":{"team":1}}`, `{"Tags":{"":"a"}}`, `{"tagKeys":"team"}`, `[]`, `{"a":1`, `{"a":1} x`} {
-		if got := requestTags(httptest.NewRequest("POST", "/", nil), []byte(body)); got.set.Complete || got.removed != nil {
+	if got := ask("GET", "/?limit=5", "", ""); !got.set.Complete {
+		t.Errorf("a request without tags: %+v", got)
+	}
+	for _, body := range []string{`{"tags":"team"}`, `{"tags":null}`, `{"tags":{"team":1}}`, `{"tags":{"team":null}}`, `{"tags":{"":"a"}}`, `{"tags":{"team":"\ud800"}}`, "{\"tags\":{\"team\":\"\xff\"}}", "{\"tags\":{\"team\xff\":\"a\"}}", "{\"t\xffags\":{}}", `[]`, `{"a":1`, `{"a":1} x`, `null`, `{"tags":{"team":"a"},"tags":{"team":"a"}}`, `{"x":{"y":[{"tagged":1}]}}`} {
+		if got := ask("POST", "/", "CreateLogGroup", body); got.set.Complete {
 			t.Errorf("%s: %+v", body, got)
 		}
 	}
-	if got := requestTags(httptest.NewRequest("POST", "/", nil), []byte(`{"Tags":[{"Key":"team"}]}`)); !reflect.DeepEqual(got.set.Values, map[string]string{"team": ""}) {
-		t.Errorf("a tag without a value: %+v", got)
+	for _, body := range []string{`{"tagKeys":[]}`, `{"tagKeys":null}`, `{"tagKeys":["team",1]}`, `{"tagKeys":["team",null]}`, `{"tagKeys":"team"}`} {
+		if got := ask("POST", "/", "UntagResource", body); got.set.Complete || got.removed != nil {
+			t.Errorf("%s: %+v", body, got)
+		}
+	}
+	form := tagForm{member: "Tags", key: "Key", value: "Value"}
+	for _, list := range []string{`null`, `{}`, `["team"]`, `[{"Key":"team"}]`, `[{"Value":"a"}]`, `[{"Key":"team","Value":"a","Extra":1}]`, `[{"Key":1,"Value":"a"}]`, `[{"Key":"team","value":"a"}]`, `[{"Key":"team","Value":"a"},{"Key":"team","Value":"a"}]`, `[{"Key":"team","Key":"b","Value":"a"}]`, `[{"Key":"","Value":"a"}]`} {
+		if got, err := form.values(json.RawMessage(list)); err == nil {
+			t.Errorf("%s: %v", list, got)
+		}
+	}
+	if got, err := form.values(json.RawMessage(`[]`)); err != nil || len(got) != 0 {
+		t.Errorf("an empty list: %v, %v", got, err)
+	}
+	r := httptest.NewRequest("POST", "/", nil)
+	r.Header["X-Amz-Target"] = []string{"Logs_20140328.CreateLogGroup", "Logs_20140328.UntagLogGroup"}
+	if got := requestTags(r, "logs", []byte(`{"tags":{"team":"books"}}`)); got.set.Complete {
+		t.Errorf("two operations: %+v", got)
+	}
+	if got := requestTags(httptest.NewRequest("PUT", "/2015-03-31/functions", nil), "lambda", []byte(`{"Tags":{"team":"books"}}`)); got.set.Complete {
+		t.Errorf("another method: %+v", got)
 	}
 }

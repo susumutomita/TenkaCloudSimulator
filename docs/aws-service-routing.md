@@ -844,7 +844,7 @@ rules follow from that:
   again.
 - Tenka leaves requests alone that give a template of more than 51,200 bytes by
   URL, and requests that two readers could understand in different ways, for
-  example with the same field, parameter or tag twice. To use a large template,
+  example with the same field, parameter or tag twice, or a list with a gap. To use a large template,
   create a change set and execute it.
 - IAM limits the inline policies of a role to 10,240 bytes together. If the
   statements do not fit next to those of the caller's role, the request fails and
@@ -873,9 +873,11 @@ In all other cases the caller gets the first answer. These rules apply:
 - Tenka knows the caller, the Region, the time, the tags in the request and the
   tags of the resource. A statement with another condition key does not apply, and
   a `Deny` with such a key keeps the refusal.
-- The tags of a request count if they are a map or a list at the top of a JSON
-  body, or keys to remove in the URL. Any other member about tags makes them
-  unknown.
+- Tenka reads the tags of a request only in the member that the operation defines
+  for them. It knows the operations that create, change and tag resources of
+  Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets
+  Manager, Step Functions and Systems Manager. Anything else in a request that
+  mentions tags makes them unknown.
 - The tags of a resource are unknown if the AWS Emulator does not list it with
   tags. Tenka reads them before it sends the request again, so a change of the
   tags between the two steps has no effect on this request.
