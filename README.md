@@ -152,6 +152,11 @@ You can also keep the owners in a Cedar policy file with
 To move a service between the two emulators, edit the file. Add
 `--print-aws-delegation` to list the resolved owners without starting.
 
+Node.js functions in the AWS Emulator can call hosts outside it if you
+[select each host](docs/aws-service-routing.md#let-functions-reach-selected-hosts)
+with `--aws-lambda-host`. Tenka then sends these requests to the real host or to
+a local service. This is off by default.
+
 With S3 delegated, a client can read bucket encryption settings and upload
 large objects in parts. Each request and response is limited to 16 MiB.
 The selected S3 backend owns the upload ID, parts and final object.
