@@ -263,6 +263,21 @@ func (c *provisionChannel) count() (active int) {
 	return active
 }
 
+func TestAWaitEndsWithTheLastCompleteAnswer(t *testing.T) {
+	channel := &provisionChannel{patience: 200 * time.Millisecond}
+	attempts := 0
+	err := channel.poll(t.Context(), func(ctx context.Context) error {
+		if attempts++; attempts == 1 {
+			return errForeign
+		}
+		<-ctx.Done()
+		return errUnread
+	})
+	if err != errForeign || attempts != 2 {
+		t.Errorf("%v after %d attempts", err, attempts)
+	}
+}
+
 func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 	events := func(text string) func(http.ResponseWriter) bool {
 		return func(w http.ResponseWriter) bool {
@@ -272,6 +287,13 @@ func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 	}
 	text := func(text string) func(http.ResponseWriter) bool {
 		return func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, text); return true }
+	}
+	failure := func(status int, code, message string) func(http.ResponseWriter) bool {
+		return func(w http.ResponseWriter) bool {
+			w.WriteHeader(status)
+			fmt.Fprintf(w, "<R><Error><Code>%s</Code><Message>%s</Message></Error></R>", code, message)
+			return true
+		}
 	}
 	const status, operations = "<StackStatus>UPDATE_IN_PROGRESS</StackStatus>", "<LastOperations><member><OperationId>two</OperationId></member></LastOperations>"
 	stack := func(fields string) func(http.ResponseWriter) bool {
@@ -291,6 +313,10 @@ func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 		"no operation":       {"DescribeStacks", stack(status)},
 		"no status":          {"DescribeStacks", stack(operations)},
 		"half of the stack":  {"DescribeStacks", text("<R><DescribeStacksResult><Stacks><member>" + status + operations)},
+		"no resource":        {"DescribeStackResource", text("<R></R>")},
+		"a failing server":   {"DescribeStackResource", failure(http.StatusInternalServerError, "ValidationError", "Resource does not exist")},
+		"another error":      {"DescribeStackResource", failure(http.StatusBadRequest, "AccessDenied", "Resource does not exist")},
+		"another reason":     {"DescribeStackResource", failure(http.StatusBadRequest, "ValidationError", "the name is too long")},
 	} {
 		s := newDeploymentStage(t)
 		s.resources = map[string]string{}
