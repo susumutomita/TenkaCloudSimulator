@@ -20,9 +20,9 @@ func (c operator) newClient(role string) (string, func() string) {
 	}
 }
 
-func (c operator) consent(sp, role string, status int) {
+func (c operator) consent(sp, role string, status int) map[string]any {
 	c.t.Helper()
-	c.call(c.admin, "POST", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", map[string]string{"principalId": sp, "resourceId": c.d.GraphID, "appRoleId": role}, status)
+	return c.call(c.admin, "POST", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", map[string]string{"principalId": sp, "resourceId": c.d.GraphID, "appRoleId": role}, status)
 }
 
 func TestSAMLDirectoryOwnership(t *testing.T) {

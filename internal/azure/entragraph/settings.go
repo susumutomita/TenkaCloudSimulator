@@ -263,8 +263,8 @@ var uriForm = func() *regexp.Regexp {
 	return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:(?:` + authority + `|` + path + `)(?:\?` + query + `*)?(?:#` + query + `*)?$`)
 }()
 
-// international tells whether RFC 3987 permits a character outside ASCII. It
-// leaves out private and unassigned ranges, and text direction marks.
+// international has the characters outside ASCII that RFC 3987 permits in a
+// path. Of these, this directory refuses spaces and text direction marks.
 func international(r rune) bool {
 	const last = 0xFFFD // of the 65,536 characters in a plane
 	return !unicode.IsSpace(r) && !unicode.Is(unicode.Bidi_Control, r) &&

@@ -196,7 +196,7 @@ func TestApplicationSignOnSettings(t *testing.T) {
 		c.call(rw, "PATCH", object, map[string]any{"api": map[string]any{"requestedAccessTokenVersion": version}}, 204)
 		expect(object+"?$select=api", map[string]any{"api": map[string]any{"requestedAccessTokenVersion": version}})
 	}
-	// A message repeats a name only if it can be a property of Graph.
+	// A message repeats a name only if it has at most 64 ASCII letters and dots.
 	letters := strings.Repeat("a", 64)
 	for name, shown := range map[string]bool{"tags": true, "Tags.Of": true, letters: true, letters + "a": false, "tag1": false, "9tags": false, "tag s": false, "tag<": false, "tag\u00e9": false} {
 		want := "The request has a property that this directory does not support."
@@ -249,8 +249,8 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	}
 }
 
-// RFC 3987 lists these ranges of characters. A space, a private character, a
-// tag and a character that Unicode never assigns are not in them.
+// The ranges are those of RFC 3987, without private characters, tags and
+// characters that Unicode never assigns. This directory refuses spaces too.
 func TestInternationalCharacters(t *testing.T) {
 	for r, permitted := range map[rune]bool{0x9F: false, 0xA0: false, 0xA1: true, 0xD7FB: true, 0xD7FF: true, 0xE000: false, 0xF8FF: false, 0xF900: true, 0xFDCF: true, 0xFDD0: false, 0xFDEF: false, 0xFDF0: true,
 		0xFFEF: true, 0xFFF0: false, 0xFFFD: false, 0x10000: true, 0x1FFFD: true, 0x1FFFE: false, 0x1FFFF: false, 0x20000: true, 0xDFFFD: true, 0xDFFFE: false, 0xE0000: false, 0xE0FFF: false, 0xE1000: true,
@@ -261,7 +261,8 @@ func TestInternationalCharacters(t *testing.T) {
 	}
 }
 
-// Every address goes through every member, by a request and from the database.
+// Every address goes through every member, by a request and by the check of
+// stored settings.
 func TestSignOnAddresses(t *testing.T) {
 	store, err := core.New(filepath.Join(t.TempDir(), "directory.db"))
 	if err != nil {
@@ -744,14 +745,19 @@ func TestFirstPermissionIsForApplications(t *testing.T) {
 	for _, role := range []string{OrganizationReadAll, UserReadAll, AppRoleAssignmentReadWriteAll, PolicyReadAll, PolicyReadWriteApplicationConfiguration} {
 		app := c.enterprise(admin, "Orchard")
 		c.consent(app.principal, role, 409)
-		c.consent(app.principal, readApplications, 201)
+		first := c.consent(app.principal, readApplications, 201)
 		for _, wrong := range []map[string]string{{"principalId": id()}, {"principalId": d.user}, {"resourceId": app.principal}, {"appRoleId": id()}} {
 			body := map[string]string{"principalId": app.principal, "resourceId": d.GraphID, "appRoleId": role}
 			maps.Copy(body, wrong)
 			c.call(admin, "POST", "/v1.0/servicePrincipals/"+app.principal+"/appRoleAssignments", body, 400)
 		}
-		c.consent(app.principal, role, 201)
+		second := c.consent(app.principal, role, 201)
 		c.consent(app.principal, role, 409)
+		// The list has the IDs that the client got at creation.
+		rows := c.call(admin, "GET", "/v1.0/servicePrincipals/"+app.principal+"/appRoleAssignments", nil, 200)["value"]
+		if !reflect.DeepEqual(rows, []any{first, second}) || first["appRoleId"] != readApplications || second["appRoleId"] != role || second["id"] == nil || second["id"] == first["id"] {
+			t.Fatal("listed permissions", rows, "created", first, second)
+		}
 		c.call(writer(), "DELETE", "/v1.0/applications/"+app.object, nil, 403)
 	}
 }
