@@ -966,6 +966,11 @@ token as a Bearer header to an inventoried API, on GET and DELETE without a
 body and on POST, PUT and PATCH with JSON (up to 1 MiB) or no body. The resource server must still validate the token and check tenant
 membership and permissions. API CORS policy remains with the API.
 
+A registered viewer can send the same requests without a token, for example to
+a route that accepts an invitation. The authorizer of the route decides who may
+use it. The listener refuses such a request if it has no `Origin` header or
+names another origin.
+
 The AWS Emulator refuses a REST API request from another site, even when the
 API allows every origin. The listener has already matched the origin with a
 registered viewer, so it sends a request refused for this reason once more
