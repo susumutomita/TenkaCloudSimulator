@@ -39,6 +39,9 @@ type ServiceRoutes struct {
 	roles           *emulatorRoleGrants
 	calls           *roleCalls // nil until ServeOwned
 	provisioner     *stackProvisioner
+	channel         *provisionChannel
+	restoring       sync.WaitGroup
+	stopRestoring   context.CancelFunc
 	viewers         bool
 	browser         bool
 	federation      bool
@@ -260,10 +263,19 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 }
 
 func (r *ServiceRoutes) Close() {
+	if r != nil && r.stopRestoring != nil {
+		r.stopRestoring()
+		r.restoring.Wait()
+	}
+	if r != nil && r.signIn != nil {
+		r.signIn.Close()
+	}
 	if r != nil && r.provisioner != nil {
 		r.provisioner.egress.close()
-		r.provisioner.channel.close()
 		r.provisioner.builds.close()
+	}
+	if r != nil && r.channel != nil {
+		r.channel.close()
 	}
 	if r != nil && r.emulator != nil {
 		r.emulator.transport.CloseIdleConnections()
@@ -404,7 +416,57 @@ type localEmulator struct {
 	host, key, secret string
 	transport         *http.Transport
 	// pools is held exclusively while a sign-in has changed a user pool.
-	pools sync.RWMutex
+	pools gate
+}
+
+const gateReaders = 64
+
+// gate lets many readers or one writer in. A wait ends with its context.
+type gate struct {
+	once   sync.Once
+	places chan struct{} // A reader takes one place, a writer takes them all.
+	writer chan struct{}
+}
+
+func (g *gate) open() {
+	g.once.Do(func() { g.places, g.writer = make(chan struct{}, gateReaders), make(chan struct{}, 1) })
+}
+
+func enter(ctx context.Context, places chan struct{}) error {
+	if ctx.Err() == nil {
+		select {
+		case places <- struct{}{}:
+			return nil
+		case <-ctx.Done():
+		}
+	}
+	return fmt.Errorf("another change did not finish in time: %w", ctx.Err())
+}
+
+func (g *gate) read(ctx context.Context) (release func(), err error) {
+	g.open()
+	return func() { <-g.places }, enter(ctx, g.places)
+}
+
+func (g *gate) write(ctx context.Context) (release func(), err error) {
+	g.open()
+	if err := enter(ctx, g.writer); err != nil {
+		return nil, err
+	}
+	taken := 0
+	release = func() {
+		for range taken {
+			<-g.places
+		}
+		<-g.writer
+	}
+	for ; taken < gateReaders; taken++ {
+		if err := enter(ctx, g.places); err != nil {
+			release()
+			return nil, err
+		}
+	}
+	return release, nil
 }
 
 func openLocalEmulator(dir string) (*localEmulator, error) {
@@ -535,7 +597,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	defer cancel()
 	operator := signer{routes.emulator.key, routes.emulator.secret, ""}
 	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {
-		return routes.finish(w, s, nil, false, func() (*http.Response, error) {
+		return routes.finish(w, r, s, nil, false, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, s, &operator, payload, r.Body, r.ContentLength)
 		})
 	}
@@ -550,40 +612,61 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
 		return true
 	}
-	if s.service == "cognito-idp" && routes.serveSigningCertificate(ctx, w, r.Header.Get("X-Amz-Target"), body) {
+	leave, err := routes.enterPools(ctx, s, r.Header.Values("X-Amz-Target"), body)
+	if errors.Is(err, errPoolsBusy) {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return true
 	}
-	leave, ok := routes.enterPools(s, r.Header.Values("X-Amz-Target"), body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return true
+	}
 	defer leave()
-	if !ok {
-		http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
-		return true
-	}
 	body, err = routes.complete(ctx, r, s, operator, body)
 	if err != nil {
 		cfnError(w, err)
 		return true
 	}
-	return routes.finish(w, s, body, false, func() (*http.Response, error) {
+	return routes.finish(w, r, s, body, false, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, s, &operator, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
 }
 
+// poolPatience is the time that a request to a user pool waits for a sign-in.
+const poolPatience = 25 * time.Second
+
+var (
+	errPoolsBusy      = errors.New("A sign-in still changes a user pool. Retry later.")
+	errPoolUnfinished = errors.New("User pool provisioning incomplete")
+)
+
 // enterPools holds a user pool request back while a sign-in changes a pool,
-// and refuses one for a pool that Tenka has not finished.
-func (routes *ServiceRoutes) enterPools(s sdkSignature, targets []string, body []byte) (leave func(), ok bool) {
+// and refuses one for a pool that Tenka has not finished. A stack that is
+// created takes the lock of the stacks first, too.
+func (routes *ServiceRoutes) enterPools(ctx context.Context, s sdkSignature, targets []string, body []byte) (leave func(), err error) {
 	if s.service != "cognito-idp" {
-		return func() {}, true
+		return func() {}, nil
 	}
-	routes.emulator.pools.RLock()
-	if routes.stacks == nil || !routes.stacks.poolMFA {
-		return routes.emulator.pools.RUnlock, true
+	unlock := func() {}
+	if routes.stacks != nil && routes.stacks.poolMFA {
+		routes.stacks.mu.RLock()
+		unlock = routes.stacks.mu.RUnlock
+		if !routes.stacks.poolAccess(s.region, targets, body) {
+			unlock()
+			return nil, errPoolUnfinished
+		}
 	}
-	routes.stacks.mu.RLock()
+	wait, cancel := context.WithTimeout(ctx, poolPatience)
+	defer cancel()
+	release, err := routes.emulator.pools.read(wait)
+	if err != nil {
+		unlock()
+		return nil, errPoolsBusy
+	}
 	return func() {
-		routes.stacks.mu.RUnlock()
-		routes.emulator.pools.RUnlock()
-	}, routes.stacks.poolAccess(s.region, targets, body)
+		release()
+		unlock()
+	}, nil
 }
 
 // complete returns the request body with what the AWS Emulator needs and the
@@ -600,38 +683,50 @@ func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sd
 
 // finish sends a request to the AWS Emulator and returns its answer. A
 // limited caller is a role session that may do less than its role.
-func (routes *ServiceRoutes) finish(w http.ResponseWriter, s sdkSignature, body []byte, limited bool, send func() (*http.Response, error)) bool {
+func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, body []byte, limited bool, send func() (*http.Response, error)) bool {
 	resp, err := send()
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
-	return routes.relayResponse(w, resp, s.service, body, limited)
-}
-
-func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, resp *http.Response, service string, body []byte, limited bool) bool {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Header.Get("Location") != "" {
-		http.Error(w, "Local AWS Emulator redirect refused", 502)
+		http.Error(w, "Local AWS Emulator redirect refused", http.StatusBadGateway)
 		return true
 	}
-	grant := service == "sts" && routes.roles != nil && resp.StatusCode == http.StatusOK && queryAction(body) == "AssumeRole"
-	template := service == "cloudformation" && routes.provisioner != nil && resp.StatusCode == http.StatusOK && queryAction(body) == "GetTemplate"
+	if s.service == "cognito-idp" {
+		if certificate := routes.signingCertificate(r.Header.Get("X-Amz-Target"), resp.StatusCode); certificate != nil {
+			resp.Header.Del("Content-Length")
+			w.Header().Set("X-Simulator-AWS-Backend", "tenka")
+			copyResponse(w, resp, bytes.NewReader(certificate))
+			return true
+		}
+	}
+	action := ""
+	if resp.StatusCode == http.StatusOK && (s.service == "sts" || s.service == "cloudformation") {
+		action = queryAction(body)
+	}
+	if s.service == "cloudformation" && routes.channel != nil && stackChanges[action] {
+		routes.channel.drain(s.region)
+	}
+	grant := s.service == "sts" && routes.roles != nil && action == "AssumeRole"
+	template := s.service == "cloudformation" && action == "GetTemplate"
 	if !grant && !template {
 		copyResponse(w, resp, resp.Body)
 		return true
 	}
 	response, err := io.ReadAll(io.LimitReader(resp.Body, routeObjectLimit+1))
 	if err != nil || len(response) > routeObjectLimit {
-		http.Error(w, "Invalid local AWS Emulator response", 502)
+		http.Error(w, "Invalid local AWS Emulator response", http.StatusBadGateway)
 		return true
 	}
 	if grant && !routes.roles.remember(body, response, limited, time.Now()) {
-		http.Error(w, "Invalid local STS grant", 502)
+		http.Error(w, "Invalid local STS grant", http.StatusBadGateway)
 		return true
 	}
 	if template {
-		response = restoreTemplate(response)
+		// The stack can come from an earlier policy.
+		response = restoreTemplate(response, routes.emulator.secret)
 		resp.Header.Del("Content-Length")
 	}
 	copyResponse(w, resp, bytes.NewReader(response))

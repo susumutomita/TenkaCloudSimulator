@@ -88,7 +88,7 @@ func TestABuildTaskBecomesAnActivity(t *testing.T) {
 			t.Errorf("%s: %v %v", name, changed, err)
 			continue
 		}
-		rendered, err := template.Render(Types, nil, nil, "")
+		rendered, err := template.Render(Types, nil, nil, "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}

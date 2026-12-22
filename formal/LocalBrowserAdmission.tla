@@ -4,7 +4,7 @@
 VARIABLES enabled, bound, first, request, routed, signer, started
 SPs == {"a", "b"}
 Reads == {"apiGet", "apiOptions", "discovery", "authorize"}
-Authenticated == {"pkcePost", "boundApiGet", "boundApiPost"}
+Authenticated == {"pkcePost", "boundApiGet", "boundApiDelete", "boundApiPost", "boundApiPut", "boundApiPatch"}
 Requests == Authenticated \cup Reads \cup {"unknownHost", "offsiteReturn", "credentials", "write"}
 
 Init ==
@@ -49,13 +49,20 @@ GatewayInventory ==
 
 \* Authenticated classes above are admitted only on this transport predicate.
 \* A successful exchange does not grant application permissions.
-Relay(kind, registered, publicPKCE, issued, current, sameViewer) ==
+\* An API request without a body needs no media type.
+Carries(kind, body) ==
+    IF kind \in {"GET", "DELETE"} THEN body = "none"
+    ELSE kind \in {"POST", "PUT", "PATCH"} /\ body \in {"none", "json"}
+Relay(kind, body, registered, publicPKCE, issued, current, sameViewer) ==
     enabled /\ registered /\ sameViewer /\
-    IF kind = "exchange" THEN publicPKCE
-    ELSE kind \in {"get", "post"} /\ issued /\ current
+    IF kind = "exchange" THEN publicPKCE /\ body = "form"
+    ELSE Carries(kind, body) /\ issued /\ current
+WithoutBody == {<<m, "none">> : m \in {"GET", "DELETE", "POST", "PUT", "PATCH"}}
+WithJSON == {<<"PATCH", "json">>, <<"POST", "json">>, <<"PUT", "json">>}
 CredentialAdmission ==
-    \A k \in {"exchange", "get", "post", "other"}, reg, pkce, local, fresh, viewer \in BOOLEAN :
-        Relay(k, reg, pkce, local, fresh, viewer) =
+    \A k \in {"exchange", "GET", "DELETE", "POST", "PUT", "PATCH", "other"}, b \in {"none", "json", "form", "other"},
+       reg, pkce, local, fresh, viewer \in BOOLEAN :
+        Relay(k, b, reg, pkce, local, fresh, viewer) =
             (enabled /\ reg /\ viewer /\
-             ((k = "exchange" /\ pkce) \/ ((k = "get" \/ k = "post") /\ fresh /\ local)))
+             ((<<k, b>> = <<"exchange", "form">> /\ pkce) \/ (<<k, b>> \in (WithoutBody \cup WithJSON) /\ fresh /\ local)))
 =============================================================================

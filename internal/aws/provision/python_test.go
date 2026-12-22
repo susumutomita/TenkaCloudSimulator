@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,7 @@ func unpack(t *testing.T, archive []byte) (names []string, content map[string]st
 func TestPortablePydanticReplacesTheNativeModule(t *testing.T) {
 	const packages = "python/lib/python3.13/site-packages/"
 	source := pack(t, "python/", packages+"pydantic_core/__init__.py", packages+"pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so",
-		packages+"pydantic_core/_pydantic_core/__init__.pyi", packages+"pydantic_core-2.99.1.dist-info/METADATA", "python/other.cpython-313-aarch64-linux-gnu.so")
+		packages+"pydantic_core/_pydantic_core/__init__.pyi", packages+"pydantic_core-2.50.5.dist-info/METADATA", "python/other.cpython-313-aarch64-linux-gnu.so")
 	first, err := PortablePydantic(source)
 	second, again := PortablePydantic(source)
 	if err != nil || again != nil || !bytes.Equal(first, second) {
@@ -65,13 +66,57 @@ func TestPortablePydanticReplacesTheNativeModule(t *testing.T) {
 	if !reflect.DeepEqual(names, before) {
 		t.Fatalf("got %q, want %q", names, before)
 	}
-	module := content[before[2]]
-	if !strings.Contains(module, "\n__version__ = \"2.99.1\"\n") || strings.Count(module, "\n__version__ = ") != 1 || len(module) < 100000 {
-		t.Errorf("unexpected module of %d bytes", len(module))
+	if content[before[2]] != string(pydanticCore) {
+		t.Errorf("unexpected module of %d bytes", len(content[before[2]]))
 	}
 	for name, text := range original {
 		if other, ok := content[name]; ok && other != text {
 			t.Errorf("%s changed", name)
+		}
+	}
+}
+
+func TestPortablePydanticReplacesEachPackageDirectory(t *testing.T) {
+	const release, module = "pydantic_core-2.50.5.dist-info/METADATA", "pydantic_core/_pydantic_core"
+	for name, test := range map[string]struct{ files, want []string }{
+		"without a tag":    {[]string{"python/" + module + ".so", "python/" + release}, []string{"python/" + module + ".py", "python/" + release}},
+		"at the top":       {[]string{release, module + ".abi3.so"}, []string{release, module + ".py"}},
+		"two directories":  {[]string{"a/" + module + ".so", "a/" + release, "b/" + module + ".x.so", "b/" + release}, []string{"a/" + module + ".py", "a/" + release, "b/" + module + ".py", "b/" + release}},
+		"two platforms":    {[]string{"python/" + module + ".x.so", "python/" + module + ".y.so", "python/" + release}, []string{"python/" + module + ".py", "python/" + release}},
+		"module after it":  {[]string{"python/" + module + ".so", "python/" + module + ".py", "python/" + release}, []string{"python/" + module + ".py", "python/" + release}},
+		"module before it": {[]string{"python/" + module + ".py", "python/" + module + ".so", "python/" + release}, []string{"python/" + module + ".py", "python/" + release}},
+		"another module":   {[]string{"a/" + module + ".so", "a/" + release, "b/" + module + ".py"}, []string{"a/" + module + ".py", "a/" + release, "b/" + module + ".py"}},
+	} {
+		got, err := PortablePydantic(pack(t, test.files...))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		names, content := unpack(t, got)
+		if !reflect.DeepEqual(names, test.want) {
+			t.Errorf("%s: got %q, want %q", name, names, test.want)
+		}
+		for _, file := range names {
+			native := strings.TrimSuffix(file, "py") + "so"
+			if replaced := strings.HasSuffix(file, ".py") && (slices.Contains(test.files, native) || !slices.Contains(test.files, file)); replaced != (content[file] == string(pydanticCore)) {
+				t.Errorf("%s: %s has %d bytes", name, file, len(content[file]))
+			}
+		}
+	}
+}
+
+func TestPortablePydanticRefusesOtherVersions(t *testing.T) {
+	const module = "pydantic_core/_pydantic_core.so"
+	for name, files := range map[string][]string{
+		"no version":              {"python/" + module},
+		"older":                   {"python/" + module, "python/pydantic_core-2.41.5.dist-info/METADATA"},
+		"of the other path":       {"a/" + module, "b/pydantic_core-2.50.5.dist-info/METADATA"},
+		"two versions":            {"python/pydantic_core-2.50.5.dist-info/METADATA", "python/" + module, "python/pydantic_core-2.41.5.dist-info/METADATA"},
+		"one is older":            {"a/" + module, "a/pydantic_core-2.50.5.dist-info/METADATA", "b/" + module, "b/pydantic_core-2.41.5.dist-info/METADATA"},
+		"one is older, before it": {"b/" + module, "b/pydantic_core-2.41.5.dist-info/METADATA", "a/" + module, "a/pydantic_core-2.50.5.dist-info/METADATA"},
+	} {
+		if _, err := PortablePydantic(pack(t, files...)); err == nil || !strings.Contains(err.Error(), "can only replace version 2.50.5") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -81,6 +126,7 @@ func TestPortablePydanticLeavesOtherArchives(t *testing.T) {
 		{"python/tools.py"},
 		{"python/pydantic_core/_pydantic_core.py", "python/pydantic_core-2.50.5.dist-info/METADATA"},
 		{"python/notpydantic_core/_pydantic_core.x.so"},
+		{"python/pydantic_core/_pydantic_coreXso", "python/pydantic_core/x_pydantic_core.so"},
 		{"python/pydantic_core/_pydantic_core.x.so/file"},
 	} {
 		source := pack(t, files...)
@@ -91,7 +137,7 @@ func TestPortablePydanticLeavesOtherArchives(t *testing.T) {
 	if _, err := PortablePydantic([]byte("text")); err == nil {
 		t.Error("accepted text")
 	}
-	damaged := pack(t, "python/pydantic_core/_pydantic_core.x.so", "python/tools.py")
+	damaged := pack(t, "python/pydantic_core/_pydantic_core.x.so", "python/pydantic_core-2.50.5.dist-info/METADATA")
 	damaged[0] = 0 // The local header of the replaced file is not read.
 	if _, err := PortablePydantic(damaged); err != nil {
 		t.Error(err)

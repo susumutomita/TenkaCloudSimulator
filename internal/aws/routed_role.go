@@ -114,9 +114,11 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 	return true
 }
 
-// ForwardEmulatorRole has no access to the operator signer, native
-// handlers, or resource extensions. Retain the signed numeric loopback
-// host, while selecting the actual TLS peer exclusively from configuration.
+// ForwardEmulatorRole has no access to native handlers or resource
+// extensions. Only the copies that prepare a stack use the operator's signer.
+// The stack request itself is signed for the role. Retain the signed numeric
+// loopback host, while selecting the actual TLS peer exclusively from
+// configuration.
 func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.Request) bool {
 	token := r.Header.Get("X-Amz-Security-Token")
 	if routes == nil || routes.roles == nil || routes.emulator == nil || token == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
@@ -165,7 +167,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 	if !slices.Contains(interpretedServices, sig.service) {
-		return routes.finish(w, sig, nil, grant.limited, func() (*http.Response, error) {
+		return routes.finish(w, r, sig, nil, grant.limited, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
@@ -176,11 +178,15 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
 		return deny()
 	}
-	leave, ok := routes.enterPools(sig, r.Header.Values("X-Amz-Target"), body)
-	defer leave()
-	if !ok {
+	leave, err := routes.enterPools(ctx, sig, r.Header.Values("X-Amz-Target"), body)
+	if errors.Is(err, errPoolsBusy) {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return true
+	}
+	if err != nil {
 		return deny()
 	}
+	defer leave()
 	var as *signer
 	if caller := grant.signer; caller.secret != "" {
 		if !caller.verify(r, sig, body, time.Now()) {
@@ -195,7 +201,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			body, as = completed, &caller
 		}
 	}
-	return routes.finish(w, sig, body, grant.limited, func() (*http.Response, error) {
+	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
 }

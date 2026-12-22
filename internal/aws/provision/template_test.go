@@ -1,6 +1,7 @@
 package provision
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -92,7 +93,7 @@ func TestParseReportsDuplicateKeys(t *testing.T) {
 func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 	template := parse(t, `{"Resources":{
 	 "Join":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Join":["",["arn:",{"Ref":"AWS::Partition"},":iam::aws:policy/CloudWatchLambdaInsightsExecutionRolePolicy"]]},{"Ref":"Own"},{"Fn::Join":["",["arn:",{"Ref":"Own"}]]}]}},
-	 "Sub":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Sub":"arn:${AWS::Partition}:iam::aws:policy/Sub"},{"Fn::Sub":"arn:${Own}:iam::aws:policy/No"},"arn:aws:iam::123456789012:policy/Customer"]}},
+	 "Sub":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Sub":"arn:${AWS::Partition}:iam::aws:policy/Sub"},{"Fn::Sub":"arn:${Own}:iam::aws:policy/No"},{"Fn::Sub":"arn:aws:iam::aws:policy/${Name}"},{"Fn::Join":["",["arn:aws:iam::aws:policy/",{"Ref":"Name"}]]},{"Fn::Select":[0,["arn:aws:iam::aws:policy/Chosen"]]},"arn:aws:iam::123456789012:policy/Customer"]}},
 	 "If":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":{"Fn::If":["C",["arn:aws:iam::aws:policy/Then"],{"Ref":"AWS::NoValue"}]}}},
 	 "Fn":{"Type":"AWS::Lambda::Function","Properties":{"Layers":[{"Fn::Sub":"arn:aws:lambda:${AWS::Region}:017000801446:layer:Tools:46"},{"Ref":"OwnLayer"}]}},
 	 "Other":{"Type":"AWS::IAM::ManagedPolicy","Properties":{"ManagedPolicyArns":["arn:aws:iam::aws:policy/Ignored"]}},
@@ -110,7 +111,7 @@ func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 
 func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	const source = `{"Resources":{"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"UserPoolId":{"Ref":"U"},"AttributeMapping":{"x":true},
-	 "ProviderDetails":{"IDPSignout":true,"IDPInit":false,"n":1.50,"url":"https://x","ref":{"Ref":"R"},"if":{"Fn::If":["C",true,{"Fn::If":["D","t",2]}]},"join":{"Fn::Join":["",["a",1]]}}}},
+	 "ProviderDetails":{"IDPSignout":true,"IDPInit":false,"n":1.50,"url":"https://x","ref":{"Ref":"R"},"if":{"Fn::If":["C",true,{"Fn::If":["D","t",2]}]},"join":{"Fn::Join":["",["a",1]]},"short":{"Fn::If":["C",true]},"both":{"Fn::If":["C",true,1],"Ref":"R"}}}},
 	 "Other":{"Type":"AWS::Cognito::UserPoolClient","Properties":{"ProviderDetails":{"x":true}}}}}`
 	template := parse(t, source)
 	if template.Adapt([]string{poolType}, nil) {
@@ -119,18 +120,60 @@ func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	if !template.Adapt(Types, nil) || template.Adapt(Types, nil) {
 		t.Error("a change was not reported once")
 	}
-	rendered, err := template.Render(Types, nil, nil, "")
+	rendered, err := template.Render(Types, nil, nil, "", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
 	resources := decoded(t, rendered)["Resources"]
 	want := map[string]any{"IDPSignout": "true", "IDPInit": "false", "n": "1.50", "url": "https://x", "ref": map[string]any{"Ref": "R"},
-		"if": map[string]any{"Fn::If": []any{"C", "true", map[string]any{"Fn::If": []any{"D", "t", "2"}}}}, "join": map[string]any{"Fn::Join": []any{"", []any{"a", 1.0}}}}
+		"if": map[string]any{"Fn::If": []any{"C", "true", map[string]any{"Fn::If": []any{"D", "t", "2"}}}}, "join": map[string]any{"Fn::Join": []any{"", []any{"a", 1.0}}},
+		// The emulator reports a malformed function.
+		"short": map[string]any{"Fn::If": []any{"C", true}}, "both": map[string]any{"Fn::If": []any{"C", true, 1.0}, "Ref": "R"}}
 	if got := at(resources, "P", "Properties", "ProviderDetails"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 	if at(resources, "P", "Properties", "AttributeMapping", "x") != true || at(resources, "Other", "Properties", "ProviderDetails", "x") != true {
 		t.Error("unrelated values changed")
+	}
+}
+
+func TestAdaptReadsBothBranchesOfProviderDetails(t *testing.T) {
+	want := map[string]any{"Fn::If": []any{"UseA", map[string]any{"IDPInit": "true"}, map[string]any{"Fn::If": []any{"UseB", map[string]any{"IDPInit": "false", "ref": map[string]any{"Ref": "R"}}, map[string]any{"Ref": "AWS::NoValue"}}}}}
+	for name, source := range map[string]string{
+		"JSON": `{"Resources":{"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"ProviderDetails":{"Fn::If":["UseA",{"IDPInit":true},{"Fn::If":["UseB",{"IDPInit":false,"ref":{"Ref":"R"}},{"Ref":"AWS::NoValue"}]}]}}}}}`,
+		"YAML": "Resources:\n  P:\n    Type: AWS::Cognito::UserPoolIdentityProvider\n    Properties:\n      ProviderDetails: !If [UseA, {IDPInit: true}, !If [UseB, {IDPInit: false, ref: !Ref R}, !Ref AWS::NoValue]]\n",
+	} {
+		template := parse(t, source)
+		if !template.Adapt(Types, nil) {
+			t.Errorf("%s: no change", name)
+		}
+		rendered, err := template.Render(Types, nil, nil, "", "key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := at(decoded(t, rendered)["Resources"], "P", "Properties", "ProviderDetails"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestHelperNamesAreFree(t *testing.T) {
+	pool := func(id, parameters string) string {
+		return `{"Parameters":{` + parameters + `},"Resources":{"` + id + `":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]}}}}`
+	}
+	target := `{"Parameters":{"TTenkaTags":{"Type":"String"}},"Resources":{"T":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"Tags":[{"Key":"a","Value":"b"}]}}}}`
+	longest := strings.Repeat("P", maxLogicalID-len(MFASuffix))
+	for source, reason := range map[string]string{
+		pool("P", ``): "",
+		pool("P", `"PTenkaMfa":{"Type":"String"}`): "is reserved",
+		target:                "is reserved",
+		pool(longest, ``):     "",
+		pool(longest+"P", ``): "more than 255 characters",
+	} {
+		_, err := parse(t, source).Custom(Types)
+		if (err == nil) != (reason == "") || err != nil && !strings.Contains(err.Error(), reason) {
+			t.Errorf("%.90s: %v", source, err)
+		}
 	}
 }
 
@@ -177,7 +220,7 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rendered, err := template.Render(Types, Replacements{insights: "local-policy", layer: "local-layer"}, pools, "topic")
+	rendered, err := template.Render(Types, Replacements{insights: "local-policy", layer: "local-layer"}, pools, "topic", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,22 +240,48 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 			t.Errorf("got %v, want %v", check.value, check.want)
 		}
 	}
-	if original, ok := Original(rendered); !ok || string(original) != source {
+	if original, ok := Original(rendered, "key"); !ok || string(original) != source {
 		t.Errorf("original text was not kept: %v %s", ok, original)
 	}
 }
 
-func TestOriginalReadsOnlyItsOwnRecord(t *testing.T) {
-	if original, ok := Original([]byte(`{"Metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`)); !ok || string(original) != "test" {
-		t.Fatalf("%v %q", ok, original)
+func TestOriginalNeedsTheSealOfTheWholeTemplate(t *testing.T) {
+	const source = `{"Metadata":{"Text":"<&> \u2028 é"},"Resources":{"Fn":{"Type":"AWS::Lambda::Function","Properties":{"Timeout":6e1,"Size":12345678901234567890}}}}`
+	rendered, err := parse(t, source).Render(Types, nil, nil, "", "key")
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestOriginalRejectsForeignMetadata(t *testing.T) {
-	for _, text := range []string{"", "text", `{"metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`, `{"Metadata":{"tenkaprovisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`, `{"Metadata":{}}`, `{"Metadata":{"TenkaProvisioning":"x"}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"!"}}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"eA=="}}}`} {
-		if original, ok := Original([]byte(text)); ok {
-			t.Errorf("%s: returned %q", text, original)
+	var indented bytes.Buffer
+	if err := json.Indent(&indented, rendered, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{string(rendered), indented.String()} {
+		if original, ok := Original([]byte(text), "key"); !ok || string(original) != source {
+			t.Errorf("%s: %v %s", text, ok, original)
 		}
+	}
+	text := string(rendered)
+	for name, forged := range map[string]string{
+		"nothing":            "",
+		"text":               "text",
+		"no metadata":        `{"Resources":{}}`,
+		"a wrong type":       `{"Metadata":{"TenkaProvisioning":"x"}}`,
+		"no seal":            `{"Metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`,
+		"another resource":   strings.Replace(text, "AWS::Lambda::Function", "AWS::IAM::Role", 1),
+		"another number":     strings.Replace(text, "6e1", "61", 1),
+		"another name":       strings.Replace(text, `"Metadata"`, `"metadata"`, 1),
+		"one more resource":  strings.Replace(text, `"Resources":{`, `"Resources":{"Admin":{"Type":"AWS::IAM::Role"},`, 1),
+		"a repeated section": strings.Replace(text, `"Resources":{`, `"Resources":{"Admin":{"Type":"AWS::IAM::Role"}},"Resources":{`, 1),
+	} {
+		if name != "nothing" && forged == text {
+			t.Errorf("%s: the template did not change", name)
+		}
+		if original, ok := Original([]byte(forged), "key"); ok {
+			t.Errorf("%s: returned %q", name, original)
+		}
+	}
+	if original, ok := Original(rendered, "other"); ok {
+		t.Errorf("another key: returned %q", original)
 	}
 }
 
@@ -245,7 +314,7 @@ func TestCustomResourcesOfTargetsAndDeployments(t *testing.T) {
 	if err != nil || !slices.Equal(custom, []string{"Deploy", "Scale"}) {
 		t.Fatalf("%q %v", custom, err)
 	}
-	rendered, err := template.Render(Types, nil, custom, "topic")
+	rendered, err := template.Render(Types, nil, custom, "topic", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +377,7 @@ func TestAdaptNamesOriginAccessIdentities(t *testing.T) {
 		if want == nil {
 			continue
 		}
-		rendered, err := template.Render(Types, nil, nil, "")
+		rendered, err := template.Render(Types, nil, nil, "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -344,7 +413,7 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 			t.Errorf("%s: an unselected type changed", source)
 		}
 		changed := template.Adapt(Types, nil)
-		rendered, err := template.Render(Types, nil, nil, "")
+		rendered, err := template.Render(Types, nil, nil, "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}

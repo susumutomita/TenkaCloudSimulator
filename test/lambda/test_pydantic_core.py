@@ -59,6 +59,7 @@ def check_side(pure_dir):
 
 
 def stable(text):
+    text = re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)  # how C code names a type
     return re.sub(r'0x[0-9a-f]+', '0x?', text)
 
 
@@ -73,7 +74,9 @@ def compare(script):
     print(f'{len(keys) - len(different)}/{len(keys)} cases identical, {len(different)} different')
     return 1 if different or not keys else 0
 
+
 results = {}
+PURE = bool(os.environ.get('PYTHONPATH'))
 
 
 def record(key, function):
@@ -94,6 +97,16 @@ def record(key, function):
     notes = [str(w.message) for w in caught if 'Pydantic serializer' in str(w.message)]
     key = f'{len(results):05} {key}'
     results[stable(key)] = [stable(x) for x in out + notes]
+
+
+def refused(key, function, native='ok'):
+    """A case that the pure module must refuse in words, because it cannot give the native answer."""
+    try:
+        function()
+        out = 'ok'
+    except Exception as exc:
+        out = 'NotImplementedError' if isinstance(exc, NotImplementedError) else type(exc).__name__
+    results[f'{len(results):05} refused {key}'] = native if out == 'NotImplementedError' and PURE else out
 
 
 class Color(enum.Enum):
@@ -514,6 +527,298 @@ def core_cases():
             record(f'{name} ser {value!r}', lambda: serializer.to_python(value, mode='json'))
 
 
+PATTERNS = [
+    '[$]', '(?m)^a$', r'^\w+$', r'^\w$', r'\bb\b', r'\B', r'^[^\W_]+$', r'^\s$', r'^\d+$', r'\D', r'^\S+$', '^a$', '^a+$', r'\Aa\z',
+    'a|^$', '^.$', '(?s)^.$', '(?i)^k$', '(?i)^[a-z]$', '(?i)^[^k]$', '(?i)^i$', '(?i:A)b', 'a(?i)b|C', '(?im-s)^A$', '^(?:ab)*$',
+    '^(?P<x>a)(?<y>b)?$', '^a{2}$', '^a{1,}?$', '^a{0,2}$', r'^[\w.-]+@[\w-]+\.[a-z]{2,}$', '^[]a]$', '^[^]a]$', '^[a-]$', '^[-a]$',
+    r'^[\]\\]$', '^[[:alpha:]]$', '^[[:^digit:]_]$', r'^\x{e9}\u0301?$', r'^\x61\t?$', r'^\.\-\/\ $', '^é$', '^(a|b|)$', '^#&~$', '',
+]
+UNKNOWN_PATTERNS = [r'\p{L}', r'\b{start}a', '(?x) a', '(?U)a+', '[a&&b]', '[a[b]]', '[a--b]', '[a~~b]', '(?i)[a-\u0131]', '(?i)[[:^lower:]]']
+WRONG_PATTERNS = ['(?=ok)', '(?!a)b', '(?<=a)b', r'(a)\1', 'a{2,1}', 'a{', '{', '*a', '[b-a]', r'[a-\d]', '[a', '(a', 'a)', r'\Z', r'\e', r'\0',
+                  '(?a)b', '(?i-i)a', '[]', 'a\\', '(?P<1>a)', r'\x{110000}', r'\ud800']
+TEXTS = ['', 'a', 'b', 'A', 'ab', 'aB', 'aaa', 'a\n', 'a\nb', '\n', '$', '^', 'K', 'k', '\u212a', 'i', 'I', '\u0130', '\u0131', '\u017f', '_', '-', '.', ']',
+         '\\', '5', '٣', '²', 'é', 'e\u0301', 'a\u0301', '\u203f', '\u200d', '\u24b6', '\x1c', '\x85', '\u2028', ' ', '.-/ ', 'a@b.co', 'é@b.co', '#&~', 'a b b']
+URLS = ['https://sample.test/', 'https://sample.test', 'HTTP://A.test/x?y=1#z', ' https://a.test/', 'https:/a.test/', 'https:///a.test/',
+        'https://a.test/b c', 'https://a.test/%zz', 'https://a.test/%2f', 'https://a.test/?q=[1]', 'https://u:p@a.test/', 'https://a.test:99999/',
+        'mailto:a@b.test', 'x', '', 'https://a.test/#a b']
+
+
+def without_input(validator, value):
+    """How far the native module read an iterator before it failed shows in the input, and is not compared."""
+    import pydantic_core
+
+    try:
+        return validator.validate_python(value)
+    except pydantic_core.ValidationError as exc:
+        return exc.errors(include_input=False)
+
+
+def validator_cases():
+    """Patterns, URLs, lengths after omitted items and alias options: here two engines disagree about valid input."""
+    from pydantic_core import SchemaValidator
+    from pydantic_core import core_schema as cs
+
+    for pattern in PATTERNS:
+        for engine in ('rust-regex', 'python-re'):
+            schema = cs.str_schema(pattern=pattern, regex_engine=engine)
+            for text in TEXTS:
+                record(f'{engine} {pattern!r} {text!r}', lambda: SchemaValidator(schema).validate_python(text))
+    for pattern in UNKNOWN_PATTERNS:
+        refused(f'pattern {pattern!r}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).isinstance_python('a'))
+    for pattern in WRONG_PATTERNS:
+        refused(f'pattern {pattern!r}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).isinstance_python('a'), 'SchemaError')
+    for flags in (0, re.I, re.M, re.A):
+        compiled = SchemaValidator(cs.str_schema(pattern=re.compile(r'^\w(?=b)b$', flags)))
+        for text in ('ab', 'AB', 'éb', 'ab\n', 'ab\nc'):
+            record(f'compiled {flags} {text!r}', lambda: compiled.validate_python(text))
+
+    for options in ({}, {'strict': True}, {'max_length': 21}, {'strict': True, 'allowed_schemes': ['https']}, {'preserve_empty_path': True}):
+        validator = SchemaValidator(cs.url_schema(**options))
+        either = SchemaValidator(cs.union_schema([cs.url_schema(**options), cs.str_schema()]))
+        for url in URLS:
+            record(f'url {options} {url}', lambda: validator.validate_python(url))
+            record(f'url bytes {options} {url}', lambda: validator.validate_python(url.encode()))
+            record(f'url json {options} {url}', lambda: validator.validate_json(json.dumps(url)))
+            record(f'url or str {options} {url}', lambda: either.validate_python(url))
+        record(f'url again {options}', lambda: validator.validate_python(validator.validate_python('https://a.test/')))
+        record(f'url number {options}', lambda: validator.validate_python(3))
+
+    omitted = cs.with_default_schema(cs.int_schema(), on_error='omit')
+    replaced = cs.with_default_schema(cs.int_schema(), default=0)
+    for limit in ({}, {'max_length': 1}, {'max_length': 2, 'min_length': 2}, {'max_length': 0}):
+        schemas = {}
+        for name, item in {'omit': omitted, 'int': cs.int_schema(), 'default': replaced}.items():
+            schemas |= {
+                f'list {name}': cs.list_schema(item, **limit), f'set {name}': cs.set_schema(item, **limit),
+                f'frozenset {name}': cs.frozenset_schema(item, **limit), f'dict {name}': cs.dict_schema(item, item, **limit),
+                f'tuple {name}': cs.tuple_schema([item, item], **limit),
+                f'tuple tail {name}': cs.tuple_schema([item, cs.str_schema()], variadic_item_index=0, **limit),
+                f'tuple rest {name}': cs.tuple_schema([item], variadic_item_index=0, **limit),
+                f'list fast {name}': cs.list_schema(item, fail_fast=True, **limit), f'set fast {name}': cs.set_schema(item, fail_fast=True, **limit),
+            }
+        schemas['list'] = cs.list_schema(**limit)
+        for name, schema in schemas.items():
+            validator = SchemaValidator(schema)
+            for value in [[1, 'x'], ['x', 1], [1, 2], [1, 1], ['x', 'y'], [], [1, 2, 'x', 3], (1, 'x'), (1, 2, 3), {1, 2}, {1: 1, 2: 'x'}, {'x': 1},
+                          {1: 1, 2: 2}, {'x': 1, 1: 'x', 2: 3}, collections.deque([1, 2])]:
+                record(f'{name} {limit} {value!r}', lambda: validator.validate_python(value))
+            for value in ([1, 'x'], [1, 2]):
+                record(f'{name} {limit} iterator {value!r}', lambda: without_input(validator, iter(value)))
+                record(f'{name} {limit} json {value!r}', lambda: validator.validate_json(json.dumps(value)))
+
+    field = cs.typed_dict_field(cs.int_schema(), validation_alias='b')
+    for config in (None, {'validate_by_alias': False}, {'validate_by_name': True}, {'validate_by_alias': False, 'validate_by_name': False}):
+        schemas = {
+            'typed': cs.typed_dict_schema({'a': cs.typed_dict_field(cs.int_schema())}, config=config),
+            'alias': cs.typed_dict_schema({'a': field}, config=config), 'empty': cs.typed_dict_schema({}, config=config),
+            'fields': cs.model_fields_schema({'a': cs.model_field(cs.int_schema(), validation_alias='b')}),
+            'dataclass': cs.dataclass_args_schema('D', [cs.dataclass_field('a', cs.int_schema(), validation_alias='b')]),
+            'union': cs.union_schema([cs.typed_dict_schema({'a': field}), cs.int_schema()]),
+        }
+        for name, schema in schemas.items():
+            validator = SchemaValidator(schema, config)
+            for flags in [{}, {'by_alias': False}, {'by_name': False}, {'by_name': True}, {'by_alias': False, 'by_name': False},
+                          {'by_alias': False, 'by_name': True}, {'by_alias': True, 'by_name': True}]:
+                for value in ({'a': 1}, {'b': 2}, {'a': 1, 'b': 2}, 5):
+                    key = f'{name} {config} {flags} {value!r}'
+                    record(key, lambda: validator.validate_python(value, **flags))
+                    record(f'{key} json', lambda: validator.validate_json(json.dumps(value), **flags))
+
+
+def serializer_cases():
+    """Unions, filters and equal keys, where a wrong choice drops data without an error."""
+    from typing_extensions import Annotated, NotRequired, TypedDict
+
+    import pydantic as p
+    import pydantic_core
+    from pydantic_core import PydanticSerializationUnexpectedValue, SchemaSerializer
+    from pydantic_core import core_schema as cs
+
+    int_, str_ = cs.int_schema(), cs.str_schema()
+
+    def typed(fields, **options):
+        return cs.typed_dict_schema({name: field if field['type'] == 'typed-dict-field' else cs.typed_dict_field(field)
+                                     for name, field in fields.items()}, **options)
+
+    def refuse(value):
+        raise PydanticSerializationUnexpectedValue('refused')
+
+    a, b = typed({'a': int_}), typed({'b': int_})
+    optional = typed({'a': int_, 'b': cs.typed_dict_field(int_, required=False)})
+    allowed = typed({'a': int_}, extra_behavior='allow')
+    hidden = typed({'a': int_, 'b': cs.typed_dict_field(int_, serialization_exclude=True)})
+    renamed = typed({'a': cs.typed_dict_field(int_, serialization_alias='z'),
+                     'b': cs.typed_dict_field(int_, serialization_alias='z')}, config={'serialize_by_alias': True})
+    x = typed({'tag': cs.literal_schema(['x']), 'a': int_})
+    y = typed({'tag': cs.literal_schema(['y']), 'b': int_})
+    schemas = {
+        'a|b': cs.union_schema([a, b]), 'b|a': cs.union_schema([b, a]), 'part': cs.union_schema([optional, b]),
+        'allowed': cs.union_schema([allowed, b]), 'hidden': cs.union_schema([hidden, a]), 'renamed': renamed,
+        'renamed union': cs.union_schema([renamed, a]), 'loose': cs.union_schema([typed({'a': int_}, total=False), b]),
+        'nested union': cs.union_schema([cs.union_schema([a, str_]), cs.union_schema([int_, b])]),
+        'nested field': cs.union_schema([typed({'a': a}), typed({'a': b}), typed({'a': cs.nullable_schema(int_)})]),
+        'lists': cs.union_schema([cs.list_schema(a), cs.list_schema(b), cs.dict_schema(str_, a)]),
+        'list': cs.list_schema(cs.union_schema([a, b])), 'dict': cs.dict_schema(str_, cs.union_schema([a, b])),
+        'numbers': cs.union_schema([int_, cs.float_schema(), str_]), 'float|a': cs.union_schema([cs.float_schema(), a]),
+        'tuples': cs.union_schema([cs.tuple_schema([int_]), cs.tuple_schema([int_, str_]), cs.set_schema(int_)]),
+        'refused': cs.union_schema([cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(refuse)), a]),
+        'wrapped': cs.union_schema([typed({'a': cs.int_schema(serialization=cs.wrap_serializer_function_ser_schema(
+            lambda value, handler: handler(value), schema=int_))}), b]),
+        'tag path': cs.tagged_union_schema({'x': a, 'y': b}, 'tag'), 'tagged': cs.tagged_union_schema({'x': x, 'y': y}, 'tag'),
+        'tag deep': cs.tagged_union_schema({'x': allowed, 'y': b}, [['m', 0], ['tag']]),
+        'tag function': cs.tagged_union_schema({'x': a, 'y': b, 1: int_}, lambda v: 'x' if 'a' in v else 'y'),
+        'tag nested': cs.union_schema([cs.tagged_union_schema({'x': x, 'y': y}, 'tag'), a, str_]),
+        'tag one': cs.tagged_union_schema({'x': a}, 'tag'), 'typed': a, 'typed allowed': allowed,
+    }
+    values = [{'a': 1}, {'b': 3}, {'a': 1, 'b': 2}, {'b': 2, 'a': 1}, {}, {'c': 1}, {'a': 'n'}, {'a': None}, {'a': {'b': 1}},
+              {'a': {'a': 1}}, {'tag': 'x', 'a': 1}, {'tag': 'y', 'b': 3}, {'tag': 'y', 'a': 1}, {'tag': 'q', 'b': 3},
+              {'tag': 'x', 'b': 3}, {'tag': ['x'], 'a': 1}, {'m': ['y'], 'b': 1}, {'m': 'y', 'a': 1}, [{'b': 1}], [{'a': 1}, {'b': 2}],
+              {'k': {'b': 1}, 'l': {'a': 2, 'c': 3}}, {1: 2, 'a': 1}, 1, 1.5, True, Whole(2), Number.ONE, 's', None, float('nan'),
+              (1,), (1, 's'), (1, 's', 2), ('s',), {1}, b'b']
+    for name, schema in schemas.items():
+        serializer = SchemaSerializer(schema)
+        for value in values:
+            record(f'{name} {value!r}', lambda: serializer.to_python(value))
+            record(f'{name} mode json {value!r}', lambda: serializer.to_python(value, mode='json'))
+            record(f'{name} to_json {value!r}', lambda: serializer.to_json(value))
+        record(f'{name} silent', lambda: serializer.to_python({'c': 1}, warnings=False))
+        record(f'{name} error', lambda: serializer.to_json({'c': 1}, warnings='error'))
+
+    class One(p.BaseModel):
+        kind: Literal['one'] = 'one'
+        n: int = 0
+
+    class Two(p.BaseModel):
+        kind: Literal['two'] = 'two'
+        n: Union[str, None] = None
+
+    class More(One):
+        extra: int = 5
+
+    class Open(p.BaseModel):
+        model_config = p.ConfigDict(extra='allow')
+        n: int = 0
+
+    @dataclasses.dataclass
+    class Data:
+        n: int = 0
+
+    @dataclasses.dataclass
+    class Child(Data):
+        m: str = 'm'
+
+    class Entry(TypedDict):
+        n: int
+        m: NotRequired[Union[One, Two]]
+
+    annotations = {
+        'models': Union[One, Two], 'reversed': Union[Two, One], 'chosen': Annotated[Union[One, Two], p.Field(discriminator='kind')],
+        'open': Union[Open, One], 'dataclasses': Union[Data, Two], 'entries': Union[Entry, One, List[Entry]],
+        'optional': Optional[Annotated[Union[Two, One], p.Field(discriminator='kind')]], 'model': One, 'dataclass': Data,
+        'list': List[Union[int, One, Dict[str, Union[int, Two]]]],
+    }
+    broken, extended = One.model_construct(n='s'), One()
+    del broken.__dict__['kind']
+    extended.__dict__['cached'] = 7
+    objects = {
+        'one': One(n=3), 'two': Two(n='t'), 'more': More(), 'open': Open(n=1, z=[1]), 'data': Data(4), 'child': Child(),
+        'broken': broken, 'extended': extended, 'wrong': One.model_construct(kind='two', n='s'), 'entry': {'n': 1},
+        'entry one': {'n': 1, 'm': Two()}, 'entry wrong': {'n': 'x', 'm': Two.model_construct(n=4)}, 'number': 1, 'none': None,
+        'dict': {'kind': 'two', 'n': 2}, 'list': [1, One(), {'k': Two(n='u')}, {'k': 's'}], 'space': types.SimpleNamespace(n=1),
+    }
+    for name, annotation in annotations.items():
+        adapter = p.TypeAdapter(annotation)
+        for label, value in objects.items():
+            record(f'{name} {label}', lambda: adapter.dump_python(value))
+            record(f'{name} {label} json', lambda: adapter.dump_python(value, mode='json', exclude_unset=True))
+            record(f'{name} {label} to_json', lambda: adapter.dump_json(value))
+
+    data = {'list': [{'a': 1, 'b': 2}, {'a': 3, 'b': 4}], 'numbers': [1, 2], 'tuple': (1, 2, 3),
+            'dict': {'k': {'a': 1, 'b': [1, 2]}, 'l': {'a': 3}}, 'set': {1}}
+    whole = {'list': cs.list_schema(cs.dict_schema(str_, int_)), 'numbers': cs.list_schema(int_),
+             'tuple': cs.tuple_schema([int_], variadic_item_index=0), 'dict': cs.dict_schema(str_, cs.any_schema()),
+             'set': cs.set_schema(int_)}
+    filters = [
+        {0: {'b'}, '__all__': True}, {0: True, '__all__': {'b'}}, {0: {'b'}, '__all__': {'a'}}, {0: {'b': True}, '__all__': {'b': {'c'}}},
+        {0: {'b': {'c'}}, '__all__': {'b': True}}, {0: False, '__all__': {'a'}}, {0: None}, {0: ..., 1: {'a'}}, {0: 5, '__all__': {'a'}},
+        {0: {'a'}, '__all__': 5}, {'__all__': {'a'}}, {'__all__': ...}, {'__all__': False}, {-1}, {-3}, {-1: {'a'}}, {-3: {'a'}, 1: {'b'}},
+        {5}, {'x'}, {'__all__'}, set(), {}, frozenset({0}), [0], ['__all__'], 5, 'k', {'k'}, {'k': {'b'}}, {'k': {'b': {0}}},
+        {'k': {'b': {-3}}, '__all__': {'a'}}, {'k': {'b': {0}}, '__all__': {'b': {1}}}, {True: {'a'}}, {1.0},
+    ]
+    for name, value in data.items():
+        serializer = SchemaSerializer(whole[name])
+        for chosen in filters:
+            for side in ('include', 'exclude'):
+                key = f'{name} {side} {chosen!r}'
+                record(f'{key} to_json', lambda: pydantic_core.to_json(value, **{side: chosen}))
+                record(f'{key} schema', lambda: serializer.to_python(value, **{side: chosen}))
+                record(f'{key} schema to_json', lambda: serializer.to_json(value, **{side: chosen}))
+        record(f'{name} both', lambda: serializer.to_python(value, include={0: {'a', 'b'}, 'k': ...}, exclude={'__all__': {'b'}}))
+    record('empty list filter', lambda: pydantic_core.to_json([], exclude={-1}))
+
+    class Frozen(p.BaseModel):
+        model_config = p.ConfigDict(frozen=True)
+        n: int
+
+    Hashed = dataclasses.make_dataclass('Hashed', ['n'], frozen=True)
+    ring = {'k': []}
+    ring['k'].append(ring)
+    anything = SchemaSerializer(cs.any_schema())
+    for value in [*[v for v in VALUES if v is not object], ring, collections.OrderedDict(a=1), collections.Counter('aab'),
+                  collections.deque([1, (2,)], maxlen=3), Frozen(n=1), Hashed(2), (Hashed(2), b'\xff'), bytearray(b'b'), {float('inf'): 1}, complex(1, 2)]:
+        record(f'any {type(value).__name__} {value!r:.60}', lambda: anything.to_python(value))
+        record(f'any json {value!r:.60}', lambda: anything.to_json(value))
+        if type(value).__hash__:
+            record(f'any key {value!r:.60}', lambda: anything.to_python({value: 1}))
+            record(f'any json key {value!r:.60}', lambda: anything.to_json({value: 1}))
+            record(f'key {value!r:.60}', lambda: pydantic_core.to_json({value: 1}))
+
+    record('iterator', lambda: anything.to_json(iter([1, {2}])))
+    record('iterator key', lambda: anything.to_json({iter([1]): 1}))
+    refused('iterator python', lambda: anything.to_python(iter([1])))
+    refused('iterator python key', lambda: anything.to_python({iter([1]): 1}))
+
+    text = cs.dict_schema(cs.any_schema(), cs.any_schema())
+    for value in [{1: 'a', '1': 'b'}, {'1': 'b', 1: 'a', 1.0: 'c'}, {None: 1, 'None': 2}, {True: 1, 'true': {2: 1, '2': 1}},
+                  [{Name.ONE: 1, 'x': 0, '1': 2}], {'k': {1.5: 'a', '1.5': 'b'}}]:
+        for indent in (None, 2):
+            record(f'equal keys {value!r} {indent}', lambda: pydantic_core.to_json(value, indent=indent))
+        record(f'equal keys jsonable {value!r}', lambda: pydantic_core.to_jsonable_python(value))
+        for name, schema in {'dict': text, 'any': cs.any_schema(), 'list': cs.list_schema(text),
+                             'union': cs.union_schema([str_, text]), 'typed': typed({'k': text}, total=False),
+                             'wrap': cs.any_schema(serialization=cs.wrap_serializer_function_ser_schema(
+                                 lambda v, handler: handler(v), schema=text))}.items():
+            record(f'equal keys {name} {value!r}', lambda: SchemaSerializer(schema).to_json(value))
+            record(f'equal keys {name} python {value!r}', lambda: SchemaSerializer(schema).to_python(value, mode='json'))
+
+
+def random_cases():
+    """Random schemas, because the engines differ where rules meet: a default in a field of a choice of a union."""
+    from pydantic_core import SchemaError, SchemaSerializer, SchemaValidator
+    from pydantic_schemas import Drawer
+
+    drawer = Drawer(int(os.environ.get('RANDOM_SEED', '989')))
+    for index in range(int(os.environ.get('RANDOM_SCHEMAS', '2500'))):
+        schema = drawer.schema(drawer.random.randint(1, 3))
+        try:
+            validator, serializer = SchemaValidator(schema), SchemaSerializer(schema)
+            validator.title  # the pure module builds the schema only when it is needed
+        except SchemaError:
+            results[f'{len(results):05} random {index}'] = 'refused schema'
+            continue
+        for _ in range(4):
+            value, text, options = drawer.value(3), drawer.text(3), drawer.validation()
+            attributes, written = drawer.pick([True, None]), drawer.serialization()
+            shown = f'{index} {schema} {value!r} {text}'
+            record(f'random validate {options} {attributes} {shown}',
+                   lambda: validator.validate_python(value, from_attributes=attributes, **options))
+            if text is not None:
+                record(f'random validate json {options} {shown}', lambda: validator.validate_json(text, **options))
+            for mode in ('python', 'json'):
+                record(f'random write {mode} {written} {shown}', lambda: serializer.to_python(value, mode=mode, **written))
+            record(f'random write text {written} {shown}', lambda: serializer.to_json(value, **written))
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -555,7 +860,8 @@ def openapi_cases():
 if __name__ == '__main__':
     if '--child' in sys.argv:
         check_side(os.environ.get('PYTHONPATH'))
-        for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, public_cases, openapi_cases):
+        for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
+                      serializer_cases, random_cases, public_cases, openapi_cases):
             group()
         print(json.dumps(results))
     else:

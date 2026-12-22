@@ -156,6 +156,12 @@ func (p *routedPlan) verifyPoolRetry(ctx context.Context, e *localEmulator) bool
 			return false
 		}
 	}
+	// A sign-in can have lifted a requirement for a moment.
+	release, err := e.pools.read(ctx)
+	if err != nil {
+		return false
+	}
+	defer release()
 	for logical, mode := range p.poolMFA {
 		result, err := e.poolOperation(ctx, p.region, "GetUserPoolMfaConfig", map[string]any{"UserPoolId": p.physical[logical]})
 		if err != nil || !matchesPoolMFA(result, mode) {
@@ -181,6 +187,11 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 		}
 		seen[pool] = true
 	}
+	release, err := e.pools.read(ctx)
+	if err != nil {
+		return errPoolMFA
+	}
+	defer release()
 	for _, logical := range ids {
 		pool, mode := p.physical[logical], p.poolMFA[logical]
 		out, err := e.poolOperation(ctx, p.region, "ListUserPoolClients", map[string]any{"UserPoolId": pool, "MaxResults": 1})

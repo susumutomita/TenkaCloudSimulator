@@ -4,11 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -18,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -52,6 +55,7 @@ type fakeEmulator struct {
 	layers    []map[string]string
 	objects   map[string]string
 	stack     url.Values
+	received  string // the signature of the last stack request
 	template  string
 	messages  []string
 	answers   []customResponse
@@ -61,9 +65,16 @@ type fakeEmulator struct {
 	resources map[string]string
 	roles     map[string]fakeRole // name to role
 	unlisted  int                 // how many times the pool is not listed yet
+	rollback  bool                // a rollback lists no resource
+	earlier   string              // more events of the running operation
+	state     string              // of the stack
 	batches   []any               // sizes that ReceiveMessage asked for
 	hidden    []any               // seconds that a request in progress stays hidden
+	queues    []string            // the queues of the account
+	secrets   map[string]string   // access key to the secret that must sign its requests
+	signed    map[string]int      // access key to the number of verified requests
 	status    map[string]int      // operation to a forced failure
+	failing   map[string]int      // operation to the number of calls that still fail
 
 	// more answers the operations of one test before the shared ones.
 	more func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool
@@ -169,7 +180,7 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 }
 
 func newFakeEmulator(t *testing.T) *fakeEmulator {
-	f := &fakeEmulator{t: t, policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, roles: map[string]fakeRole{}}
+	f := &fakeEmulator{t: t, state: "UPDATE_IN_PROGRESS", policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, failing: map[string]int{}, roles: map[string]fakeRole{}, secrets: map[string]string{"EmulatorOperator": "operator-secret"}, signed: map[string]int{}, queues: []string{"https://emulator.invalid/000000000000/tenka-provision-other", "https://emulator.invalid/000000000000/tenka-provision"}}
 	f.server = httptest.NewTLSServer(f)
 	t.Cleanup(f.server.Close)
 	return f
@@ -181,6 +192,12 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	_, credential, _ := strings.Cut(r.Header.Get("Authorization"), "Credential=")
 	key, _, _ := strings.Cut(credential, "/")
+	if secret := f.secrets[key]; secret != "" {
+		if err := checkSignature(r, body, secret); err != nil {
+			f.t.Errorf("%s %s as %s: %v", r.Method, r.URL, key, err)
+		}
+		f.signed[key]++
+	}
 	form, _ := url.ParseQuery(string(body))
 	_, target, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 	operation := form.Get("Action") + target
@@ -191,6 +208,10 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.polls++
 	} else {
 		f.calls = append(f.calls, key+" "+operation)
+	}
+	if f.failing[operation]--; f.failing[operation] >= 0 {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
 	}
 	if status := f.status[operation]; status != 0 {
 		w.WriteHeader(status)
@@ -215,8 +236,16 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 		fmt.Fprintf(w, "<GetPolicyVersionResponse><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></GetPolicyVersionResponse>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
-	case "DescribeStackResource":
-		if f.unlisted--; f.unlisted >= 0 || form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" || f.resources[form.Get("LogicalResourceId")] == "" {
+	case "DescribeStackResource", "DescribeStackEvents":
+		if form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if operation == "DescribeStackEvents" {
+			fmt.Fprintf(w, "<R><DescribeStackEventsResult>%s</DescribeStackEventsResult></R>", f.events(form.Get("NextToken")))
+			return
+		}
+		if f.unlisted--; f.unlisted >= 0 || f.rollback || f.resources[form.Get("LogicalResourceId")] == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -239,7 +268,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "CreateQueue":
 		answer(map[string]string{"QueueUrl": "queue"})
 	case "ListQueues":
-		answer(map[string][]string{"QueueUrls": {"queue"}})
+		answer(map[string][]string{"QueueUrls": f.queues})
 	case "ReceiveMessage":
 		f.batches = append(f.batches, input["MaxNumberOfMessages"])
 		var batch []map[string]string
@@ -280,11 +309,13 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &response)
 		f.answers = append(f.answers, response)
 	case "CreateStack", "UpdateStack", "CreateChangeSet":
-		f.stack = form
+		f.stack, f.received = form, r.Header.Get("Authorization")
 		fmt.Fprint(w, "<R/>")
 	case "GetTemplate":
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(f.template))
-	case "DescribeStacks", "DeleteStack":
+	case "DescribeStacks":
+		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus></member></Stacks></DescribeStacksResult></R>", f.state)
+	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback":
 		fmt.Fprint(w, "<R/>")
 	default:
 		if r.Method == http.MethodPut {
@@ -301,6 +332,74 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprint(w, text)
 	}
+}
+
+// checkSignature verifies a request as AWS does. It shares no code with the
+// simulator.
+func checkSignature(r *http.Request, body []byte, secret string) error {
+	parts := regexp.MustCompile(`^AWS4-HMAC-SHA256 Credential=[^/]+/(([0-9]{8})/([^/]+)/([^/]+)/aws4_request), SignedHeaders=([^,]+), Signature=([0-9a-f]{64})$`).FindStringSubmatch(r.Header.Get("Authorization"))
+	if parts == nil {
+		return fmt.Errorf("malformed authorization %q", r.Header.Get("Authorization"))
+	}
+	sum := func(data []byte) string { digest := sha256.Sum256(data); return hex.EncodeToString(digest[:]) }
+	canonical := []string{r.Method, r.URL.EscapedPath(), strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")}
+	names := strings.Split(parts[5], ";")
+	for name := range r.Header {
+		if lower := strings.ToLower(name); strings.HasPrefix(lower, "x-amz-") && !slices.Contains(names, lower) {
+			return fmt.Errorf("%s is not signed", name)
+		}
+	}
+	for _, name := range names {
+		value := r.Header.Get(name)
+		if name == "host" {
+			value = r.Host
+		}
+		canonical = append(canonical, name+":"+value)
+	}
+	canonical = append(canonical, "", parts[5], sum(body))
+	key := []byte("AWS4" + secret)
+	for _, part := range []string{parts[2], parts[3], parts[4], "aws4_request", strings.Join([]string{"AWS4-HMAC-SHA256", r.Header.Get("X-Amz-Date"), parts[1], sum([]byte(strings.Join(canonical, "\n")))}, "\n")} {
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte(part))
+		key = mac.Sum(nil)
+	}
+	if hex.EncodeToString(key) != parts[6] {
+		return errors.New("the signature does not match")
+	}
+	return nil
+}
+
+var resourceStatus = regexp.MustCompile(`<ResourceStatus>[A-Z_]*</ResourceStatus>`)
+
+// events returns one of two pages of the events of the stack, the newest ones
+// first. Each resource has its state in the running operation. The emulator can
+// record an end ahead of time. Older operations had every other state.
+func (f *fakeEmulator) events(page string) string {
+	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus></member>"
+	event := func(logical, resource, status string) string {
+		if status != "" {
+			resource = resourceStatus.ReplaceAllString(resource, "<ResourceStatus>"+status+"</ResourceStatus>")
+		}
+		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + resource + "</member>"
+	}
+	out := ""
+	if page == "" {
+		out = fmt.Sprintf(stack, "UPDATE_ROLLBACK_IN_PROGRESS")
+		for logical, resource := range f.resources {
+			out += event(logical, resource, "DELETE_COMPLETE")
+		}
+		return "<StackEvents>" + out + "</StackEvents><NextToken>older</NextToken>"
+	}
+	for logical, resource := range f.resources {
+		out += event(logical, resource, "")
+	}
+	out += f.earlier + fmt.Sprintf(stack, "UPDATE_IN_PROGRESS")
+	for logical, resource := range f.resources {
+		for _, status := range []string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS", "CREATE_COMPLETE"} {
+			out += event(logical, resource, status)
+		}
+	}
+	return "<StackEvents>" + out + "</StackEvents>"
 }
 
 func (f *fakeEmulator) called(operation string) int {
@@ -352,14 +451,23 @@ func zipFile(t *testing.T, names ...string) string {
 
 func provisioningRoutes(t *testing.T, f *fakeEmulator, layers ...string) *ServiceRoutes {
 	t.Helper()
+	return typedRoutes(t, f, provision.Types, layers...)
+}
+
+func typedRoutes(t *testing.T, f *fakeEmulator, types []string, layers ...string) *ServiceRoutes {
+	t.Helper()
 	routes := &ServiceRoutes{
 		external: map[string]bool{"cloudformation": true, "sts": true},
 		roles:    &emulatorRoleGrants{},
 		emulator: &localEmulator{host: f.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: f.server.Client().Transport.(*http.Transport).Clone()},
 	}
-	if err := routes.ConfigureProvisioning(provision.Types, layers); err != nil {
+	if err := routes.ConfigureProvisioning(types, layers); err != nil {
 		t.Fatal(err)
 	}
+	if routes.channel.pause != answerPause {
+		t.Fatal("the emulator could miss an early answer")
+	}
+	routes.channel.pause = 0
 	t.Cleanup(routes.Close)
 	return routes
 }
@@ -386,7 +494,12 @@ func createStack(template string) url.Values {
 
 func TestProvisioningPublishesLayersTheEmulatorCanRun(t *testing.T) {
 	f := newFakeEmulator(t)
-	native := zipFile(t, "python/pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so")
+	const module = "python/pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so"
+	older := zipFile(t, module, "python/pydantic_core-2.41.5.dist-info/METADATA")
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+older), createStack(testTemplate(testFunction))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace version 2.50.5") || len(f.layers) != 0 {
+		t.Errorf("published a layer with another pydantic_core: %d %s", w.Code, w.Body)
+	}
+	native := zipFile(t, module, "python/pydantic_core-2.50.5.dist-info/METADATA")
 	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+native), createStack(testTemplate(testFunction))); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -395,7 +508,7 @@ func TestProvisioningPublishesLayersTheEmulatorCanRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(published.File) != 1 || published.File[0].Name != "python/pydantic_core/_pydantic_core.py" {
+	if len(published.File) != 2 || published.File[0].Name != "python/pydantic_core/_pydantic_core.py" {
 		t.Errorf("the layer keeps its native module: %v", published.File[0].Name)
 	}
 }
@@ -447,6 +560,86 @@ func TestProvisioningSuppliesWhatTheEmulatorLacks(t *testing.T) {
 	f.policies[testCopy] = `{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}`
 	if w := operatorCall(t, provisioningRoutes(t, f), createStack(testTemplate(testRole))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "different permissions") {
 		t.Errorf("a policy with other permissions was used: %d %s", w.Code, w.Body)
+	}
+}
+
+// The WAF extension takes its resources out of a template. What remains still
+// needs what the policy gives to Tenka.
+func TestProvisioningPreparesACompositeStack(t *testing.T) {
+	const acl = `"Acl":{"Type":"AWS::WAFv2::WebACL","Properties":{"Scope":"REGIONAL","DefaultAction":{"Allow":{}},"VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"m"}}}`
+	const group = `"Group":{"Type":"AWS::Logs::LogGroup","Properties":{"LogGroupName":"aws-waf-logs-a"}}`
+	const logging = `"Logging":{"Type":"AWS::WAFv2::LoggingConfiguration","Properties":{"ResourceArn":{"Fn::GetAtt":["Acl","Arn"]},"LogDestinationConfigs":[{"Fn::GetAtt":["Group","Arn"]}]}}`
+	f := newFakeEmulator(t)
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+		if operation != "CreateChangeSet" {
+			return false
+		}
+		f.stack = form
+		fmt.Fprintf(w, "<CreateChangeSetResponse><CreateChangeSetResult><StackId>%s</StackId><Id>%s</Id></CreateChangeSetResult></CreateChangeSetResponse>", testStack, strings.Replace(testStack, "stack/s", "changeSet/c", 1))
+		return true
+	}
+	routes := provisioningRoutes(t, f)
+	routes.stacks = &routedStacks{waf: true, plans: map[string]*routedPlan{}}
+	if err := routes.ConfigureProvisioning(provision.Types, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(routes.Close)
+	change := func(resources ...string) url.Values {
+		return url.Values{"Action": {"CreateChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "ChangeSetName": {"c"}, "ChangeSetType": {"CREATE"}, "TemplateBody": {testTemplate(resources...)}}
+	}
+	if w := operatorCall(t, routes, change(acl, group, logging, strings.Replace(testRole, testInsights, "arn:aws:iam::aws:policy/NoSuchPolicy", 1))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "NoSuchPolicy") || len(f.stack) != 0 {
+		t.Errorf("a policy that nobody has was accepted: %d %s", w.Code, w.Body)
+	}
+	// The caller's own template is within the limit.
+	padded := func(size int) []string {
+		return []string{acl, group, logging, testRole, testPool, `"Large":{"Type":"AWS::SSM::Parameter","Properties":{"Type":"String","Value":"` + strings.Repeat("x", size) + `"}}`}
+	}
+	size := inlineTemplateLimit - len(testTemplate(padded(0)...))
+	if w := operatorCall(t, routes, change(padded(size)...)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "exceeds 51200 bytes") || len(f.stack) != 0 {
+		t.Errorf("a prepared template over the limit was sent: %d %.200s", w.Code, w.Body)
+	}
+	source := change(acl, group, logging, testRole, testPool)
+	if w := operatorCall(t, routes, source); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	sent := f.sent()
+	if got := object(object(sent["Role"])["Properties"])["ManagedPolicyArns"]; !reflect.DeepEqual(got, []any{testCopy}) || sent["PoolTenkaMfa"] == nil || sent["Logging"] != nil {
+		t.Errorf("the delegated part was not prepared: %v", sent)
+	}
+	var kinds []string
+	for _, plan := range routes.stacks.plans {
+		for id := range plan.delegates {
+			kinds = append(kinds, id)
+		}
+	}
+	if slices.Sort(kinds); !reflect.DeepEqual(kinds, []string{"Acl", "Group", "Pool", "PoolTenkaMfa", "Role"}) {
+		t.Errorf("expected resources: %v", kinds)
+	}
+	if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}, "Version": {"2010-05-15"}, "StackName": {"s"}}); !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(source.Get("TemplateBody"))+"</TemplateBody>") {
+		t.Errorf("the original template was not returned: %s", w.Body)
+	}
+}
+
+func TestGetTemplateTrustsOnlySealedOriginals(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	source := testTemplate(testPool)
+	operatorCall(t, routes, createStack(source))
+	sealed := f.stack.Get("TemplateBody")
+	// Without a policy, a caller can store any metadata, also through TemplateURL.
+	routes.provisioner = nil
+	for template, want := range map[string]string{
+		sealed: source,
+		strings.Replace(sealed, `"Resources":{`, `"Resources":{"Admin":{"Type":"AWS::IAM::Role"},`, 1):                                 "",
+		`{"Metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}},"Resources":{"R":{"Type":"AWS::IAM::Role"}}}`: "",
+	} {
+		if want == "" {
+			want = template
+		}
+		f.template = template
+		if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}, "StackName": {"s"}}); !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(want)+"</TemplateBody>") {
+			t.Errorf("stored %s, got %s", template, w.Body)
+		}
 	}
 }
 
@@ -521,21 +714,217 @@ func TestProvisioningRefusesBeforeTheStackExists(t *testing.T) {
 	}
 }
 
+// A template that Tenka would send in another form than the caller's stays with
+// the caller.
+func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
+	const role = "Resources:\n  Role:\n    Type: AWS::IAM::Role\n    Properties:\n      ManagedPolicyArns: [" + testInsights + "]\n"
+	for name, template := range map[string]string{
+		"two documents":   role + "---\nResources: {}\n",
+		"an anchor":       role + "  T: &topic\n    Type: AWS::SNS::Topic\n",
+		"a merge":         role + "  T:\n    <<: {Type: AWS::SNS::Topic}\n",
+		"a list as a key": role + "Metadata:\n  ? [a, b]\n  : c\n",
+		"a tagged key":    role + "Metadata:\n  !Ref a: c\n",
+		"infinity":        role + "Metadata:\n  a: .inf\n",
+	} {
+		f := newFakeEmulator(t)
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported YAML") || len(f.calls) != 0 {
+			t.Errorf("%s: %d %s %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+	f := newFakeEmulator(t)
+	numbers := role + "Metadata: {hexadecimal: 0x10, octal: 0o10, large: 123456789012345678901234567890, decimal: 1.50, date: 2012-10-17, text: '7'}\n"
+	if w := operatorCall(t, provisioningRoutes(t, f), createStack(numbers)); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	for _, want := range []string{`"hexadecimal":16`, `"octal":8`, `"large":123456789012345678901234567890`, `"decimal":1.50`, `"date":"2012-10-17"`, `"text":"7"`} {
+		if !strings.Contains(f.stack.Get("TemplateBody"), want) {
+			t.Errorf("%s is missing in %s", want, f.stack.Get("TemplateBody"))
+		}
+	}
+}
+
+// The preparation compresses the original template, so its result can be
+// smaller than the source.
+func TestProvisioningLeavesOversizedSourcesToTheEmulator(t *testing.T) {
+	padded := func(size int) string {
+		empty := len(testTemplate(testRole)) + len("\n")
+		return testTemplate(testRole) + strings.Repeat("\n", size-empty+1)
+	}
+	for size, prepared := range map[int]bool{inlineTemplateLimit: true, inlineTemplateLimit + 1: false} {
+		f := newFakeEmulator(t)
+		source := padded(size)
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(source)); w.Code != http.StatusOK || len(source) != size || (f.stack.Get("TemplateBody") != source) != prepared {
+			t.Errorf("%d bytes: %d, sent %d bytes", size, w.Code, len(f.stack.Get("TemplateBody")))
+		}
+	}
+	// The prepared object has the limit of an object.
+	for name, test := range map[string]struct {
+		source string
+		status int
+	}{
+		"too large when prepared": {testTemplate(testRole, `"Pad":{"Type":"X","Properties":{"V":"`+noise(1<<20-2000)+`"}}`), http.StatusBadRequest},
+		"too large at once":       {testTemplate(testRole, `"Pad":{"Type":"X","Properties":{"V":"`+noise(1<<20)+`"}}`), http.StatusOK},
+	} {
+		f := newFakeEmulator(t)
+		f.objects["/templates/t.json"] = test.source
+		form := url.Values{"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}}
+		if w := operatorCall(t, provisioningRoutes(t, f), form); w.Code != test.status || len(f.objects) != 1 || test.status == http.StatusOK && f.stack.Get("TemplateURL") != form.Get("TemplateURL") {
+			t.Errorf("%s: %d %s, %d objects", name, w.Code, w.Body, len(f.objects))
+		}
+	}
+}
+
+// noise is text that does not compress to much less than its size.
+func noise(size int) string {
+	var text strings.Builder
+	for block := sha256.Sum256(nil); text.Len() < size; block = sha256.Sum256(block[:]) {
+		text.WriteString(base64.StdEncoding.EncodeToString(block[:]))
+	}
+	return text.String()[:size]
+}
+
+// Nothing is published for a function that cannot load the layer.
+func TestProvisioningPublishesOnlyLayersInUse(t *testing.T) {
+	five := `"Layers":[` + strings.TrimSuffix(strings.Repeat(`{"Ref":"L"},`, 5), ",") + `]`
+	for name, properties := range map[string]string{
+		"five layers":          `"Runtime":"python3.13",` + five,
+		"computed layers":      `"Runtime":"python3.13","Layers":{"Fn::Split":[",",{"Ref":"L"}]}`,
+		"computed environment": `"Runtime":"nodejs24.x","Environment":{"Fn::If":["C",{"Variables":{}},{"Ref":"AWS::NoValue"}]}`,
+		"computed variables":   `"Runtime":"nodejs24.x","Environment":{"Variables":{"Ref":"V"}}`,
+		"another runtime":      `"Runtime":"java21"`,
+	} {
+		f := newFakeEmulator(t)
+		source := testTemplate(`"F":{"Type":"AWS::Lambda::Function","Properties":{` + properties + `}}`)
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(source)); w.Code != http.StatusOK || f.stack.Get("TemplateBody") != source || len(f.calls) != 1 {
+			t.Errorf("%s: %d %s, calls %v", name, w.Code, f.stack.Get("TemplateBody"), f.calls)
+		}
+	}
+}
+
+func TestProvisioningRepeatsNoLayer(t *testing.T) {
+	const versions = "/2018-10-31/layers/Tools/versions"
+	source := createStack(testTemplate(testFunction))
+	layerOf := func(f *fakeEmulator) any {
+		layers, _ := object(object(f.sent()["Fn"])["Properties"])["Layers"].([]any)
+		return layers[0]
+	}
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f, testLayer+"="+zipFile(t))
+	if w := operatorCall(t, routes, source); w.Code != http.StatusOK || len(f.layers) != 1 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	// Somebody deletes the copy between two updates.
+	f.layers[0]["LayerVersionArn"] = "arn:aws:lambda:us-east-1:000000000000:layer:Tools:0"
+	f.layers[0]["Description"] = ""
+	if w := operatorCall(t, routes, source); w.Code != http.StatusOK || len(f.layers) != 2 || layerOf(f) != f.layers[1]["LayerVersionArn"] {
+		t.Errorf("%d %s, layers %v", w.Code, w.Body, f.layers)
+	}
+	// Another process finds the copy on the second page.
+	f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation != "GET "+versions {
+			return false
+		}
+		page := map[string]any{"NextMarker": "more", "LayerVersions": f.layers[:1]}
+		if r.URL.Query().Get("Marker") == "more" {
+			page = map[string]any{"LayerVersions": f.layers[1:]}
+		}
+		_ = json.NewEncoder(w).Encode(page)
+		return true
+	}
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), source); w.Code != http.StatusOK || len(f.layers) != 2 || layerOf(f) != f.layers[1]["LayerVersionArn"] {
+		t.Errorf("%d %s, %d layers", w.Code, w.Body, len(f.layers))
+	}
+	for name, test := range map[string]struct {
+		operation string
+		status    int
+		body      string
+	}{
+		"a throttled lookup": {"GET /2018-10-31/layers", http.StatusTooManyRequests, ""},
+		"a failed lookup":    {"GET /2018-10-31/layers", http.StatusServiceUnavailable, ""},
+		"a throttled list":   {"GET " + versions, http.StatusTooManyRequests, ""},
+		"a forbidden list":   {"GET " + versions, http.StatusForbidden, ""},
+		"a malformed list":   {"GET " + versions, http.StatusOK, "x"},
+	} {
+		f := newFakeEmulator(t)
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == test.operation {
+				w.WriteHeader(test.status)
+				_, _ = io.WriteString(w, test.body)
+			}
+			return operation == test.operation
+		}
+		if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), source); w.Code != http.StatusBadRequest || len(f.layers) != 0 || f.called("CreateStack") != 0 {
+			t.Errorf("%s: %d %s, published %d layers", name, w.Code, w.Body, len(f.layers))
+		}
+	}
+}
+
+// A new stack holds no resource of an earlier process, and a queue with a
+// longer name belongs to somebody else.
+func TestOrdinaryStacksNeedNoQueue(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	plain := testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`)
+	f.status["ListQueues"] = http.StatusServiceUnavailable
+	if w := operatorCall(t, routes, createStack(plain)); w.Code != http.StatusOK || len(f.calls) != 1 {
+		t.Errorf("%d %s, calls %v", w.Code, w.Body, f.calls)
+	}
+	f = newFakeEmulator(t)
+	f.queues = f.queues[:1]
+	routes = provisioningRoutes(t, f)
+	if w := operatorCall(t, routes, url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}}); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	for deadline := time.Now().Add(5 * time.Second); f.called("ListQueues") == 0 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	routes.Close()
+	if want := []string{"EmulatorOperator DeleteStack", "EmulatorOperator ListQueues"}; !slices.Equal(f.calls, want) {
+		t.Errorf("calls %v", f.calls)
+	}
+}
+
+// A stack keeps its original template under every later policy and spelling.
+func TestEveryPolicyReturnsTheOriginalTemplate(t *testing.T) {
+	f := newFakeEmulator(t)
+	source := testTemplate(testRole)
+	if w := operatorCall(t, provisioningRoutes(t, f), createStack(source)); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	f.template = f.stack.Get("TemplateBody")
+	routes := typedRoutes(t, f, nil)
+	for _, body := range []string{"Action=GetTemplate&StackName=s", "Action=Get%54emplate&StackName=s"} {
+		r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1/", strings.NewReader(body))
+		r.URL = &url.URL{Path: "/"}
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-Amz-Date", time.Now().UTC().Format("20060102T150405Z"))
+		signature := sdkSignature{key: "TCSIMOPERATOR", service: "cloudformation", region: "us-east-1", date: time.Now().UTC().Format("20060102"), headers: "content-type;host;x-amz-date"}
+		signature.scope = signature.date + "/us-east-1/cloudformation/aws4_request"
+		w := httptest.NewRecorder()
+		if !routes.Forward(w, r.WithContext(context.WithValue(r.Context(), routedSignatureKey{}, signature))) || !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(source)+"</TemplateBody>") {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+}
+
 func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	const other, otherSecret, otherToken = "DeniedRole01", "synthetic-denied-secret", "synthetic-denied-session"
 	const location = "https://s3.us-east-1.amazonaws.com/templates/app/t.json"
 	f := newFakeEmulator(t)
+	f.secrets[key], f.secrets[other] = secret, otherSecret
 	f.objects["/templates/app/t.json"] = testTemplate(testRole)
 	routes := provisioningRoutes(t, f)
-	grant := func(key string) {
+	grant := func(key, secret, token string) {
 		if !routes.roles.remember(nil, fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
 			key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), false, time.Now()) {
 			t.Fatal("grant refused")
 		}
 	}
-	grant(key)
-	grant("DeniedRole01")
+	grant(key, secret, token)
+	grant(other, otherSecret, otherToken)
 	age := time.Duration(0)
+	sent := "" // the last signature of a role
 	send := func(as signer, form url.Values) *httptest.ResponseRecorder {
 		body := []byte(form.Encode())
 		now := time.Now().UTC().Add(-age)
@@ -545,6 +934,7 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 		r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
 		r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
 		signLikeSDK(r, as, s, body)
+		sent = r.Header.Get("Authorization")
 		w := httptest.NewRecorder()
 		if !routes.ForwardEmulatorRole(w, r) {
 			t.Fatal("the role request was not delegated")
@@ -561,13 +951,13 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 		}
 	}
 	age = 0
-	if w := send(signer{"DeniedRole01", secret, token}, form); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Access Denied") || f.called("CreateChangeSet") != 0 {
+	if w := send(signer{other, otherSecret, otherToken}, form); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Access Denied") || f.called("CreateChangeSet") != 0 || f.signed[other] != 1 {
 		t.Fatalf("a template the role cannot read was used: %d %s", w.Code, w.Body)
 	}
 	if w := send(signer{key, secret, token}, form); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if f.called(key+" CreateChangeSet") != 1 || f.called(key+" GET /templates/app/t.json") != 1 {
+	if f.called(key+" CreateChangeSet") != 1 || f.called(key+" GET /templates/app/t.json") != 1 || f.signed[key] != 2 {
 		t.Errorf("the role's identity was not kept: %v", f.calls)
 	}
 	prepared := strings.TrimPrefix(f.stack.Get("TemplateURL"), "https://s3.us-east-1.amazonaws.com")
@@ -581,6 +971,10 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	// An unchanged request keeps the role's own signature.
 	if w := send(signer{key, secret, token}, url.Values{"Action": {"DescribeStacks"}}); w.Code != http.StatusOK || f.called(key+" DescribeStacks") != 1 {
 		t.Errorf("%d %v", w.Code, f.calls)
+	}
+	plain := url.Values{"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateBody": {testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`)}}
+	if w := send(signer{key, secret, token}, plain); w.Code != http.StatusOK || f.stack.Encode() != plain.Encode() || f.received != sent {
+		t.Errorf("%d, received %s, sent %s", w.Code, f.received, sent)
 	}
 }
 
@@ -621,6 +1015,10 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	const asking = "<ResourceType>Custom::TenkaUserPoolMfa</ResourceType><ResourceStatus>CREATE_IN_PROGRESS</ResourceStatus>"
 	f.resources = map[string]string{"Pool": "<PhysicalResourceId>us-east-1_Abc123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType>", "PoolTenkaMfa": asking}
 	home := "https://" + f.server.Listener.Addr().String() + "/answer"
+	answer := func(message []byte) error {
+		defer channel.forget(message)
+		return channel.answer(t.Context(), "us-east-1", testTopic, message)
+	}
 	request := func(change func(map[string]any)) []byte {
 		value := map[string]any{"RequestType": "Create", "ResponseURL": home, "StackId": "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1", "RequestId": "r", "LogicalResourceId": "PoolTenkaMfa",
 			"ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"UserPoolId": "us-east-1_Abc123", "MfaConfiguration": "OPTIONAL"}}
@@ -638,7 +1036,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		"not JSON": []byte("x"), "another host": request(set("ResponseURL", "https://127.0.0.1:1/answer")), "plain HTTP": request(set("ResponseURL", strings.Replace(home, "https", "http", 1))),
 		"user info": request(set("ResponseURL", strings.Replace(home, "//", "//u@", 1))), "another region": request(set("StackId", "arn:aws:cloudformation:eu-west-1:000000000000:stack/s/1")),
 	} {
-		if err := channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil || len(f.calls) != 0 {
+		if err := answer(message); err != nil || len(f.calls) != 0 {
 			t.Errorf("%s: %v %v", name, err, f.calls)
 		}
 	}
@@ -656,7 +1054,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		"malformed":             {set("ResourceProperties", "x"), "FAILED", "PoolTenkaMfa"},
 	} {
 		f.answers, f.unlisted = nil, 1
-		if err := channel.answer(t.Context(), "us-east-1", testTopic, request(test.change)); err != nil || len(f.answers) != 1 {
+		if err := answer(request(test.change)); err != nil || len(f.answers) != 1 {
 			t.Fatalf("%s: %v %v", name, err, f.answers)
 		}
 		if got := f.answers[0]; got.Status != test.status || got.PhysicalResourceId != test.physical || got.RequestId != "r" || (got.Reason == "") != (test.status == "SUCCESS") {
@@ -666,43 +1064,88 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	before := f.called("SetUserPoolMfaConfig")
 	for _, idle := range []string{strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "DELETE_IN_PROGRESS", 1), strings.Replace(asking, "Custom::TenkaUserPoolMfa", "Custom::Other", 1)} {
 		f.answers, f.resources["PoolTenkaMfa"] = nil, idle
-		if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
+		if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
 			t.Errorf("a message that no stack sent changed a pool: %v %+v", err, f.answers)
 		}
 	}
+	f.answers, f.resources["PoolTenkaMfa"], f.state = nil, asking, "UPDATE_COMPLETE"
+	if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
+		t.Errorf("a request changed a pool of an idle stack: %v %+v", err, f.answers)
+	}
+	f.answers, f.state, channel.pause = nil, "UPDATE_IN_PROGRESS", 250*time.Millisecond
+	begun := time.Now()
+	if err := answer(request(func(map[string]any) {})); err != nil || len(f.answers) != 1 || time.Since(begun) < channel.pause {
+		t.Errorf("an answer after %v: %v %+v", time.Since(begun), err, f.answers)
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if err := channel.answer(stopped, "us-east-1", testTopic, request(func(map[string]any) {})); err == nil || len(f.answers) != 1 {
+		t.Errorf("an answer after the end of the simulator: %v %+v", err, f.answers)
+	}
+	channel.pause, before = 0, f.called("SetUserPoolMfaConfig")
 	for _, kind := range []string{"DELETE", "delete", ""} {
 		f.answers, f.resources["PoolTenkaMfa"] = nil, strings.Replace(asking, "CREATE_IN_PROGRESS", "DELETE_IN_PROGRESS", 1)
-		if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(m map[string]any) { m["RequestType"] = kind })); err != nil || f.answers[0].Status != "FAILED" || !strings.Contains(f.answers[0].Reason, "unknown request type") || f.called("SetUserPoolMfaConfig") != before {
+		if err := answer(request(func(m map[string]any) { m["RequestType"] = kind })); err != nil || f.answers[0].Status != "FAILED" || !strings.Contains(f.answers[0].Reason, "unknown request type") || f.called("SetUserPoolMfaConfig") != before {
 			t.Errorf("request type %q changed a pool: %v %+v", kind, err, f.answers)
 		}
 	}
 	f.resources["PoolTenkaMfa"] = asking
 	f.answers = nil
-	if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(r map[string]any) { r["RequestType"], r["PhysicalResourceId"] = "Delete", "p" })); err != nil || len(f.answers) != 1 || f.answers[0].Status != "SUCCESS" || f.answers[0].PhysicalResourceId != "p" || f.called("SetUserPoolMfaConfig") != before {
+	if err := answer(request(func(r map[string]any) { r["RequestType"], r["PhysicalResourceId"] = "Delete", "p" })); err != nil || len(f.answers) != 1 || f.answers[0].Status != "SUCCESS" || f.answers[0].PhysicalResourceId != "p" || f.called("SetUserPoolMfaConfig") != before {
 		t.Errorf("delete changed a pool: %v %+v", err, f.answers)
 	}
 	for _, kept := range []string{"OFF", "ON"} {
 		f.mfa, f.ignored, f.answers = kept, true, nil
-		if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || !strings.Contains(f.answers[0].Reason, "did not keep") {
+		if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || !strings.Contains(f.answers[0].Reason, "did not keep") {
 			t.Errorf("a pool that stayed %s was reported as OPTIONAL: %v %+v", kept, err, f.answers)
 		}
 	}
-	f.status = map[string]int{"SetUserPoolMfaConfig": 400}
-	f.answers = nil
-	if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" {
-		t.Errorf("%v %+v", err, f.answers)
+	// Whoever may read the stack's events can read the reason.
+	for body, reason := range map[string]string{
+		`{"__type":"com.example#InvalidParameterException","message":"for the operator"}`: "TenkaCloud Simulator: SetUserPoolMfaConfig failed: InvalidParameterException",
+		`{"__type":"for the operator"}`: "TenkaCloud Simulator: SetUserPoolMfaConfig failed: unknown error",
+		`for the operator`:              "TenkaCloud Simulator: SetUserPoolMfaConfig failed: unknown error",
+	} {
+		f.answers, f.more = nil, func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "SetUserPoolMfaConfig" {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, body)
+			}
+			return operation == "SetUserPoolMfaConfig"
+		}
+		if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.answers[0].Reason != reason {
+			t.Errorf("%v %+v", err, f.answers)
+		}
 	}
+	f.more = nil
 	f.status = map[string]int{"PUT /answer": 500}
-	if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(map[string]any) {})); err == nil {
+	if err := answer(request(func(map[string]any) {})); err == nil {
 		t.Error("an unaccepted answer was not retried")
 	}
 }
 
 func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
+	// The new template can drop the last resource that needs the queue and
+	// still need other changes. The stack then waits for the deletion.
+	update := createStack(testTemplate(testRole))
+	update.Set("Action", "UpdateStack")
+	forms := map[string]url.Values{"UpdateStack": update}
+	for _, action := range []string{"DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback"} {
+		forms[action] = url.Values{"Action": {action}, "StackName": {"s"}}
+	}
+	for name, form := range forms {
+		t.Run(name, func(t *testing.T) { serveQueueAfterRestart(t, form, provision.Types) })
+	}
+	// The new policy can give no resource type to Tenka.
+	t.Run("without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], nil) })
+}
+
+func serveQueueAfterRestart(t *testing.T, form url.Values, types []string) {
 	f := newFakeEmulator(t)
-	routes := provisioningRoutes(t, f)
+	f.failing = map[string]int{"ListQueues": 1} // The next attempt finds the queue.
+	routes := typedRoutes(t, f, types)
 	f.messages = []string{fmt.Sprintf(`{"RequestType":"Delete","ResponseURL":"https://%s/answer","StackId":"arn:aws:cloudformation:us-east-1:000000000000:stack/s/1","ResourceType":%q,"PhysicalResourceId":"p"}`, f.server.Listener.Addr(), provision.MFAType)}
-	if w := operatorCall(t, routes, url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}}); w.Code != http.StatusOK {
+	if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	for deadline := time.Now().Add(5 * time.Second); f.called("DeleteMessage") == 0; time.Sleep(5 * time.Millisecond) {
@@ -717,7 +1160,7 @@ func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
 	// A request that takes minutes keeps no other one waiting out its own time,
 	// and no second reader receives it meanwhile.
 	f.mu.Lock()
-	if f.batches[0] != 1.0 || !reflect.DeepEqual(f.hidden, []any{deploymentDeadline.Seconds()}) {
+	if f.batches[0] != 1.0 || !reflect.DeepEqual(f.hidden, []any{(deploymentDeadline + 2*channelCall).Seconds()}) {
 		t.Errorf("batches of %v, hidden for %v", f.batches[0], f.hidden)
 	}
 	f.mu.Unlock()
@@ -730,22 +1173,28 @@ func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
 
 func TestParseTemplateURL(t *testing.T) {
 	for location, want := range map[string]templateObject{
-		"https://s3.us-east-1.amazonaws.com/bucket/a/b.json":           {bucket: "bucket", key: "a/b.json", host: "s3.us-east-1.amazonaws.com", pathStyle: true},
-		"https://s3.amazonaws.com/bucket/b.json?versionId=v1":          {bucket: "bucket", key: "b.json", version: "v1", host: "s3.amazonaws.com", pathStyle: true},
-		"https://bucket.s3.us-east-1.amazonaws.com/a/b.json":           {bucket: "bucket", key: "a/b.json", host: "bucket.s3.us-east-1.amazonaws.com"},
-		"https://127.0.0.1:9000/bucket/b.json":                         {bucket: "bucket", key: "b.json", host: "127.0.0.1:9000", pathStyle: true},
-		"http://s3.amazonaws.com/bucket/b.json":                        {},
-		"https://user@s3.amazonaws.com/bucket/b.json":                  {},
-		"https://s3.amazonaws.com/bucket/b.json?x=1":                   {},
-		"https://s3.amazonaws.com/bucket":                              {},
-		"https://s3.amazonaws.com/bucket/a//b":                         {},
-		"https://s3.amazonaws.com/bucket/a/../b":                       {},
-		"https://s3.amazonaws.com/bucket/./b":                          {},
-		"https://s3.amazonaws.com/bucket/" + strings.Repeat("k", 1001): {},
-		"https://example.com/bucket/b.json":                            {},
-		"https://s3.amazonaws.com.example.com/bucket/b.json":           {},
-		"https://s3.amazonaws.com/bucket/b.json#x":                     {},
-		"https://s3.amazonaws.com/" + strings.Repeat("b", 5120):        {},
+		"https://s3.us-east-1.amazonaws.com/bucket/a/b.json":             {bucket: "bucket", key: "a/b.json", host: "s3.us-east-1.amazonaws.com", pathStyle: true},
+		"https://s3.amazonaws.com/bucket/b.json?versionId=v1":            {bucket: "bucket", key: "b.json", version: "v1", host: "s3.amazonaws.com", pathStyle: true},
+		"https://bucket.s3.us-east-1.amazonaws.com/a/b.json":             {bucket: "bucket", key: "a/b.json", host: "bucket.s3.us-east-1.amazonaws.com"},
+		"https://127.0.0.1:9000/bucket/b.json":                           {bucket: "bucket", key: "b.json", host: "127.0.0.1:9000", pathStyle: true},
+		"http://s3.amazonaws.com/bucket/b.json":                          {},
+		"https://user@s3.amazonaws.com/bucket/b.json":                    {},
+		"https://s3.amazonaws.com/bucket/b.json?x=1":                     {},
+		"https://s3.amazonaws.com/bucket/b.json?versionId=a+b%2Fc":       {bucket: "bucket", key: "b.json", version: "a b/c", host: "s3.amazonaws.com", pathStyle: true},
+		"https://s3.amazonaws.com/bucket/b.json?versionId=":              {},
+		"https://s3.amazonaws.com/bucket/b.json?versionId":               {},
+		"https://s3.amazonaws.com/bucket/b.json?versionId=a&versionId=b": {},
+		"https://s3.amazonaws.com/bucket/b.json?versionId=%zz":           {},
+		"https://s3.amazonaws.com/bucket/b.json?versionId=a;b":           {},
+		"https://s3.amazonaws.com/bucket":                                {},
+		"https://s3.amazonaws.com/bucket/a//b":                           {},
+		"https://s3.amazonaws.com/bucket/a/../b":                         {},
+		"https://s3.amazonaws.com/bucket/./b":                            {},
+		"https://s3.amazonaws.com/bucket/" + strings.Repeat("k", 1001):   {},
+		"https://example.com/bucket/b.json":                              {},
+		"https://s3.amazonaws.com.example.com/bucket/b.json":             {},
+		"https://s3.amazonaws.com/bucket/b.json#x":                       {},
+		"https://s3.amazonaws.com/" + strings.Repeat("b", 5120):          {},
 	} {
 		got, err := parseTemplateURL(location)
 		if got != want || (err == nil) != (want.bucket != "") {

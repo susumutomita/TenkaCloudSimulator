@@ -4,6 +4,7 @@ The browser signs in with a real local token, uses only same-origin native
 requests, and the SDK observes the same SQLite state. Desktop and 390 px
 layouts are checked with axe; no AWS console screen is claimed.
 """
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -25,6 +26,180 @@ from cloud9_memberships_console import check_cloud9_memberships
 REPORTS = Path(os.environ.get('SIMULATOR_REPORTS', 'reports')).resolve()
 # Optional directory for the two review screenshots (RDS list, reference Send).
 SHOTS = os.environ.get('CATALOG_SHOTS')
+
+
+def select_fms_policy_tab(page, team, tab, descriptor):
+    """FMS needs the organization's default administrator for ListPolicies."""
+    expect(page.get_by_text('No default administrator account', exact=True)).to_be_visible()
+    fms = team.client('fms')
+    orgs = team.client('organizations')
+    refused('InvalidOperationException', fms.list_policies)
+    account = orgs.create_organization()['Organization']['MasterAccountId']
+    try:
+        assert account == descriptor['account']
+        fms.associate_admin_account(AdminAccount=account)
+        try:
+            admin = fms.get_admin_account()
+            assert admin['RoleStatus'] == 'READY' and admin['AdminAccount'] == account
+            target = descriptor['targetPrefix'] + '.ListPolicies'
+            with page.expect_response(lambda r: r.request.headers.get('x-amz-target') == target) as policies:
+                tab.click()
+            assert policies.value.status == 200 and policies.value.json()['PolicyList'] == []
+        finally:
+            fms.disassociate_admin_account()
+        refused('ResourceNotFoundException', fms.get_admin_account)
+        refused('InvalidOperationException', fms.list_policies)
+    finally:
+        orgs.delete_organization()
+
+
+def check_account_view(page, team, descriptor):
+    """The account profile has a primary contact tab inside the account resource."""
+    assert [r['kind'] for r in descriptor['resources']] == ['account', 'alternateContact']
+    account = team.client('account')
+    info = account.get_account_information()
+    expect(page.get_by_role('heading', name='Account settings', exact=True)).to_be_visible()
+    expect(page.get_by_role('tab')).to_have_text(['Account', 'Primary contact', 'Alternate contacts'])
+
+    def read(tab, operation, body):
+        page.get_by_role('tab', name=tab, exact=True).click()
+        with page.expect_response(lambda response: response.url == team.endpoint + '/' + operation) as event:
+            page.get_by_role('button', name='Load saved settings', exact=True).click()
+        response = event.value
+        assert response.status == 200 and response.request.method == 'POST'
+        assert response.request.post_data_json == body
+        expect(page.get_by_text('Loaded', exact=True)).to_be_visible()
+
+    read('Account', 'getAccountInformation', {})
+    expect(page.get_by_label('Account name', exact=True)).to_have_value(info['AccountName'])
+    expect(page.get_by_text('Account ID ' + info['AccountId'], exact=False).first).to_be_visible()
+    # This team has a fresh database. It is discarded after the test.
+    contact = dict(AddressLine1='1 Example Street', City='Seattle', CountryCode='US',
+                   FullName='Fixture Primary', PhoneNumber='+1 206 555 0100', PostalCode='98101')
+    account.put_contact_information(ContactInformation=contact)
+    read('Primary contact', 'getContactInformation', {})
+    expect(page.get_by_label('Full name', exact=True)).to_have_value(contact['FullName'])
+    page.get_by_role('tab', name='Alternate contacts', exact=True).click()
+    alternate = {'Name': 'Fixture Ops', 'Title': 'Operations', 'Email address': 'ops@example.com',
+                 'Phone number': '+1 555 0100'}
+    save = page.get_by_role('button', name='Save changes', exact=True)
+    expect(save).to_be_disabled()
+    for label, value in alternate.items():
+        page.get_by_label(label, exact=True).fill(value)
+    save.click()
+    expect(page.get_by_text('Saved', exact=True)).to_be_visible()
+    entry = account.get_alternate_contact(AlternateContactType='OPERATIONS')['AlternateContact']
+    assert entry['EmailAddress'] == alternate['Email address']
+    read('Alternate contacts', 'getAlternateContact', {'AlternateContactType': 'OPERATIONS'})
+    expect(page.get_by_label('Email address', exact=True)).to_have_value(entry['EmailAddress'])
+    page.get_by_role('button', name='Delete contact', exact=True).click()
+    page.get_by_role('dialog').get_by_role('button', name='Delete', exact=True).click()
+    expect(page.get_by_text('Deleted', exact=True)).to_be_visible()
+    refused('ResourceNotFoundException', lambda: account.get_alternate_contact(AlternateContactType='OPERATIONS'))
+
+
+def check_scaling_view(page, team, descriptor):
+    """A target is loaded by table name. There are no generic resource tabs."""
+    assert descriptor['resources'] in (None, [])
+    assert 'DescribeScalableTargets' in descriptor['operations']
+    table = 'sweep-scaling-table'
+    db = team.client('dynamodb')
+    db.create_table(TableName=table, AttributeDefinitions=[{'AttributeName': 'id', 'AttributeType': 'S'}],
+                    KeySchema=[{'AttributeName': 'id', 'KeyType': 'HASH'}],
+                    ProvisionedThroughput={'ReadCapacityUnits': 2, 'WriteCapacityUnits': 7})
+    try:
+        page.get_by_label('DynamoDB table name', exact=True).fill(table)
+        target = 'AnyScaleFrontendService.DescribeScalableTargets'
+        with page.expect_response(lambda r: r.request.headers.get('x-amz-target') == target) as event:
+            page.get_by_role('button', name='Load target', exact=True).click()
+        response = event.value
+        assert response.status == 200 and response.url == team.endpoint + '/'
+        assert response.request.post_data_json['ResourceIds'] == ['table/' + table]
+        assert response.json()['ScalableTargets'] == []
+        expect(page.get_by_text('Unregistered', exact=True)).to_be_visible()
+        expect(page.get_by_label('Minimum capacity', exact=True)).to_be_visible()
+    finally:
+        db.delete_table(TableName=table)
+
+
+# A descriptor losing its resources must not silently turn into a scope-only test.
+OPERATION_ONLY = frozenset("""
+    application-autoscaling chime-sdk-meetings chime-sdk-messaging cloudcontrol
+    comprehendmedical compute-optimizer controlcatalog controltower datasync devops-guru
+    evs health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
+    neptune-graph payment-cryptography payment-cryptography-data personalize-runtime
+    polly rds-data redshift-data route53-recovery-cluster sagemaker-a2i-runtime
+    socialmessaging swf timestream-query trustedadvisor workspaces-instances
+""".split())
+
+
+def check_operation_view(page, team, descriptor):
+    model = descriptor['model']
+    assert descriptor['operations'] and descriptor['resources'] in (None, [])
+    selector = page.get_by_role('button', name=re.compile('^Catalog service'))
+    expect(selector).to_contain_text(descriptor['title'])
+    if model == 'application-autoscaling':
+        check_scaling_view(page, team, descriptor)
+    elif model == 'cloudcontrol':
+        expect(page.get_by_role('tab')).to_have_text(['Resources', 'Resource requests'])
+        expect(page.get_by_role('heading', name='SSM parameters', exact=True)).to_be_visible()
+        expect(page.get_by_role('button', name='Create parameter', exact=True)).to_be_visible()
+    elif model == 'timestream-query':
+        expect(page.get_by_role('link', name='Choose a table to query', exact=True)).to_be_visible()
+    else:
+        # The service selector exposes the supported operation count. Verify
+        # the console renders the advertised support limits of this service.
+        bounds = descriptor['bounds']
+        assert bounds, model
+        scope = page.get_by_role('button', name=re.compile('Simulator scope'))
+        scope.click()
+        expect(page.locator('.catalog-bounds li')).to_have_text(bounds)
+        scope.click()
+    expect(page.get_by_text('Request failed', exact=True)).to_have_count(0)
+    expect(page.get_by_role('button', name='Retry', exact=True)).to_have_count(0)
+
+
+# Dedicated panels expose native list operations even when there is no generic
+# List/Create binding. Assert their precise resource and wire contracts.
+DEDICATED = {
+    'datapipeline': ('pipeline', 'Data Pipelines', 'DataPipeline.ListPipelines'),
+    'discovery': ('importTask', 'Inventory imports', 'AWSPoseidonService_V2015_11_01.DescribeImportTasks'),
+    'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'GET /2015-02-01/file-systems'),
+    'eks': ('cluster nodegroup accessEntry', 'Clusters', 'GET /clusters'),
+    'launch-wizard': ('deployment', 'Deployments', 'POST /listDeployments'),
+    'lightsail': ('disk staticIp', 'Lightsail disks and static IPs', 'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
+    'mq': ('configuration broker', 'Amazon MQ brokers', 'GET /v1/brokers'),
+    'notifications': ('notificationConfiguration', 'Notification configurations (0)', 'GET /notification-configurations'),
+    'organizations': ('organization', 'No organization', 'AWSOrganizationsV20161128.DescribeOrganization'),
+    'savingsplans': ('savingsPlan', 'Savings Plans', 'POST /DescribeSavingsPlans'),
+}
+
+
+def check_dedicated_panel(page, team, descriptor, option):
+    model = descriptor['model']
+    kinds, title, *reads = DEDICATED[model]
+    assert [r['kind'] for r in descriptor['resources']] == kinds.split()
+    assert all(not r['operations'].get(key) for r in descriptor['resources'] for key in ('list', 'create'))
+
+    def matches(response, expected):
+        request = response.request
+        if ' ' in expected:
+            method, path = expected.split()
+            return request.method == method and response.url.partition('?')[0] == team.endpoint + path
+        return request.headers.get('x-amz-target') == expected and response.url == team.endpoint + '/'
+
+    with ExitStack() as wait:
+        events = [wait.enter_context(page.expect_response(lambda r, read=read: matches(r, read))) for read in reads]
+        option.click()
+    for event in events:
+        response = event.value
+        if model == 'organizations':
+            assert response.status == 400 and response.json()['__type'].split('#')[-1] == 'AWSOrganizationsNotInUseException'
+        else:
+            assert response.status == 200, (model, response.status)
+    expect(page.get_by_role('heading', name=title, exact=True)).to_be_visible()
+    expect(page.get_by_text('Request failed', exact=True)).to_have_count(0)
+    expect(page.get_by_role('button', name='Retry', exact=True)).to_have_count(0)
 
 
 def check_versioned_edits(page, team, field, back):
@@ -160,7 +335,6 @@ def check_versioned_edits(page, team, field, back):
             original_failure.add_note('Native Kinesis Video stream cleanup also failed.')
 
 
-
 def check_appstream_app_block_create(page, team, create_action):
     """The dedicated app-block wizard reviews metadata without publishing it."""
     client = team.client('appstream')
@@ -247,7 +421,7 @@ def run():
         try:
             registry, hosting = team.client('ecr'), team.client('amplify')
             with sync_playwright() as p:
-                browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or shutil.which('chromium'), args=['--no-sandbox'])
+                browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or shutil.which('chromium'), chromium_sandbox=True)
                 context = browser.new_context(viewport={'width': 1440, 'height': 1000})
 
                 def local_only(route):
@@ -291,8 +465,11 @@ def run():
                 def field(member):
                     return page.locator(f'[id="catalog-field-{member}"]')
 
-                def open_create():
-                    page.get_by_role('button', name=re.compile('^Create ')).first.click()
+                def open_create(label=None):
+                    # The RDS page also has a DocumentDB snapshot action. The header
+                    # and empty state can both offer the same catalog action.
+                    name = 'Create ' + label if label else re.compile('^Create ')
+                    page.get_by_role('button', name=name, exact=bool(label)).first.click()
                     expect(page.get_by_role('button', name='Create', exact=True)).to_be_visible()
 
                 def back():
@@ -503,7 +680,7 @@ def run():
                 page.get_by_role('button', name=re.compile('^Catalog service')).click()
                 page.get_by_role('option', name=re.compile('^Amazon Relational Database Service')).click()
                 expect(page.get_by_role('tab', name='DB subnet groups', exact=True)).to_be_visible()
-                open_create()
+                open_create('DB subnet group')
                 field('DBSubnetGroupName').fill('Console-Subnets')
                 field('DBSubnetGroupDescription').fill('console subnets')
                 field('SubnetIds').fill('subnet-0a1b2c3d, subnet-4e5f6a7b')
@@ -527,7 +704,7 @@ def run():
                 expect(page.get_by_text('console-dev', exact=False).first).to_be_visible()
                 back()
                 # Service faults keep their official code and message.
-                open_create()
+                open_create('DB subnet group')
                 field('DBSubnetGroupName').fill('console-subnets')
                 field('DBSubnetGroupDescription').fill('again')
                 field('SubnetIds').fill('subnet-0a1b2c3d, subnet-4e5f6a7b')
@@ -548,7 +725,8 @@ def run():
                          lambda: databases.describe_option_groups()['OptionGroupsList'])]:
                     tab = {'dbParameterGroup': 'DB parameter groups', 'dbClusterParameterGroup': 'DB cluster parameter groups', 'optionGroup': 'Option groups'}[kind]
                     page.get_by_role('tab', name=tab, exact=True).click()
-                    open_create()
+                    open_create({'dbParameterGroup': 'DB parameter group', 'dbClusterParameterGroup': 'DB cluster parameter group',
+                                 'optionGroup': 'option group'}[kind])
                     for member, value in values.items():
                         field(member).fill(value)
                     page.get_by_role('button', name='Create', exact=True).click()
@@ -605,7 +783,7 @@ def run():
                 shots = Path(SHOTS) if SHOTS else None
                 # RDS (Query): Tags at creation, ModifyDBSubnetGroup, AddTagsToResource and RemoveTagsFromResource.
                 page.get_by_role('tab', name='DB subnet groups', exact=True).click()
-                open_create()
+                open_create('DB subnet group')
                 sent = sequence.count('CreateDBSubnetGroup')
                 create_form.get_by_role('button', name='Create', exact=True).click()
                 # Required members are refused at their fields before any request.
@@ -686,7 +864,7 @@ def run():
                 # come from the description and are written through the ARN.
                 warehouse = team.client('redshift')
                 page.get_by_role('button', name=re.compile('^Catalog service')).click()
-                page.get_by_role('option', name=re.compile('^Amazon Redshift')).click()
+                page.get_by_role('option', name=re.compile(r'^Amazon Redshift(?:$|\s+\d+\b)')).click()
                 page.get_by_role('tab', name='Cluster subnet groups', exact=True).click()
                 create({'ClusterSubnetGroupName': 'console-dw', 'Description': 'before', 'SubnetIds': 'subnet-0a1b2c3d', 'Tags': 'team=dw'})
                 page.get_by_role('link', name='console-dw').click()
@@ -737,27 +915,71 @@ def run():
                 # error state, and its Create page (where bound) renders fields.
                 # This guards the services no lifecycle above covers.
                 descriptors = team.control('GET', team.control('GET', '/_simulator/v1/capabilities')['services']['catalog']['descriptors'])['services']
+                assert {d['model'] for d in descriptors if not d['resources']} == OPERATION_ONLY
                 swept, failures = 0, []
                 for described in descriptors:
                     if described['model'] == 'service-quotas':
                         check_service_quotas_catalog_view(page, team, described, team.database)
                         swept += len(described['resources'])
                         continue
-                    page.get_by_role('button', name=re.compile('^Catalog service')).click()
-                    page.get_by_role('option', name=described['title'] + ' ' + str(len(described['operations'])) + ' / ' + str(described['officialOperations']) + ' official operations', exact=True).click()
-                    tabs = page.get_by_role('tab')
+                    # A previous form can leave the selector outside the viewport.
+                    # Let the trigger settle in view before opening the list.
+                    selector = page.get_by_role('button', name=re.compile('^Catalog service'))
+                    selector.scroll_into_view_if_needed()
+                    expect(selector).to_be_enabled()
+                    selector.press('ArrowDown')
+                    expect(selector).to_have_attribute('aria-expanded', 'true')
+                    label = f"{described['title']} {len(described['operations'])} / {described['officialOperations']} official operations"
+                    option = page.get_by_role('option', name=label, exact=True)
+                    if described['model'] in DEDICATED:
+                        check_dedicated_panel(page, team, described, option)
+                        swept += len(described['resources'])
+                        continue
+                    option.click()
+                    if described['model'] == 'account':
+                        check_account_view(page, team, described)
+                        swept += len(described['resources'])
+                        continue
+                    if described['model'] in OPERATION_ONLY:
+                        check_operation_view(page, team, described)
+                        continue
+                    # Find the resource tabs independently of an adjacent service panel.
+                    tabs = page.get_by_role('tablist').last.get_by_role('tab')
                     expect(tabs).to_have_count(len(described['resources']))
                     for index, kind in enumerate(described['resources']):
-                        tabs.nth(index).click()
-                        heading = page.get_by_role('heading', level=2).filter(has_text=re.compile(r'\(\d+\+?\)$'))
-                        expect(heading.first).to_be_visible()
+                        tab = tabs.nth(index)
+                        if (described['model'], kind['kind']) == ('wellarchitected', 'customLens'):
+                            with page.expect_response(lambda r: urlsplit(r.url).path == '/lenses' and r.request.method == 'GET') as lenses:
+                                tab.click()
+                            assert lenses.value.status == 200
+                            expect(tab).to_have_attribute('aria-selected', 'true')
+                            expect(page.get_by_role('heading', name='Custom lens library', exact=True)).to_be_visible()
+                            expect(page.get_by_role('textbox', name='Custom lens JSON')).to_be_editable()
+                            expect(page.get_by_role('button', name='Import custom lens', exact=True)).to_be_disabled()
+                            swept += 1
+                            continue
+                        if (described['model'], kind['kind']) == ('fms', 'policy'):
+                            select_fms_policy_tab(page, team, tab, described)
+                        else:
+                            tab.click()
+                        expect(tab).to_have_attribute('aria-selected', 'true')
+                        heading = page.get_by_role('heading', level=2).filter(has_text=re.compile(
+                            '^' + re.escape(tab.inner_text().strip()) + r'\s*\(\d+\+?\)$'))
+                        # A dedicated panel can expose a second list with the same name above the tabs.
+                        heading = heading.last
+                        expect(heading).to_be_visible()
                         expect(page.get_by_text(re.compile('^Loading '))).to_have_count(0, timeout=10000)
                         if page.get_by_role('button', name='Retry', exact=True).count():
                             failures.append((described['model'], kind['kind'], page.get_by_role('button', name='Retry', exact=True).locator('xpath=..').inner_text()[:300]))
                             continue
                         assert page.get_by_text('Request failed', exact=True).count() == 0, (described['model'], kind['kind'])
-                        create_action = page.get_by_role('button', name=re.compile('^Create ')).first
-                        if kind['operations'].get('create') and create_action.is_enabled():
+                        if kind['operations'].get('create'):
+                            header = heading.locator('xpath=ancestor::*[.//button[starts-with(normalize-space(.),"Create ")]][1]')
+                            create_action = header.get_by_role('button', name=re.compile('^Create '))
+                            expect(create_action).to_be_visible()
+                            if not create_action.is_enabled():
+                                swept += 1
+                                continue
                             if described['model'] == 'appstream' and kind['kind'] == 'appBlock':
                                 check_appstream_app_block_create(page, team, create_action)
                             else:
@@ -767,7 +989,7 @@ def run():
                                 page.get_by_role('button', name='Cancel', exact=True).click()
                         swept += 1
                 assert not failures, failures
-                assert swept == sum(len(d['resources']) for d in descriptors), swept
+                assert swept == sum(len(d['resources'] or []) for d in descriptors), swept
                 print('Swept', len(descriptors), 'catalog services and', swept, 'resource kinds', flush=True)
                 # Japanese presentation keeps identifiers and native state.
                 page.get_by_role('combobox', name='Language', exact=True).select_option('ja')

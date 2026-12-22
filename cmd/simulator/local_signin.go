@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/tls"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -16,6 +18,9 @@ import (
 // signInFile holds the origin of the SAML sign-in, for the operator of an
 // identity provider that needs its assertion consumer address.
 const signInFile = "browser-signin"
+
+// signInShutdown is longer than a sign-in needs after its browser has left.
+const signInShutdown = 45 * time.Second
 
 // startFederatedSignIn serves the SAML sign-in on an address of its own. An
 // identity provider on this computer knows a service provider by a numeric
@@ -42,9 +47,25 @@ func startFederatedSignIn(dir string, routes *aws.ServiceRoutes, key *ecdsa.Priv
 		_ = l.Close()
 		return nil, nil, err
 	}
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: log.New(io.Discard, "", 0)}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certs.Certificate[0]}), serveSignIn(l, handler, certs), nil
+}
+
+// serveSignIn returns a function that stops the listener. Every wait then ends
+// at once. A sign-in that has changed a user pool goes on until it has
+// restored it.
+func serveSignIn(l net.Listener, handler http.Handler, certificate tls.Certificate) (stop func() error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	server := &http.Server{Handler: handler, BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: log.New(io.Discard, "", 0)}
 	go func() {
-		_ = server.Serve(tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certs}}))
+		_ = server.Serve(tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}))
 	}()
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certs.Certificate[0]}), server.Close, nil
+	return func() error {
+		cancel()
+		wait, done := context.WithTimeout(context.Background(), signInShutdown)
+		defer done()
+		if err := server.Shutdown(wait); err != nil {
+			return errors.Join(err, server.Close())
+		}
+		return nil
+	}
 }

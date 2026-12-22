@@ -12585,6 +12585,7 @@ REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
 
 BASE_MODELS.add('FederatedPoolSignIn')
 BASE_INVARIANTS['FederatedPoolSignIn'] = {
+    'RefusedAfterRestore',
     'TypeOK',
     'ValidAnswerOnly',
     'OwnBrowserOnly',
@@ -12595,6 +12596,8 @@ BASE_INVARIANTS['FederatedPoolSignIn'] = {
     'ChoiceStays',
 }
 REQUIRED_MUTANTS['FederatedPoolSignIn'] = {
+    'GiveUpRestore',
+    'UnmarkFailedRecovery',
     'AcceptInvalidAnswer',
     'AcceptAnyBrowser',
     'IgnoreTrigger',
@@ -12646,6 +12649,7 @@ BASE_INVARIANTS['StackPreparation'] = {
     'OwnPoolOnly',
 }
 REQUIRED_MUTANTS['StackPreparation'] = {
+    'AnswerRemovalUnconfirmed',
     'SkipVerification',
     'ReadAsOperator',
     'SignAsOperator',
@@ -12727,6 +12731,10 @@ BASE_INVARIANTS['LocalBrowserAdmission'] = {
     'EnrolledSigner',
 }
 REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'DropDelete',
+    'DropPatch',
+    'RequireBody',
+    'AcceptAnyBody',
     'IgnoreViewerBinding',
     'AllowUnissuedBearer',
     'AllowExpiredBearer',

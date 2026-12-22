@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,17 +104,17 @@ func TestBrowserEndpointsMoveAFederatedSignInToItsOrigin(t *testing.T) {
 
 func TestSigningCertificateComesFromTheSignIn(t *testing.T) {
 	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, browser: true, federation: true}
-	routes.emulator = signInEmulator(t, func(w http.ResponseWriter, _ *http.Request, target, body string) {
-		switch {
-		case !strings.Contains(body, "us-east-1_Archive"):
+	calls := 0
+	routes.emulator = signInEmulator(t, func(w http.ResponseWriter, _ *http.Request, _, body string) {
+		if calls++; !strings.Contains(body, "us-east-1_Archive") {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"__type":"ResourceNotFoundException"}`)
-		case target == "DescribeUserPool":
-			_, _ = io.WriteString(w, archivePool)
-		default:
-			_, _ = io.WriteString(w, `{"Certificate":"emulator"}`)
+			return
 		}
+		_, _ = io.WriteString(w, `{"Certificate":"emulator"}`)
 	})
+	const key, token = "ExampleRole01", "synthetic-only-session"
+	routes.roles = &emulatorRoleGrants{grants: map[[32]byte]roleGrant{roleGrantID(key, token): {until: time.Now().Add(time.Hour)}}}
 	ask := func(operation, pool string) (string, string) {
 		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"UserPoolId":"`+pool+`"}`))
 		r.Header.Set("Content-Type", cognitoMedia)
@@ -137,6 +139,21 @@ func TestSigningCertificateComesFromTheSignIn(t *testing.T) {
 	}
 	if der, err := base64.StdEncoding.DecodeString(answer.Certificate); err != nil || len(der) == 0 {
 		t.Fatal(err)
+	}
+	// The emulator checks the permissions of a role. Its answer changes too.
+	now := time.Now().UTC()
+	r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", nil)
+	r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
+	r.Header = http.Header{"Content-Type": {cognitoMedia}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {token}, "X-Amz-Target": {routeTargets["cognito-idp"] + "GetSigningCertificate"}}
+	input := `{"UserPoolId":"us-east-1_Archive"}`
+	r.Body = io.NopCloser(strings.NewReader(input))
+	signature := sdkSignature{service: "cognito-idp", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token;x-amz-target"}
+	signature.scope = signature.date + "/us-east-1/cognito-idp/aws4_request"
+	signLikeSDK(r, signer{key, "synthetic-role-secret", token}, signature, []byte(input))
+	calls = 0
+	w := httptest.NewRecorder()
+	if !routes.ForwardEmulatorRole(w, r) || w.Code != http.StatusOK || w.Body.String() != body || calls != 1 {
+		t.Fatalf("role: %d %s after %d calls", w.Code, w.Body, calls)
 	}
 	if body, owner := ask("GetSigningCertificate", "us-east-1_Missing"); !strings.Contains(body, "ResourceNotFoundException") || owner != "aws-emulator" {
 		t.Fatalf("unknown pool: %s %s", owner, body)
@@ -177,7 +194,10 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 		return routes.ForwardEmulatorRole(w, r)
 	}
 	for name, call := range map[string]func(http.ResponseWriter) bool{"operator": operator, "role": role} {
-		release := emulatorPools{emulator}.Reserve()
+		release, err := emulatorPools{emulator}.Reserve(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
 		done := make(chan string)
 		go func() {
 			w := httptest.NewRecorder()
@@ -197,48 +217,188 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 	}
 }
 
-func TestInventoryRestoresAnInterruptedSignIn(t *testing.T) {
-	mode, marked, calls := "OPTIONAL", true, []string{}
-	emulator := signInEmulator(t, func(w http.ResponseWriter, r *http.Request, target, body string) {
-		if target != "" {
-			calls = append(calls, target)
+// interrupted is an emulator with pools that a stopped process left behind.
+type interrupted struct {
+	mu     sync.Mutex
+	modes  map[string]string // pool to MFA mode
+	marks  map[string]string // pool to the value of the mark
+	calls  []string
+	broken map[string]int // operation to the number of calls that fail
+}
+
+func (i *interrupted) open(t *testing.T) *localEmulator {
+	return signInEmulator(t, func(w http.ResponseWriter, _ *http.Request, target, body string) {
+		i.mu.Lock()
+		defer i.mu.Unlock()
+		var input struct{ UserPoolId, NextToken, ResourceArn, MfaConfiguration string }
+		_ = json.Unmarshal([]byte(body), &input)
+		id := input.UserPoolId + strings.TrimPrefix(input.ResourceArn, "arn:")
+		i.calls = append(i.calls, target+" "+id)
+		fail := func(code string) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"__type":"`+code+`"}`)
 		}
-		switch {
-		case r.URL.Path == viewerListPath:
-			_, _ = io.WriteString(w, inventoryFixture)
-		case r.URL.Path == "/restapis":
-			_, _ = io.WriteString(w, `{"item":[]}`)
-		case r.URL.Path == "/v2/apis":
-			_, _ = io.WriteString(w, `{"items":[]}`)
-		case target == "ListUserPools":
-			_, _ = io.WriteString(w, `{"UserPools":[{"Id":"us-east-1_Archive"}]}`)
-		case target == "DescribeUserPool" && marked:
-			_, _ = io.WriteString(w, archivePool)
-		case target == "DescribeUserPool":
-			_, _ = io.WriteString(w, strings.Replace(archivePool, cognitoidp.PoolMFATag, "team", 1))
-		case target == "SetUserPoolMfaConfig":
-			mode = "ON"
+		if i.broken[target]--; i.broken[target] >= 0 {
+			fail("InternalErrorException")
+			return
+		}
+		if _, ok := i.modes[id]; !ok && target != "ListUserPools" {
+			fail("ResourceNotFoundException")
+			return
+		}
+		switch target {
+		case "ListUserPools":
+			page := map[string]string{"": `{"UserPools":[{"Id":"us-east-1_Gone"},{"Id":"us-east-1_Plain"}],"NextToken":"2"}`, "2": `{"UserPools":[{"Id":"us-east-1_Archive"},{"Id":"us-east-1_Other"}]}`}
+			_, _ = io.WriteString(w, page[input.NextToken])
+		case "DescribeUserPool":
+			_, _ = io.WriteString(w, `{"UserPool":{"Id":"`+id+`","Arn":"arn:`+id+`","UserPoolTags":{"`+cognitoidp.PoolMFATag+`":"`+i.marks[id]+`"}}}`)
+		case "GetUserPoolMfaConfig":
+			_, _ = io.WriteString(w, `{"MfaConfiguration":"`+i.modes[id]+`"}`)
+		case "SetUserPoolMfaConfig":
+			i.modes[id] = input.MfaConfiguration
 			_, _ = io.WriteString(w, `{}`)
-		case target == "GetUserPoolMfaConfig":
-			_, _ = io.WriteString(w, `{"MfaConfiguration":"`+mode+`"}`)
-		case target == "UntagResource" && strings.Contains(body, "arn:archive"):
-			marked = false
+		case "UntagResource":
+			i.marks[id] = ""
+			_, _ = io.WriteString(w, `{}`)
 		default:
-			t.Errorf("unexpected %s %s", target, r.URL.Path)
+			t.Errorf("unexpected %s", target)
 		}
 	})
-	routes := &ServiceRoutes{emulator: emulator, viewers: true, browser: true}
-	release := emulatorPools{emulator}.Reserve()
-	if _, err := routes.BrowserInventory(t.Context()); err != nil || mode != "OPTIONAL" || !marked {
-		t.Fatalf("the inventory disturbed a sign-in in progress: %v %s", err, mode)
+}
+
+// The repair does not need browser endpoints or a policy with a sign-in.
+func TestTheNextProcessRestoresEveryInterruptedPool(t *testing.T) {
+	i := &interrupted{
+		modes:  map[string]string{"us-east-1_Archive": "OPTIONAL", "us-east-1_Other": "OPTIONAL", "us-east-1_Plain": "OPTIONAL"},
+		marks:  map[string]string{"us-east-1_Archive": "true", "us-east-1_Other": "a value of somebody else"},
+		broken: map[string]int{"ListUserPools": 1, "SetUserPoolMfaConfig": 1},
+	}
+	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: i.open(t)}
+	if err := routes.RestorePools(); err != nil {
+		t.Fatal(err)
+	}
+	// Nobody uses a pool before its requirement is back.
+	release, err := routes.emulator.pools.read(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
 	release()
-	if _, err := routes.BrowserInventory(t.Context()); err != nil || mode != "ON" || marked {
-		t.Fatalf("not restored: %v %s", err, mode)
+	routes.Close()
+	want := map[string]string{"us-east-1_Archive": "ON", "us-east-1_Other": "OPTIONAL", "us-east-1_Plain": "OPTIONAL"}
+	if !maps.Equal(i.modes, want) || i.marks["us-east-1_Archive"] != "" || i.marks["us-east-1_Other"] == "" {
+		t.Fatalf("modes %v, marks %v, calls %q", i.modes, i.marks, i.calls)
 	}
-	calls = nil
-	if _, err := routes.BrowserInventory(t.Context()); err != nil || strings.Contains(strings.Join(calls, " "), "Mfa") {
-		t.Fatalf("changed an unmarked pool: %v %v", err, calls)
+}
+
+func TestAnUnrestoredPoolStaysClosed(t *testing.T) {
+	i := &interrupted{modes: map[string]string{"us-east-1_Archive": "OPTIONAL"}, marks: map[string]string{"us-east-1_Archive": "true"}, broken: map[string]int{"SetUserPoolMfaConfig": 1 << 20}}
+	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: i.open(t)}
+	if err := routes.RestorePools(); err != nil {
+		t.Fatal(err)
+	}
+	brief, done := context.WithTimeout(t.Context(), 600*time.Millisecond)
+	defer done()
+	if _, err := routes.emulator.pools.read(brief); err == nil {
+		t.Error("a caller reached the pool")
+	}
+	// The end of the process ends the attempts and leaves the mark.
+	routes.Close()
+	if i.modes["us-east-1_Archive"] != "OPTIONAL" || i.marks["us-east-1_Archive"] != "true" {
+		t.Errorf("modes %v, marks %v", i.modes, i.marks)
+	}
+	for _, none := range []*ServiceRoutes{nil, {}, {emulator: routes.emulator, external: map[string]bool{"s3": true}}} {
+		calls := len(i.calls)
+		if err := none.RestorePools(); err != nil || len(i.calls) != calls {
+			t.Errorf("read pools that another owner has: %v", err)
+		}
+	}
+}
+
+// A composite stack reads and writes the MFA settings of its pools. It never
+// sees the ones of a sign-in.
+func TestACompositeStackWaitsForASignIn(t *testing.T) {
+	const pool, identity = "us-east-1_Survey", "<StackId>" + testStack + "</StackId>"
+	for name, call := range map[string]func(*routedPlan, *localEmulator) error{
+		"retry": func(p *routedPlan, e *localEmulator) error {
+			if !p.verifyPoolRetry(t.Context(), e) {
+				return errors.New("refused the retry")
+			}
+			return nil
+		},
+		"creation": func(p *routedPlan, e *localEmulator) error { return p.configureMFA(t.Context(), e) },
+	} {
+		var mu sync.Mutex
+		mode := "OPTIONAL"
+		emulator := signInEmulator(t, func(w http.ResponseWriter, _ *http.Request, target, body string) {
+			mu.Lock()
+			defer mu.Unlock()
+			form, _ := url.ParseQuery(body)
+			switch operation := target + form.Get("Action"); operation {
+			case "DescribeStacks":
+				_, _ = io.WriteString(w, "<DescribeStacksResponse><DescribeStacksResult><Stacks><member>"+identity+"<StackName>s</StackName><StackStatus>CREATE_COMPLETE</StackStatus></member></Stacks></DescribeStacksResult></DescribeStacksResponse>")
+			case "DescribeStackResources":
+				_, _ = io.WriteString(w, "<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources><member>"+identity+"<LogicalResourceId>Survey</LogicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><PhysicalResourceId>"+pool+"</PhysicalResourceId><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member></StackResources></DescribeStackResourcesResult></DescribeStackResourcesResponse>")
+			case "ListUserPoolClients":
+				_, _ = io.WriteString(w, `{"UserPoolClients":[]}`)
+			case "SetUserPoolMfaConfig", "GetUserPoolMfaConfig":
+				_, _ = io.WriteString(w, `{"MfaConfiguration":"`+mode+`","SoftwareTokenMfaConfiguration":{"Enabled":true}}`)
+			default:
+				t.Errorf("%s: unexpected %s", name, operation)
+			}
+		})
+		plan := &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "before", poolMFA: map[string]string{"Survey": "ON"}, physical: map[string]string{"Survey": pool}, delegates: map[string]delegatedResource{"Survey": {kind: "AWS::Cognito::UserPool"}}}
+		release, err := emulatorPools{emulator}.Reserve(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error)
+		go func() { done <- call(plan, emulator) }()
+		select {
+		case err := <-done:
+			t.Fatalf("%s: did not wait: %v", name, err)
+		case <-time.After(100 * time.Millisecond):
+		}
+		mu.Lock()
+		mode = "ON"
+		mu.Unlock()
+		release()
+		if err := <-done; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAGateLetsOneWriterIn(t *testing.T) {
+	var g gate
+	blocked := func(enter func(context.Context) (func(), error)) bool {
+		brief, done := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer done()
+		release, err := enter(brief)
+		if err == nil {
+			release()
+		}
+		return errors.Is(err, context.DeadlineExceeded)
+	}
+	first, err := g.read(t.Context())
+	if err != nil || blocked(g.read) || !blocked(g.write) {
+		t.Fatalf("readers exclude each other or let a writer in: %v", err)
+	}
+	// A writer that gave up leaves no place taken.
+	first()
+	write, err := g.write(t.Context())
+	if err != nil || !blocked(g.read) || !blocked(g.write) {
+		t.Fatalf("a writer is not alone: %v", err)
+	}
+	write()
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	for range 100 {
+		if _, err := g.read(gone); !errors.Is(err, context.Canceled) {
+			t.Fatal("a caller that has left got in")
+		}
+	}
+	if blocked(g.write) || blocked(g.read) {
+		t.Fatal("the gate stays closed")
 	}
 }
 

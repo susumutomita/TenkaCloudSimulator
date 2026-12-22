@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strings"
@@ -111,10 +112,10 @@ func TestDeploymentFiles(t *testing.T) {
 
 func TestReplacedMarkersAreBounded(t *testing.T) {
 	markers := map[string]string{"m": "1234", "n": ""}
-	if content, err := replaceMarkers([]byte("mnm"), markers, 9); err != nil || string(content) != "12341234" {
+	if content, err := replaceMarkers([]byte("mnm"), markers, 8); err != nil || string(content) != "12341234" {
 		t.Errorf("%q %v", content, err)
 	}
-	if _, err := replaceMarkers([]byte("mnm"), markers, 8); err == nil {
+	if _, err := replaceMarkers([]byte("mnm"), markers, 7); err == nil {
 		t.Error("the text grew beyond the limit")
 	}
 	d := deploymentOf(t, "")
@@ -124,9 +125,72 @@ func TestReplacedMarkersAreBounded(t *testing.T) {
 	if _, err := d.files([][]byte{site(t, "a", "123", "b", "45")}, 4); err == nil {
 		t.Error("the files together exceed the limit")
 	}
-	d = deploymentOf(t, `,"SourceMarkers":[{"":"x"}]`)
-	if _, err := d.Files([][]byte{site(t, "a", "m")}); err == nil {
-		t.Error("accepted an empty marker")
+	for name, markers := range map[string]string{"an empty marker": `{"":"x"}`, "a part of another marker": `{"ab":"x","a":"y"}`, "a part of another value": `{"a":"xb","b":"y"}`, "an overlap": `{"ab":"X","bc":"Y"}`, "an overlap with itself": `{"aba":"X","m":"Y"}`, "a line break": `{"a\nb":"X"}`} {
+		d = deploymentOf(t, `,"SourceMarkers":[`+markers+`]`)
+		if _, err := d.Files([][]byte{site(t, "a", "m")}); err == nil {
+			t.Errorf("accepted %s", name)
+		}
+	}
+	d = deploymentOf(t, `,"SourceMarkers":[{"<<1>>":"<<1>>!","<<10>>":"b"}],"SourceMarkersConfig":[{"jsonEscape":true}]`)
+	if files, err := d.Files([][]byte{site(t, "a", "<<1>><<10>>")}); err != nil || string(files["a"]) != "<<1>>!b" {
+		t.Errorf("%q %v", files, err)
+	}
+	d = deploymentOf(t, `,"SourceMarkers":[{"m":12345678901234567890}],"SourceMarkersConfig":[{"jsonEscape":true}]`)
+	if files, err := d.Files([][]byte{site(t, "a", "m")}); err != nil || string(files["a"]) != "12345678901234567890" {
+		t.Errorf("%q %v", files, err)
+	}
+}
+
+// The function replaces the markers in the order in which it receives them.
+func TestReplacedMarkersDependOnNoOrder(t *testing.T) {
+	random := rand.New(rand.NewPCG(989, 1))
+	word := func(least, most int) string {
+		text := make([]byte, least+random.IntN(most-least+1))
+		for i := range text {
+			text[i] = "abc"[random.IntN(3)]
+		}
+		return string(text)
+	}
+	var orders func(done []byte, markers []string, values map[string]string, visit func([]byte))
+	orders = func(done []byte, markers []string, values map[string]string, visit func([]byte)) {
+		if len(markers) == 0 {
+			visit(done)
+		}
+		for i, marker := range markers {
+			orders(bytes.ReplaceAll(done, []byte(marker), []byte(values[marker])), slices.Concat(markers[:i], markers[i+1:]), values, visit)
+		}
+	}
+	accepted, refused := 0, 0
+	for range 200000 {
+		d := BucketDeployment{SourceMarkers: []map[string]any{{word(1, 3): word(0, 3), word(1, 3): word(0, 3), word(1, 3): word(0, 3)}}}
+		content := []byte(word(0, 9))
+		markers, err := d.markers(0)
+		var got []byte
+		if err == nil {
+			got, err = replaceMarkers(content, markers, 1<<20)
+		}
+		if err != nil {
+			refused++
+			continue
+		}
+		accepted++
+		orders(content, slices.Collect(maps.Keys(markers)), markers, func(want []byte) {
+			if !bytes.Equal(got, want) {
+				t.Fatalf("%q with %q: got %q, one order gives %q", content, markers, got, want)
+			}
+		})
+	}
+	if accepted < 1000 || refused < 1000 {
+		t.Errorf("%d accepted, %d refused", accepted, refused)
+	}
+	for value, ok := range map[string]bool{"0": true, "": true, "<": false} {
+		markers, err := BucketDeployment{SourceMarkers: []map[string]any{{"<<marker:0>>": value, "<<marker:1>>": "x"}}}.markers(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := replaceMarkers([]byte("<<marker:0>><marker:1>> <<marker:1>>"), markers, 1<<20); (err == nil) != ok {
+			t.Errorf("value %q: %v", value, err)
+		}
 	}
 }
 
@@ -150,6 +214,11 @@ func TestMarkerEncodings(t *testing.T) {
 		{`{}`, `["a"]`, ""},
 		{`{"jsonEscape":"true"}`, `"a\"<b>"`, `a\"<b>`},
 		{`{"jsonEscape":true}`, `["a"]`, `["a"]`},
+		{`{"jsonEscape":true}`, `"\u65e5\u007f<\ud83d\ude00/"`, `\u65e5\u007f<\ud83d\ude00/`},
+		{`{"jsonEscape":true}`, `"\\\n\r\t\f\b\u0001"`, `\\\n\r\t\f\b\u0001`},
+		{`{"jsonEscape":true}`, `{"b":[1,{"c":null}],"a":true}`, `{"a": true, "b": [1, {"c": null}]}`},
+		{`{"jsonEscape":true}`, `[12345678901234567890,1.0,1.50,1e2,1e16,0.00001,-2.5e-7,0.0]`, `[12345678901234567890, 1.0, 1.5, 100.0, 1e+16, 1e-05, -2.5e-07, 0.0]`},
+		{`{"jsonEscape":true}`, `1e999`, ""},
 		{`{"jsonEscape":true,"markerEncodings":{"m":"LITERAL"}}`, `"a\"b"`, `a"b`},
 		{`{"markerEncodings":{"m":"JSON_VALUE"}}`, `"a\"b"`, `"a\"b"`},
 		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `"plain-1.x"`, `plain-1.x`},
@@ -160,7 +229,9 @@ func TestMarkerEncodings(t *testing.T) {
 	} {
 		var config markersConfig
 		var value any
-		if json.Unmarshal([]byte(test.config), &config) != nil || json.Unmarshal([]byte(test.value), &value) != nil {
+		decoder := json.NewDecoder(strings.NewReader(test.value))
+		decoder.UseNumber()
+		if json.Unmarshal([]byte(test.config), &config) != nil || decoder.Decode(&value) != nil {
 			t.Fatal(test)
 		}
 		if got, err := config.encode("m", value); got != test.want || (err != nil) != (test.want == "") {
@@ -237,6 +308,10 @@ func TestDeploymentHeaders(t *testing.T) {
 	if headers, err := d.Headers(""); err == nil {
 		t.Errorf("one of two spellings was chosen: %v", headers)
 	}
+	d.SystemMetadata, d.UserMetadata = nil, map[string]string{"team": "web", "Team": "app"}
+	if headers, err := d.Headers(""); err == nil {
+		t.Errorf("one of two spellings was chosen: %v", headers)
+	}
 	d.SystemMetadata = map[string]string{"grants": "all"}
 	if _, err := d.Headers("index.html"); err == nil || !strings.Contains(err.Error(), "grants") {
 		t.Errorf("unsupported metadata: %v", err)
@@ -246,7 +321,7 @@ func TestDeploymentHeaders(t *testing.T) {
 func TestContentTypeFollowsPython(t *testing.T) {
 	for name, want := range map[string]string{
 		"a.js": "text/javascript", "a.CSS": "text/css", "d.ir/file": "", ".html": "", "..html": "", "a.svgz": "image/svg+xml", "a.tgz": "application/x-tar",
-		"a.js.gz": "text/javascript", "a.gz": "", ".gz": "", "a.woff2": "", "a.unknown": "", "a.": "", "a.map": "",
+		"a.js.gz": "text/javascript", "a.gz": "", ".gz": "", "a.woff2": "", "a.SVGZ": "image/svg+xml", "a.Tgz": "application/x-tar", "a.js.GZ": "", "a.js.Z": "text/javascript", "a.unknown": "", "a.": "", "a.map": "",
 	} {
 		if got := contentType("x/" + name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)

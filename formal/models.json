@@ -61113,7 +61113,7 @@
       "id": "LocalBrowserAdmission",
       "model": "formal/LocalBrowserAdmission.tla",
       "config": "formal/LocalBrowserAdmission.cfg",
-      "bounds": "Two eligible service providers, one deferred enrollment, eleven classified requests and two opt-in states. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Four credential operation classes and five Boolean admission conditions.",
+      "bounds": "Two eligible service providers, one deferred enrollment, fourteen classified requests and two opt-in states. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Seven credential operation classes, four body classes and five Boolean admission conditions.",
       "properties": [
         "TypeOK",
         "OneBinding",
@@ -61271,6 +61271,50 @@
             {
               "old": "THEN publicPKCE",
               "new": "THEN TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "DropDelete",
+          "edits": [
+            {
+              "old": "IF kind \\in {\"GET\", \"DELETE\"} THEN",
+              "new": "IF kind = \"GET\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "DropPatch",
+          "edits": [
+            {
+              "old": "ELSE kind \\in {\"POST\", \"PUT\", \"PATCH\"}",
+              "new": "ELSE kind \\in {\"POST\", \"PUT\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "RequireBody",
+          "edits": [
+            {
+              "old": "body \\in {\"none\", \"json\"}\nRelay",
+              "new": "body = \"json\"\nRelay",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "AcceptAnyBody",
+          "edits": [
+            {
+              "old": "body \\in {\"none\", \"json\"}\nRelay",
+              "new": "TRUE\nRelay",
               "count": 1
             }
           ],
@@ -75599,7 +75643,7 @@
       "id": "FederatedPoolSignIn",
       "model": "formal/FederatedPoolSignIn.tla",
       "config": "formal/FederatedPoolSignIn.cfg",
-      "bounds": "One SAML request of one browser for one pool that requires MFA, up to two answers with a valid or invalid assertion from the same or another browser, and a trigger that allows or refuses the user. The owner can fail each change. The simulator can stop between any two steps, the operator can turn MFA off while it is stopped, and it can start again.",
+      "bounds": "One SAML request of one browser for one pool that requires MFA, up to two answers with a valid or invalid assertion from the same or another browser, and a trigger that allows or refuses the user. The owner can refuse each change and each repair, or make it and lose the answer. The simulator can stop between any two steps, the operator can turn MFA off while it is stopped, and it can start again.",
       "properties": [
         "TypeOK",
         "ValidAnswerOnly",
@@ -75608,6 +75652,7 @@
         "OneUse",
         "LiftIsMarked",
         "CodeAfterRestore",
+        "RefusedAfterRestore",
         "ChoiceStays"
       ],
       "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded.",
@@ -75714,6 +75759,28 @@
             }
           ],
           "expect_invariant": "ChoiceStays"
+        },
+        {
+          "id": "GiveUpRestore",
+          "edits": [
+            {
+              "old": "mfa' \\in {mfa, Restored} /\\ phase' = \"repairing\"",
+              "new": "mfa' \\in {mfa, Restored} /\\ phase' = \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedAfterRestore"
+        },
+        {
+          "id": "UnmarkFailedRecovery",
+          "edits": [
+            {
+              "old": "mfa' \\in {mfa, Restored} /\\ mark' = mark",
+              "new": "mfa' \\in {mfa, Restored} /\\ mark' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiftIsMarked"
         }
       ]
     },
@@ -75721,7 +75788,7 @@
       "id": "StackPreparation",
       "model": "formal/StackPreparation.tla",
       "config": "formal/StackPreparation.cfg",
-      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool. Then one create or delete message with the pinned or another answer host for the stack's own resource or a foreign one, whose change is confirmed or fails. A bucket that the role of a deployment's function may not change counts as foreign.",
+      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool. Then one message that creates a resource, ends one without work or removes the files of one, with the pinned or another answer host for the stack's own resource or a foreign one, whose change is confirmed or fails. A bucket that the role of a deployment's function may not change counts as foreign.",
       "properties": [
         "TypeOK",
         "VerifiedFirst",
@@ -75735,7 +75802,7 @@
         "AnsweredBeforeAck",
         "OwnPoolOnly"
       ],
-      "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
+      "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
       "source_scope": [
         "cmd/simulator/main.go",
         "internal/aws/provision/bucket_deployment.go",
@@ -75870,6 +75937,17 @@
             }
           ],
           "expect_invariant": "OwnPoolOnly"
+        },
+        {
+          "id": "AnswerRemovalUnconfirmed",
+          "edits": [
+            {
+              "old": "message.kind = \"delete\" \\/ applied = \"confirmed\" THEN",
+              "new": "message.kind # \"apply\" \\/ applied = \"confirmed\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonestAnswer"
         }
       ]
     }

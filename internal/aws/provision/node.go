@@ -87,7 +87,7 @@ func compatLayer(properties map[string]any) string {
 func (t *Template) CompatLayers(selected []string) []string {
 	found := map[string]bool{}
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
-		if name := compatLayer(properties); kind == functionType && name != "" {
+		if name := compatLayer(properties); kind == functionType && name != "" && takesCompat(properties) {
 			found[name] = true
 		}
 		return nil
@@ -95,34 +95,47 @@ func (t *Template) CompatLayers(selected []string) []string {
 	return slices.Sorted(maps.Keys(found))
 }
 
-// loadCompat adds the layer, and for Node.js the option that loads its file.
-// Python finds its module by name, because layers precede the standard library.
-// It leaves a function whose layers or environment a template function computes.
-func loadCompat(properties map[string]any, layer string) bool {
+// takesCompat refuses a function that has no room for a layer, or whose layers
+// or environment a template function computes.
+func takesCompat(properties map[string]any) bool {
 	layers, ok := properties["Layers"].([]any)
 	if !ok && properties["Layers"] != nil || len(layers) >= maxLayers {
 		return false
 	}
+	if compatLayer(properties) == pythonCompatName || properties["Environment"] == nil {
+		return true
+	}
+	environment := fields(properties["Environment"])
+	if environment == nil || computed(environment) {
+		return false
+	}
+	variables := fields(environment["Variables"])
+	return environment["Variables"] == nil || variables != nil && !computed(variables)
+}
+
+// loadCompat adds the layer, and for Node.js the option that loads its file.
+// Python finds its module by name, because layers precede the standard library.
+func loadCompat(properties map[string]any, layer string) bool {
+	if !takesCompat(properties) {
+		return false
+	}
+	layers, _ := properties["Layers"].([]any)
+	properties["Layers"] = append(layers, layer)
 	if compatLayer(properties) == pythonCompatName {
-		properties["Layers"] = append(layers, layer)
 		return true
 	}
 	if properties["Environment"] == nil {
 		properties["Environment"] = map[string]any{}
 	}
 	environment := fields(properties["Environment"])
-	if environment != nil && environment["Variables"] == nil && !computed(environment) {
+	if environment["Variables"] == nil {
 		environment["Variables"] = map[string]any{}
 	}
 	variables := fields(environment["Variables"])
-	if variables == nil || computed(variables) {
-		return false
-	}
 	if own := variables[nodeOptions]; own == nil {
 		variables[nodeOptions] = nodePreload
 	} else {
 		variables[nodeOptions] = map[string]any{"Fn::Join": []any{" ", []any{nodePreload, own}}}
 	}
-	properties["Layers"] = append(layers, layer)
 	return true
 }

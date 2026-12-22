@@ -119,9 +119,6 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		if err != nil || pool["Id"] != id {
 			return nil, errInventory
 		}
-		if e.restoreMFA(ctx, pool) != nil {
-			return nil, errInventory
-		}
 		b.discovery["/"+id+"/.well-known/openid-configuration"] = id
 		if d, _ := pool["Domain"].(string); d != "" {
 			if !poolDomainPattern.MatchString(d) {
