@@ -29,6 +29,13 @@
       "disposition": "test-support",
       "reason": "Check six expected Service Quotas read events independently of concurrent response ordering and reject all other state changes.",
       "models": []
+    },
+    {
+      "path": "test/e2e/test_catalog_read_state.py",
+      "sha256": "ba32bd8758835adb132122dfe1c7a77b5d6827cd6116e30426e8c11b31728a64",
+      "disposition": "test-support",
+      "reason": "Test ordered and concurrent reads and detect unexpected audit, identity, schema and application state changes in isolated SQLite files.",
+      "models": []
     }
   ]
 }
