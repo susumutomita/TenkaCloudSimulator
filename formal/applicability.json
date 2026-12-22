@@ -158,7 +158,7 @@
     },
     {
       "path": "cmd/simulator/entra_graph_signin_test.go",
-      "sha256": "0b208027a341b75878158122e31c84857738ac6a65838af1ee8276eda4568717",
+      "sha256": "bc0996cddc8d26c0c809901feb272961ef2cdc95a54ea84a2378ae2404077371",
       "disposition": "modeled",
       "reason": "Runs the real command with two applications that a Graph client configures.",
       "models": [
@@ -292,7 +292,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "e3cde7cb8549c0bd0790992b171f08f8729430ba576a9a37f31b2a0bfe7bf722",
+      "sha256": "dd8b8ba4ca7be581305b8a6461bf0138bbb46bbe1672771783f8de553a77359e",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -387,7 +387,7 @@
     },
     {
       "path": "formal/EntraTenantSignIn.tla",
-      "sha256": "e6fd462b6da61c37d42a02cf9013584060e3e8b2600647a0288358dfe31cba39",
+      "sha256": "657367572103e9cc4eeef0b1770b16079875fc3277dec7b49a1c4355a45c017e",
       "disposition": "modeled",
       "reason": "Defines directory-wide sign-in.",
       "models": [
@@ -416,7 +416,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c83237ce90fb6dca7eada5aebe0869f236b3b8711577f87ffa8945d610916a1b",
+      "sha256": "02b2aa44311c49441cbb38c2ba8ca345c2b699e44d9ba6412867f06f1955b961",
       "disposition": "formal-infrastructure",
       "reason": "Registers the directory-wide sign-in model and the additions to the application grant model.",
       "models": []
@@ -516,7 +516,7 @@
     },
     {
       "path": "internal/azure/entragraph/graph.go",
-      "sha256": "6965b088dc3a56458800dfc1466c20329a7c277b5c9698c38af317099c9a5e52",
+      "sha256": "0cc8e900509cdaa4144bc2776229eb1aeb6a109900d7e09f651d632c559b603b",
       "disposition": "modeled",
       "reason": "Lets a client with application write permission delete enterprise applications that hold no credentials or permissions, and answers with the error codes of Graph.",
       "models": [
@@ -763,7 +763,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "ab016340531a7c6e32d15205f687879a8c9844bf455947153ecb3cba9cc73f60",
+      "sha256": "b608453de4996810c9cb6a99f2268aa2e4780a2b5caa41ddccd0481cf2452813",
       "disposition": "modeled",
       "reason": "Exercises settings, authority, storage, assignment and lookup.",
       "models": [
@@ -840,7 +840,7 @@
     },
     {
       "path": "internal/azure/entragraph/templates.go",
-      "sha256": "f4efbed9c81a06185f024402056f576122a6fa99c9aa2407beb84c57cd5901ae",
+      "sha256": "8ed26ffbb9d0338d3cf69b4fd2f914d0c3f682b28bcc139699a38eee140f2b76",
       "disposition": "modeled",
       "reason": "Updates an enterprise application as a whole and keeps each identifier with one application.",
       "models": [
@@ -1090,7 +1090,7 @@
     },
     {
       "path": "internal/azure/entraidp/reply.go",
-      "sha256": "84216d54376df72fec063e0426917339a420264e72fb29494f2892409f8ce1db",
+      "sha256": "d7a4253274617ea5b464b7c95d617a26ecba0dc373200f0aa82c824b8695c4a3",
       "disposition": "modeled",
       "reason": "Finds the registered reply URL of a request and its local address.",
       "models": [
@@ -1214,7 +1214,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "a8ece8b8bf0fe2227dd45ca2ebb17705ba3492ec48ff2c3c7d8dc930836e7e67",
+      "sha256": "be15b2f48ee15dfe8743e0d7d2fab5f2a8efc96fec49e99a3d3daadeb88be51d",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
@@ -1243,7 +1243,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5d1e84a57de5a0effc721a820999ee74df71008cb39c6e0d11b28945e092f70a",
+      "sha256": "98bc5b045ad3bac713e73f400e092a6e49699138aa7d9b59d22419f5cc84929b",
       "disposition": "formal-infrastructure",
       "reason": "Requires the models, their invariants and their negative controls.",
       "models": []
