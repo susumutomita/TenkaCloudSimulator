@@ -359,8 +359,8 @@ A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
 goes on while no simulator runs. It includes the wait for an earlier request of
 the same resource, the work and the sending of the answer. The work ends after at
 most five minutes. It leaves 12 seconds for the answer, or half of the time if
-that is less. Up to 16 requests are answered at the same time, but only one
-bucket deployment holds its files in memory.
+that is less. In each region, up to 16 requests are answered at the same time.
+Only one bucket deployment of all regions holds its files in memory.
 After a restart, the simulator looks for the queue of a region when it receives
 the first request that describes or lists stacks there, and before each request
 that changes one. A client that polls `DescribeStacks` or `DescribeStackEvents`
@@ -820,7 +820,9 @@ requirement is back. Tenka looks at the tag again right before each change of
 the requirement or of the tag. If somebody removes the tag or gives it another
 value, Tenka leaves the pool as it is. Cognito has no conditional change, so a
 change that reaches the emulator directly between that look and Tenka's change
-can be overwritten. A pool that requires MFA and already has the tag with
+can be overwritten. The same holds for a change of Tenka that the emulator
+applies only after Tenka stopped waiting for it: MFA could then stay optional
+without the tag. A pool that requires MFA and already has the tag with
 another value gets no sign-in until you remove it. If somebody changes the MFA
 setting while Tenka marks the pool, Tenka keeps the new setting and removes the
 mark. If the emulator refuses the restoration or answers incompletely, Tenka
