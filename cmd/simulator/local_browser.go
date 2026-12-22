@@ -64,6 +64,11 @@ func browserSettings(names []string, addr string) (string, string) {
 		fmt.Fprintf(&curl, "connect-to = \"%s:443:%s\"\n", name, addr)
 		rules = append(rules, "MAP "+name+":443 "+addr)
 	}
+	// A browser reads its rules once, and most names appear after its start. The
+	// listener refuses those that no local resource has.
+	for _, zone := range aws.BrowserZones {
+		rules = append(rules, "MAP *."+zone+":443 "+addr)
+	}
 	// Unknown names fail closed. Keep numeric loopback connections unchanged.
 	fmt.Fprintf(&curl, "noproxy = \"127.0.0.1,%s\"\nconnect-to = \"127.0.0.1::127.0.0.1:\"\nconnect-to = \"::127.0.0.1:1\"\n", strings.Join(names, ","))
 	rules = append(rules, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1")

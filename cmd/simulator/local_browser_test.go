@@ -46,6 +46,13 @@ func TestBrowserEndpointProfileOnlyNamesLocalResources(t *testing.T) {
 	if !strings.Contains(curl, "::127.0.0.1:1") || !strings.Contains(rules, "MAP * ~NOTFOUND") || strings.Contains(curl, "insecure") {
 		t.Fatal("client settings allow fallback")
 	}
+	// A browser that already runs learns no rule of a name that appears later.
+	for _, zone := range []string{"execute-api.us-east-1.amazonaws.com", "auth.us-east-1.amazoncognito.com", "cloudfront.net"} {
+		later := strings.Index(rules, "MAP *."+zone+":443 127.0.0.1:22345, ")
+		if later < 0 || later > strings.Index(rules, "MAP * ~NOTFOUND") {
+			t.Errorf("no rule for %s before the last one: %s", zone, rules)
+		}
+	}
 }
 
 func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {

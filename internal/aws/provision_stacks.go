@@ -78,6 +78,9 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	if routes == nil || routes.emulator == nil || !routes.external["cloudformation"] {
 		return errors.New("stack provisioning requires CloudFormation in the AWS Emulator")
 	}
+	if slices.Contains(types, "AWS::CloudFront::Distribution") && !routes.browser {
+		return errors.New("the names of AWS::CloudFront::Distribution require the feature browser.endpoints")
+	}
 	archives := make(map[string]string, len(layers))
 	for _, layer := range layers {
 		arn, path, ok := strings.Cut(layer, "=")

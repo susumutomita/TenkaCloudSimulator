@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -562,7 +562,8 @@ func computed(value map[string]any) bool {
 
 // Custom returns the resources that need work through Tenka's custom resource
 // topic: pools that ask only for software tokens, scalable targets with tags,
-// function URLs, logging configurations of web ACLs and bucket deployments.
+// function URLs, logging configurations of web ACLs, bucket deployments and
+// distributions whose domain name the template reads.
 func (t *Template) Custom(selected []string) ([]string, error) {
 	ids, err := t.softwareTokenPools(selected)
 	if err != nil {
@@ -572,6 +573,11 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 		switch {
 		case kind == targetType && properties["Tags"] != nil:
 			if err := t.free(id + TagsSuffix); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		case kind == distributionType && t.readsDomain(id, ""):
+			if err := t.free(id + DomainSuffix); err != nil {
 				return err
 			}
 			ids = append(ids, id)
@@ -783,6 +789,11 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			suffix, added = TagsSuffix, map[string]any{"Type": TagsType, "Properties": map[string]any{
 				"ServiceToken": topic, "Target": map[string]any{"Ref": id}, "Tags": tags,
 			}}
+		case distributionType:
+			suffix, added = DomainSuffix, map[string]any{"Type": DomainType, "Properties": map[string]any{
+				"ServiceToken": topic, "DistributionId": map[string]any{"Ref": id},
+			}}
+			t.readsDomain(id, id+suffix)
 		case urlType, loggingType:
 			kind := FunctionURLType
 			if resource["Type"] == loggingType {

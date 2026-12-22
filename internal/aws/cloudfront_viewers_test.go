@@ -15,14 +15,14 @@ import (
 const inventoryFixture = `<DistributionList><IsTruncated>false</IsTruncated><Quantity>1</Quantity><Items><DistributionSummary><Id>EDGEX1</Id><Enabled>true</Enabled><DomainName>127.0.0.1:43210</DomainName><Origins><Items><Origin><S3OriginConfig/></Origin></Items></Origins></DistributionSummary></Items></DistributionList>`
 
 func TestLocalCloudFrontInventory(t *testing.T) {
-	bindings, err := viewerBindings([]byte(inventoryFixture))
+	bindings, err := viewerBindings([]byte(inventoryFixture), false)
 	if err != nil || len(bindings) != 1 || bindings["127.0.0.1:43210"] != "EDGEX1" {
 		t.Fatalf("inventory %v %v", bindings, err)
 	}
 	for _, tc := range [][2]string{
 		{"Enabled>true", "Enabled>false"}, {"127.0.0.1", "localhost"}, {"127.0.0.1", "0.0.0.0"}, {"127.0.0.1", "[::1]"}, {"43210", "443"}, {"43210", "04444"}, {"43210", "65536"}, {"S3OriginConfig", "CustomOriginConfig"}, {"EDGEX1", "bad/id"}, {"Truncated>false", "Truncated>true"}, {"Quantity>1", "Quantity>2"},
 	} {
-		if got, _ := viewerBindings([]byte(strings.Replace(inventoryFixture, tc[0], tc[1], 1))); len(got) > 0 {
+		if got, _ := viewerBindings([]byte(strings.Replace(inventoryFixture, tc[0], tc[1], 1)), false); len(got) > 0 {
 			t.Errorf("accepted %v", tc)
 		}
 	}

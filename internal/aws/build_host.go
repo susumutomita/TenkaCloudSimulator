@@ -45,6 +45,7 @@ type buildHost struct {
 	agent  *buildAgent
 	local  []*http.Server
 	once   sync.Once
+	sites  siteNames
 
 	mu      sync.Mutex
 	session roleSession
@@ -142,12 +143,18 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", h.name, "--network", h.builds.network, "--user", "0"}
 	names := h.builds.hostNames()
 	services := map[int]http.Handler{} // by the port that the container calls
-	if len(names) != 0 {
+	published := h.builds.routes.namesDistributions()
+	var zones []string // whose names appear during the build
+	if len(names) != 0 || published {
 		proxy, err := h.builds.hostProxy()
 		if err != nil {
 			return nil, err
 		}
 		services[443] = proxy
+		if published {
+			services[443] = h.sites.or(h.builds.routes.emulator, proxy)
+			zones = []string{"*." + distributionZone}
+		}
 	}
 	if h.order.Privileged {
 		args = append(args, "--privileged", "--volume", "/var/lib/docker")
@@ -163,7 +170,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		}
 	}
 	if len(services) != 0 {
-		authority, certificate, err := hostCertificate(names, time.Now())
+		authority, certificate, err := hostCertificate(append(zones, names...), time.Now())
 		if err != nil {
 			return nil, err
 		}
@@ -185,6 +192,9 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	open, err := agent.configure(ctx, ports, ca)
 	if err != nil {
 		return nil, err
+	}
+	if published {
+		go h.sites.follow(agent.open, h.builds.routes.emulator, agent.resolve)
 	}
 	if h.order.Privileged {
 		if err := h.startDocker(ctx); err != nil {

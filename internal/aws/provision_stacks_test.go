@@ -593,6 +593,7 @@ func typedRoutes(t *testing.T, f *fakeEmulator, types []string, layers ...string
 	t.Helper()
 	routes := &ServiceRoutes{
 		external: map[string]bool{"cloudformation": true, "sts": true},
+		browser:  true,
 		roles:    &emulatorRoleGrants{},
 		emulator: &localEmulator{host: f.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: f.server.Client().Transport.(*http.Transport).Clone()},
 	}
@@ -1855,7 +1856,7 @@ func TestConfigureProvisioningRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	emulated := func() *ServiceRoutes {
-		return &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: &localEmulator{}}
+		return &ServiceRoutes{external: map[string]bool{"cloudformation": true}, browser: true, emulator: &localEmulator{}}
 	}
 	for name, test := range map[string]struct {
 		routes        *ServiceRoutes

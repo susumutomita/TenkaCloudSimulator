@@ -755,7 +755,8 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	}
 	grant := s.service == "sts" && routes.roles != nil && action == "AssumeRole"
 	template := s.service == "cloudformation" && action == "GetTemplate"
-	if !grant && !template {
+	names := s.service == "cloudfront" && resp.StatusCode/100 == 2 && routes.namesDistributions()
+	if !grant && !template && !names {
 		copyResponse(w, resp, resp.Body)
 		return true
 	}
@@ -767,6 +768,10 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	if grant && !routes.roles.remember(body, response, limited, time.Now()) {
 		http.Error(w, "Invalid local STS grant", http.StatusBadGateway)
 		return true
+	}
+	if names {
+		response = nameDistributions(response)
+		resp.Header.Del("Content-Length")
 	}
 	if template {
 		// The stack can come from an earlier policy.
