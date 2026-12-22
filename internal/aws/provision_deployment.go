@@ -481,12 +481,12 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	if template, err := provision.Parse(source, region); err != nil || !template.Untagged(id) {
 		return nil
 	}
-	target, listed := c.stackResource(ctx, region, request.StackId, id)
+	target, known := c.latestEvent(ctx, region, request.StackId, id)
 	asks := func(resource stackResource) bool {
 		return resource.Type == provision.TagsType && resource.Status == "DELETE_IN_PROGRESS"
 	}
-	if !listed || target.Type != provision.TargetType || target.Physical != managed.Target || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
-		return nil // The target was replaced, or no stack sent this request.
+	if !known || target.Type != provision.TargetType || target.Physical != managed.Target || strings.HasPrefix(target.Status, "DELETE_") || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+		return nil // The target ends or was replaced, or no stack sent this request.
 	}
 	arn, err := c.targetARN(ctx, region, managed.Target)
 	if err != nil {

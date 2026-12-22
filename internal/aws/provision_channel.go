@@ -360,16 +360,19 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 }
 
 type stackResource struct {
+	Logical  string `xml:"LogicalResourceId"`
 	Physical string `xml:"PhysicalResourceId"`
 	Type     string `xml:"ResourceType"`
 	Status   string `xml:"ResourceStatus"`
 }
 
-// confirm waits for a resource of a stack to satisfy accept. The emulator
-// starts a custom resource shortly before it lists the resources involved.
+// confirm waits until the latest event of a resource satisfies accept. The
+// emulator starts a custom resource shortly before it records that. The list of
+// resources does not suffice: a rollback removes them from it, or leaves them
+// complete, while it still changes them.
 func (c *provisionChannel) confirm(ctx context.Context, region, stack, logical string, accept func(stackResource) bool) bool {
 	for deadline := time.Now().Add(c.patience); ; {
-		if resource, ok := c.stackResource(ctx, region, stack, logical); ok && accept(resource) {
+		if resource, ok := c.latestEvent(ctx, region, stack, logical); ok && accept(resource) {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -383,12 +386,29 @@ func (c *provisionChannel) confirm(ctx context.Context, region, stack, logical s
 	}
 }
 
-func (c *provisionChannel) stackResource(ctx context.Context, region, stack, logical string) (stackResource, bool) {
-	data, status, err := c.emulator.query(ctx, region, "cloudformation", url.Values{"Action": {"DescribeStackResource"}, "Version": {"2010-05-15"}, "StackName": {stack}, "LogicalResourceId": {logical}})
-	var answer struct {
-		Resource stackResource `xml:"DescribeStackResourceResult>StackResourceDetail"`
+// latestEvent reads the events of a stack, the newest ones first.
+func (c *provisionChannel) latestEvent(ctx context.Context, region, stack, logical string) (stackResource, bool) {
+	query := url.Values{"Action": {"DescribeStackEvents"}, "Version": {"2010-05-15"}, "StackName": {stack}}
+	for range 100 {
+		data, status, err := c.emulator.query(ctx, region, "cloudformation", query)
+		var page struct {
+			Events []stackResource `xml:"DescribeStackEventsResult>StackEvents>member"`
+			Next   string          `xml:"DescribeStackEventsResult>NextToken"`
+		}
+		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &page) != nil {
+			break
+		}
+		for _, event := range page.Events {
+			if event.Logical == logical {
+				return event, true
+			}
+		}
+		if page.Next == "" || page.Next == query.Get("NextToken") {
+			break
+		}
+		query.Set("NextToken", page.Next)
 	}
-	return answer.Resource, err == nil && status == http.StatusOK && xml.Unmarshal(data, &answer) == nil
+	return stackResource{}, false
 }
 
 var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)
