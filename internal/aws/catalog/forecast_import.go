@@ -232,7 +232,9 @@ func (s *forecastStats) output() map[string]any {
 	out := map[string]any{"Count": s.count, "CountDistinct": int64(len(s.distinct)), "CountNull": s.nulls, "CountNan": s.nans}
 	if s.numeric && s.values > 0 {
 		mean := s.sum / float64(s.values)
-		variance := math.Max(0, s.sumSquares/float64(s.values)-mean*mean)
+		// The conversions round each product. Without them, arm64 fuses it with
+		// the next operation and stores a different last digit than amd64.
+		variance := math.Max(0, s.sumSquares/float64(s.values)-float64(mean*mean))
 		out["Min"] = strconv.FormatFloat(s.min, 'g', -1, 64)
 		out["Max"] = strconv.FormatFloat(s.max, 'g', -1, 64)
 		out["Avg"] = mean
@@ -339,7 +341,7 @@ func (s *forecastStats) add(f float64) {
 	}
 	s.values++
 	s.sum += f
-	s.sumSquares += f * f
+	s.sumSquares += float64(f * f) // Rounded, as in output.
 }
 
 func forecastCreateDatasetImportJob(q *request) (map[string]any, error) {

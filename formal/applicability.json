@@ -249,6 +249,49 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/forecast_import.go",
+      "sha256": "d1f455bc38371067f51475d91b75fba9673525be93c3301209f28a833ab61833",
+      "disposition": "modeled",
+      "reason": "Rounds each product so that stored statistics do not depend on the processor. State, transitions and authorization are unchanged.",
+      "models": [
+        {
+          "id": "ForecastDatasetImports",
+          "properties": [
+            "RefusedFrame",
+            "FailedKeepsData",
+            "AuthorizedImport",
+            "JobLimit",
+            "UniqueNames",
+            "JobsHaveDatasets",
+            "GroupComposition",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that refused imports change nothing, failed imports keep the dataset's data, every stored job was authorized including iam:PassRole and tagging, the job limit, unique job names per dataset, that a dataset with jobs is never deleted, the one-dataset-per-type and same-domain composition of a dataset group, and Region isolation. CSV parsing, field statistics, the S3 and IAM bridge, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/forecast_import_test.go and internal/aws/forecast_s3_test.go and the SDK script; the model does not prove the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/macie_boundaries_test.go",
+      "sha256": "145b3b1f3a8de15558be7042cb4b79a5f778a6dac959130a99eb6f28e0bf58ab",
+      "disposition": "modeled",
+      "reason": "Accepts both orders in which a cancelled request can stop. The outcome it requires, no stored state, is unchanged.",
+      "models": [
+        {
+          "id": "MacieClassificationJob",
+          "properties": [
+            "FindingsHaveJobs",
+            "OnlyDetected",
+            "RefusedWriteFrame",
+            "CompleteAtCreation",
+            "TokenRunsOnce",
+            "RetentionOnRead",
+            "PruneOnlyExpired"
+          ],
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/delegation/policy.go",
       "sha256": "837ce7d8d0f2c344ef6fee9fa7c02994180d8618ef1be540a992b36427a05d2c",
       "disposition": "modeled",
