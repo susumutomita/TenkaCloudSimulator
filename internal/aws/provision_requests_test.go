@@ -311,6 +311,22 @@ func sealedProperties(t *testing.T, kind, logical string, properties map[string]
 	return data
 }
 
+// CloudFormation deletes the resource that a failed creation names, and keeps
+// the one that a failed update names.
+func TestAFailedChangeNamesTheResourceThatStays(t *testing.T) {
+	for kind, want := range map[string][2]string{"Create": {"", requestPool + "|mfa"}, "Update": {"us-east-1_Before|mfa", "us-east-1_Before|mfa"}} {
+		s := newDeploymentStage(t)
+		s.holdsPoolOnly("UPDATE_IN_PROGRESS")
+		s.status["SetUserPoolMfaConfig"] = http.StatusBadRequest
+		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: kind, StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa", PhysicalResourceId: want[0], ResourceType: provision.MFAType,
+			ResourceProperties: sealedProperties(t, provision.MFAType, "PoolTenkaMfa", map[string]any{"UserPoolId": requestPool, "MfaConfiguration": "ON"}), sent: time.Now()}, []byte(kind))
+		var got customResponse
+		if err != nil || json.Unmarshal(body, &got) != nil || got.Status != "FAILED" || got.PhysicalResourceId != want[1] || s.called("SetUserPoolMfaConfig") != 1 {
+			t.Errorf("%s: %+v %v", kind, got, err)
+		}
+	}
+}
+
 func TestEveryAnswerFitsWithItsIDs(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.holdsPoolOnly("UPDATE_IN_PROGRESS")
