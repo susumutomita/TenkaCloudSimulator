@@ -161,6 +161,10 @@ func (r refusal) Error() string { return r.text }
 
 func refuse(text string) error { return refusal{http.StatusBadRequest, text} }
 
+// Conflict is a PoolOwner's error whose text the browser may see. It names
+// something of somebody else that the operator has to look at.
+func Conflict(text string) error { return refusal{http.StatusConflict, text} }
+
 var federatedDomain = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 func (f *FederatedSignIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {

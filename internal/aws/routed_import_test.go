@@ -24,7 +24,11 @@ type importDesk struct {
 	// The answers of a test.
 	exists  bool                                     // whether the role exists
 	trust   string                                   // its trust policy
+	purpose string                                   // its description
 	policy  string                                   // its permissions, if it has any
+	inline  []string                                 // its other inline policies
+	managed string                                   // its attached policies, as XML
+	extra   string                                   // more fields of the role, as XML
 	address func(host string) string                 // where the file goes; empty for the emulator itself
 	fails   string                                   // operation that fails
 	states  []string                                 // the job's answers in order; the last one stays
@@ -65,7 +69,7 @@ func openImportDesk(t *testing.T) *importDesk {
 				_, _ = io.WriteString(w, "<ErrorResponse><Error><Code>EntityAlreadyExists</Code></Error></ErrorResponse>")
 				return
 			}
-			d.trust = form.Get("AssumeRolePolicyDocument")
+			d.trust, d.purpose = form.Get("AssumeRolePolicyDocument"), form.Get("Description")
 			reply(w, operation, "")
 		case "PutRolePolicy":
 			if form.Get("RoleName") != importRole || !json.Valid([]byte(form.Get("PolicyDocument"))) {
@@ -74,12 +78,21 @@ func openImportDesk(t *testing.T) *importDesk {
 			d.policy = form.Get("PolicyDocument")
 			reply(w, operation, "")
 		case "GetRole":
-			reply(w, operation, "<Role><Arn>arn:aws:iam::000000000000:role/"+form.Get("RoleName")+"</Arn><AssumeRolePolicyDocument>"+url.PathEscape(d.trust)+"</AssumeRolePolicyDocument></Role>")
-		case "GetRolePolicy":
-			if d.policy == "" {
-				w.WriteHeader(http.StatusNotFound)
-				return
+			reply(w, operation, "<Role><Arn>arn:aws:iam::000000000000:role/"+form.Get("RoleName")+"</Arn><AssumeRolePolicyDocument>"+url.PathEscape(d.trust)+"</AssumeRolePolicyDocument><Description>"+d.purpose+"</Description>"+d.extra+"</Role>")
+		case "ListRolePolicies":
+			names := slices.Clone(d.inline)
+			if d.policy != "" {
+				names = append(names, importRights)
+				slices.Sort(names)
 			}
+			list := "<PolicyNames/>"
+			if len(names) != 0 {
+				list = "<PolicyNames><member>" + strings.Join(names, "</member><member>") + "</member></PolicyNames>"
+			}
+			reply(w, operation, list+"<IsTruncated>false</IsTruncated>")
+		case "ListAttachedRolePolicies":
+			reply(w, operation, "<AttachedPolicies>"+d.managed+"</AttachedPolicies><IsTruncated>false</IsTruncated>")
+		case "GetRolePolicy":
 			reply(w, operation, "<PolicyDocument>"+url.PathEscape(d.policy)+"</PolicyDocument>")
 		case "CreateUserImportJob":
 			if !strings.Contains(body, `"UserPoolId":"us-east-1_Archive"`) || !strings.Contains(body, `role/`+importRole+`"`) {
@@ -129,22 +142,35 @@ func TestAnImportWaitsForItsJob(t *testing.T) {
 
 func TestAnImportUsesOnlyItsOwnRole(t *testing.T) {
 	const other = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}`
+	const attached = "<member><PolicyName>Audit</PolicyName><PolicyArn>arn:aws:iam::000000000000:policy/Audit</PolicyArn></member>"
+	const boundary = "<PermissionsBoundary><PermissionsBoundaryArn>arn:aws:iam::000000000000:policy/Audit</PermissionsBoundaryArn></PermissionsBoundary>"
 	for name, tc := range map[string]struct {
-		trust, policy    string
+		role             importDesk
 		accepted, writes bool
 	}{
-		"as Tenka made it":     {importTrust, importPolicy, true, false},
-		"in another notation":  {strings.NewReplacer("[{", "{", "}]", "}").Replace(importTrust), importPolicy, true, false},
-		"unfinished":           {importTrust, "", true, true},
-		"with other rights":    {importTrust, other, false, false},
-		"with another trust":   {other, importPolicy, false, false},
-		"with a damaged trust": {"%zz", importPolicy, false, false},
+		"as Tenka made it":                {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy}, true, false},
+		"in another notation":             {importDesk{trust: strings.NewReplacer("[{", "{", "}]", "}").Replace(importTrust), policy: importPolicy}, true, false},
+		"without its rights":              {importDesk{trust: importTrust, purpose: importPurpose}, true, true},
+		"of somebody else, without any":   {importDesk{trust: importTrust, purpose: "Imports the staff"}, false, false},
+		"without rights or a description": {importDesk{trust: importTrust}, false, false},
+		"with other rights":               {importDesk{trust: importTrust, purpose: importPurpose, policy: other}, false, false},
+		"with one other policy":           {importDesk{trust: importTrust, purpose: importPurpose, inline: []string{"audit"}}, false, false},
+		"with one policy more":            {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, inline: []string{"audit"}}, false, false},
+		"with one later policy more":      {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, inline: []string{"network"}}, false, false},
+		"with an attached policy":         {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, managed: attached}, false, false},
+		"with only an attached policy":    {importDesk{trust: importTrust, purpose: importPurpose, managed: attached}, false, false},
+		"with a boundary":                 {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, extra: boundary}, false, false},
+		"with another trust":              {importDesk{trust: other, purpose: importPurpose, policy: importPolicy}, false, false},
+		"with a damaged trust":            {importDesk{trust: "%zz", purpose: importPurpose, policy: importPolicy}, false, false},
 	} {
 		d := openImportDesk(t)
-		d.exists, d.trust, d.policy = true, tc.trust, tc.policy
-		accepted, err := d.add(t.Context())
-		if accepted != tc.accepted || (err == nil) != tc.accepted || slices.Contains(d.calls, "PutRolePolicy") != tc.writes || slices.Contains(d.calls, "CreateUserImportJob") != tc.accepted {
-			t.Errorf("%s: %v %v, calls %v", name, accepted, err, d.calls)
+		d.exists, d.trust, d.purpose, d.policy, d.inline, d.managed, d.extra = true, tc.role.trust, tc.role.purpose, tc.role.policy, tc.role.inline, tc.role.managed, tc.role.extra
+		added, err := d.add(t.Context())
+		if added != tc.accepted || (err == nil) != tc.accepted || slices.Contains(d.calls, "PutRolePolicy") != tc.writes || slices.Contains(d.calls, "CreateUserImportJob") != tc.accepted {
+			t.Errorf("%s: %v %v, calls %v", name, added, err, d.calls)
+		}
+		if err != nil && (!strings.Contains(err.Error(), importRole) || strings.Contains(err.Error(), "elete")) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

@@ -76,9 +76,11 @@ const importPause = 200 * time.Millisecond
 
 // importRole lets an import write its log, which it cannot run without.
 const (
-	importRole   = "tenka-cognito-import"
-	importTrust  = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"cognito-idp.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
-	importPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["logs:CreateLogGroup","logs:CreateLogStream","logs:DescribeLogStreams","logs:PutLogEvents"],"Resource":"arn:aws:logs:*:*:log-group:/aws/cognito/*"}]}`
+	importRole    = "tenka-cognito-import"
+	importPurpose = "Lets Tenka's SAML sign-in import users"
+	importRights  = "log"
+	importTrust   = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"cognito-idp.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+	importPolicy  = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["logs:CreateLogGroup","logs:CreateLogStream","logs:DescribeLogStreams","logs:PutLogEvents"],"Resource":"arn:aws:logs:*:*:log-group:/aws/cognito/*"}]}`
 )
 
 type importJob struct {
@@ -165,10 +167,12 @@ func (p emulatorPools) upload(ctx context.Context, address string, file []byte) 
 	return nil
 }
 
-// importRole returns Tenka's own role. A role of somebody else with this name
-// stays as it is.
+// importRole returns the role that Tenka creates. A role with this name that
+// already exists is used only if it has exactly the trust and the rights that
+// Tenka gives it. It is changed only if Tenka has created it and stopped before
+// it wrote the rights: then it has Tenka's description and no rights at all.
 func (p emulatorPools) importRole(ctx context.Context) (string, error) {
-	create := iamForm("CreateRole", "RoleName", importRole, "AssumeRolePolicyDocument", importTrust, "Description", "Lets Tenka's SAML sign-in import users")
+	create := iamForm("CreateRole", "RoleName", importRole, "AssumeRolePolicyDocument", importTrust, "Description", importPurpose)
 	data, status, err := p.emulator.query(ctx, browserRegion, "iam", create)
 	if err != nil {
 		return "", err
@@ -181,37 +185,59 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("the AWS Emulator did not create the role %s (HTTP %d)", importRole, status)
 	}
 	var role struct {
-		ARN   string `xml:"GetRoleResult>Role>Arn"`
-		Trust string `xml:"GetRoleResult>Role>AssumeRolePolicyDocument"`
+		ARN      string    `xml:"GetRoleResult>Role>Arn"`
+		Trust    string    `xml:"GetRoleResult>Role>AssumeRolePolicyDocument"`
+		Purpose  string    `xml:"GetRoleResult>Role>Description"`
+		Boundary *struct{} `xml:"GetRoleResult>Role>PermissionsBoundary"`
 	}
-	if err := p.emulator.iam(ctx, browserRegion, iamForm("GetRole", "RoleName", importRole), &role); err != nil {
+	ask := func(operation string, answer any, pairs ...string) error {
+		return p.emulator.iam(ctx, browserRegion, iamForm(operation, append([]string{"RoleName", importRole}, pairs...)...), answer)
+	}
+	if err := ask("GetRole", &role); err != nil {
 		return "", err
 	}
 	if exists {
-		foreign := fmt.Errorf("the role %s belongs to somebody else. Delete it and retry", importRole)
-		if trust, err := url.PathUnescape(role.Trust); err != nil || !sameJSON(trust, importTrust) {
+		foreign := cognitoidp.Conflict("The role " + importRole + " is not as Tenka creates it, so Tenka does not use or change it. The first sign-in to a user pool with a PreSignUp trigger needs a role with this name. Find out who uses the present one.")
+		var inline struct {
+			Result *struct {
+				Names []string `xml:"PolicyNames>member"`
+				More  bool     `xml:"IsTruncated"`
+			} `xml:"ListRolePoliciesResult"`
+		}
+		var attached struct {
+			Result *struct {
+				Policies []struct{} `xml:"AttachedPolicies>member"`
+				More     bool       `xml:"IsTruncated"`
+			} `xml:"ListAttachedRolePoliciesResult"`
+		}
+		if err := errors.Join(ask("ListRolePolicies", &inline), ask("ListAttachedRolePolicies", &attached)); err != nil {
+			return "", err
+		}
+		if inline.Result == nil || attached.Result == nil {
+			return "", fmt.Errorf("the AWS Emulator did not list the policies of the role %s", importRole)
+		}
+		trust, err := url.PathUnescape(role.Trust)
+		if err != nil || !sameJSON(trust, importTrust) || role.Boundary != nil || len(attached.Result.Policies) != 0 || attached.Result.More || inline.Result.More {
 			return "", foreign
 		}
-		data, status, err := p.emulator.query(ctx, browserRegion, "iam", iamForm("GetRolePolicy", "RoleName", importRole, "PolicyName", "log"))
-		var policy struct {
-			Document string `xml:"GetRolePolicyResult>PolicyDocument"`
-		}
-		switch {
-		case err != nil:
-			return "", err
-		case status == http.StatusNotFound: // An earlier process stopped before it wrote the policy.
-		case status != http.StatusOK || xml.Unmarshal(data, &policy) != nil:
-			return "", fmt.Errorf("the AWS Emulator did not return the policy of the role %s (HTTP %d)", importRole, status)
-		default:
+		switch names := inline.Result.Names; {
+		case len(names) == 1 && names[0] == importRights:
+			var policy struct {
+				Document string `xml:"GetRolePolicyResult>PolicyDocument"`
+			}
+			if err := ask("GetRolePolicy", &policy, "PolicyName", importRights); err != nil {
+				return "", err
+			}
 			if document, err := url.PathUnescape(policy.Document); err != nil || !sameJSON(document, importPolicy) {
 				return "", foreign
 			}
 			return role.ARN, nil
+		case len(names) != 0 || role.Purpose != importPurpose:
+			return "", foreign
 		}
 	}
 	var written struct{}
-	err = p.emulator.iam(ctx, browserRegion, iamForm("PutRolePolicy", "RoleName", importRole, "PolicyName", "log", "PolicyDocument", importPolicy), &written)
-	return role.ARN, err
+	return role.ARN, ask("PutRolePolicy", &written, "PolicyName", importRights, "PolicyDocument", importPolicy)
 }
 
 func (p emulatorPools) Reserve(ctx context.Context) (func(), error) {
