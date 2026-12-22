@@ -7,10 +7,6 @@ import (
 
 const signInCodeFile = "login-code"
 
-func localSAMLCodePublisher(workspace *os.Root) func(string) error {
-	return newRunFiles(workspace).publishCode
-}
-
 // publishCode replaces only this run's file in a fresh private os.Root. It
 // never follows a link or shows a partial one-time code to the browser owner.
 func (f *runFiles) publishCode(code string) error {
@@ -18,6 +14,10 @@ func (f *runFiles) publishCode(code string) error {
 	if err := f.write(tmp, []byte(code+"\n")); err != nil {
 		return err
 	}
+	return f.install(tmp)
+}
+
+func (f *runFiles) install(tmp string) error {
 	_, published := f.written[signInCodeFile]
 	_, statErr := f.root.Lstat(signInCodeFile)
 	if published && !f.owns(signInCodeFile) || !published && !errors.Is(statErr, os.ErrNotExist) {
@@ -32,4 +32,11 @@ func (f *runFiles) publishCode(code string) error {
 	f.written[signInCodeFile] = f.written[tmp]
 	delete(f.written, tmp)
 	return nil
+}
+
+// removeStaged tries again to remove a code that never became the login code. It
+// is for the commands that remove the login code itself by its name.
+func (f *runFiles) removeStaged() error {
+	delete(f.written, signInCodeFile)
+	return f.remove()
 }

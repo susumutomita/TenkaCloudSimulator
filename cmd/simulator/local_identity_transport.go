@@ -185,7 +185,7 @@ func openLocalSAMLSetupPrivateDir(path string) (*os.Root, error) {
 	return root, nil
 }
 
-func localSAMLSetupWorkspace(path string) (*os.Root, func() error, error) {
+func localSAMLSetupWorkspace(path string) (*runFiles, func() error, error) {
 	parent, err := openLocalSAMLSetupPrivateDir(filepath.Dir(path))
 	if err != nil {
 		return nil, nil, err
@@ -194,7 +194,7 @@ func localSAMLSetupWorkspace(path string) (*os.Root, func() error, error) {
 }
 
 // Takes ownership of parent, including on failure.
-func newLocalSAMLWorkspace(parent *os.Root, name string) (*os.Root, func() error, error) {
+func newLocalSAMLWorkspace(parent *os.Root, name string) (*runFiles, func() error, error) {
 	if err := parent.Mkdir(name, 0700); err != nil {
 		_ = parent.Close()
 		return nil, nil, errors.New("local SAML setup fixture directory must be new and private")
@@ -223,8 +223,10 @@ func newLocalSAMLWorkspace(parent *os.Root, name string) (*os.Root, func() error
 		_ = root.Close()
 		return nil, nil, errors.Join(errors.New("could not confirm ownership of local SAML setup fixture directory"), remove())
 	}
-	return root, func() error {
-		var result error
+	files := newRunFiles(root)
+	return files, func() error {
+		// A code that never became the login code has none of the names below.
+		result := files.removeStaged()
 		for _, file := range []string{"login-code", "local-ca.pem"} {
 			if err := root.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
 				result = errors.Join(result, errLocalSSORemoveState)
@@ -240,7 +242,8 @@ func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
 
 // runFiles are the files that this process wrote to its private directory. Only
 // the contents decide which file is one of them. A name, a time and even the
-// identity of a file can pass to another one.
+// identity of a file can pass to another one. A regular file with the same name
+// and the same contents counts, whoever put it there.
 type runFiles struct {
 	root    *os.Root
 	written map[string]string
@@ -279,8 +282,8 @@ func (f *runFiles) owns(name string) bool {
 	return err == nil && string(current) == contents
 }
 
-// drop removes one file of this process. It leaves a file that somebody else
-// changed or put in its place, and reports it.
+// drop removes one file of this process. It leaves anything else that is there
+// under this name, and reports it.
 func (f *runFiles) drop(name string) error {
 	if _, err := f.root.Lstat(name); !errors.Is(err, os.ErrNotExist) && (!f.owns(name) || f.root.Remove(name) != nil) {
 		return errors.New("could not remove " + name + " from the private directory")

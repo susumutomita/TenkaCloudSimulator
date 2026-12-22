@@ -404,7 +404,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 		if err != nil {
 			return err
 		}
-		idp, err = entraidp.NewInteractiveWithOptions(idpCfg, localSAMLCodePublisher(workspace), entraidp.InteractiveOptions{
+		idp, err = entraidp.NewInteractiveWithOptions(idpCfg, workspace.publishCode, entraidp.InteractiveOptions{
 			ApplicationOrigin: "https://" + callback.Host,
 			ParallelSignIns:   cfg.parallelSignIns,
 		})
@@ -455,11 +455,11 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	if cfg.scopes != nil {
 		scope = strings.Join(cfg.scopes, " ")
 	}
-	if err := localSAMLSetupWrite(workspace, "local-ca.pem", ca); err != nil {
+	if err := localSAMLSetupWrite(workspace.root, "local-ca.pem", ca); err != nil {
 		return err
 	}
 	if !cfg.interactive {
-		if err := localSAMLSetupWrite(workspace, "login-code", []byte(code+"\n")); err != nil {
+		if err := localSAMLSetupWrite(workspace.root, "login-code", []byte(code+"\n")); err != nil {
 			return err
 		}
 	}

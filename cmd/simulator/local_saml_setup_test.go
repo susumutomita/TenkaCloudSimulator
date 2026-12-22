@@ -102,10 +102,11 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	if _, err := readLocalSAMLSetupToken(link); err == nil {
 		t.Fatal("would use linked token")
 	}
-	root, cleanup, err := localSAMLSetupWorkspace(fixture)
+	files, cleanup, err := localSAMLSetupWorkspace(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
+	root := files.root
 	clean := false
 	t.Cleanup(func() {
 		if !clean {
@@ -154,8 +155,8 @@ func (f troubledFile) Write(b []byte) (int, error) {
 
 func (f troubledFile) Close() error { return errors.Join(f.WriteCloser.Close(), f.close()) }
 
-// A failed save leaves no part of a private file. What somebody else wrote stays
-// and is reported, also when it came before the file was closed.
+// A failed save leaves no part of a private file. Other contents stay and are
+// reported, also when they came before the file was closed.
 func TestLocalSAMLSetupRemovesAFileItCouldNotSave(t *testing.T) {
 	const contents = "synthetic"
 	full := errors.New("could not close")
@@ -222,11 +223,11 @@ func rewrite(contents string) func(*os.Root) error {
 
 func TestLocalSAMLSetupDoesNotDeleteUnownedFilesInFixtureDirectory(t *testing.T) {
 	path := filepath.Join(localSAMLSetupTestRoot(t), "fixture")
-	root, cleanup, err := localSAMLSetupWorkspace(path)
+	files, cleanup, err := localSAMLSetupWorkspace(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := localSAMLSetupWrite(root, "login-code", []byte("synthetic")); err != nil {
+	if err := localSAMLSetupWrite(files.root, "login-code", []byte("synthetic")); err != nil {
 		t.Fatal(err)
 	}
 	for _, foreign := range []string{"notes", "state.sqlite", "state.sqlite-journal", "state.sqlite-wal", "state.sqlite-shm"} {
