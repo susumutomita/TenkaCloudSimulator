@@ -125,7 +125,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	stacks, err := aws.NewStackStore(store.Database())
+	stacks, err := aws.NewStackStoreWithRoutes(store.Database(), options.AWSRoutes)
 	if err != nil {
 		_ = store.Close()
 		return nil, nil, err

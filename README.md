@@ -162,7 +162,29 @@ support WAF control-plane resources and software-token MFA on new,
 pool-only stacks. Unfiltered `DescribeStacks` includes composite outputs when
 all routed stacks in the region are ready and fit in one response. The separate
 [Entra application directory](docs/azure-entra-graph.md) supports explicit
-application registration and read-only client credentials on loopback.
+application registration on loopback. An operator can grant a client read
+access or explicitly authorize it to instantiate a non-gallery template.
+Only explicit consent with both `--tenant-id` and `--assignment-permission
+AppRoleAssignment.ReadWrite.All` enables the client to manage user assignments.
+For synthetic SAML claim mapping, explicitly select one policy permission
+and the directory tenant. See [claims mapping policies](docs/azure-entra-graph.md#claims-mapping-policies)
+for supported mappings, grants and limitations.
+For read-only access to the synthetic directory member, add
+`--tenant-id UUID --user-permission User.Read.All` at registration.
+See [directory users](docs/azure-entra-graph.md#list-directory-users) for the supported queries.
+Readers can list registered service principals and inspect their outgoing
+Graph role assignments. A directory-bound SAML IdP uses the explicitly
+selected Graph signing certificate. The in-process directory supports storing a
+synthetic SAML application in SQLite and enforcing user assignments at sign-in.
+Use `entra-graph serve --directory "$workspace/directory" --saml` to attach
+one interactive SAML issuer to that run's directory. This requires private
+operator enrollment and explicit assignment. The operator commands
+`create-saml-application` and `assign-saml-user` perform these separate Graph
+operations. Separate processes stay isolated.
+Use [`rename-saml-application`](docs/azure-entra-graph.md#operator-commands-for-the-disposable-directory)
+to change a non-gallery application's display name after registration.
+The command checks the tenant, object, application and principal IDs from
+the creation receipt. It does not grant access or replace the signing key.
 
 When AWS Emulator runs in a container, opt in to
 [loopback CloudFront viewers](docs/aws-service-routing.md#loopback-cloudfront-viewers)
@@ -212,7 +234,8 @@ explicit role permissions. See [Lambda APIs, ZIP limits and SDK bridge](docs/lam
 ## Find a service guide
 
 Native IAM recognizes the pinned AWS-managed CloudWatch Lambda Insights policy
-for role attachment, including native CloudFormation role creation. This
+for role attachment. Native CloudFormation can combine one catalog policy
+with inline policies on a service role when IAM is also native. The policy
 does not install or run the Lambda Insights extension.
 
 Each guide lists the supported operations and limits. An API does not imply a
@@ -577,4 +600,4 @@ AWS Cloud Map supports regional HTTP namespaces, services, instance registration
 
 The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
 
-[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support read-only local service discovery and navigation in a disposable test profile. API Gateway REST and HTTP APIs share the same endpoint inventory.
+[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support local service discovery, hosted sign-in navigation, and public-client PKCE code exchange in a disposable test profile. Inventoried REST and HTTP APIs can receive authenticated GET and JSON POST requests from the originating viewer. The delegated services verify the code and enforce resource permissions.

@@ -249,6 +249,14 @@ clients only after the stack completes. Check the MFA configuration with
 `aws cognito-idp get-user-pool-mfa-config --user-pool-id "$POOL_ID"`.
 The original MFA properties remain available through `GetTemplate`.
 
+For direct [CreateStack](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_CreateStack.html)
+with a `ClientRequestToken`, the router first requires a complete, unpaginated
+`DescribeStacks` inventory to rule out an existing stack with the same name.
+It forwards the token unchanged. During the same router session, an exact
+retry of a successful creation returns the original stack ID only after
+rechecking the live stack, physical pool IDs and MFA settings. A retry
+cannot change the template or reapply the policy.
+
 Use a single writer and a disposable backend accessible only through the
 router. In-process coordination ends when the router stops. Avoid external
 writers and direct access to the backend during provisioning. A failed
@@ -307,7 +315,22 @@ or system DNS changes. Delete the temporary browser directory on exit.
 Use a separate application-level network allowlist for automated tests.
 
 The listener supports anonymous GET and preflight on inventoried REST
-and HTTP APIs, a GET of discovery metadata for an existing pool and navigation
-from the authorization endpoint to the local hosted service. No credential
-or cookie forwarding is enabled. This does not add federation to a
-delegated provider or establish a complete authenticated browser session.
+and HTTP APIs, discovery metadata for existing pools, and navigation to
+the delegated hosted authorization endpoint. The delegated emulator must
+provide federation and enforce resource authorization.
+
+For [Cognito public clients](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html),
+POST a form of at most 8 KiB to the pool domain at `/oauth2/token`.
+The only accepted grant is `authorization_code` with a client ID, code,
+redirect URI and PKCE verifier. The redirect origin must match the registered
+viewer making the request. The delegated issuer must verify the registered
+redirect, the one-time code and the PKCE challenge. Client secrets, refresh
+grants, cookies and SDK credentials are outside this interface.
+
+After a successful exchange the listener retains up to 1,024 token digests
+in memory, bound to the viewer origin, distribution, domain and pool for
+the shorter of the returned lifetime and one hour. Restarting loses these
+bindings. Only the originating viewer can forward the issued ID or access
+token as a Bearer header on GET or JSON POST (up to 1 MiB) to an inventoried
+API. The resource server must still validate the token and check tenant
+membership and permissions. API CORS policy remains with the API.

@@ -3,24 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"log"
-	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -28,7 +20,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
@@ -37,11 +28,10 @@ import (
 )
 
 const (
-	localSSOCommand        = "local-sso"
-	localSSOLimit          = 64 << 10
-	localSSORegion         = "us-east-1"
-	localSSOService        = "cognito-idp"
-	localSSOHandlerTimeout = 6 * time.Second
+	localSSOCommand = "local-sso"
+	localSSOLimit   = 64 << 10
+	localSSORegion  = "us-east-1"
+	localSSOService = "cognito-idp"
 )
 
 var localSSOPoolID = regexp.MustCompile(`^us-east-1_[A-Za-z0-9]+$`)
@@ -65,139 +55,6 @@ func parseLocalSSOCallback(raw string) (string, error) {
 		return "", errors.New("callback URL must use a valid TCP port")
 	}
 	return raw, nil
-}
-
-var (
-	errLocalSSOCloseListener = errors.New("could not close a local SSO listener")
-	errLocalSSOCloseState    = errors.New("could not close local SSO state")
-	errLocalSSORemoveState   = errors.New("could not remove private local SSO state")
-)
-
-// Cleanup errors are reported even if startup already failed, without
-// disclosing temporary paths, transport internals or credentials.
-func localSSOJoinCleanup(primary, actual, public error) error {
-	if actual == nil {
-		return primary
-	}
-	return errors.Join(primary, public)
-}
-
-type localSSOListener struct {
-	net.Listener
-	server        *http.Server
-	done          chan error
-	serveFinished bool
-	mu            sync.Mutex
-	closing       bool
-	active        sync.WaitGroup
-}
-
-func (l *localSSOListener) origin() string { return "https://" + l.Addr().String() }
-func (l *localSSOListener) serve(handler http.Handler, leaf tls.Certificate) {
-	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{leaf}}
-	admit := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		l.mu.Lock()
-		if l.closing {
-			l.mu.Unlock()
-			http.Error(w, "Local SSO stopping.", http.StatusServiceUnavailable)
-			return
-		}
-		l.active.Add(1)
-		l.mu.Unlock()
-		defer l.active.Done()
-		ctx, cancel := context.WithTimeout(r.Context(), localSSOHandlerTimeout)
-		defer cancel()
-		handler.ServeHTTP(w, r.WithContext(ctx))
-	})
-	l.server = &http.Server{Handler: admit, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 6 * time.Second,
-		WriteTimeout: 8 * time.Second, IdleTimeout: 6 * time.Second, MaxHeaderBytes: 16 << 10, TLSConfig: cfg,
-		ErrorLog: log.New(io.Discard, "", 0)}
-	l.done = make(chan error, 1)
-	go func() { l.done <- l.server.Serve(tls.NewListener(l.Listener, cfg)) }()
-}
-func (l *localSSOListener) close() error {
-	l.mu.Lock()
-	l.closing = true
-	l.mu.Unlock()
-	var closeErr error
-	if l.server != nil {
-		closeErr = l.server.Close()
-		if !l.serveFinished {
-			<-l.done
-			l.serveFinished = true
-		}
-		l.active.Wait()
-		l.server = nil
-	} else {
-		closeErr = l.Listener.Close()
-	}
-	if errors.Is(closeErr, net.ErrClosed) {
-		return nil
-	}
-	return closeErr
-}
-
-func localSSOEntropy() string {
-	var b [32]byte
-	rand.Read(b[:])
-	return base64.RawURLEncoding.EncodeToString(b[:])
-}
-
-func localSSOCertSerial() (*big.Int, error) {
-	n, e := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if e != nil {
-		return nil, e
-	}
-	return n.Add(n, big.NewInt(1)), nil
-}
-
-func localSSOTLS(n int, now time.Time) ([]byte, *x509.CertPool, []tls.Certificate, error) {
-	return localSSOTLSFor(n, now, 15*time.Minute)
-}
-
-func localSSOTLSFor(n int, now time.Time, lifetime time.Duration) ([]byte, *x509.CertPool, []tls.Certificate, error) {
-	makeKey := func() (*ecdsa.PrivateKey, error) { return ecdsa.GenerateKey(elliptic.P256(), rand.Reader) }
-	key, e := makeKey()
-	if e != nil {
-		return nil, nil, nil, e
-	}
-	serial, e := localSSOCertSerial()
-	if e != nil {
-		return nil, nil, nil, e
-	}
-	ca := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "TenkaCloudSimulator ephemeral local SSO"},
-		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(lifetime), IsCA: true, BasicConstraintsValid: true,
-		MaxPathLenZero: true, KeyUsage: x509.KeyUsageCertSign}
-	caDER, e := x509.CreateCertificate(rand.Reader, ca, ca, &key.PublicKey, key)
-	if e != nil {
-		return nil, nil, nil, e
-	}
-	ca, e = x509.ParseCertificate(caDER)
-	if e != nil {
-		return nil, nil, nil, e
-	}
-	roots := x509.NewCertPool()
-	roots.AddCert(ca)
-	leaves := make([]tls.Certificate, 0, n)
-	for range n {
-		leafKey, e := makeKey()
-		if e != nil {
-			return nil, nil, nil, e
-		}
-		serial, e := localSSOCertSerial()
-		if e != nil {
-			return nil, nil, nil, e
-		}
-		t := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "TenkaCloudSimulator loopback"},
-			NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
-			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-		der, e := x509.CreateCertificate(rand.Reader, t, ca, &leafKey.PublicKey, key)
-		if e != nil {
-			return nil, nil, nil, e
-		}
-		leaves = append(leaves, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: leafKey})
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), roots, leaves, nil
 }
 
 func localSSOHTTP(roots *x509.CertPool, listeners []*localSSOListener) (*http.Client, func()) {

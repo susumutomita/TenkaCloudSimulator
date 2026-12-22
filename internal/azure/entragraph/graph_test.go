@@ -72,10 +72,19 @@ func TestClientLifecycle(t *testing.T) {
 	grant["resourceId"] = id()
 	client.call(admin, "POST", path, grant, 400)
 	grant["resourceId"] = d.GraphID
-	client.call(admin, "POST", path, grant, 201)
+	assignment := client.call(admin, "POST", path, grant, 201)
 	client.call(admin, "POST", path, grant, 409)
 	fresh := func() string { return client.call("", "POST", endpoint, form, 200)["access_token"].(string) }
 	token := fresh()
+	principalPath := "/v1.0/servicePrincipals/" + principal
+	if client.call(token, "GET", principalPath, nil, 200)["appId"] != app["appId"] {
+		t.Fatal("reader lost enterprise application")
+	}
+	grants := client.call(token, "GET", path, nil, 200)["value"].([]any)
+	if len(grants) != 1 || grants[0].(map[string]any)["id"] != assignment["id"] || grants[0].(map[string]any)["principalId"] != principal {
+		t.Fatal("assignment identity changed")
+	}
+	client.call(token, "POST", path, grant, 403)
 	found := client.call(token, "GET", object, nil, 200)
 	if len(found) != 3 || found["appId"] != app["appId"] || found["displayName"] != name {
 		t.Fatal("application projection mismatch")
@@ -85,14 +94,28 @@ func TestClientLifecycle(t *testing.T) {
 	if len(values) != 1 {
 		t.Fatal("expected one matching app")
 	}
+	// A client that can discover the absence of an application cannot
+	// instantiate it with the same read-only grant.
+	missing := url.Values{"$filter": {"displayName eq 'Weather station'"}, "$select": {"id,appId,displayName"}}
+	lookup := base + "?" + missing.Encode()
+	if len(client.call(token, "GET", lookup, nil, 200)["value"].([]any)) != 0 {
+		t.Fatal("unexpected application before template request")
+	}
+	client.call(token, "POST", "/v1.0/applicationTemplates/"+id()+"/instantiate", map[string]string{"displayName": "Weather station"}, 403)
+	if len(client.call(token, "GET", lookup, nil, 200)["value"].([]any)) != 0 {
+		t.Fatal("refused template request changed the directory")
+	}
 	client.call(token, "DELETE", object, nil, 403)
 	client.call(token, "POST", object+"/addPassword", password, 403)
 	other, op := New()
 	isolated := operator{t, other, op}
 	isolated.call(token, "GET", object, nil, 401)
+	isolated.call(token, "GET", path, nil, 401)
+	isolated.call(op, "GET", path, nil, 404)
 	isolated.call(admin, "GET", object, nil, 401)
 	isolated.call(op, "GET", object, nil, 404)
 	now = now.Add(tokenLifetime)
+	client.call(token, "GET", path, nil, 401)
 	client.call(token, "GET", object, nil, 401)
 	current := fresh()
 	client.call(admin, "DELETE", object, nil, 204)
@@ -137,6 +160,10 @@ func TestDirectoryRequestContract(t *testing.T) {
 		{"GET", apps + "?", nil, 400},
 		{"GET", apps, "{}", 400},
 		{"GET", apps + "?$filter=unknown", nil, 400},
+		{"GET", path + "?$filter=unknown", nil, 400},
+		{"GET", path + "?$select=id,id", nil, 400},
+		{"GET", path + "?$select=preferredTokenSigningKeyThumbprint", nil, 400},
+		{"GET", path + "?$select=id,passwordCredentials", nil, 400},
 		{"GET", apps + "?$select=id", nil, 400},
 		{"GET", apps + "?$select=%zz", nil, 400},
 		{"GET", apps + "?$select=id&$select=displayName", nil, 400},
@@ -182,6 +209,10 @@ func TestDirectoryCapacityAndStableListing(t *testing.T) {
 		c.call(admin, "POST", apps, entry, 201)
 	}
 	c.call(admin, "POST", apps, entry, 429)
+	c.call(admin, "POST", "/v1.0/applicationTemplates/"+nonGalleryTemplate+"/instantiate", entry, 429)
+	if principals := c.call(admin, "GET", "/v1.0/servicePrincipals", nil, 200)["value"].([]any); len(principals) != 0 {
+		t.Fatal("capacity failure created a partial principal")
+	}
 	list := c.call(admin, "GET", apps, nil, 200)["value"].([]any)
 	if len(list) != 64 {
 		t.Fatal("unexpected application count")
@@ -197,4 +228,48 @@ func TestDirectoryCapacityAndStableListing(t *testing.T) {
 	c.call(admin, "DELETE", apps+"/"+previous, nil, 204)
 	c.call(admin, "POST", apps, entry, 201)
 	c.call(admin, "GET", apps+"/"+previous, nil, 404)
+}
+
+func TestTemplatePermissionLifetime(t *testing.T) {
+	d, admin := New()
+	now := time.Now()
+	d.now = func() time.Time { return now }
+	c := operator{t, d, admin}
+	const apps = "/v1.0/applications"
+	const template = "/v1.0/applicationTemplates/" + nonGalleryTemplate + "/instantiate"
+	const name = `{"displayName":"Navigation"}`
+	app := c.call(admin, "POST", apps, name, 201)
+	path := apps + "/" + app["id"].(string)
+	sp := c.call(admin, "POST", "/v1.0/servicePrincipals", map[string]any{"appId": app["appId"]}, 201)["id"].(string)
+	grants := "/v1.0/servicePrincipals/" + sp + "/appRoleAssignments"
+	role := map[string]string{"principalId": sp, "resourceId": d.GraphID, "appRoleId": "1bfefb4e-e0b5-418b-a88f-73c46d2cc8e9"}
+	c.call(admin, "POST", grants, role, 201)
+	creds := c.call(admin, "POST", path+"/addPassword", `{"passwordCredential":{"displayName":"Test"}}`, 200)
+	issue := func() string {
+		form := url.Values{"grant_type": {"client_credentials"}, "scope": {graphScope}, "client_id": {app["appId"].(string)}, "client_secret": {creds["secretText"].(string)}}
+		return c.call("", "POST", "/"+d.TenantID+"/oauth2/v2.0/token", form, 200)["access_token"].(string)
+	}
+	token := issue()
+	got := c.call(token, "GET", grants, nil, 200)["value"].([]any)
+	if len(got) != 1 || got[0].(map[string]any)["appRoleId"] != role["appRoleId"] {
+		t.Fatal("incorrect permission readback")
+	}
+	other, op := New()
+	operator{t, other, op}.call(token, "POST", template, name, 401)
+	c.call(token, "POST", template+"?$select=id", name, 400)
+	c.call(token, "POST", template, url.Values{"displayName": {"Weather"}}, 400)
+	c.call(token, "POST", template, `{"displayName":"Weather","displayName":"Rivers"}`, 400)
+	c.call(token, "POST", "/v1.0/applicationTemplates/"+nonGalleryTemplate+"/another/instantiate", name, 404)
+	c.call(token, "POST", path+"/addPassword", name, 403)
+	now = now.Add(tokenLifetime)
+	c.call(token, "POST", template, name, 401)
+	renewed := issue()
+	created := c.call(renewed, "POST", template, name, 201)
+	createdID := created["application"].(map[string]any)["id"].(string)
+	c.call(admin, "DELETE", path, nil, 204)
+	c.call(renewed, "POST", template, name, 401)
+	c.call(admin, "GET", apps+"/"+createdID, nil, 200)
+	if len(d.apps) != 1 || len(other.apps) != 0 {
+		t.Fatal("refused operation changed directory")
+	}
 }

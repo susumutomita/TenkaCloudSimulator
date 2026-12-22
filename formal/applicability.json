@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "2f5f3fb18152507f5be47f39568d39e14294655c",
+  "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "784ca9c0aa6f6e5637f285132f054978c775c628bfb46ca177bb5327cf2f51dd",
+      "sha256": "b55af4a849498eb5bfd9e0dad18835e62032be989c75e668493b7689f29cc640",
       "disposition": "documentation",
       "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "22c4ec87102c532425c24149005f729a0f9119c7916ddce0e5c832dfb703ceb3",
+      "sha256": "eaa4bce6c91935245855c670a381b7e06fb681b3e8f735303b19ed7c0858736a",
       "disposition": "documentation",
       "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
