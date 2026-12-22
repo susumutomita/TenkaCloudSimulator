@@ -16,8 +16,9 @@ import (
 // Tenka does some work in the name of a role of the AWS Emulator, which never
 // sees the request. IAM's policy simulation then decides whether the role may
 // do it. The simulation knows nothing about the request but what the caller
-// states. A statement with a condition on anything else is silently left out,
-// even if it denies the action.
+// states. It takes any other condition key for one that the request does not
+// have, so most statements with that key do not apply, even if they deny the
+// action. That is right only for a key that the request really does not have.
 
 // rolePrincipal is a role and, if they are known, the ID that the role had and
 // the name of the session.
