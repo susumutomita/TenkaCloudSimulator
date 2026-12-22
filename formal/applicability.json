@@ -11,9 +11,9 @@
     },
     {
       "path": "cmd/simulator/entra_graph.go",
-      "sha256": "77711603dca76bcf41ceda228c8c03e7ec5fd0c30304277bfd7510bfb5479f47",
+      "sha256": "c68d1b4bba6b110c1d5dc336637a77ab58e7b38c44e51f60609f6a7a40305e27",
       "disposition": "modeled",
-      "reason": "Adds the directory-wide sign-in mode to the same listener. Without the new flag the startup output and the files are unchanged. In every mode a closed output pipe no longer skips the cleanup.",
+      "reason": "Adds the directory-wide sign-in mode to the same listener. Without the new flag the startup output and the files are unchanged. In every mode a closed output pipe no longer skips the cleanup. The new mode refuses a path that its JSON record cannot hold.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -158,7 +158,7 @@
     },
     {
       "path": "cmd/simulator/entra_graph_signin_test.go",
-      "sha256": "576f050da1146b655ab9a59fd0683dc890f67e94e8a58c70eca64a6ec5724fd9",
+      "sha256": "2070ba93c1756b7c81c5f376c06d99d880eb5e54563ef8c1298657bf8202974c",
       "disposition": "modeled",
       "reason": "Runs the real command with two applications that a Graph client configures, and checks its options, a closed output pipe, and the files and the directory that a run owns.",
       "models": [
@@ -193,10 +193,32 @@
       "models": []
     },
     {
-      "path": "cmd/simulator/local_identity_transport.go",
-      "sha256": "03f0ef72e11e64675da937b516f520cbe88022dce594c8a62f04e31f6c81bd95",
+      "path": "cmd/simulator/entra_saml.go",
+      "sha256": "5c10f172971e8a4636e03042f9a66b2dba4bd5f94d351bd87954f3b6faa6b7ee",
       "disposition": "modeled",
-      "reason": "Keeps the contents of the files that a run wrote. The run removes or replaces a file only if it still has exactly those contents, and removes it after a failed write. Creation and permissions are unchanged.",
+      "reason": "Passes the list of its files to the issuer with one application, so that a login code that never took its place is removed at the end. Requests and addresses are unchanged.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "ReadyFromVerifiedSetup",
+            "PrivateDescriptor",
+            "SeparateManagementAuthority",
+            "NativeActionFrame",
+            "OriginalClientRequiresAttachment",
+            "HostedRequiresAttached",
+            "CleanupOnlyOwnedRun"
+          ],
+          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_identity_transport.go",
+      "sha256": "9843d044b8f000d79260af51bba91fb36fcdc7b1dadc0b7f0e2cea3893eead85",
+      "disposition": "modeled",
+      "reason": "Keeps the contents of the files that a run wrote. The run removes or replaces a file only if it still has exactly those contents, and removes it after a failed write. The workspace with one application also removes a login code that never took its place. Creation and permissions are unchanged.",
       "models": [
         {
           "id": "LocalSAMLManagedSetup",
@@ -270,7 +292,7 @@
     },
     {
       "path": "cmd/simulator/local_saml_interactive.go",
-      "sha256": "13e51d080d966d6aba597cc2a169fc43fa55c6da4d80b76ac193bbe13e97240f",
+      "sha256": "4de867a39855a78ada43e32bbcd0434c0aabf8a3a1a40a15936e73db3b0cf6e6",
       "disposition": "modeled",
       "reason": "Records the code file of a run, so that the end of the run removes that file only. A new code replaces the old file only if its contents are still those of the last code.",
       "models": [
@@ -291,15 +313,44 @@
       ]
     },
     {
+      "path": "cmd/simulator/local_saml_interactive_test.go",
+      "sha256": "c80851ff615b4c54814152c13107d9f96038965568d5f817902ab12db8b62af3",
+      "disposition": "test-support",
+      "reason": "Exercises the replacement of a login code, a new code that cannot take its place, and the cleanup of the workspace.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/local_saml_setup.go",
+      "sha256": "d692e6973850e7b0e3945e512b107c01659e4de058b61cd81294cc43d6188597",
+      "disposition": "modeled",
+      "reason": "Uses the same list of files for the login code of the interactive setup. Requests, addresses and state are unchanged.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "ReadyFromVerifiedSetup",
+            "PrivateDescriptor",
+            "SeparateManagementAuthority",
+            "NativeActionFrame",
+            "OriginalClientRequiresAttachment",
+            "HostedRequiresAttached",
+            "CleanupOnlyOwnedRun"
+          ],
+          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
+        }
+      ]
+    },
+    {
       "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "fecf51d55716ca98a1004b721098afe67a093a93e62314f0370d00d53bca1216",
+      "sha256": "552338efdb0430f15291c8b5fbbe96a0ee7f47611051e16e52f53db61ba03490",
       "disposition": "test-support",
       "reason": "Exercises a private file that cannot be written or closed, or that somebody else changes, up to the end of the run.",
       "models": []
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "0b3defb35591bc3decf2d768a20c9fe88f4d0e7a0af3e911f61a9802ae0d76de",
+      "sha256": "3e2fc167020de2c1d71ce1ba6be0292f52f1c0a008442b4879eb2a517ad4842b",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
