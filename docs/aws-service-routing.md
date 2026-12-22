@@ -242,8 +242,8 @@ resolve:
   `globalThis.awslambda`. It leaves every API that the runtime already has.
   Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
-  combined signal must abort before the listeners of its sources run. A combined
-  signal that nobody listens to can be collected. When the runtime itself aborts
+  combined signal must abort before the listeners of its sources run. The layer
+  does not keep a combined signal that nobody listens to. When the runtime itself aborts
   a source, without a controller, the listeners of the combined signal can run
   before listeners of the source that were added later. A runtime without
   `events.addAbortListener` does not call them if another listener of such a
