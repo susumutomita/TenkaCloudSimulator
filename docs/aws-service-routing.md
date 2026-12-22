@@ -263,7 +263,9 @@ resolve:
   module. It covers the validation and serialization that pydantic models and
   Powertools for AWS event handlers use, and raises `NotImplementedError` with
   the name of the option for the rest, such as a URL with an internationalized
-  host name or an iterator in the output of `model_dump`. Three things differ
+  host name or an iterator in the output of `model_dump`. As the native module,
+  it keeps the schema and the configuration that a validator or a serializer was
+  made with, even if the caller changes its dicts later. Three things differ
   from the native module: a wrong schema raises its `SchemaError` when it is
   first used, `repr` of a validator or a serializer shows only its name, and a
   nested model follows its schema even if its class got another validator or
