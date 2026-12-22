@@ -292,7 +292,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "43b1a4515262e7ff81f24260d71074a0e7529e3a272e11c9ab4e9b3282144fc4",
+      "sha256": "0b3defb35591bc3decf2d768a20c9fe88f4d0e7a0af3e911f61a9802ae0d76de",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -452,7 +452,7 @@
       "path": "internal/azure/entragraph/certificates_test.go",
       "sha256": "d7686573435a086a5f57809cdfcde331af7b8ec0e7792747edf5d04e43121a46",
       "disposition": "test-support",
-      "reason": "Describes the new mode, its settings and its limits.",
+      "reason": "Checks that a refused update keeps the selected certificate.",
       "models": []
     },
     {
@@ -770,7 +770,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "26df905c005483e4fdd0af94dd9e9181bdaebcfd4789e25865cad14bd703095f",
+      "sha256": "7585d99df11b55037b9030b68479613662067290c5f1517408ef191cedcfb33c",
       "disposition": "modeled",
       "reason": "Exercises settings, authority, storage, assignment and lookup.",
       "models": [
@@ -1007,7 +1007,7 @@
       "path": "internal/azure/entraidp/fixture_test.go",
       "sha256": "b4b539656507ae5f0bbd2d4b6c8e0ec9c5f9b3e002b8dd75f90b893006af8138",
       "disposition": "test-support",
-      "reason": "Describes the new mode, its settings and its limits.",
+      "reason": "Checks the one name format in the metadata of the enrolled fixture.",
       "models": []
     },
     {
@@ -1075,7 +1075,7 @@
     },
     {
       "path": "internal/azure/entraidp/message.go",
-      "sha256": "06a82c93dea55adb6a61863d3a50f296fd1f929034d46f9b3e8ef94e70e10ce5",
+      "sha256": "223b525e1081f071bdce6656fd11c56368aab66d93c8402dbc6ad6346f013c24",
       "disposition": "modeled",
       "reason": "Reads one compressed SAML message and permits only the members that the issuer decides on or ignores.",
       "models": [
@@ -1104,7 +1104,7 @@
     },
     {
       "path": "internal/azure/entraidp/reply.go",
-      "sha256": "39cd1550979e5726d5adc7136b37b1e8a055fdf6411eaf71f9c16148ecfe584d",
+      "sha256": "4bddb3195afeaa1a123d786d82ddc6c4a9c40aee48915fa2f9f305927b193755",
       "disposition": "modeled",
       "reason": "Finds the registered reply URL of a request and its local address.",
       "models": [
@@ -1228,7 +1228,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "412e3aba23e7f46bb443f5fe0370bcca4ff7786f13df87050ed50292b2005c74",
+      "sha256": "82c26e244f3b3d01dd5c269f38d9a4559138d073ee733b4e01d099a490f04a10",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
