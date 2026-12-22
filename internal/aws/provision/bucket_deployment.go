@@ -550,8 +550,11 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 	return headers, nil
 }
 
-// contentTypes is the table of Python's mimetypes module, which the AWS CLI
-// uses.
+// contentTypes is a table of Python's mimetypes module, which the AWS CLI asks
+// for the type of a file. It is equal to mimetypes._types_map_default of CPython
+// 3.13.9, and it differs from the ones of 3.12.12 and 3.14.11. It holds no entry
+// of a mime.types file, which Python reads too if the computer has one. Which
+// Python runs the AWS CLI of the function is not recorded here.
 //
 //go:embed content_types.txt
 var contentTypes string

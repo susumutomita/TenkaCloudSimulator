@@ -403,10 +403,13 @@ func TestDeploymentHeaders(t *testing.T) {
 	}
 }
 
+// The table is the one of CPython 3.13.9. Python 3.12 knows no .webp and .rtf,
+// and Python 3.14 has other types for .wav, .avi and .woff2.
 func TestContentTypeFollowsPython(t *testing.T) {
 	for name, want := range map[string]string{
 		"a.js": "text/javascript", "a.CSS": "text/css", "d.ir/file": "", ".html": "", "..html": "", "a.svgz": "image/svg+xml", "a.tgz": "application/x-tar",
 		"a.js.gz": "text/javascript", "a.gz": "", ".gz": "", "a.woff2": "", "a.SVGZ": "image/svg+xml", "a.Tgz": "application/x-tar", "a.js.GZ": "", "a.js.Z": "text/javascript", "a.unknown": "", "a.": "", "a.map": "",
+		"a.webp": "image/webp", "a.rtf": "text/rtf", "a.wav": "audio/x-wav", "a.avi": "video/x-msvideo",
 	} {
 		if got := contentType("x/" + name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
