@@ -310,8 +310,9 @@ resolve:
   deploy exactly. This includes sources that need one path for a file and for a
   folder, and a marker whose value has an object with more than one key, because
   the prepared template does not keep the order of the keys. It also includes a
-  key with a dot segment or with more than 1,024 bytes, and metadata whose name
-  HTTP does not allow or whose value is not printable ASCII.
+  key with a dot segment or with more than 1,024 bytes, a line of more than
+  16 MiB in a source with markers, and metadata whose name HTTP does not allow or
+  whose value is not printable ASCII.
 - A bucket deployment with `RetainOnDelete` set to `false` removes the files of
   a place that it leaves only if Tenka knows that it wrote there. Its physical ID
   names the place where its creation stored files, and no other place counts:

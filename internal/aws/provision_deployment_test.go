@@ -1268,6 +1268,54 @@ func TestADeploymentWaitsForAnotherOneOnlyForItsOwnTime(t *testing.T) {
 	}
 }
 
+// stoppingContext ends when the work asks for its state often enough after left
+// is set.
+type stoppingContext struct {
+	context.Context
+	left atomic.Int64
+	stop context.CancelFunc
+}
+
+func (c *stoppingContext) Err() error {
+	if c.left.Load() > 0 && c.left.Add(-1) == 0 {
+		c.stop()
+	}
+	return c.Context.Err()
+}
+
+// The time of a deployment can end while it reads its archives or replaces its
+// markers. The next deployment waits for the memory.
+func TestADeploymentEndsInTheMiddleOfItsLocalWork(t *testing.T) {
+	ended := 0
+	for left := int64(1); ; left++ {
+		s := newDeploymentStage(t)
+		s.during("CREATE_IN_PROGRESS")
+		ctx, stop := context.WithCancel(t.Context())
+		working := &stoppingContext{Context: ctx, stop: stop}
+		s.instead("GET /src/site.zip", func(http.ResponseWriter, *http.Request) bool { working.left.Store(left); return false })
+		request, properties := customRequest{sent: time.Now()}, deploymentProperties("DistributionId", nil)
+		if err := json.Unmarshal([]byte(s.deployment(t, "r1", properties)), &request); err != nil {
+			t.Fatal(err)
+		}
+		answer, err := s.channel.work(working, "us-east-1", request)
+		stop()
+		if len(s.paths) != 0 {
+			break // The local work before the first upload was done.
+		}
+		ended++
+		if err != nil || !strings.Contains(string(answer), `"FAILED"`) || !strings.Contains(string(answer), "did not finish in time") {
+			t.Errorf("ended at question %d: %s %v", left, answer, err)
+		}
+		if got := s.ask(t, "Create", properties, nil); got.Status != "SUCCESS" {
+			t.Fatalf("the next deployment after question %d: %+v", left, got)
+		}
+	}
+	// Each of the two entries is read and has its marker replaced.
+	if ended < 8 {
+		t.Errorf("the local work could end at only %d places", ended)
+	}
+}
+
 func TestAFailedChangeKeepsTheResource(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.during("UPDATE_IN_PROGRESS")

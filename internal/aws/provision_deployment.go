@@ -277,7 +277,7 @@ func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, err := d.Files(sources)
+	files, err := d.Files(ctx, sources)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (d deployment) prune(ctx context.Context, files map[string][]byte) error {
 	if err != nil {
 		return err
 	}
-	stale, err := d.Stale(objects, files)
+	stale, err := d.Stale(ctx, objects, files)
 	if err != nil {
 		return err
 	}

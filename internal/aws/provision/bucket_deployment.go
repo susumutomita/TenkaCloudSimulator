@@ -3,12 +3,12 @@ package provision
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"math"
 	"net/http"
 	"path"
@@ -24,6 +24,10 @@ import (
 // MaxDeployment bounds the sources and the files of one deployment, which stay
 // in memory.
 const MaxDeployment = 512 << 20
+
+// maxPart bounds the text in which markers are replaced at once, and so the time
+// until the work can end.
+const maxPart = 16 << 20
 
 // Parts of the text of a failure.
 const (
@@ -141,30 +145,33 @@ func (d BucketDeployment) Prefix() string {
 }
 
 // Files returns the files to upload by their name below the prefix. sources
-// holds one object for each source.
-func (d BucketDeployment) Files(sources [][]byte) (map[string][]byte, error) {
-	return d.files(sources, MaxDeployment)
+// holds one object for each source. The work fails soon after ctx ends.
+func (d BucketDeployment) Files(ctx context.Context, sources [][]byte) (map[string][]byte, error) {
+	return d.files(ctx, sources, MaxDeployment)
 }
 
 // files does what the function does with one directory for all sources: it
 // extracts a source, then replaces the markers in the files of that source.
-func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]byte, error) {
+func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget int64) (map[string][]byte, error) {
 	files, folders := map[string][]byte{}, map[string]bool{}
 	for i, source := range sources {
 		if !d.Extract {
 			files[path.Base(d.SourceObjectKeys[i])] = source
 			continue
 		}
-		reader, err := zip.NewReader(bytes.NewReader(source), int64(len(source)))
+		reader, err := zip.NewReader(archive{ctx, bytes.NewReader(source)}, int64(len(source)))
 		if err != nil {
 			return nil, NewFault(deploys, "SourceObjectKeys", "a source is not a zip file")
 		}
-		markers, err := d.markers(i)
+		markers, err := d.markers(ctx, i)
 		if err != nil {
 			return nil, err
 		}
 		var names []string
 		for _, file := range reader.File {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			name, folder := entryName(file.Name), strings.HasSuffix(file.Name, "/")
 			switch {
 			case name == "" && folder:
@@ -197,7 +204,7 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 				return nil, NewFault(deploys, "SourceObjectKeys", "a source with markers has a file whose name with .new exists too")
 			}
 			budget += int64(len(files[name]))
-			if files[name], err = replaceMarkers(files[name], markers, budget); err != nil {
+			if files[name], err = replaceMarkers(ctx, files[name], markers, budget); err != nil {
 				return nil, err
 			}
 			budget -= int64(len(files[name]))
@@ -207,8 +214,28 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 	if err != nil {
 		return nil, err
 	}
-	maps.DeleteFunc(files, func(name string, _ []byte) bool { return !selected(name) })
+	for name := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !selected(name) {
+			delete(files, name)
+		}
+	}
 	return files, nil
+}
+
+// archive is a source whose reads fail after ctx ends.
+type archive struct {
+	ctx context.Context
+	*bytes.Reader
+}
+
+func (a archive) ReadAt(data []byte, offset int64) (int, error) {
+	if err := a.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return a.Reader.ReadAt(data, offset)
 }
 
 // claim records the folders of an entry. It reports false if a path would be
@@ -229,23 +256,48 @@ func claim(files map[string][]byte, folders map[string]bool, name string, folder
 	return true
 }
 
-// replaceMarkers replaces all markers at once. The function replaces one after
-// the other, in an order that CloudFormation does not keep, so a content for
-// which the order matters is refused. Markers do not overlap each other.
-func replaceMarkers(content []byte, markers map[string]string, limit int64) ([]byte, error) {
-	text, size := string(content), int64(len(content))
+// replaceMarkers replaces the markers of a file part by part. No marker has a
+// line break, so a part of whole lines does not depend on the others.
+func replaceMarkers(ctx context.Context, content []byte, markers map[string]string, limit int64) ([]byte, error) {
+	result := make([]byte, 0, len(content))
+	for rest := content; len(rest) != 0; {
+		part := rest[:min(len(rest), maxPart)]
+		if len(part) < len(rest) {
+			part = part[:bytes.LastIndexByte(part, '\n')+1]
+		}
+		if len(part) == 0 {
+			return nil, NewFault(deploys, "SourceObjectKeys", "a source with markers has a line that is longer than 16 MiB")
+		}
+		rest = rest[len(part):]
+		replaced, err := replacePart(ctx, string(part), markers, limit-int64(len(result)))
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, replaced...)
+	}
+	return result, nil
+}
+
+// replacePart replaces all markers at once. The function replaces one after the
+// other, in an order that CloudFormation does not keep, so a text for which the
+// order matters is refused. Markers do not overlap each other.
+func replacePart(ctx context.Context, text string, markers map[string]string, limit int64) (string, error) {
+	size := int64(len(text))
 	found := map[string]int{}
 	for marker, value := range markers {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if count := strings.Count(text, marker); count != 0 {
 			found[marker] = count
 			size += int64(count) * int64(len(value)-len(marker))
 		}
 	}
 	if size > limit {
-		return nil, errTooLarge
+		return "", errTooLarge
 	}
 	if len(found) == 0 {
-		return content, nil
+		return text, nil
 	}
 	replaced := func(except string) string {
 		var pairs []string
@@ -257,12 +309,15 @@ func replaceMarkers(content []byte, markers map[string]string, limit int64) ([]b
 		return strings.NewReplacer(pairs...).Replace(text)
 	}
 	for marker := range markers {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		// The value of another marker can complete this one.
 		if others := len(found) > 1 || found[marker] == 0; others && strings.Count(replaced(marker), marker) != found[marker] {
-			return nil, NewFault(deploys, "SourceMarkers", "the value of a marker completes another marker")
+			return "", NewFault(deploys, "SourceMarkers", "the value of a marker completes another marker")
 		}
 	}
-	return []byte(replaced("")), nil
+	return replaced(""), nil
 }
 
 // entryName drops the parts of a name that would leave the target directory.
@@ -287,7 +342,7 @@ func readEntry(file *zip.File, limit int64) ([]byte, error) {
 }
 
 // markers returns the text for each marker of one source.
-func (d BucketDeployment) markers(source int) (map[string]string, error) {
+func (d BucketDeployment) markers(ctx context.Context, source int) (map[string]string, error) {
 	if source >= len(d.SourceMarkers) {
 		return nil, nil
 	}
@@ -306,8 +361,11 @@ func (d BucketDeployment) markers(source int) (map[string]string, error) {
 		}
 		result[marker] = text
 	}
-	// See replaceMarkers. The function also reads one line at a time.
+	// See replacePart. The function also reads one line at a time.
 	for marker := range result {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if strings.Contains(marker, "\n") {
 			return nil, NewFault(deploys, "SourceMarkers", "a marker has a line break")
 		}
@@ -500,13 +558,16 @@ type Object struct{ Key, Size string }
 // Stale returns the objects that the deployment removes from its destination.
 // An empty object whose key ends with a slash stands for a folder and stays, so
 // every object needs a size.
-func (d BucketDeployment) Stale(objects []Object, files map[string][]byte) ([]Object, error) {
+func (d BucketDeployment) Stale(ctx context.Context, objects []Object, files map[string][]byte) ([]Object, error) {
 	selected, err := d.filter()
 	if err != nil || !bool(d.Prune) {
 		return nil, err
 	}
 	var stale []Object
 	for _, object := range objects {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		size, err := strconv.ParseUint(object.Size, 10, 63)
 		if err != nil {
 			return nil, NewFault("s3:ListBucket", "DestinationBucketName", "the list has an object without a valid size")

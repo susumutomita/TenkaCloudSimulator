@@ -3,6 +3,7 @@ package provision
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"maps"
 	"math/rand/v2"
@@ -102,7 +103,7 @@ func TestDeploymentFiles(t *testing.T) {
 	d := deploymentOf(t, "")
 	d.SourceObjectKeys = []string{"one.zip", "two.zip"}
 	d.SourceMarkers = []map[string]any{{}, {"<<a>>": "A&B", "<<b>>": "x"}}
-	files, err := d.Files([][]byte{
+	files, err := d.Files(t.Context(), [][]byte{
 		site(t, "index.html", "<<a>>", "dir/", "", "dir/a.js", "first", "../../up.txt", "up", "/abs//./x.txt", "abs"),
 		site(t, "dir/a.js", "<<a>>\n<<b>><<a>>"),
 	})
@@ -111,19 +112,92 @@ func TestDeploymentFiles(t *testing.T) {
 		t.Errorf("got %q, %v", texts(files), err)
 	}
 	d.Extract = false
-	if files, err := d.Files([][]byte{[]byte("one"), []byte("<<a>>")}); err != nil || !maps.Equal(texts(files), map[string]string{"one.zip": "one", "two.zip": "<<a>>"}) {
+	if files, err := d.Files(t.Context(), [][]byte{[]byte("one"), []byte("<<a>>")}); err != nil || !maps.Equal(texts(files), map[string]string{"one.zip": "one", "two.zip": "<<a>>"}) {
 		t.Errorf("without extraction: %q, %v", texts(files), err)
 	}
 	d.Extract = true
 	d.Exclude = []string{"dir/*"}
-	if files, err := d.Files([][]byte{site(t, "a", "", "dir/b", "")}); err != nil || !maps.Equal(texts(files), map[string]string{"a": ""}) {
+	if files, err := d.Files(t.Context(), [][]byte{site(t, "a", "", "dir/b", "")}); err != nil || !maps.Equal(texts(files), map[string]string{"a": ""}) {
 		t.Errorf("excluded files: %q, %v", texts(files), err)
 	}
-	if _, err := d.Files([][]byte{[]byte("text")}); err == nil {
+	if _, err := d.Files(t.Context(), [][]byte{[]byte("text")}); err == nil {
 		t.Error("accepted text as an archive")
 	}
-	if _, err := d.Files([][]byte{site(t, "a\xff.txt", "")}); err == nil {
+	if _, err := d.Files(t.Context(), [][]byte{site(t, "a\xff.txt", "")}); err == nil {
 		t.Error("accepted a name that is not UTF-8")
+	}
+}
+
+// endingContext ends when somebody has asked for its state often enough.
+type endingContext struct {
+	context.Context
+	left, late int // questions before the end, and after it
+}
+
+func (c *endingContext) Err() error {
+	if c.left--; c.left >= 0 {
+		return nil
+	}
+	c.late++
+	return context.Canceled
+}
+
+// The work on the files of a deployment is local, and it can take minutes.
+func TestTheWorkOnFilesEndsWithItsContext(t *testing.T) {
+	const many = 200
+	folders, keys, markers := []string{}, []string{}, map[string]any{}
+	objects := []Object{}
+	for i := range many {
+		id := strconv.Itoa(1000 + i)
+		folders, keys, markers["<"+id+">"] = append(folders, id+"/", ""), append(keys, id), "x"
+		objects = append(objects, Object{Key: id, Size: "1"})
+	}
+	marked := BucketDeployment{Extract: true, SourceObjectKeys: []string{"s.zip"}, SourceMarkers: []map[string]any{markers}}
+	plain := BucketDeployment{Extract: true, SourceObjectKeys: []string{"s.zip"}, Prune: true}
+	random := make([]byte, many<<14)
+	for i := range random {
+		random[i] = byte(rand.Uint32())
+	}
+	all := map[string]string{}
+	for marker := range markers {
+		all[marker] = "x"
+	}
+	extract := func(d BucketDeployment, sources ...[]byte) func(context.Context) error {
+		return func(ctx context.Context) error { _, err := d.Files(ctx, sources); return err }
+	}
+	replace := func(text string) func(context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := replaceMarkers(ctx, []byte(text), all, 1<<30)
+			return err
+		}
+	}
+	for name, work := range map[string]func(context.Context) error{
+		"the entries of an archive": extract(plain, site(t, folders...)),
+		"the content of an entry":   extract(plain, site(t, "a", string(random))),
+		"the markers":               func(ctx context.Context) error { _, err := marked.markers(ctx, 0); return err },
+		"markers that are missing":  replace("text"),
+		"markers that are there":    replace("<1000><1001>"),
+		"the filter":                extract(BucketDeployment{SourceObjectKeys: keys, Exclude: []string{"x"}}, make([][]byte, many)...),
+		"the objects to be pruned":  func(ctx context.Context) error { _, err := plain.Stale(ctx, objects, nil); return err },
+	} {
+		whole := &endingContext{Context: t.Context(), left: 1 << 30}
+		if err := work(whole); err != nil {
+			t.Fatal(name, err)
+		}
+		asked := 1<<30 - whole.left
+		least := many
+		if name == "markers that are there" {
+			least = 2 * many // Each marker is counted, and then compared with the others.
+		}
+		if asked < least {
+			t.Errorf("%s: the context was asked only %d times", name, asked)
+		}
+		for _, left := range []int{0, asked / 2, asked - 1} {
+			ctx := &endingContext{Context: t.Context(), left: left}
+			if err := work(ctx); err == nil || ctx.late > 3 {
+				t.Errorf("%s: after %d of %d questions: %v, and %d more", name, left, asked, err, ctx.late)
+			}
+		}
 	}
 }
 
@@ -174,7 +248,7 @@ func TestSourcesShareOneDirectory(t *testing.T) {
 			markers []map[string]any
 			want    string
 		}{{nil, test.plain}, {markers, test.markers}} {
-			files, err := BucketDeployment{Extract: true, SourceObjectKeys: keys, SourceMarkers: with.markers, Exclude: []string{"skip*"}}.Files(sources)
+			files, err := BucketDeployment{Extract: true, SourceObjectKeys: keys, SourceMarkers: with.markers, Exclude: []string{"skip*"}}.Files(t.Context(), sources)
 			var got []string
 			for _, name := range slices.Sorted(maps.Keys(files)) {
 				got = append(got, name+"="+string(files[name]))
@@ -186,38 +260,59 @@ func TestSourcesShareOneDirectory(t *testing.T) {
 	}
 	// The function reads the list of names, so it replaces twice.
 	d := deploymentOf(t, `,"SourceMarkers":[{"M":"M!"}]`)
-	if files, err := d.Files([][]byte{site(t, "a", "1", "a", "M")}); err != nil || string(files["a"]) != "M!!" {
+	if files, err := d.Files(t.Context(), [][]byte{site(t, "a", "1", "a", "M")}); err != nil || string(files["a"]) != "M!!" {
 		t.Errorf("a file with two entries: %q, %v", files, err)
 	}
 }
 
 func TestReplacedMarkersAreBounded(t *testing.T) {
 	markers := map[string]string{"m": "1234", "n": ""}
-	if content, err := replaceMarkers([]byte("mnm"), markers, 8); err != nil || string(content) != "12341234" {
+	if content, err := replaceMarkers(t.Context(), []byte("mnm"), markers, 8); err != nil || string(content) != "12341234" {
 		t.Errorf("%q %v", content, err)
 	}
-	if _, err := replaceMarkers([]byte("mnm"), markers, 7); err == nil {
+	if _, err := replaceMarkers(t.Context(), []byte("mnm"), markers, 7); err == nil {
 		t.Error("the text grew beyond the limit")
 	}
+	// A file is replaced in parts of whole lines, and a line has a limit.
+	line := strings.Repeat("x", maxPart-2) + "m\n"
+	for text, want := range map[string]string{
+		line + "m":             strings.Replace(line, "m", "1234", 1) + "1234",
+		"m\n" + line[2:] + "m": "1234\n" + strings.Replace(line[2:], "m", "1234", 1) + "1234",
+		"x" + line:             "",
+		"m\n" + strings.Repeat("x", maxPart) + "m\nx": "",
+	} {
+		if want == "" {
+			if _, err := replaceMarkers(t.Context(), []byte(text), markers, 1<<30); err == nil || !strings.Contains(err.Error(), "longer than 16 MiB") {
+				t.Errorf("a long line in a text of %d bytes: %v", len(text), err)
+			}
+			continue
+		}
+		if content, err := replaceMarkers(t.Context(), []byte(text), markers, int64(len(want))); err != nil || string(content) != want {
+			t.Errorf("a text of %d bytes became one of %d: %v", len(text), len(content), err)
+		}
+		if _, err := replaceMarkers(t.Context(), []byte(text), markers, int64(len(want))-1); err == nil {
+			t.Errorf("a text of %d bytes grew beyond the limit", len(text))
+		}
+	}
 	d := deploymentOf(t, "")
-	if _, err := d.files([][]byte{site(t, "a", "123", "b", "45")}, 5); err != nil {
+	if _, err := d.files(t.Context(), [][]byte{site(t, "a", "123", "b", "45")}, 5); err != nil {
 		t.Error(err)
 	}
-	if _, err := d.files([][]byte{site(t, "a", "123", "b", "45")}, 4); err == nil {
+	if _, err := d.files(t.Context(), [][]byte{site(t, "a", "123", "b", "45")}, 4); err == nil {
 		t.Error("the files together exceed the limit")
 	}
 	for name, markers := range map[string]string{"an empty marker": `{"":"x"}`, "a part of another marker": `{"ab":"x","a":"y"}`, "a part of another value": `{"a":"xb","b":"y"}`, "an overlap": `{"ab":"X","bc":"Y"}`, "an overlap with itself": `{"aba":"X","m":"Y"}`, "a line break": `{"a\nb":"X"}`} {
 		d = deploymentOf(t, `,"SourceMarkers":[`+markers+`]`)
-		if _, err := d.Files([][]byte{site(t, "a", "m")}); err == nil {
+		if _, err := d.Files(t.Context(), [][]byte{site(t, "a", "m")}); err == nil {
 			t.Errorf("accepted %s", name)
 		}
 	}
 	d = deploymentOf(t, `,"SourceMarkers":[{"<<1>>":"<<1>>!","<<10>>":"b"}],"SourceMarkersConfig":[{"jsonEscape":true}]`)
-	if files, err := d.Files([][]byte{site(t, "a", "<<1>><<10>>")}); err != nil || string(files["a"]) != "<<1>>!b" {
+	if files, err := d.Files(t.Context(), [][]byte{site(t, "a", "<<1>><<10>>")}); err != nil || string(files["a"]) != "<<1>>!b" {
 		t.Errorf("%q %v", files, err)
 	}
 	d = deploymentOf(t, `,"SourceMarkers":[{"m":12345678901234567890}],"SourceMarkersConfig":[{"jsonEscape":true}]`)
-	if files, err := d.Files([][]byte{site(t, "a", "m")}); err != nil || string(files["a"]) != "12345678901234567890" {
+	if files, err := d.Files(t.Context(), [][]byte{site(t, "a", "m")}); err != nil || string(files["a"]) != "12345678901234567890" {
 		t.Errorf("%q %v", files, err)
 	}
 }
@@ -245,10 +340,10 @@ func TestReplacedMarkersDependOnNoOrder(t *testing.T) {
 	for range 200000 {
 		d := BucketDeployment{SourceMarkers: []map[string]any{{word(1, 3): word(0, 3), word(1, 3): word(0, 3), word(1, 3): word(0, 3)}}}
 		content := []byte(word(0, 9))
-		markers, err := d.markers(0)
+		markers, err := d.markers(t.Context(), 0)
 		var got []byte
 		if err == nil {
-			got, err = replaceMarkers(content, markers, 1<<20)
+			got, err = replaceMarkers(t.Context(), content, markers, 1<<20)
 		}
 		if err != nil {
 			refused++
@@ -265,11 +360,11 @@ func TestReplacedMarkersDependOnNoOrder(t *testing.T) {
 		t.Errorf("%d accepted, %d refused", accepted, refused)
 	}
 	for value, ok := range map[string]bool{"0": true, "": true, "<": false} {
-		markers, err := BucketDeployment{SourceMarkers: []map[string]any{{"<<marker:0>>": value, "<<marker:1>>": "x"}}}.markers(0)
+		markers, err := BucketDeployment{SourceMarkers: []map[string]any{{"<<marker:0>>": value, "<<marker:1>>": "x"}}}.markers(t.Context(), 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := replaceMarkers([]byte("<<marker:0>><marker:1>> <<marker:1>>"), markers, 1<<20); (err == nil) != ok {
+		if _, err := replaceMarkers(t.Context(), []byte("<<marker:0>><marker:1>> <<marker:1>>"), markers, 1<<20); (err == nil) != ok {
 			t.Errorf("value %q: %v", value, err)
 		}
 	}
@@ -324,11 +419,11 @@ func TestMarkerEncodings(t *testing.T) {
 		}
 	}
 	d := deploymentOf(t, `,"SourceMarkers":[{"m":["a"]}]`)
-	if _, err := d.Files([][]byte{site(t, "a", "m")}); err == nil {
+	if _, err := d.Files(t.Context(), [][]byte{site(t, "a", "m")}); err == nil {
 		t.Error("accepted a list as literal text")
 	}
 	d = deploymentOf(t, `,"SourceMarkers":[{"m":["a"]}],"SourceMarkersConfig":[{"jsonEscape":"true"}]`)
-	if files, err := d.Files([][]byte{site(t, "a", "m")}); err != nil || string(files["a"]) != `["a"]` {
+	if files, err := d.Files(t.Context(), [][]byte{site(t, "a", "m")}); err != nil || string(files["a"]) != `["a"]` {
 		t.Errorf("%q %v", files, err)
 	}
 }
@@ -357,10 +452,10 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 		}
 	}
 	for _, d := range []BucketDeployment{{Exclude: []string{"[z-a]"}}, {Include: []string{"[z-a]"}}} {
-		if _, err := d.Files(nil); err == nil {
+		if _, err := d.Files(t.Context(), nil); err == nil {
 			t.Errorf("%+v: accepted", d)
 		}
-		if _, err := d.Stale(nil, nil); err == nil {
+		if _, err := d.Stale(t.Context(), nil, nil); err == nil {
 			t.Errorf("%+v: accepted", d)
 		}
 	}
@@ -369,17 +464,17 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 func TestStale(t *testing.T) {
 	d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"web","Exclude":["keep/*"]`)
 	objects := []Object{{"web/", "1"}, {"web/index.html", "1"}, {"web/old.js", "0"}, {"web/keep/a", "1"}, {"web/keep/", "1"}, {"web/folder/", "0"}, {"web/data/", "1"}, {"website/x", "1"}, {"other", "1"}}
-	got, err := d.Stale(objects, map[string][]byte{"index.html": nil})
+	got, err := d.Stale(t.Context(), objects, map[string][]byte{"index.html": nil})
 	if err != nil || !slices.Equal(got, []Object{{"web/", "1"}, {"web/old.js", "0"}, {"web/data/", "1"}}) {
 		t.Errorf("%v %v", got, err)
 	}
 	for _, size := range []string{"", "-1", "+1", " 0", "x"} {
-		if got, err := d.Stale([]Object{{"web/folder/", size}}, nil); err == nil {
+		if got, err := d.Stale(t.Context(), []Object{{"web/folder/", size}}, nil); err == nil {
 			t.Errorf("the size %q: %v", size, got)
 		}
 	}
 	d.Prune = false
-	if got, err := d.Stale(objects, nil); got != nil || err != nil {
+	if got, err := d.Stale(t.Context(), objects, nil); got != nil || err != nil {
 		t.Errorf("%v %v", got, err)
 	}
 }
