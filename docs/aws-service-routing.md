@@ -251,9 +251,9 @@ resolve:
 - A Node.js function gets one more layer, `tenka-node-compat`, and a
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
-  `URL.canParse`, `URL.parse` and RSA signatures from `crypto.sign` and
-  `crypto.createSign`, sends the headers that code gives to `fetch`, and lets
-  code extend `globalThis.awslambda`. It leaves every API that the runtime
+  `URL.canParse`, `URL.parse` and [public keys](#public-keys-in-nodejs-functions)
+  for `crypto`, sends the headers that code gives to `fetch`, and lets code
+  extend `globalThis.awslambda`. It leaves every API that the runtime
   already has. Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
   combined signal must abort before the listeners of its sources run. A combined
@@ -263,8 +263,7 @@ resolve:
   `events.addAbortListener` does not call them if another listener of such a
   source stops the event, although the signal reads as aborted. A listener added
   with `EventTarget.prototype.addEventListener.call` does not keep a combined
-  signal. Of the stream options of `crypto.createSign`, the layer takes
-  `defaultEncoding` and refuses the others by name.
+  signal.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment. The layer also reaches [the
   token endpoints of user pool domains](#token-endpoints-of-user-pool-domains)
@@ -515,8 +514,9 @@ These parts are missing or differ:
   be a `ReadableStream`. `Duplex.from` refuses a `Blob`.
 - Of the classes, only `Readable` has `fromWeb` and `toWeb`, from [the Fetch
   API](#the-fetch-api-in-nodejs-functions). `stream.duplexPair` does not exist.
-  The `stream` module is not a class, so code must extend `Readable` or another class of it. Other
-  functions of `events`, such as `getEventListeners`, do not exist either.
+  The `stream` module is not a class, so code must extend `Readable` or another
+  class of it. Other functions of `events`, such as `getEventListeners`, do not
+  exist either.
 - The runtime's `Buffer` and `TextDecoder` can write more replacement characters
   than Node.js for bytes that are no UTF-8.
 - A stream that fails and has no `error` listener ends the invocation, as in
@@ -526,6 +526,32 @@ These parts are missing or differ:
   changes its listeners while data arrives.
 - A runtime whose streams already wait for a slow sink, or that builds them in
   another way, keeps its own classes.
+
+### Public keys in Node.js functions
+
+The Node.js runtime of the emulator has no public keys in `crypto`. The layer
+`tenka-node-compat` adds them, so a function can check a token of a user pool or
+sign one itself. The results and the usual error codes are those of Node.js.
+
+| Part | What works |
+|---|---|
+| Keys | `createPublicKey`, `createPrivateKey`, `createSecretKey` and `KeyObject`, from and to JWK, PEM and DER (`spki`, `pkcs1`, `pkcs8`, `sec1`). `createPublicKey` also reads a certificate |
+| Signatures | `createSign`, `createVerify`, `sign` and `verify` with RSA (PKCS #1 v1.5 and PSS), ECDSA (P-256, P-384 and P-521, `der` and `ieee-p1363`) and Ed25519 |
+| Certificates | `X509Certificate` with its names, dates, serial number, fingerprints, alternative names, `ca`, `publicKey`, `verify` and the text forms |
+| WebCrypto | `importKey`, `exportKey`, `sign` and `verify` of `crypto.subtle` for RSASSA-PKCS1-v1_5, RSA-PSS, ECDSA and Ed25519. HMAC and digests stay those of the runtime |
+| Digests | `crypto.hash`, and MD5, SHA-1, SHA-256, SHA-384 and SHA-512 in signatures |
+
+- These parts throw an error that names them: encrypted private keys, key
+  generation, key agreement, public key encryption, `scrypt`, other curves, keys
+  that are only for RSA-PSS, other digests, and the parts of a certificate that
+  the table does not list.
+- The layer refuses some inputs that Node.js accepts, such as a private key of a
+  curve whose number is out of range, or a PSS signature that is shorter than
+  the modulus.
+- The code is JavaScript and its time depends on the secret values. It is for
+  tests on your computer. Do not use it with a key that protects something.
+- A function loads this code when it first uses one of these parts. An ES module
+  that imports `node:crypto` loads it at its start, which takes about 6 ms.
 
 ### Builds that a state machine starts
 

@@ -14,6 +14,7 @@ import (
 const (
 	nodeCompatName   = "tenka-node-compat"
 	nodeCompatFile   = "nodejs/tenka-compat.cjs"
+	nodeCryptoFile   = "nodejs/tenka-crypto.cjs" // nodeCompat loads it at the first use.
 	nodePreload      = "--require=/opt/" + nodeCompatFile
 	nodeOptions      = "NODE_OPTIONS"
 	pythonCompatName = "tenka-python-compat"
@@ -42,6 +43,9 @@ const (
 //go:embed node_compat.cjs
 var nodeCompat []byte
 
+//go:embed node_crypto.cjs
+var nodeCrypto []byte
+
 //go:embed node_stream.cjs
 var nodeStream []byte
 
@@ -62,7 +66,7 @@ type layerFile struct {
 // nodeFiles returns the files of both Node.js layers. The first one loads the
 // others, and ends with the text of more.
 func nodeFiles(more string) []layerFile {
-	files := []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadParts+more))}, {streamFile, nodeStream}, {webFile, nodeWebStreams}, {fetchFile, nodeFetch}}
+	files := []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadParts+more))}, {nodeCryptoFile, nodeCrypto}, {streamFile, nodeStream}, {webFile, nodeWebStreams}, {fetchFile, nodeFetch}}
 	// The runtime has neither stream/web nor stream/consumers and looks for them,
 	// under both names of stream, among the packages of the layers. Node.js never
 	// does.

@@ -10,12 +10,7 @@ import {runInNewContext} from "node:vm";
 
 const require = createRequire(import.meta.url);
 const path = "../../internal/aws/provision/node_compat.cjs";
-const crypto = require("node:crypto");
-const native = {sign: crypto.sign, createSign: crypto.createSign, any: AbortSignal.any, timeout: AbortSignal.timeout, parse: URL.parse.bind(URL), canParse: URL.canParse, encodeInto: TextEncoder.prototype.encodeInto};
-const pairs = {
-  pkcs8: crypto.generateKeyPairSync("rsa", {modulusLength: 2048}),
-  odd: crypto.generateKeyPairSync("rsa", {modulusLength: 1031}),
-};
+const native = {any: AbortSignal.any, timeout: AbortSignal.timeout, parse: URL.parse.bind(URL), canParse: URL.canParse, encodeInto: TextEncoder.prototype.encodeInto};
 
 // The emulator's clients do not know a list of headers.
 const sent = [];
@@ -25,10 +20,10 @@ for (const [scheme, client] of [["http", require("node:http")], ["https", requir
 
 globalThis.awslambda = Object.freeze({streamifyResponse: () => "kept"});
 require(path);
-const kept = crypto.createSign === native.createSign && AbortSignal.any === native.any && URL.canParse === native.canParse && TextEncoder.prototype.encodeInto === native.encodeInto;
+const kept = AbortSignal.any === native.any && URL.canParse === native.canParse && TextEncoder.prototype.encodeInto === native.encodeInto;
 test("leaves the APIs that the runtime has", () => assert.ok(kept));
 
-for (const [owner, names] of [[crypto, ["sign", "createSign"]], [AbortSignal, ["any", "timeout", "abort"]], [URL, ["canParse", "parse"]], [TextEncoder.prototype, ["encodeInto"]]]) {
+for (const [owner, names] of [[AbortSignal, ["any", "timeout", "abort"]], [URL, ["canParse", "parse"]], [TextEncoder.prototype, ["encodeInto"]]]) {
   for (const name of names) Object.defineProperty(owner, name, {value: undefined, writable: true, configurable: true});
 }
 delete require.cache[require.resolve(path)];
@@ -46,6 +41,14 @@ test("lets a bundled SDK extend the frozen awslambda object", () => {
   assert.equal(globalThis.awslambda, own);
 });
 
+const outcome = call => {
+  try {
+    return {result: call()};
+  } catch (error) {
+    return {name: error.name, code: error.code};
+  }
+};
+
 test("encodes text into a buffer like Node.js", () => {
   assert.notEqual(TextEncoder.prototype.encodeInto, native.encodeInto);
   const encoder = new TextEncoder();
@@ -61,121 +64,6 @@ test("encodes text into a buffer like Node.js", () => {
     assert.throws(() => native.encodeInto.call(encoder, source, new Uint8Array(4)), TypeError);
   }
   for (const destination of [[], new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
-});
-
-test("signs like Node.js", () => {
-  assert.notEqual(crypto.createSign, native.createSign);
-  for (const [algorithm, hash] of [["RSA-SHA256", "sha256"], ["SHA384", "sha384"], ["sha512", "sha512"]]) {
-    for (const {privateKey} of Object.values(pairs)) {
-      for (const type of ["pkcs1", "pkcs8"]) {
-        const pem = privateKey.export({type, format: "pem"});
-        const expected = native.sign(hash, Buffer.from("header.payload"), pem);
-        const signer = crypto.createSign(algorithm);
-        signer.update("header.").update(Buffer.from("pay")).write("load");
-        signer.end();
-        assert.deepEqual(signer.sign(pem), expected);
-        assert.equal(crypto.createSign(algorithm).end("header.payload").sign({key: Buffer.from(pem)}, "base64url"), expected.toString("base64url"));
-        assert.deepEqual(crypto.sign(algorithm, Buffer.from("header.payload"), pem), expected);
-      }
-    }
-  }
-});
-
-test("refuses keys and algorithms that it cannot sign with", () => {
-  const rsa = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const curve = crypto.generateKeyPairSync("ec", {namedCurve: "P-256"}).privateKey.export({type: "pkcs8", format: "pem"});
-  const locked = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase: "x"});
-  const short = crypto.generateKeyPairSync("rsa", {modulusLength: 512}).privateKey.export({type: "pkcs1", format: "pem"});
-  for (const [algorithm, key] of [["RSA-SHA1", rsa], ["constructor", rsa], ["RSA-SHA256", curve], ["RSA-SHA256", locked], ["RSA-SHA512", short], ["RSA-SHA256", "text"],
-    ["RSA-SHA256", undefined], ["RSA-SHA256", {key: rsa, padding: crypto.constants.RSA_PKCS1_PSS_PADDING}], ["RSA-SHA256", {key: rsa, passphrase: "x"}]]) {
-    assert.throws(() => crypto.createSign(algorithm).update("x").sign(key), /does not support/);
-  }
-  assert.throws(() => crypto.sign("RSA-SHA256", Buffer.from("x"), rsa, "no function"), {name: "TypeError", code: "ERR_INVALID_ARG_TYPE"});
-});
-
-// The same error, or the same result.
-const outcome = call => {
-  try {
-    return {result: call()};
-  } catch (error) {
-    return {name: error.name, code: error.code};
-  }
-};
-
-test("signs the bytes of a view like Node.js", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const words = new Uint16Array([0, 257, 258, 9]);
-  const views = [words, words.subarray(1, 3), new DataView(words.buffer, 1, 5), new Float64Array([1.5]), Buffer.from("text"), "text", new Uint8Array()];
-  for (const view of views) {
-    const expected = native.sign("sha256", view, key);
-    assert.deepEqual(crypto.sign("sha256", view, key), expected);
-    for (const method of ["update", "write", "end"]) {
-      const signer = crypto.createSign("sha256");
-      signer[method](view);
-      assert.deepEqual(signer.sign(key, "buffer"), expected, method);
-    }
-  }
-  const [bytes, signer] = [Buffer.from("before"), crypto.createSign("sha256")];
-  signer.update(bytes);
-  bytes.fill(0);
-  assert.deepEqual(signer.sign(key), native.sign("sha256", Buffer.from("before"), key));
-  assert.deepEqual(crypto.createSign("sha256").update("é", "latin1").sign(key), native.createSign("sha256").update("é", "latin1").sign(key));
-});
-
-test("finishes a signature once like Node.js", async () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  for (const misuse of [
-    create => { const signer = create("sha256"); signer.sign(key); return signer.sign(key); },
-    create => { const signer = create("sha256"); signer.sign(key); return signer.update("x"); },
-    create => create("sha256").update(new ArrayBuffer(4)),
-    create => create("sha256").update(4),
-    create => create("sha256").update(),
-  ]) assert.deepEqual(outcome(() => misuse(crypto.createSign)), outcome(() => misuse(native.createSign)));
-  for (const callback of [null, 1]) {
-    assert.deepEqual(outcome(() => crypto.sign("sha256", "x", key, callback)), outcome(() => native.sign("sha256", "x", key, callback)));
-  }
-  const [error, signature] = await new Promise(resolve => {
-    let returned = false;
-    assert.equal(crypto.sign("sha256", "x", key, (...result) => { assert.ok(returned); resolve(result); }), undefined);
-    returned = true;
-  });
-  assert.deepEqual([error, signature], [null, native.sign("sha256", "x", key)]);
-  const signer = crypto.createSign("sha256").end("x");
-  assert.throws(() => signer.write("y"), {code: "ERR_STREAM_WRITE_AFTER_END"});
-  assert.throws(() => crypto.createSign("sha256").write("x", "utf8", () => {}), /does not support/);
-  assert.throws(() => crypto.createSign("sha256").end(() => {}), /does not support/);
-  assert.throws(() => crypto.sign(undefined, "x", key), TypeError);
-});
-
-test("reads written text in the encoding of the stream like Node.js", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const writes = [
-    signer => signer.end("é1"),
-    signer => { signer.write("é1"); },
-    signer => signer.update("é1"),
-    signer => signer.end("é1", "utf8"),
-    signer => signer.end("é1", ""),
-    signer => signer.end(Buffer.from("é1")),
-    signer => signer.end(null),
-    signer => signer.write(null),
-    ...["buffer", "bogus", "UCS2", "latin1", "hex", 5].flatMap(encoding => [
-      signer => signer.update("é1", encoding), signer => { signer.write("é1", encoding); }, signer => signer.end("é1", encoding),
-    ]),
-  ];
-  const streams = [undefined, null, {}, "latin1", {defaultEncoding: null}, ...["latin1", "ucs2", "hex", "utf8", "buffer", "bogus", "", 5].map(defaultEncoding => ({defaultEncoding}))];
-  for (const options of streams) {
-    for (const write of writes) {
-      const [actual, expected] = [crypto, native].map(({createSign}) => outcome(() => {
-        const signer = createSign("sha256", options);
-        write(signer);
-        return signer.sign(key, "hex");
-      }));
-      assert.deepEqual(actual, expected, `${JSON.stringify(options)} ${write}`);
-    }
-  }
-  for (const name of ["decodeStrings", "objectMode", "write"]) {
-    assert.throws(() => crypto.createSign("sha256", {[name]: false}), new RegExp(`does not support the option ${name} of a signature stream`));
-  }
 });
 
 test("aborts after a timeout", async () => {

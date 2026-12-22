@@ -232,135 +232,44 @@ add(TextEncoder.prototype, "encodeInto", function (source, destination) {
   return {read, written};
 });
 
-// RSASSA-PKCS1-v1_5 signatures with an unencrypted PEM key, as in the JSON Web
-// Tokens of a GitHub App. DigestInfo prefixes are from RFC 8017, section 9.2.
-const digests = {
-  sha256: "3031300d060960864801650304020105000420",
-  sha384: "3041300d060960864801650304020205000430",
-  sha512: "3051300d060960864801650304020305000440",
-};
-const unsupported = what => new Error(`The AWS Emulator's Lambda runtime does not support ${what}`);
-const number = bytes => BigInt("0x" + (bytes.toString("hex") || "0"));
-
-function* elements(der) {
-  for (let at = 0; at < der.length;) {
-    const tag = der[at];
-    let length = der[at + 1];
-    at += 2;
-    if (length > 0x80) {
-      const size = length & 0x7f;
-      length = Number(number(der.subarray(at, at + size)));
-      at += size;
-    }
-    yield {tag, value: der.subarray(at, at + length)};
-    at += length;
-  }
-}
-
-function rsaKey(input) {
-  const pem = String(input?.key ?? input);
-  const block = /-----BEGIN (RSA )?PRIVATE KEY-----([A-Za-z0-9+/=\s]+)-----END \1?PRIVATE KEY-----/.exec(pem);
-  if (!block || input?.padding !== undefined || input?.passphrase !== undefined) throw unsupported("this private key");
-  let fields = [...elements([...elements(Buffer.from(block[2], "base64"))][0].value)];
-  if (!block[1]) {
-    // PKCS #8 wraps the same structure and names the algorithm.
-    if (!fields[1].value.toString("hex").startsWith("06092a864886f70d010101")) throw unsupported("this private key type");
-    fields = [...elements([...elements(fields[2].value)][0].value)];
-  }
-  const [, n, , , p, q, dp, dq, inverse] = fields.map(field => number(field.value));
-  return {size: fields[1].value.length - (fields[1].value[0] === 0 ? 1 : 0), n, p, q, dp, dq, inverse};
-}
-
-function power(base, exponent, modulus) {
-  let result = 1n;
-  for (base %= modulus; exponent > 0n; exponent >>= 1n) {
-    if (exponent & 1n) result = result * base % modulus;
-    base = base * base % modulus;
-  }
-  return result;
-}
-
-// The caller can change its buffer later. Like Node.js, a text in an unknown
-// encoding is read as UTF-8.
-function copy(data, encoding) {
-  if (typeof data === "string") return Buffer.from(data, Buffer.isEncoding(encoding) ? encoding : "utf8");
-  if (!ArrayBuffer.isView(data)) throw invalid("data", "of type string or an instance of Buffer, TypedArray, or DataView");
-  return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
-}
-
-function sign(algorithm, data, input) {
-  if (typeof algorithm !== "string") throw invalid("algorithm", "of type string");
-  const name = String(algorithm).toLowerCase().replace(/^rsa-/, "").replace("sha-", "sha");
-  if (!Object.hasOwn(digests, name)) throw unsupported(`signatures with ${algorithm}`);
-  const key = rsaKey(input);
-  const info = Buffer.concat([Buffer.from(digests[name], "hex"), crypto.createHash(name).update(data).digest()]);
-  if (key.size < info.length + 11) throw unsupported("a key this short");
-  const block = number(Buffer.concat([Buffer.from([0, 1]), Buffer.alloc(key.size - info.length - 3, 0xff), Buffer.from([0]), info]));
-  const low = power(block, key.dq, key.q);
-  const high = (power(block, key.dp, key.p) - low % key.p + key.p) * key.inverse % key.p;
-  return Buffer.from((low + high * key.q).toString(16).padStart(key.size * 2, "0"), "hex");
-}
-
-const unknownEncoding = encoding => Object.assign(new TypeError(`Unknown encoding: ${encoding}`), {code: "ERR_UNKNOWN_ENCODING"});
-
-// Of the stream options, only the encoding of written text changes a signature.
-function writtenEncoding(options) {
-  if (typeof options !== "object" || options === null) return "utf8";
-  for (const name in options) {
-    if (name !== "defaultEncoding") throw unsupported(`the option ${name} of a signature stream`);
-  }
-  const encoding = options.defaultEncoding ?? "utf8";
-  if (!Buffer.isEncoding(encoding)) throw unknownEncoding(encoding);
-  return encoding;
-}
-
-add(crypto, "sign", (algorithm, data, key, callback) => {
-  if (callback !== undefined && typeof callback !== "function") throw invalid("callback", "of type function");
-  const signature = sign(algorithm, copy(data), key);
-  if (callback === undefined) return signature;
-  setTimeout(callback, 0, null, signature);
-});
-add(crypto, "createSign", (algorithm, options) => {
-  const written = writtenEncoding(options);
-  let parts = [];
-  let ended = false;
-  const state = () => {
-    if (parts === undefined) throw Object.assign(new Error("Not initialised"), {code: "ERR_CRYPTO_INVALID_STATE"});
+// Public keys, signatures and certificates. Their file takes longer to load than
+// this one, so a function loads it when it uses the first of these names. A
+// runtime with keys of its own could not use the keys of that file.
+const keyNames = [
+  "KeyObject", "createPublicKey", "createPrivateKey", "createSecretKey", "X509Certificate", "hash", "Sign", "Verify", "sign", "verify", "createSign", "createVerify",
+  "generateKey", "generateKeySync", "generateKeyPair", "generateKeyPairSync", "ECDH", "createECDH", "DiffieHellman", "DiffieHellmanGroup", "createDiffieHellman",
+  "createDiffieHellmanGroup", "getDiffieHellman", "diffieHellman", "encapsulate", "decapsulate", "publicEncrypt", "publicDecrypt", "privateEncrypt", "privateDecrypt",
+  "scrypt", "scryptSync",
+];
+if (crypto.KeyObject === undefined) {
+  const keys = () => require("./tenka-crypto.cjs");
+  const show = (owner, name, value) => Object.defineProperty(owner, name, {value, writable: true, configurable: true, enumerable: true});
+  const later = (owner, name, read) => {
+    if (owner[name] !== undefined) return;
+    Object.defineProperty(owner, name, {
+      configurable: true, enumerable: true, set: value => { show(owner, name, value); },
+      get() {
+        show(owner, name, read());
+        return owner[name];
+      },
+    });
   };
-  // What `write` and `end` do with a chunk, apart from `update`.
-  const push = (values, signer) => {
-    if (values.some(value => typeof value === "function")) throw unsupported("a callback of a signature stream");
-    if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
-    const [data, encoding] = values;
-    const chosen = encoding || written;
-    // "buffer" names the encoding of bytes, not of a text.
-    if (!Buffer.isEncoding(chosen) && (chosen !== "buffer" || typeof data === "string")) throw unknownEncoding(chosen);
-    if (data === null) throw Object.assign(new TypeError("May not write null values to stream"), {code: "ERR_STREAM_NULL_VALUES"});
-    signer.update(data, chosen);
-  };
-  return {
-    update(data, encoding) {
-      state();
-      parts.push(copy(data, encoding));
-      return this;
-    },
-    write(...values) {
-      push(values, this);
-      return true;
-    },
-    end(...values) {
-      if (values[0] !== undefined && values[0] !== null) push(values, this);
-      ended = true;
-      return this;
-    },
-    sign(key, encoding) {
-      state();
-      const signature = sign(algorithm, Buffer.concat(parts), key);
-      parts = undefined;
-      return encoding && encoding !== "buffer" ? signature.toString(encoding) : signature;
-    },
-  };
-});
+  for (const name of keyNames) later(crypto, name, () => keys().additions[name]);
+  for (const owner of [globalThis, crypto.webcrypto]) later(owner, "CryptoKey", () => keys().CryptoKey);
+  const {types} = require("node:util");
+  for (const name of ["isKeyObject", "isCryptoKey"]) add(types, name, value => keys()[name](value));
+  const constants = {RSA_PKCS1_PADDING: 1, RSA_PKCS1_PSS_PADDING: 6, RSA_PSS_SALTLEN_DIGEST: -1, RSA_PSS_SALTLEN_MAX_SIGN: -2, RSA_PSS_SALTLEN_AUTO: -2};
+  for (const [name, value] of Object.entries(constants)) if (crypto.constants[name] === undefined) show(crypto.constants, name, value);
+  // These functions of the runtime know the bytes of a key, but no KeyObject.
+  for (const name of ["createHmac", "createCipheriv", "createDecipheriv", "hkdf", "hkdfSync"]) {
+    const own = crypto[name];
+    show(crypto, name, (algorithm, key, ...rest) => own(algorithm, typeof key !== "object" || ArrayBuffer.isView(key) ? key : keys().keyBytes(key), ...rest));
+  }
+  for (const name of ["importKey", "exportKey", "sign", "verify", "generateKey"]) {
+    const own = crypto.subtle[name].bind(crypto.subtle);
+    show(crypto.subtle, name, async (...values) => keys().subtle[name](own, ...values));
+  }
+}
 
 // Node.js accepts request headers as a list, and the runtime's fetch passes
 // them so. The emulator's request takes the positions for the names.
