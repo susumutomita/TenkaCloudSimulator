@@ -366,6 +366,7 @@ func TestTheOtherRoleStaysWhileItsStackChanges(t *testing.T) {
 
 func TestEachStackChangeKnowsItsResources(t *testing.T) {
 	const pool = `{"Resources":{"Readers":{"Type":"AWS::Cognito::UserPool"}}}`
+	const refused = "refused before the first request"
 	const both = "logs:AddTags* logs:Allocate* logs:Create* logs:Import* logs:Register* logs:Request* logs:Run* logs:Tag* logs:Delete*"
 	for name, test := range map[string]struct {
 		request        url.Values
@@ -402,8 +403,8 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 		"a boundary that can refuse": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			s.policies[stageBoundary] = `{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"},{"Effect":"Deny","Action":"logs:DeleteLogStream","Resource":"*","Condition":{"Null":{"aws:SourceIp":"false"}}}]}`
 		}, ""},
-		"two values of a field": {url.Values{"Action": {"DeleteStack"}, "StackName": {"s", "other"}}, stageTemplate, "CREATE_COMPLETE", nil, ""},
-		"two templates":         {stageRequest("CreateStack", append(slices.Clone(teamParameter), "TemplateURL", "https://s3.us-east-1.amazonaws.com/templates/t.json")...), "", "", func(s *standInStage) { s.objects["/templates/t.json"] = stageTemplate }, ""},
+		"two values of a field": {url.Values{"Action": {"DeleteStack"}, "StackName": {"s", "other"}}, stageTemplate, "CREATE_COMPLETE", nil, refused},
+		"two templates":         {stageRequest("CreateStack", append(slices.Clone(teamParameter), "TemplateURL", "https://s3.us-east-1.amazonaws.com/templates/t.json")...), "", "", func(s *standInStage) { s.objects["/templates/t.json"] = stageTemplate }, refused},
 		"a large template from an object": {stageRequest("CreateStack", "TemplateURL", "https://s3.us-east-1.amazonaws.com/templates/t.json", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.ParameterValue", "books"), "", "", func(s *standInStage) {
 			s.objects["/templates/t.json"] = strings.Repeat(" ", 51_201-len(stageTemplate)) + stageTemplate
 		}, ""},
@@ -426,13 +427,19 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 			}
 			s.send(test.request)
 			s.set(func() {
-				if got := strings.Join(s.settled, " "); got != test.want {
+				if got := strings.Join(s.settled, " "); got != strings.TrimPrefix(test.want, refused) {
 					t.Errorf("got %q, want %q", got, test.want)
 				}
 			})
 			key := standInKey
-			if test.want == "" {
+			switch test.want {
+			case "":
 				key = "ASIACALLER01"
+			case refused:
+				if len(s.calls) != 0 {
+					t.Errorf("a refused request reached the emulator: %v", s.calls)
+				}
+				return
 			}
 			if s.called(key+" "+test.request.Get("Action")) != 1 {
 				t.Errorf("%s did not sign: %v", key, s.calls)
