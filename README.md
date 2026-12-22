@@ -161,6 +161,10 @@ Node.js functions in the AWS Emulator can call hosts outside it if you
 with `--aws-lambda-host`. Tenka then sends these requests to the real host or to
 a local service. This is off by default.
 
+The AWS Emulator does not run Lambda functions with a container image. With
+[`--aws-lambda-engine`](docs/aws-service-routing.md#run-functions-with-a-container-image),
+Tenka runs these images in a local container engine. This is also off by default.
+
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
 

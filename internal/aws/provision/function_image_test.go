@@ -1,0 +1,211 @@
+package provision
+
+import (
+	"encoding/json"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const tideImage = "000000000000.dkr.ecr.us-east-1.localhost:4510/tides:one"
+
+func parseTemplate(t *testing.T, source string) *Template {
+	t.Helper()
+	template, err := Parse([]byte(source), "eu-west-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return template
+}
+
+func TestValuesOfOneRequest(t *testing.T) {
+	template := parseTemplate(t, `{"Parameters":{"Mode":{"Type":"String","Default":"image"},"Size":{"Type":"Number","Default":3},"Tag":{"Type":"String"},"Kept":{"Type":"String","Default":"old"},
+		"Zones":{"Type":"CommaDelimitedList","Default":"a,b"},"Ids":{"Type":"List<Number>","Default":"1"},"Stored":{"Type":"AWS::SSM::Parameter::Value<String>","Default":"/tides/image"}},
+		"Conditions":{"Image":{"Fn::Equals":[{"Ref":"Mode"},"image"]},"Three":{"Fn::Equals":[{"Ref":"Size"},"3"]},"Unknown":{"Fn::Equals":[{"Ref":"Kept"},"old"]},
+		"None":{"Fn::Not":[{"Condition":"Image"}]},"NotKnown":{"Fn::Not":[{"Condition":"Unknown"}]},"Both":{"Fn::And":[{"Condition":"Image"},{"Condition":"Three"}]},
+		"OnlyOne":{"Fn::And":[{"Condition":"None"},{"Condition":"Unknown"}]},"Maybe":{"Fn::And":[{"Condition":"Image"},{"Condition":"Unknown"}]},
+		"Either":{"Fn::Or":[{"Condition":"Unknown"},{"Condition":"Image"}]},"MaybeOr":{"Fn::Or":[{"Condition":"None"},{"Condition":"Unknown"}]},"Neither":{"Fn::Or":[{"Condition":"None"},{"Condition":"None"}]},
+		"Loop":{"Condition":"Loop"},"Empty":{"Fn::And":[]},"Odd":{"Fn::Equals":["a"]},"OddNot":{"Fn::Not":[]},"Text":"yes","Other":{"Fn::Select":[0,["a"]]}},"Resources":{}}`)
+	values := template.Values(map[string]string{"Tag": "one", "Other": "x"}, []string{"Kept"})
+	for source, want := range map[string]string{
+		`"plain"`: "plain", `true`: "true", `7`: "7", `{"Ref":"Mode"}`: "image", `{"Ref":"Size"}`: "3", `{"Ref":"Tag"}`: "one", `{"Ref":"AWS::Region"}`: "eu-west-1",
+		`{"Fn::Sub":"${Tag}-${AWS::Region}!"}`: "one-eu-west-1!", `{"Fn::Join":[":",["tides",{"Ref":"Tag"}]]}`: "tides:one",
+		`{"Fn::If":["Image",{"Ref":"Tag"},"b"]}`: "one", `{"Fn::If":["None","a","b"]}`: "b",
+		`{"Ref":"Kept"}`: "?", `{"Ref":"Bucket"}`: "?", `{"Ref":"Zones"}`: "?", `{"Ref":"Ids"}`: "?", `{"Ref":"Stored"}`: "?", `{"Ref":"Other"}`: "?", `{"Fn::GetAtt":["Repo","Uri"]}`: "?", `{"Fn::Sub":"${Repo.Uri}"}`: "?", `{"Fn::Sub":"${Tag"}`: "?",
+		`{"Fn::Join":[":",["tides",{"Ref":"Kept"}]]}`: "?", `{"Fn::Join":[":"]}`: "?", `{"Fn::Join":[1,["a"]]}`: "?", `{"Fn::If":["Unknown","a","b"]}`: "?", `{"Fn::If":["Image"]}`: "?", `["a"]`: "?", `null`: "?", `{"Ref":"Tag","Other":1}`: "?",
+	} {
+		var value any
+		decoder := json.NewDecoder(strings.NewReader(source))
+		decoder.UseNumber()
+		if err := decoder.Decode(&value); err != nil {
+			t.Fatal(err)
+		}
+		got, known := values.text(value)
+		if !known {
+			got = "?"
+		}
+		if got != want {
+			t.Errorf("%s is %q, want %q", source, got, want)
+		}
+	}
+	for name, want := range map[string]string{"Image": "yes", "Three": "yes", "None": "no", "Both": "yes", "OnlyOne": "no", "Either": "yes", "Neither": "no",
+		"Unknown": "?", "NotKnown": "?", "Maybe": "?", "MaybeOr": "?", "Loop": "?", "Empty": "?", "Odd": "?", "OddNot": "?", "Text": "?", "Other": "?", "Missing": "?"} {
+		holds, known := values.condition(name, 0)
+		got := map[bool]string{true: "yes", false: "no"}[holds]
+		if !known {
+			got = "?"
+		}
+		if got != want {
+			t.Errorf("condition %s: %s, want %s", name, got, want)
+		}
+	}
+}
+
+// functionTemplate declares one function and a condition that the parameter
+// Mode decides.
+func functionTemplate(properties string) string {
+	return `{"Parameters":{"Mode":{"Type":"String"},"Uri":{"Type":"String"}},"Conditions":{"Image":{"Fn::Equals":[{"Ref":"Mode"},"image"]}},
+		"Resources":{"Tides":{"Type":"AWS::Lambda::Function","Properties":` + properties + `},"Role":{"Type":"AWS::IAM::Role","Properties":{"Code":{"ImageUri":"no function"}}}}}`
+}
+
+func TestAnImageFunctionGetsAStandIn(t *testing.T) {
+	template := parseTemplate(t, functionTemplate(`{"FunctionName":"tides","PackageType":"Image","Code":{"ImageUri":{"Fn::Sub":"${Uri}"}},"MemorySize":512,"Architectures":["arm64"],
+		"ImageConfig":{"Command":["app.handler"],"EntryPoint":["/bin/start",{"Ref":"Mode"}],"WorkingDirectory":"/srv"},"Tags":[{"Key":"team","Value":"sea"}]}`))
+	found, err := template.ImageFunctions(Types, template.Values(map[string]string{"Uri": tideImage, "Mode": "fast"}, nil))
+	if err != nil || len(found) != 1 || !found[0].Certain || found[0].URI != tideImage || found[0].Architecture != "arm64" {
+		t.Fatalf("%+v, %v", found, err)
+	}
+	found[0].StandIn("layer:1")
+	properties := fields(fields(template.resources["Tides"])["Properties"])
+	if got := slices.Sorted(maps.Keys(properties)); !slices.Equal(got, []string{"Architectures", "Code", "FunctionName", "Handler", "Layers", "MemorySize", "Runtime", "Tags"}) {
+		t.Errorf("properties %v", got)
+	}
+	if properties["Runtime"] != "nodejs24.x" || properties["Handler"] != "index.handler" || !reflect.DeepEqual(properties["Layers"], []any{"layer:1"}) || !reflect.DeepEqual(properties["Code"], map[string]any{"ZipFile": functionImage}) {
+		t.Errorf("%v", properties)
+	}
+	tags := properties["Tags"].([]any)
+	if len(tags) != 3 || !reflect.DeepEqual(tags[1], map[string]any{"Key": ImageTag, "Value": map[string]any{"Fn::Sub": "${Uri}"}}) || fields(tags[2])["Key"] != ImageConfigTag {
+		t.Fatalf("%v", tags)
+	}
+	config, err := ParseImageConfig(fields(tags[2])["Value"].(string))
+	if want := (ImageConfig{EntryPoint: []string{"/bin/start", "fast"}, Command: []string{"app.handler"}, WorkingDirectory: "/srv"}); err != nil || !reflect.DeepEqual(config, want) {
+		t.Errorf("%+v, %v", config, err)
+	}
+	if fields(fields(template.resources["Role"])["Properties"])["Runtime"] != nil {
+		t.Error("another resource changed")
+	}
+	if len(functionImage) > 4096 { // The limit of the emulator and of older tools for ZipFile.
+		t.Errorf("the stand-in has %d bytes", len(functionImage))
+	}
+}
+
+func TestAConditionChoosesTheImage(t *testing.T) {
+	const none = `{"Ref":"AWS::NoValue"}`
+	image, zip := `{"ImageUri":{"Ref":"Uri"}}`, `{"S3Bucket":"code","S3Key":"tides.zip"}`
+	for name, tc := range map[string]struct {
+		order       func(image, other string) string
+		mode, other string // the values of Mode for an image and for other code
+	}{
+		"first":  {func(image, other string) string { return `{"Fn::If":["Image",` + image + `,` + other + `]}` }, "image", "zip"},
+		"second": {func(image, other string) string { return `{"Fn::If":["Image",` + other + `,` + image + `]}` }, "zip", "image"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := functionTemplate(`{"PackageType":` + tc.order(`"Image"`, none) + `,"Code":` + tc.order(image, zip) + `,"Runtime":` + tc.order(none, `"nodejs22.x"`) + `,"Handler":"app.handler",
+				"Architectures":` + tc.order(`["x86_64"]`, `["arm64"]`) + `,"ImageConfig":` + tc.order(`{"Command":["a"]}`, none) + `,"Layers":` + tc.order(none, `["own:1"]`) + `}`)
+			template := parseTemplate(t, source)
+			if found, err := template.ImageFunctions(Types, template.Values(map[string]string{"Mode": tc.other}, nil)); err != nil || len(found) != 0 {
+				t.Errorf("a function with other code: %+v, %v", found, err)
+			}
+			if found, err := template.ImageFunctions(Types, template.Values(nil, nil)); err != nil || len(found) != 1 || found[0].Certain || found[0].URI != "" {
+				t.Errorf("a condition that is not known: %+v, %v", found, err)
+			}
+			if found, _ := template.ImageFunctions([]string{roleType}, template.Values(map[string]string{"Mode": tc.mode}, nil)); len(found) != 0 {
+				t.Error("a type that the emulator provisions was selected")
+			}
+			found, err := template.ImageFunctions(Types, template.Values(map[string]string{"Mode": tc.mode, "Uri": tideImage}, nil))
+			if err != nil || len(found) != 1 || !found[0].Certain || found[0].URI != tideImage || found[0].Architecture != "x86_64" {
+				t.Fatalf("%+v, %v", found, err)
+			}
+			found[0].StandIn("layer:1")
+			properties := fields(fields(template.resources["Tides"])["Properties"])
+			for _, side := range []struct {
+				first bool
+				want  string
+			}{
+				{true, `{"Architectures":["x86_64"],"Code":"stand-in","Handler":"index.handler","Layers":["layer:1"],"Runtime":"nodejs24.x","Tags":["tenka:image","tenka:image-config"]}`},
+				{false, `{"Architectures":["arm64"],"Code":{"S3Bucket":"code","S3Key":"tides.zip"},"Handler":"app.handler","Layers":["own:1"],"Runtime":"nodejs22.x","Tags":[]}`},
+			} {
+				got := resolve(properties, side.first == (name == "first")).(map[string]any)
+				if fields(got["Code"])["ZipFile"] == functionImage {
+					got["Code"] = "stand-in"
+				}
+				names := []any{}
+				for _, tag := range got["Tags"].([]any) {
+					names = append(names, fields(tag)["Key"])
+				}
+				got["Tags"] = names
+				if text, _ := json.Marshal(got); string(text) != side.want {
+					t.Errorf("image %v:\n%s\nwant\n%s", side.first, text, side.want)
+				}
+			}
+		})
+	}
+}
+
+// resolve gives every Fn::If its first or its second value.
+func resolve(value any, first bool) any {
+	if arguments := conditional(value); arguments != nil {
+		if first {
+			return resolve(arguments[1], first)
+		}
+		return resolve(arguments[2], first)
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		result := map[string]any{}
+		for name, member := range v {
+			if member = resolve(member, first); fields(member)["Ref"] != "AWS::NoValue" {
+				result[name] = member
+			}
+		}
+		return result
+	case []any:
+		result := []any{}
+		for _, item := range v {
+			if item = resolve(item, first); fields(item)["Ref"] != "AWS::NoValue" {
+				result = append(result, item)
+			}
+		}
+		return result
+	}
+	return value
+}
+
+func TestImageFunctionsThatCannotBeReplaced(t *testing.T) {
+	const image = `"Code":{"ImageUri":"a"}`
+	for want, properties := range map[string]string{
+		"both kinds of code":        `{"Code":{"Fn::If":["Image",{"ImageUri":"a"},{"ImageUri":"b"}]}}`,
+		"must be a list":            `{` + image + `,"Tags":{"Fn::If":["Image",[],[]]}}`,
+		"list as its Command":       `{` + image + `,"ImageConfig":{"Command":"a"}}`,
+		"list as its EntryPoint":    `{` + image + `,"ImageConfig":{"EntryPoint":"a"}}`,
+		"Command in ImageConfig":    `{` + image + `,"ImageConfig":{"Command":[{"Ref":"Bucket"}]}}`,
+		"WorkingDirectory in Image": `{` + image + `,"ImageConfig":{"WorkingDirectory":{"Ref":"Bucket"}}}`,
+		"more than 192 bytes":       `{` + image + `,"ImageConfig":{"Command":["` + strings.Repeat("a", 180) + `"]}}`,
+	} {
+		template := parseTemplate(t, functionTemplate(properties))
+		if _, err := template.ImageFunctions(Types, template.Values(nil, nil)); err == nil || !strings.Contains(err.Error(), want) || !strings.HasPrefix(err.Error(), "Tides: ") {
+			t.Errorf("%s: %v", properties, err)
+		}
+	}
+	template := parseTemplate(t, functionTemplate(`{"Code":{"ZipFile":"a"},"Tags":{"Fn::If":["Image",[],[]]}}`))
+	if found, err := template.ImageFunctions(Types, template.Values(nil, nil)); err != nil || len(found) != 0 {
+		t.Errorf("a function without an image: %v, %v", found, err)
+	}
+	for text, ok := range map[string]bool{"": true, "!": false, "bm90IGpzb24=": false} {
+		if _, err := ParseImageConfig(text); (err == nil) != ok {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}

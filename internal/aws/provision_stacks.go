@@ -48,6 +48,7 @@ type stackProvisioner struct {
 	builds   *buildBridge            // nil until ServeOwned connects Tenka's CodeBuild
 	hosts    map[string]functionHost // that functions may reach
 	egress   *functionEgress         // nil until ServeOwned, or if functions may reach nothing
+	images   *FunctionContainers     // nil if nobody runs container images
 
 	mu    sync.Mutex
 	local map[string]string // region and external ARN to the local ARN, "" if the emulator has it
@@ -170,7 +171,8 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if len(source) == 0 {
 		return body, s.channel.resume(ctx, region) // UsePreviousTemplate
 	}
-	rendered, err := s.render(ctx, region, source)
+	given, kept := stackParameters(form)
+	rendered, err := s.render(ctx, region, source, given, kept)
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
@@ -194,8 +196,26 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	return []byte(form.Encode()), nil
 }
 
+// stackParameters returns the parameters whose value a request states, and the
+// names of those that keep their value.
+func stackParameters(form url.Values) (given map[string]string, kept []string) {
+	given = map[string]string{}
+	for field := range form {
+		member, ok := strings.CutSuffix(field, ".ParameterKey")
+		if !ok || !strings.HasPrefix(member, "Parameters.member.") {
+			continue
+		}
+		if name := form.Get(field); form.Get(member+".UsePreviousValue") == "true" {
+			kept = append(kept, name)
+		} else {
+			given[name] = form.Get(member + ".ParameterValue")
+		}
+	}
+	return given, kept
+}
+
 // render returns nil when the emulator can use the template as it is.
-func (s *stackProvisioner) render(ctx context.Context, region string, source []byte) ([]byte, error) {
+func (s *stackProvisioner) render(ctx context.Context, region string, source []byte, given map[string]string, kept []string) ([]byte, error) {
 	template, err := provision.Parse(source, region)
 	if errors.Is(err, provision.ErrDuplicate) {
 		return nil, err
@@ -237,12 +257,20 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			return nil, err
 		}
 	}
+	functions, err := template.ImageFunctions(s.types, template.Values(given, kept))
+	if err != nil {
+		return nil, err
+	}
 	adapted := template.Adapt(s.types, layers)
+	replaced, err := s.prepareImages(ctx, region, functions)
+	if err != nil {
+		return nil, err
+	}
 	connected, err := s.connectBuilds(ctx, region, template)
 	if err != nil {
 		return nil, err
 	}
-	if !adapted && !connected && len(custom) == 0 && len(replacements) == 0 {
+	if !adapted && !replaced && !connected && len(custom) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""

@@ -62,6 +62,16 @@ var (
 	buildImageID  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 )
 
+func containerEngine(path string) bool {
+	info, err := os.Stat(path)
+	return filepath.IsAbs(path) && err == nil && info.Mode().IsRegular()
+}
+
+// containerNetwork accepts the name of a network of the engine. The network of
+// the host would expose the services of the host, and "container:" those of
+// another container.
+func containerNetwork(name string) bool { return buildNetwork.MatchString(name) && name != "host" }
+
 // NewContainerBuilds checks the options and that every image is present. It
 // returns nil when no engine is named.
 func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*ContainerBuilds, error) {
@@ -71,7 +81,7 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 		}
 		return nil, nil
 	}
-	if info, err := os.Stat(options.Engine); !filepath.IsAbs(options.Engine) || err != nil || !info.Mode().IsRegular() {
+	if !containerEngine(options.Engine) {
 		return nil, errors.New("--build-engine must be the absolute path of a Docker-compatible command")
 	}
 	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.emulator == nil || routes.roles == nil {
@@ -79,8 +89,7 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 	}
 	b := &ContainerBuilds{engine: options.Engine, network: "none", routes: routes, images: map[string]string{}, hosts: map[string]buildHostTarget{}}
 	if options.Network != "" {
-		// The host's network would expose the services of the host.
-		if !buildNetwork.MatchString(options.Network) || options.Network == "host" {
+		if !containerNetwork(options.Network) {
 			return nil, errors.New("--build-network must name a network of the container engine other than host")
 		}
 		b.network = options.Network
@@ -106,7 +115,7 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 		if name == "" || image == "" || strings.HasPrefix(image, "-") || b.images[name] != "" {
 			return nil, errors.New("--build-image must be <CodeBuild image name>=<local image>, once for each name")
 		}
-		id, err := b.imageID(image)
+		id, err := localImage(b.engine, image)
 		if err != nil {
 			return nil, err
 		}
@@ -117,11 +126,11 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 	return b, nil
 }
 
-// imageID pins an image that is present. Nothing is pulled, now or later.
-func (b *ContainerBuilds) imageID(image string) (string, error) {
+// localImage pins an image that is present. Nothing is pulled, now or later.
+func localImage(engine, image string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), buildEngineWait)
 	defer cancel()
-	command := exec.CommandContext(ctx, b.engine, "image", "inspect", "--format", "{{.Id}}", image)
+	command := exec.CommandContext(ctx, engine, "image", "inspect", "--format", "{{.Id}}", image)
 	var reason tailWriter
 	command.Stderr = &reason
 	out, err := command.Output()
@@ -140,20 +149,32 @@ func (b *ContainerBuilds) Attach(address string, ca []byte) error {
 	if b == nil {
 		return nil
 	}
-	listener, err := netip.ParseAddrPort(address)
-	roots := x509.NewCertPool()
-	if err != nil || listener.Addr() != netip.AddrFrom4([4]byte{127, 0, 0, 1}) || !roots.AppendCertsFromPEM(ca) {
-		return errors.New("container builds require the HTTPS endpoint of --aws-sdk-dir")
+	port, roots, err := ownEndpoint(address, ca)
+	if err != nil {
+		return err
 	}
-	b.port, b.ca = int(listener.Port()), string(ca)
+	b.port, b.ca = port, string(ca)
 	b.front = &localEmulator{host: address, transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
 		DisableCompression: true, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: 10 * time.Second, MaxResponseHeaderBytes: 32 << 10}}
 	return nil
 }
 
-func (b *ContainerBuilds) dial(ctx context.Context) (net.Conn, error) {
-	var dialer net.Dialer
-	return dialer.DialContext(ctx, "tcp", b.front.host)
+// ownEndpoint reads the address and the CA of the simulator's HTTPS listener.
+func ownEndpoint(address string, ca []byte) (port int, roots *x509.CertPool, err error) {
+	listener, err := netip.ParseAddrPort(address)
+	roots = x509.NewCertPool()
+	if err != nil || listener.Addr() != netip.AddrFrom4([4]byte{127, 0, 0, 1}) || !roots.AppendCertsFromPEM(ca) {
+		return 0, nil, errors.New("containers require the HTTPS endpoint of --aws-sdk-dir")
+	}
+	return int(listener.Port()), roots, nil
+}
+
+// dialer opens connections to one address of this machine.
+func dialer(address string) agentTarget {
+	return func(ctx context.Context) (net.Conn, error) {
+		var dialer net.Dialer
+		return dialer.DialContext(ctx, "tcp", address)
+	}
 }
 
 // Configure makes the catalog run every build in a container.

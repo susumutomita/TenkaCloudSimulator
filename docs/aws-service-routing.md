@@ -209,6 +209,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
 | `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
+| `AWS::Lambda::Function` with `PackageType: Image` and [a container engine](#run-functions-with-a-container-image) | The execution of the image, which the emulator accepts and then cannot run |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
 | `AWS::ApplicationAutoScaling::ScalableTarget` | The tags of the target |
 | `AWS::S3::BucketPolicy` | The ARN of a CloudFront origin access identity in place of its canonical user, which the emulator refuses next to a `Deny` |
@@ -240,7 +241,8 @@ resolve:
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.any`,
   `AbortSignal.timeout`, `URL.canParse`, `URL.parse` and RSA signatures from
   `crypto.sign` and `crypto.createSign`, sends the headers that code gives to
-  `fetch`, and lets code extend `globalThis.awslambda`. It leaves every API that the runtime already has.
+  `fetch`, and lets code extend `globalThis.awslambda`. It leaves every API that
+  the runtime already has.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
 - A Python function gets one more layer, `tenka-python-compat`. Its `pkgutil`
@@ -367,8 +369,9 @@ sends the request, and a response body after one minute.
 The emulator enforces who may use them. A function can send messages, read its
 own answers, store its own request bodies and read its own response bodies. This
 also holds for a role that allows every action, because the policies of the
-queues and the bucket deny everything else. Tenka takes the identity of the function from SQS and not from
-the message. The roles of the functions stay as they are.
+queues and the bucket deny everything else. Tenka takes the identity of the
+function from SQS and not from the message. The roles of the functions stay as
+they are.
 
 ### Limits
 
@@ -395,6 +398,79 @@ To remove the layer, create the stack again. If the template has no layers and
 variables of its own, one update with `"Layers": []` and
 `"Environment": {"Variables": {}}` does the same. The queues and the bucket stay
 in the emulator.
+
+## Run functions with a container image
+
+The AWS Emulator accepts a function with `PackageType: Image`, and every
+invocation then fails with `InvalidRuntimeException`. If Tenka may `provision`
+`AWS::Lambda::Function`, it can run these images with a local container engine.
+This is off by default, and the simulator needs no engine without it.
+
+```sh
+--aws-sdk-dir /path/to/new/profile \
+--aws-lambda-engine /usr/local/bin/docker \
+--aws-lambda-agent-image local-node:1 \
+--aws-lambda-network bridge
+```
+
+- `--aws-lambda-engine` is the absolute path of a Docker-compatible command.
+- `--aws-lambda-agent-image` is a local image with `node`. Its container connects
+  the function to the simulator. Tenka does not pull it.
+- `--aws-lambda-network` names a network of the engine. Without it, the function
+  reaches the simulator and nothing else. `--aws-lambda-host` has no effect on
+  these functions.
+
+The image must be in an Amazon ECR repository of the same AWS Emulator, for
+example from [a privileged build](aws-codebuild.md) that ran `docker push`. A stack with an image that does not exist fails before the
+emulator creates anything.
+
+In the stack, a small Node.js function takes the place of the image. It keeps
+the name, role, variables, memory, timeout, permissions, triggers and log group
+of your function. For each event it asks Tenka, which starts the image and
+returns its answer, its error and its log. The tags `tenka:image` and
+`tenka:image-config` record what to run. `Code`, `PackageType` and `ImageConfig`
+can depend on a condition of the template. Tenka evaluates the condition, or
+leaves it to the emulator if it depends on the stack.
+
+The container has what Lambda gives an image:
+
+- The Runtime API and the Extensions API, so base images of AWS, custom runtimes
+  and the Lambda Web Adapter work.
+- The credentials of the function's role and the variables of the function. AWS
+  SDKs find the simulator through `AWS_ENDPOINT_URL`.
+- A user without privileges, a read-only file system, and `/tmp` with the size
+  from `EphemeralStorage`.
+
+A container handles one event at a time and stays for the next one. It ends
+after a timeout, an update of the function, 10 minutes without an event, or one
+hour. A function has up to two containers, and all functions together up to
+eight. Further events wait. The containers end with the simulator, also when it
+is killed.
+
+### Limits of container images
+
+- Only stacks get this. A function that you create or update with
+  `CreateFunction` or `UpdateFunctionCode` fails as before.
+- `GetFunction` describes the Node.js function. Published versions and aliases
+  run the image of the unpublished function.
+- A principal that may tag the function can choose the image that it runs. The
+  repository policy is not evaluated.
+- Response streaming, the Telemetry API and the `SHUTDOWN` event are not
+  supported. A container keeps running between two events, and Lambda would
+  freeze it.
+- The event passes through JavaScript. A whole number above 2<sup>53</sup> loses
+  digits.
+- The first event can wait for the copy of the image. If the function times out
+  meanwhile, the container keeps starting for the next event.
+- The container gets 256 MiB more than `MemorySize`, because the engine counts
+  the memory of `/tmp` as well.
+- An image for another architecture runs through the emulation of the engine. For
+  its extensions, Tenka uses `/usr/bin/qemu-x86_64` or `/usr/bin/qemu-aarch64`
+  of the agent image if it exists. A static one of version 7.2 or later also
+  runs extensions that need AVX2.
+
+To return to the emulator alone, remove the flags and give
+`AWS::Lambda::Function` back to `aws`. Then create the stacks again.
 
 ## Loopback CloudFront viewers
 

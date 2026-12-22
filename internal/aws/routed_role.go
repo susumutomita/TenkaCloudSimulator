@@ -37,6 +37,34 @@ type roleGrant struct {
 	until   time.Time
 	session string // the ID of the role and the name of the session
 	limited bool   // the session may do less, or something else, than its role
+	lent    int    // how many containers use the session, 0 for one that STS issued here
+}
+
+// lend admits a session of a role that the AWS Emulator issued without this
+// process, such as that of a Lambda function, until the caller releases it.
+// The caller has confirmed with the issuer whose session it is.
+func (g *emulatorRoleGrants) lend(as signer, session string, until time.Time) (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id := roleGrantID(as.key, as.token)
+	grant, known := g.grants[id]
+	if known && grant.lent == 0 {
+		return func() {}
+	}
+	if g.grants == nil {
+		g.grants = map[[32]byte]roleGrant{}
+	}
+	g.grants[id] = roleGrant{signer: as, until: until, session: session, lent: grant.lent + 1}
+	return sync.OnceFunc(func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if grant := g.grants[id]; grant.lent > 1 {
+			grant.lent--
+			g.grants[id] = grant
+		} else if grant.lent == 1 {
+			delete(g.grants, id)
+		}
+	})
 }
 
 // find returns a live grant.

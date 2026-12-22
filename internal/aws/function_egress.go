@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 const (
@@ -56,6 +58,7 @@ var (
 type functionEgress struct {
 	emulator *localEmulator
 	hosts    map[string]functionHost
+	images   *FunctionContainers // nil if nobody runs container images
 	calls    *roleCalls
 	ctx      context.Context
 	stop     context.CancelFunc
@@ -100,13 +103,13 @@ func (r *ServiceRoutes) SelectFunctionHosts(hosts []string, ca string) error {
 }
 
 // serveFunctions opens the way out for functions that have one: to a selected
-// host, or to a service that Tenka owns.
+// host, to a service that Tenka owns, or to a container image.
 func (r *ServiceRoutes) serveFunctions() {
-	if !r.provisioner.provisions("AWS::Lambda::Function") || len(r.provisioner.hosts) == 0 && len(r.calls.owners) == 0 {
+	if !r.provisioner.provisions("AWS::Lambda::Function") || len(r.provisioner.hosts) == 0 && len(r.calls.owners) == 0 && r.provisioner.images == nil {
 		return
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	egress := &functionEgress{emulator: r.emulator, hosts: r.provisioner.hosts, calls: r.calls, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, replies: map[string]replyQueue{}}
+	egress := &functionEgress{emulator: r.emulator, hosts: r.provisioner.hosts, calls: r.calls, images: r.provisioner.images, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, replies: map[string]replyQueue{}}
 	r.provisioner.egress = egress
 	egress.workers.Go(egress.resume)
 }
@@ -284,6 +287,9 @@ func (e *functionEgress) open(ctx context.Context, region string) error {
 			names = append(names, service+"."+region+".amazonaws.com")
 		}
 	}
+	if e.images != nil {
+		names = append(names, provision.ImageHost)
+	}
 	slices.Sort(names)
 	hosts, err := json.Marshal(names)
 	if err != nil {
@@ -396,14 +402,24 @@ func (e *functionEgress) serve(region, queue string) {
 			if e.sqs(e.ctx, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil) != nil {
 				continue
 			}
+			var request functionRequest
+			if json.Unmarshal([]byte(message.Body), &request) != nil {
+				continue
+			}
+			// A container image may call other functions. Its own function would
+			// hold a slot that they need.
+			slot := slots
+			if target, err := url.Parse(request.URL); err == nil && target.Hostname() == provision.ImageHost {
+				slot = make(chan struct{}, 1)
+			}
 			select {
 			case <-e.ctx.Done():
 				return
-			case slots <- struct{}{}:
+			case slot <- struct{}{}:
 			}
 			e.workers.Go(func() {
-				stored := e.answer(region, message.Attributes.SenderId, []byte(message.Body))
-				<-slots
+				stored := e.answer(region, message.Attributes.SenderId, request)
+				<-slot
 				if stored != "" {
 					e.forget(region, stored)
 				}
@@ -457,9 +473,8 @@ func refusedReply(kind, format string, values ...any) functionReply {
 }
 
 // answer returns the key of the response body if it is in the bucket.
-func (e *functionEgress) answer(region, sender string, message []byte) (stored string) {
-	var request functionRequest
-	if !egressSender.MatchString(sender) || json.Unmarshal(message, &request) != nil || !egressID.MatchString(request.ID) || !egressID.MatchString(request.Environment) {
+func (e *functionEgress) answer(region, sender string, request functionRequest) (stored string) {
+	if !egressSender.MatchString(sender) || !egressID.MatchString(request.ID) || !egressID.MatchString(request.Environment) {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(e.ctx, egressDeadline)
@@ -481,7 +496,7 @@ func (e *functionEgress) answer(region, sender string, message []byte) (stored s
 	}
 	reply := refusedReply("failed", "cannot read the request body")
 	if err == nil {
-		reply = e.send(ctx, caller, request)
+		reply = e.send(ctx, region, caller, request)
 	}
 	// The function waits for an answer even while this process stops.
 	late, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -542,7 +557,7 @@ func (e *functionEgress) replyQueue(ctx context.Context, region, sender string, 
 	return queue.QueueUrl, nil
 }
 
-func (e *functionEgress) send(ctx context.Context, caller roleCaller, request functionRequest) functionReply {
+func (e *functionEgress) send(ctx context.Context, region string, caller roleCaller, request functionRequest) functionReply {
 	target, err := url.Parse(request.URL)
 	if err != nil || target.Scheme != "https" || target.User != nil || target.Port() != "" && target.Port() != "443" {
 		return functionReply{Refused: "unknown_service"}
@@ -550,6 +565,9 @@ func (e *functionEgress) send(ctx context.Context, caller roleCaller, request fu
 	service, rest, _ := strings.Cut(target.Hostname(), ".")
 	if region, ok := strings.CutSuffix(rest, ".amazonaws.com"); ok && e.calls.serves(service) && slices.Contains(Regions, region) {
 		return e.call(ctx, region, service, caller, request)
+	}
+	if e.images != nil && target.Hostname() == provision.ImageHost {
+		return e.images.serve(ctx, region, caller, request, target.Path)
 	}
 	host, ok := e.hosts[target.Hostname()]
 	if !ok {

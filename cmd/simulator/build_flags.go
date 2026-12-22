@@ -25,14 +25,23 @@ func registerBuildFlags(flags *flag.FlagSet) *aws.BuildOptions {
 	return options
 }
 
-// attachBuilds gives builds the endpoint and the CA of the SDK profile.
-func attachBuilds(builds *aws.ContainerBuilds, address, profile string) error {
-	if builds == nil {
+func registerFunctionFlags(flags *flag.FlagSet) *aws.FunctionOptions {
+	options := &aws.FunctionOptions{}
+	flags.StringVar(&options.Engine, "aws-lambda-engine", "", "Absolute path of a Docker-compatible command that runs the Lambda functions with a container image in the AWS Emulator (requires --aws-sdk-dir, --aws-lambda-agent-image and a policy that lets tenka provision AWS::Lambda::Function)")
+	flags.StringVar(&options.AgentImage, "aws-lambda-agent-image", "", "Local image with node that connects these containers to this simulator; it is never pulled")
+	flags.StringVar(&options.Network, "aws-lambda-network", "", "Container engine network for these functions; without it a function reaches only this simulator")
+	return options
+}
+
+// attachContainers gives builds and functions the endpoint and the CA of the
+// SDK profile.
+func attachContainers(builds *aws.ContainerBuilds, functions *aws.FunctionContainers, address, profile string) error {
+	if builds == nil && functions == nil {
 		return nil
 	}
 	ca, err := os.ReadFile(filepath.Join(profile, "ca.pem"))
 	if err != nil {
-		return errors.New("container builds cannot read the CA of the SDK profile")
+		return errors.New("containers cannot use the CA of the SDK profile")
 	}
-	return builds.Attach(address, ca)
+	return errors.Join(builds.Attach(address, ca), functions.Attach(address, ca))
 }

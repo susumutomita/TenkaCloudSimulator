@@ -137,7 +137,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	token := hex.EncodeToString(secret[:])
 	h.log.hide(token)
 	ports := []int{h.builds.port, 0}
-	targets := []agentTarget{h.builds.dial, h.serve(h.credentials(token), nil)}
+	targets := []agentTarget{dialer(h.builds.front.host), h.serve(h.credentials(token), nil)}
 	ca := h.builds.ca
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", h.name, "--network", h.builds.network, "--user", "0"}
 	names := h.builds.hostNames()
@@ -269,10 +269,16 @@ func (l *pipeListener) Addr() net.Addr {
 }
 
 func (h *buildHost) serve(handler http.Handler, secure *tls.Config) agentTarget {
+	server, target := pipeServer(handler, secure)
+	h.local = append(h.local, server)
+	return target
+}
+
+// pipeServer serves the connections that the returned target opens.
+func pipeServer(handler http.Handler, secure *tls.Config) (*http.Server, agentTarget) {
 	l := &pipeListener{conns: make(chan net.Conn)}
 	l.ended, l.end = context.WithCancel(context.Background())
 	server := &http.Server{Handler: handler, TLSConfig: secure, ReadHeaderTimeout: 30 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
-	h.local = append(h.local, server)
 	go func() {
 		if secure != nil {
 			_ = server.ServeTLS(l, "", "")
@@ -280,7 +286,7 @@ func (h *buildHost) serve(handler http.Handler, secure *tls.Config) agentTarget 
 		}
 		_ = server.Serve(l)
 	}()
-	return func(ctx context.Context) (net.Conn, error) {
+	return server, func(ctx context.Context) (net.Conn, error) {
 		near, far := net.Pipe()
 		select {
 		case l.conns <- far:
