@@ -272,7 +272,11 @@ resolve:
   from the native module: a wrong schema raises its `SchemaError` when it is
   first used, `repr` of a validator or a serializer shows only its name, and a
   nested model follows its schema even if its class got another validator or
-  serializer later. It replaces version 2.50.5 only. A stack
+  serializer later. The tests compare it with the native module for the schemas
+  and values that pydantic's models, `TypeAdapter` and Powertools make. More
+  differences can remain for code that calls `pydantic_core` itself, and for
+  values whose class changes a special method such as `__str__` or `__index__`.
+  It replaces version 2.50.5 only. A stack
   whose layer has another version is refused. A function that carries
   `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
