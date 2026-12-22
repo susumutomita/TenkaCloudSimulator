@@ -234,6 +234,9 @@ resolve:
   `URL.canParse`, `URL.parse` and RSA signatures from
   `crypto.sign` and `crypto.createSign`, and lets code extend
   `globalThis.awslambda`. It leaves every API that the runtime already has.
+  Only a runtime without `AbortSignal.any` also gets another
+  `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
+  combined signal must abort before the listeners of its sources run.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
 - A Python function gets one more layer, `tenka-python-compat`. Its `pkgutil`
@@ -243,7 +246,12 @@ resolve:
 - In a layer that you provide, `_pydantic_core.py` takes the place of the native
   module. It covers the validation and serialization that pydantic models and
   Powertools for AWS event handlers use, and raises `NotImplementedError` with
-  the name of the option for the rest. It replaces version 2.50.5 only. A stack
+  the name of the option for the rest, such as a URL with an internationalized
+  host name or an iterator in the output of `model_dump`. Three things differ
+  from the native module: a wrong schema raises its `SchemaError` when it is
+  first used, `repr` of a validator or a serializer shows only its name, and a
+  nested model follows its schema even if its class got another validator or
+  serializer later. It replaces version 2.50.5 only. A stack
   whose layer has another version is refused. A function that carries
   `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,

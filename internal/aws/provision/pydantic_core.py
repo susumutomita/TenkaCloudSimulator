@@ -697,17 +697,20 @@ class ValidationError(ValueError):
         return result
 
     def json(self, *, indent=None, include_url=True, include_context=True, include_input=True):
-        errors = []
+        ex, errors = _Ser('json', inf_nan='constants', serialize_unknown=True), []
+        ex.write(_indent(indent), False)
         try:
             for line, item in self._details(include_url, include_context, include_input):
                 if include_url:
                     item['url'] = _error_url_prefix() + line.type
-                if 'input' in item:
-                    item['input'] = _without_cycles(item['input'], set())
-                errors.append(item)
-            return to_json(errors, indent=indent, serialize_unknown=True).decode()
-        except (PydanticSerializationError, UnicodeEncodeError) as exc:
-            raise ValueError(f'Error serializing ValidationError to JSON: {exc}') from None
+                out = _Object(ex)
+                for key, value in item.items():
+                    out.add(key, _infer(value, ex))
+                errors.append(out.done())
+            return _array(errors, ex)
+        except Exception as exc:
+            _not_too_deep(exc)
+            raise ValueError(f'Error serializing ValidationError to JSON: {_written_error(exc)}') from None
 
     def __str__(self):
         count = len(self._lines)
@@ -730,17 +733,6 @@ class ValidationError(ValueError):
         return '\n'.join(out) if self._lines else out[0] + '\n'
 
     __repr__ = __str__
-
-
-def _without_cycles(value, seen):
-    if not isinstance(value, (dict, list, tuple)):
-        return value
-    if id(value) in seen:
-        return '...'
-    seen = seen | {id(value)}
-    if isinstance(value, dict):
-        return {k: _without_cycles(v, seen) for k, v in value.items()}
-    return [_without_cycles(v, seen) for v in value]
 
 
 # ---------------------------------------------------------------- small public types
@@ -3713,118 +3705,84 @@ class SchemaValidator:
         return self._run(None, _State(strict, context=context), True)
 
 
-def _float_text(value, inf_nan):
-    if not math.isfinite(value):
-        if inf_nan == 'null':
-            return 'null'
-        name = 'NaN' if value != value else ('Infinity' if value > 0 else '-Infinity')
-        return f'"{name}"' if inf_nan == 'strings' else name
-    text = float.__repr__(value)
-    if 'e' not in text:
-        return text
-    mantissa, _, exponent = text.partition('e')
-    exponent = int(exponent)
-    if exponent == -5:
-        sign = '-' if mantissa.startswith('-') else ''
-        return f'{sign}0.0000{mantissa.lstrip("-").replace(".", "")}'
-    return f'{mantissa}e{exponent:+d}'
+# ---------------------------------------------------------------- serialization: state, warnings and filters
 
+_CHECK_EXACT, _CHECK_SUBCLASS = 1, 2  # how a union checks the type of a value; 0 stands for no check
+_CYCLE, _DEPTH = 'Circular reference detected (id repeated)', 'Maximum serialization depth exceeded'
 
-def _write_json(value, out, indent, level, quote, inf_nan):
-    if value is None:
-        out.append('null')
-    elif value is True or value is False:
-        out.append('true' if value else 'false')
-    elif isinstance(value, str):
-        out.append(quote(value))
-    elif isinstance(value, int):
-        out.append(int.__repr__(value))
-    elif isinstance(value, float):
-        out.append(_float_text(value, inf_nan))
-    else:
-        is_dict = isinstance(value, dict)
-        out.append('{' if is_dict else '[')
-        pad = '' if indent is None else '\n' + ' ' * indent * (level + 1)
-        for index, item in enumerate(value.items() if is_dict else value):
-            out.append((',' if index else '') + pad)
-            if is_dict:
-                out.append(quote(item[0]) + (':' if indent is None else ': '))
-                item = item[1]
-            _write_json(item, out, indent, level + 1, quote, inf_nan)
-        if value and indent is not None:
-            out.append('\n' + ' ' * indent * level)
-        out.append('}' if is_dict else ']')
-
-
-def _quote_ascii(text):
-    text.encode()
-    return '"%s"' % '\x7f'.join(encode_basestring_ascii(part)[1:-1] for part in text.split('\x7f'))
-
-
-def _encode_json(value, indent, ensure_ascii, inf_nan):
-    out = []
-    try:
-        _write_json(value, out, indent, 0, _quote_ascii if ensure_ascii else encode_basestring, inf_nan)
-        return ''.join(out).encode()
-    except UnicodeEncodeError as exc:
-        position = exc.start if ensure_ascii else exc.start - exc.object.rfind('"', 0, exc.start) - 1
-        raise PydanticSerializationError(
-            f"Error serializing to JSON: UnicodeEncodeError: 'utf-8' codec can't encode character "
-            f"{exc.object[exc.start]!r} in position {position}: {exc.reason}") from None
-
-
-# ---------------------------------------------------------------- serialization: state and inference
 
 class _Ser:
-    def __init__(self, mode='python', by_alias=None, exclude_unset=False, exclude_defaults=False,
-                 exclude_none=False, exclude_computed_fields=False, round_trip=False, context=None,
-                 fallback=None, serialize_unknown=False, warn=True):
-        self.mode, self.json, self.warn = mode, mode == 'json', warn
-        self.by_alias, self.context = by_alias, context
-        self.exclude_unset, self.exclude_defaults = exclude_unset, exclude_defaults
-        self.exclude_none, self.exclude_computed = exclude_none, exclude_computed_fields
-        self.round_trip, self.fallback, self.serialize_unknown = round_trip, fallback, serialize_unknown
-        self.check, self.warnings, self.field_name, self.model = 0, [], None, None
-        self.key = False  # True while a key of a dictionary becomes text
-        self.seen, self.null_non_finite, self.writing = set(), False, False
+    """The state of one serialization. While `writing` is set the serializers return JSON text, otherwise values."""
 
-    def for_handler(self):
-        """The state of a serializer that a caller's function runs: it returns values and warns at once."""
-        inner = copy.copy(self)
-        inner.warnings, inner.seen, inner.writing, inner.key = list(self.warnings), set(self.seen), False, False
-        return inner
+    def __init__(self, mode, by_alias=None, exclude_unset=False, exclude_defaults=False, exclude_none=False,
+                 exclude_computed_fields=False, round_trip=False, context=None, fallback=None, inf_nan='null',
+                 warn='none', serialize_unknown=False):
+        self.mode, self.json, self.by_alias = mode, mode == 'json', by_alias
+        self.exclude_unset, self.exclude_defaults, self.exclude_none = exclude_unset, exclude_defaults, exclude_none
+        self.exclude_computed_fields, self.round_trip = exclude_computed_fields, round_trip
+        self.context, self.fallback, self.serialize_unknown = context, fallback, serialize_unknown
+        self.inf_nan, self.warn, self.warnings = inf_nan, warn, []
+        self.check, self.model, self.field_name = 0, None, None
+        self.seen, self.depth, self.writing = set(), 0, False
 
-    def new_object(self):
-        return _Entries() if self.writing else {}
+    def write(self, indent, ensure_ascii):
+        self.writing, self.indent = True, None if indent is None else ' ' * indent
+        self.quote = _quote_ascii if ensure_ascii else encode_basestring
 
-    def mismatch(self, expected, value, include=None, exclude=None):
-        if value is None:
-            return None
-        error = PydanticSerializationUnexpectedValue(None, self.field_name, expected, value)
-        if self.check:
-            raise error
-        self.warnings.append(str(error))
-        return _infer(value, self, include, exclude)
+    def copy(self):
+        """The state for a function that serializes values later or on its own. It never writes."""
+        twin = copy.copy(self)
+        twin.warnings, twin.seen, twin.writing = list(self.warnings), set(self.seen), False
+        return twin
 
-    def container_key(self, name, value):
-        """A value whose schema is a container cannot be a key. What the schema does not describe is tried anyway."""
-        if value is None:
-            raise TypeError(f'`{name.partition("[")[0]}` not valid as object key')
-        return self.mismatch(name, value)
+    def warning(self, error):
+        if self.warn != 'none':
+            self.warnings.append(error)
+
+    def mismatch(self, expected, value):
+        """Reports a value that does not have the type of the schema. The caller then infers what it is."""
+        if value is not None:
+            error = PydanticSerializationUnexpectedValue(None, self.field_name, expected, value)
+            if self.check:
+                raise error
+            self.warning(error)
+
+    def finish(self):
+        if self.warn == 'none' or not self.warnings:
+            return
+        lines = ''.join(f'\n  {PydanticSerializationUnexpectedValue.__repr__(error)}' for error in self.warnings)
+        message = f'Pydantic serializer warnings:{lines}'
+        if self.warn == 'error':
+            raise PydanticSerializationError(message)
+        if '\0' in message:
+            position = len(message.partition('\0')[0].encode())
+            raise ValueError(f'nul byte found in provided data at position: {position}')
+        _warnings.warn(message, UserWarning, stacklevel=3)
 
 
-class SerializationInfo:
-    def __init__(self, ex, include, exclude, field_name):
-        self.include, self.exclude, self.context, self.mode = include, exclude, ex.context, ex.mode
-        self.by_alias = bool(ex.by_alias)
-        self.exclude_unset, self.exclude_defaults = ex.exclude_unset, ex.exclude_defaults
-        self.exclude_none, self.exclude_computed_fields = ex.exclude_none, ex.exclude_computed
-        self.round_trip, self.serialize_as_any, self.polymorphic_serialization = ex.round_trip, False, None
-        if field_name is not None:
-            self.field_name = field_name
+class _Unwritable(Exception):
+    """What the JSON writer of the native module refuses without a Python exception. The error for an unknown type
+    is `whole`: it does not get the usual introduction."""
 
-    def mode_is_json(self):
-        return self.mode == 'json'
+    def __init__(self, text, whole=False):
+        super().__init__(text)
+        self.text, self.whole = text, whole
+
+
+def _written_error(exc):
+    return exc.text if isinstance(exc, _Unwritable) else _shown_error(exc)
+
+
+def _not_too_deep(exc):
+    """Refuses the value if this module, and not a function of the caller, reached the limit of the interpreter."""
+    if isinstance(exc, _Unsupported):
+        raise exc
+    if isinstance(exc, RecursionError):
+        trace = exc.__traceback__
+        while trace.tb_next is not None:
+            trace = trace.tb_next
+        if trace.tb_frame.f_code.co_filename == _not_too_deep.__code__.co_filename:
+            _unsupported('the serialization of a value that nests deeper than this interpreter allows')
 
 
 def _is_all(choice):
@@ -3835,26 +3793,30 @@ def _chosen(spec, key, argument):
     """What an include or exclude says about one key: `_MISSING` for nothing, else its value or `...`."""
     if isinstance(spec, dict):
         return _merged_choice(spec, key)
+    contains = getattr(spec, '__contains__', None)
     try:
-        found = spec.__contains__(key)
-        return ... if found or spec.__contains__('__all__') else _MISSING
+        found = contains(key)
     except Exception:
         raise TypeError(f'`{argument}` argument must be a set or dict.') from None
+    return ... if found or contains('__all__') else _MISSING
+
+
+_NO_RULE = object()  # an include or exclude that says None about a key: it filters nothing, but SerializationInfo shows it
 
 
 def _filter(key, include, exclude):
     """Applies include/exclude to one key; returns None to drop it, else the nested (include, exclude)."""
     next_include = next_exclude = None
-    if exclude is not None:
+    if exclude is not None and exclude is not _NO_RULE:
         found = _chosen(exclude, key, 'exclude')
         if _is_all(found):
             return None
-        next_exclude = None if found is _MISSING else found
-    if include is not None:
+        next_exclude = None if found is _MISSING else _NO_RULE if found is None else found
+    if include is not None and include is not _NO_RULE:
         found = _chosen(include, key, 'include')
         if found is _MISSING:
             return None
-        next_include = None if _is_all(found) else found
+        next_include = None if _is_all(found) else _NO_RULE if found is None else found
     return next_include, next_exclude
 
 
@@ -3894,127 +3856,147 @@ def _merge_choices(specific, every):
 
 
 def _positive(spec, length):
-    """Resolves the indices in an include/exclude for a sequence, as Python's modulo does."""
+    """The indices of an include or exclude counted from the start. An iterator has no length to count from."""
     def fix(key):
         try:
-            return key.__mod__(length)
+            if length is not None:
+                return key.__mod__(length)
+            negative = bool(key < 0)
         except Exception:
             return key
+        if negative:
+            raise ValueError('Negative indices cannot be used to exclude items on unsized iterables')
+        return key
 
     if isinstance(spec, dict):
         return {fix(key): choice for key, choice in spec.items()}
     return {fix(key) for key in spec} if isinstance(spec, set) else spec
 
 
-def _filtered(values, include, exclude):
-    """The items of a sequence that the filters keep, each with its index and its nested filters."""
-    if values and (include is not None or exclude is not None):
-        include, exclude = _positive(include, len(values)), _positive(exclude, len(values))
-    for index, value in enumerate(values):
+def _selected(items, include, exclude, length=None):
+    """The items of a sequence that the filters keep, each with its own filters."""
+    if include is None and exclude is None:
+        for item in items:
+            yield item, (None, None)
+        return
+    counted = False
+    for index, item in enumerate(items):
+        if not counted:
+            include, exclude, counted = _positive(include, length), _positive(exclude, length), True
         nested = _filter(index, include, exclude)
         if nested is not None:
-            yield index, value, nested
+            yield item, nested
 
 
-class _Entries(dict):
-    """An object for the JSON writer, which writes two keys with the same text as two entries."""
+# ---------------------------------------------------------------- serialization: JSON text
 
-    def __init__(self):
-        super().__init__()
-        self.written = []
-
-    def __setitem__(self, key, value):
-        super().__setitem__(key, value)
-        self.written.append((key, value))
-
-    def items(self):
-        return self.written
+def _wrapped(parts, brackets, ex):
+    if not parts:
+        return brackets
+    if ex.indent is None:
+        return brackets[0] + ','.join(parts) + brackets[1]
+    inner = ',\n'.join(parts).replace('\n', f'\n{ex.indent}')
+    return f'{brackets[0]}\n{ex.indent}{inner}\n{brackets[1]}'
 
 
-def _key_text(key, ex):
-    if isinstance(key, str):
-        return str.__str__(key)
-    if key is None:
-        return 'None'
-    if isinstance(key, bool):
-        return 'true' if key else 'false'
-    if isinstance(key, enum.Enum):
-        return _key_text(key.value, ex)
-    if isinstance(key, int):
-        return int.__str__(key)
-    if isinstance(key, float):
-        return 'None' if ex.null_non_finite and not math.isfinite(key) else float.__str__(key)
-    if isinstance(key, tuple):
-        return ','.join(_key_text(k, ex) for k in key)
-    for kind in (list, set, frozenset, dict, abc.Iterator):
-        if isinstance(key, kind):
-            raise TypeError(f'`{"generator" if kind is abc.Iterator else kind.__name__}` not valid as object key')
-    if not isinstance(key, type) and (dataclasses.is_dataclass(key) or _serializer_of(type(key)) is not None):
-        return str(key)
-    outer, ex.key = ex.key, False
+def _array(parts, ex):
+    return _wrapped(parts, '[]', ex)
+
+
+class _Object:
+    """Collects the entries of an object. JSON text keeps two entries whose keys have the same text."""
+    __slots__ = 'ex', 'parts'
+
+    def __init__(self, ex):
+        self.ex, self.parts = ex, [] if ex.writing else {}
+
+    def add(self, key, value):
+        if self.ex.writing:
+            self.parts.append(f'{self.ex.quote(key)}:{"" if self.ex.indent is None else " "}{value}')
+        else:
+            self.parts[key] = value
+
+    def done(self):
+        return _wrapped(self.parts, '{}', self.ex) if self.ex.writing else self.parts
+
+
+def _text(text, ex):
+    return ex.quote(_encoded(text)) if ex.writing else text
+
+
+def _float_text(value, inf_nan):
+    if not math.isfinite(value):
+        if inf_nan == 'null':
+            return 'null'
+        name = 'NaN' if value != value else ('Infinity' if value > 0 else '-Infinity')
+        return f'"{name}"' if inf_nan == 'strings' else name
+    text = float.__repr__(value)
+    if 'e' not in text:
+        return text
+    mantissa, _, exponent = text.partition('e')
+    exponent = int(exponent)
+    if exponent == -5:
+        sign = '-' if mantissa.startswith('-') else ''
+        return f'{sign}0.0000{mantissa.lstrip("-").replace(".", "")}'
+    return f'{mantissa}e{exponent:+d}'
+
+
+def _int_text(value):
     try:
-        return str(_infer(key, ex, None, None))
-    except UnicodeDecodeError as exc:
-        exc.of_key = True  # the native engine words the error of a key like Python, unlike that of a value
-        raise
-    finally:
-        ex.key = outer
+        return int.__repr__(value)
+    except ValueError:  # Python limits the number of digits, and the native module does not
+        return str(decimal.Decimal(int.__int__(value)))
 
 
-def _object_key(key, ex):
-    try:
-        return _key_text(key, ex)
-    except (TypeError, ValueError) as exc:
-        if not ex.writing:
-            raise
-        raise PydanticSerializationError(f'Error serializing to JSON: {type(exc).__name__}: {exc}') from None
+def _quote_ascii(text):
+    return '"%s"' % '\x7f'.join(encode_basestring_ascii(part)[1:-1] for part in text.split('\x7f'))
 
 
-def _guard(value, ex):
-    if id(value) in ex.seen:
-        raise ValueError('Circular reference detected (id repeated)')
-    ex.seen.add(id(value))
+# ---------------------------------------------------------------- serialization: texts for values
+
+def _double(value):
+    """The number that C reads from a value. A subclass of `float` cannot change it."""
+    return math.ldexp(value, 0)
 
 
-def _infer_dict(value, ex, include, exclude):
-    if id(value) in ex.seen and not ex.json:
-        return value
-    _guard(value, ex)
-    out = ex.new_object()
-    for key, item in value.items():
-        nested = _filter(key, include, exclude)
-        if nested is not None:
-            out[_object_key(key, ex) if ex.json else _infer(key, ex, *nested)] = _infer(item, ex, *nested)
-    ex.seen.discard(id(value))
-    if not ex.json and isinstance(value, (collections.OrderedDict, collections.Counter)):
-        return (collections.Counter if isinstance(value, collections.Counter) else collections.OrderedDict)(out)
-    return out
+def _rounded(value):
+    """A positive number rounded as in Rust, where a half goes up."""
+    return math.floor(value) + (value % 1 >= 0.5)
 
 
-def _infer_sequence(value, ex, include, exclude):
-    if id(value) in ex.seen and not ex.json:
-        return value
-    _guard(value, ex)
-    if isinstance(value, (list, tuple, collections.deque)):
-        items = (_infer(item, ex, *nested) for _, item, nested in _filtered(value, include, exclude))
+def _offset(zone, moment):
+    delta = zone.utcoffset(moment)
+    if delta is None:
+        return ''
+    exact = _double(delta.total_seconds())
+    seconds = _rounded(min(abs(exact), 2**31 - 1)) if exact == exact else 0
+    return f'{"-" if exact < 0 else "+"}{seconds // 3600:02}:{seconds // 60 % 60:02}' if seconds else 'Z'
+
+
+def _time_text(value, moment=None):
+    fraction = f'.{value.microsecond:06}' if value.microsecond else ''
+    zone = value.tzinfo
+    offset = '' if zone is None else _offset(zone, moment)
+    return f'{value.hour:02}:{value.minute:02}:{value.second:02}{fraction}{offset}'
+
+
+def _date_text(value):
+    return f'{value.year:04}-{value.month:02}-{value.day:02}'
+
+
+def _timedelta_text(value):
+    if type(value) is datetime.timedelta:
+        micros = value // datetime.timedelta(microseconds=1)
     else:
-        items = (_infer(x, ex, None, None) for x in value)
-    if ex.json or isinstance(value, list):
-        out = list(items)
-    elif isinstance(value, tuple):
-        out = tuple(items)
-    elif isinstance(value, (set, frozenset)):
-        out = (frozenset if isinstance(value, frozenset) else set)(items)
-    else:
-        out = collections.deque(items, value.maxlen)
-    ex.seen.discard(id(value))
-    return out
-
-
-def _duration(value):
-    total = value // datetime.timedelta(microseconds=1)
-    sign, total = '-' if total < 0 else '', abs(total)
-    seconds, micros = divmod(total, 1_000_000)
+        total = _double(value.total_seconds())
+        if total != total:
+            raise ValueError('NaN values not permitted')
+        whole = abs(total) if math.isinf(total) else math.floor(abs(total))
+        if whole >= 86400 * 10**9:
+            _unsupported('a timedelta of a class that reports more than 999999999 days')
+        micros = (whole * 1_000_000 + _rounded((abs(total) - whole) * 1e6)) * (1 if total >= 0 else -1)
+    sign, micros = '-' if micros < 0 else '', abs(micros)
+    seconds, micros = divmod(micros, 1_000_000)
     days, seconds = divmod(seconds, 86400)
     years, days = divmod(days, 365)
     date = (f'{years}Y' if years else '') + (f'{days}D' if days else '')
@@ -4028,825 +4010,1367 @@ def _duration(value):
     return f'{sign}P{date}' + (f'T{time}' if time else '')
 
 
-def _temporal(value):
-    text = value.isoformat()
-    offset = value.utcoffset() if hasattr(value, 'utcoffset') else None
-    if offset is not None and not offset:
-        return text.removesuffix('+00:00') + 'Z'
-    return text
+def _uuid_text(value):
+    digits = f'{value.int:032x}'
+    return '-'.join((digits[:8], digits[8:12], digits[12:16], digits[16:20], digits[20:]))
 
 
-def _serializer_of(cls):
-    found = getattr(cls, '__pydantic_serializer__', None)
-    if found is None or isinstance(found, SchemaSerializer):
-        return found
-    return found.rebuild()
+def _complex_text(value):
+    real, imaginary = value.real, value.imag
+    text = f'{_rust_float(imaginary)}j'
+    if real == 0:
+        return text
+    plus = '+' if imaginary != imaginary or math.copysign(1, imaginary) > 0 else ''
+    return f'{_rust_float(real)}{plus}{text}'
 
 
-def _to_text(value):
-    if isinstance(value, (bytes, bytearray)):
-        try:
-            return bytes(value).decode()
-        except UnicodeDecodeError as exc:
-            raise UnicodeDecodeError(exc.encoding, exc.object, exc.start, exc.end, 'invalid utf-8') from None
-    if isinstance(value, (datetime.date, datetime.time)):
-        return _temporal(value)
-    if isinstance(value, datetime.timedelta):
-        return _duration(value)
-    if isinstance(value, (decimal.Decimal, fractions.Fraction, uuid.UUID, pathlib.Path, Url, complex)):
-        text = str(value)
-        return text.strip('()') if isinstance(value, complex) else text
-    if isinstance(value, re.Pattern):
-        return value.pattern
+def _shown_repr(value):
+    try:
+        return _lossy(repr(value))
+    except Exception:
+        return f'<unprintable {type(value).__qualname__} object>'
+
+
+_TEXTS = {'datetime': lambda v: f'{_date_text(v)}T{_time_text(v, v)}', 'date': _date_text, 'time': _time_text,
+          'timedelta': _timedelta_text, 'uuid': _uuid_text, 'complex': _complex_text, 'decimal': _shown,
+          'fraction': _shown}
+
+
+def _decoded(value, writing=False):
+    try:
+        return (bytes if isinstance(value, bytes) else bytearray).decode(value)
+    except UnicodeDecodeError as exc:
+        if not writing:
+            raise UnicodeDecodeError('utf-8', exc.object, exc.start, exc.start + 1, 'invalid utf-8') from None
+        what = ('incomplete utf-8 byte sequence' if exc.reason == 'unexpected end of data'
+                else f'invalid utf-8 sequence of {exc.end - exc.start} bytes')
+        raise _Unwritable(f'{what} from index {exc.start}') from None
+
+
+# ---------------------------------------------------------------- serialization: inference
+
+_FROZEN_DICT = getattr(builtins, 'frozendict', None)
+_EXACT_KINDS = {
+    type(None): 'none', int: 'int', bool: 'bool', float: 'float', str: 'str', list: 'list', dict: 'dict',
+    collections.OrderedDict: 'ordered_dict', collections.Counter: 'counter', decimal.Decimal: 'decimal',
+    fractions.Fraction: 'fraction', bytes: 'bytes', tuple: 'tuple', set: 'set', frozenset: 'frozenset',
+    collections.deque: 'deque', datetime.datetime: 'datetime', datetime.date: 'date', datetime.time: 'time',
+    datetime.timedelta: 'timedelta', bytearray: 'bytearray', Url: 'via_str', complex: 'complex', uuid.UUID: 'uuid',
+    pathlib.Path: 'via_str', re.Pattern: 'pattern', **({_FROZEN_DICT: 'frozendict'} if _FROZEN_DICT else {}),
+}
+_MIXED_KINDS = (
+    (collections.OrderedDict, 'ordered_dict'), (collections.Counter, 'counter'), (collections.deque, 'deque'),
+    (decimal.Decimal, 'decimal'), (fractions.Fraction, 'fraction'), (uuid.UUID, 'uuid'), (enum.Enum, 'enum'),
+    (types.GeneratorType, 'generator'), (pathlib.Path, 'via_str'), (re.Pattern, 'pattern'))
+_LEAVES = {'none', 'bool', 'int', 'str'}
+# the kinds whose values change without the JSON mode, because they hold others or by a rule of their own
+_NESTED = {'list', 'tuple', 'set', 'frozenset', 'deque', 'dict', 'ordered_dict', 'counter', 'frozendict',
+           'serializable', 'dataclass', 'generator', 'fraction', 'unknown'}
+
+
+def _kind_of(v):
+    """What a value is for the serializers that no schema guides, by the same steps as in the native module."""
+    cls = type(v)
+    if not isinstance(v, type):
+        for attribute, kind in (('__pydantic_serializer__', 'serializable'), ('__dataclass_fields__', 'dataclass')):
+            try:
+                if hasattr(v, attribute):
+                    return kind
+            except Exception:
+                pass
+    if type(cls) is enum.EnumMeta:
+        return 'enum'
+    if hasattr(cls, '__next__'):
+        return 'generator'
+    base = cls.__base__
+    while base is not None:
+        if base in _EXACT_KINDS:
+            kind = _EXACT_KINDS[base]
+            return f'{kind}_subclass' if base in (int, float, str) else kind
+        base = base.__base__
+    for base, kind in _MIXED_KINDS:
+        if isinstance(v, base):
+            return kind
     ipaddress = sys.modules.get('ipaddress')
-    if ipaddress and isinstance(value, (ipaddress._BaseAddress, ipaddress._BaseNetwork)):
-        return str(value)
-    return None
+    if ipaddress and isinstance(v, (ipaddress.IPv4Address, ipaddress.IPv6Address, ipaddress.IPv4Network,
+                                    ipaddress.IPv6Network)):
+        return 'via_str'
+    return 'unknown'
 
 
-def _infer(value, ex, include=None, exclude=None):
-    if ex.key:
-        return _key_text(value, ex)
-    kind = type(value)
-    if value is None or kind in (str, int, bool):
-        return value
-    if kind is float:
-        return None if ex.null_non_finite and not math.isfinite(value) else value
-    if kind is dict:
-        return _infer_dict(value, ex, include, exclude)
-    if kind in (list, tuple):
-        return _infer_sequence(value, ex, include, exclude)
-    model = _serializer_of(kind)
-    if model is not None:
-        return model._nested(value, ex, include, exclude)
-    if isinstance(value, enum.Enum):
-        return _infer(value.value, ex, include, exclude) if ex.json else value
-    for base in (str, int, float):
-        if isinstance(value, base):
-            return base.__add__(value, base()) if ex.json else value
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        fields = {f.name: getattr(value, f.name) for f in dataclasses.fields(value)}
-        return _infer_dict(fields, ex, include, exclude)
-    if isinstance(value, dict):
-        return _infer_dict(value, ex, include, exclude)
-    if isinstance(value, (list, tuple, set, frozenset, collections.deque)):
-        return _infer_sequence(value, ex, include, exclude)
-    if isinstance(value, (bytes, bytearray)) and not ex.json:
-        return value
-    text = _to_text(value)
-    if text is not None:
-        return text if ex.json or isinstance(value, fractions.Fraction) else value
-    if isinstance(value, abc.Iterator):
-        if not ex.json:
-            _unsupported('python-mode serialization of iterators')
-        return [_infer(x, ex) for x in value]
-    if ex.fallback is not None:
-        return _infer(ex.fallback(value), ex, include, exclude)
+def _infer(v, ex, include=None, exclude=None):
+    """Serializes a value by its type alone."""
+    kind = _EXACT_KINDS.get(type(v)) or _kind_of(v)
+    if kind in _LEAVES:
+        if ex.json and ex.depth >= _recursion_limit:
+            return _stopped(v, ex, _DEPTH)
+        return _PUT[kind](v, ex, include, exclude) if ex.writing else v
+    if not ex.json and kind not in _NESTED:
+        return v
+    key = id(v)
+    if key in ex.seen:
+        return _stopped(v, ex, _CYCLE)
+    ex.seen.add(key)
+    if ex.depth >= _recursion_limit:
+        return _stopped(v, ex, _DEPTH)
+    ex.depth += 1
+    try:
+        return _PUT[kind](v, ex, include, exclude)
+    finally:
+        ex.depth -= 1
+        ex.seen.discard(key)
+
+
+def _stopped(v, ex, error):
+    if ex.writing and ex.serialize_unknown:
+        return ex.quote('...')
+    if ex.json:
+        raise ValueError(error)
+    return v
+
+
+def _put_float(v, ex, include, exclude):
+    number = _double(v)
+    if ex.writing:
+        return _float_text(number, ex.inf_nan)
+    if ex.inf_nan == 'null' and not math.isfinite(number):
+        return None
+    return number
+
+
+def _put_items(v, ex, include, exclude):
+    # what a subclass of a builtin type defines does not count, but a deque is read like any object
+    kind = next((base for base in (list, tuple, set, frozenset) if isinstance(v, base)), collections.deque)
+    length, items = (len(v), iter(v)) if kind is collections.deque else (kind.__len__(v), kind.__iter__(v))
+    if kind in (set, frozenset) or (include is None and exclude is None):
+        out = [_infer(item, ex) for item in items]
+    else:
+        out = [_infer(item, ex, *nested) for item, nested in _selected(items, include, exclude, length)]
+    if ex.writing:
+        return _array(out, ex)
+    if ex.json or kind is list:
+        return out
+    return kind(out, v.maxlen) if kind is collections.deque else kind(out)
+
+
+def _put_dict(v, ex, include, exclude, pairs=None):
+    kind = None
+    if pairs is None:
+        if type(v) is not dict:
+            kinds = collections.OrderedDict, collections.Counter, _FROZEN_DICT
+            kind = next((base for base in kinds if base and isinstance(v, base)), None)
+        pairs = dict.items(v) if kind in (None, collections.Counter) else v.items()
+    out = _Object(ex)
+    for key, item in pairs:
+        nested = _filter(key, include, exclude)
+        if nested is not None:
+            key = _infer_key(key, ex) if ex.json else _infer(key, ex, *nested)
+            out.add(key, _infer(item, ex, *nested))
+    return out.done() if ex.json or kind is None else kind(out.done())
+
+
+def _put_dataclass(v, ex, include, exclude):
+    pairs = ((name, getattr(v, _instance(name, str))) for name, field in _instance(v.__dataclass_fields__, dict).items()
+             if field._field_type is dataclasses._FIELD)
+    return _put_dict(v, ex, include, exclude, pairs)
+
+
+def _put_serializable(v, ex, include, exclude):
+    serializer = _serializer_of(v)
+    outer, node = ex.inf_nan, serializer._node()
+    ex.inf_nan = serializer._inf_nan
+    try:
+        return node.ser(v, ex, include, exclude)
+    finally:
+        ex.inf_nan = outer
+
+
+def _serializer_of(v):
+    found = v.__pydantic_serializer__
+    if type(found) is not SchemaSerializer and hasattr(found, 'rebuild'):
+        found = found.rebuild(parent_namespace_depth=0) or found
+    return _instance(found, SchemaSerializer)
+
+
+def _put_iterator(v, ex, include, exclude):
     if not ex.json:
-        return value
-    if ex.serialize_unknown:
-        if kind is types.MappingProxyType:
-            return str(dict(value))
-        try:
-            return str(value)
-        except Exception:
-            return f'<Unserializable {kind.__name__} object>'
-    raise PydanticSerializationError(f'Unable to serialize unknown type: {kind}')
+        _unsupported('python-mode serialization of iterators')
+    out = [_infer(item, ex, *nested) for item, nested in _selected(iter(v), include, exclude)]
+    return _array(out, ex) if ex.writing else out
 
 
-# ---------------------------------------------------------------- serialization: schema driven
+def _put_unknown(v, ex, include, exclude):
+    if ex.fallback is not None:
+        return _infer(ex.fallback(v), ex, include, exclude)
+    if not ex.json:
+        return v
+    return _text(_unknown_text(v, ex, ex.writing), ex)
+
+
+def _unknown_text(v, ex, writing=False):
+    if not ex.serialize_unknown:
+        message = f'Unable to serialize unknown type: {_shown_repr(type(v))}'
+        raise _Unwritable(message, True) if writing else PydanticSerializationError(message)
+    try:
+        return _lossy(str(v))
+    except Exception:
+        return f'<Unserializable {type(v).__qualname__} object>'
+
+
+_PUT = {
+    'none': lambda v, ex, i, e: 'null', 'bool': lambda v, ex, i, e: 'true' if v else 'false',
+    'int': lambda v, ex, i, e: _int_text(v), 'str': lambda v, ex, i, e: ex.quote(_encoded(v)),
+    'int_subclass': lambda v, ex, i, e: _int_text(v) if ex.writing else int.__int__(v),
+    'str_subclass': lambda v, ex, i, e: ex.quote(_encoded(v)) if ex.writing else _encoded(v),
+    **dict.fromkeys(('float', 'float_subclass'), _put_float),
+    **dict.fromkeys(('list', 'tuple', 'set', 'frozenset', 'deque'), _put_items),
+    **dict.fromkeys(('dict', 'ordered_dict', 'counter', 'frozendict'), _put_dict),
+    **dict.fromkeys(('bytes', 'bytearray'), lambda v, ex, i, e: _text(_decoded(v, ex.writing), ex)),
+    **{kind: lambda v, ex, i, e, text=text: _text(text(v), ex) for kind, text in _TEXTS.items()},
+    'via_str': lambda v, ex, i, e: _text(str(v), ex), 'pattern': lambda v, ex, i, e: _text(str(v.pattern), ex),
+    'enum': lambda v, ex, i, e: _infer(v.value, ex, i, e), 'dataclass': _put_dataclass,
+    'serializable': _put_serializable, 'generator': _put_iterator, 'unknown': _put_unknown,
+}
+
+
+def _infer_key(v, ex, include=None, exclude=None):
+    """The text that a value becomes as the key of an object, by its type alone."""
+    kind = (_EXACT_KINDS.get(type(v)) or _kind_of(v)).removesuffix('_subclass')
+    if kind == 'str':
+        return _encoded(v)
+    if kind in ('none', 'bool'):
+        return 'None' if v is None else 'true' if v else 'false'
+    if kind == 'float' and ex.inf_nan == 'null' and not math.isfinite(_double(v)):
+        return 'None'
+    if kind in ('int', 'float', 'via_str'):
+        return _lossy(str(v))
+    if kind in ('bytes', 'bytearray'):
+        return _decoded(v)
+    if kind in _TEXTS:
+        return _TEXTS[kind](v)
+    if kind == 'tuple':
+        return ','.join([_infer_key(part, ex) for part in tuple.__iter__(v)])
+    if kind == 'enum':
+        return _infer_key(v.value, ex)
+    if kind == 'pattern':
+        return _lossy(str(v.pattern))
+    if kind in ('dataclass', 'serializable'):
+        return _instance_key(v)
+    if kind != 'unknown':
+        raise TypeError(f'`{kind}` not valid as object key')
+    return _infer_key(ex.fallback(v), ex) if ex.fallback is not None else _unknown_text(v, ex)
+
+
+def _instance_key(v):
+    hash(v)
+    return _lossy(str(v))
+
+
+# ---------------------------------------------------------------- serialization: building from a schema
+
+def _never():
+    return False
+
+
+def _always():
+    return True
+
 
 class _Out:
-    """`retry` tells whether a union tries a second, lax pass after the strict one."""
+    """The serializer for one schema. `ser` makes a value or JSON text, `key` the text of the key of an object. `retry`
+    tells whether a union tries it again with subclasses, and `default` returns what `exclude_defaults` leaves out."""
 
-    def __init__(self, name, ser, retry=lambda: False):
-        self.name, self.ser, self.retry = name, ser, retry
-
-
-_ANY = _Out('any', _infer)
+    def __init__(self, name, ser, key, retry=_never, default=None):
+        self.name, self.ser, self.key, self.retry, self.default = name, ser, key, retry, default
 
 
-def _scalar(name, accepts, lax, convert=None):
-    def ser(v, ex, include=None, exclude=None):
-        if accepts(v):
-            return v
-        if lax(v):
-            return convert(v, ex) if convert else v
-        return ex.mismatch(name, v, include, exclude)
+_ANY = _Out('any', _infer, _infer_key)
+_SERIALIZERS = {}
+_CONFIG_MODES = {
+    'ser_json_temporal': ('TemporalMode', 'iso8601', 'seconds', 'milliseconds'),
+    'ser_json_timedelta': ('TimedeltaMode', 'iso8601', 'float'),
+    'ser_json_bytes': ('BytesMode', 'utf8', 'base64', 'hex'),
+    'ser_json_inf_nan': ('InfNanMode', 'null', 'constants', 'strings'),
+}
 
-    return _Out(name, ser)
+
+def _config_mode(key, value):
+    label, *known = _CONFIG_MODES[key]
+    if _instance(value, str) not in known:
+        raise SchemaError(f'Invalid {label} serialization mode: `{value}`, expected '
+                          + ''.join(f'{mode} or ' for mode in known))
+    if key != 'ser_json_inf_nan' and value != known[0]:
+        _unsupported(f'{key.removeprefix("ser_json_")}_mode={value!r}')
+    return value
 
 
-def _used(when, value, ex):
-    """Whether a serializer with `when_used` takes this value."""
-    return (ex.json or not when.startswith('json')) and not (value is None and when.endswith('unless-none'))
+def _inf_nan_mode(config):
+    return _config_mode('ser_json_inf_nan', config['ser_json_inf_nan']) if 'ser_json_inf_nan' in config else 'null'
+
+
+def _serializer(*kinds):
+    def register(builder):
+        _SERIALIZERS.update(dict.fromkeys(kinds, builder))
+        return builder
+
+    return register
 
 
 class _SerCompiler:
     def __init__(self):
-        self.definitions, self.built = {}, {}
+        self.nodes, self.references = {}, set()
 
-    def resolve(self, ref):
-        out = self.built.get(ref)
-        if out is None:
-            out = self.built[ref] = self.build(*self.definitions[ref])
-        return out
+    def root(self, schema, config):
+        node = self.build(schema, config)
+        for ref in self.references - self.nodes.keys():
+            raise SchemaError(f'Definitions error: definition `{ref}` was never filled')
+        return node
 
     def build(self, schema, config):
-        ref = schema.get('ref')
-        if ref is not None:
-            self.definitions.setdefault(ref, (schema, config))
-        override = schema.get('serialization')
-        if override is None:
-            return self.plain(schema, config)
-        kind = override['type']
-        if kind in ('function-plain', 'function-wrap'):
-            return self.function(schema, override, config)
-        if kind == 'to-string':
-            return self.to_string(override)
-        if kind == 'model':
-            return self.plain(override, config)
-        return self.build(override, config)
+        node = self.chosen(schema, config)
+        if _instance(schema['type'], str) in ('model', 'dataclass'):  # which counts here also with a `serialization`
+            _own_config(schema)
+            _instance(schema['cls'], type)
+        return node
 
-    def plain(self, s, config):
-        kind = s['type']
-        handler = getattr(self, 'of_' + kind.replace('-', '_'), None)
-        if handler is None:
-            _unsupported(f'serialization of schema type {kind!r}')
-        return handler(s, config)
+    def chosen(self, schema, config):
+        if 'serialization' in _instance(schema, dict):
+            spec = _instance(schema['serialization'], dict)
+            kind = _option(spec, 'type', str)
+            if kind in ('function-plain', 'function-wrap'):
+                with _building(f'`{kind}` serializer'):
+                    return _function_serializer(self, schema, spec, config, kind == 'function-wrap')
+            if kind is not None and kind not in ('include-exclude-sequence', 'include-exclude-dict', 'base64'):
+                return self.build(spec, config)
+            if kind is not None or 'include' in spec or 'exclude' in spec:
+                _unsupported(f'the serialization {spec!r}')
+        kind = _instance(schema['type'], str)
+        if kind not in _SERIALIZERS:
+            if kind in _SCHEMA_TYPES or kind == 'format':
+                _unsupported(f'serialization of schema type {kind!r}')
+            raise SchemaError(f'Unknown serialization schema type: `{kind}`')
+        with _building(f'`{kind}` serializer'):
+            return _SERIALIZERS[kind](self, schema, config)
 
-    def child(self, s, key, config):
-        return self.build(s[key], config) if s.get(key) else _ANY
+    def child(self, schema, key, config):
+        return self.build(schema[key], config) if key in schema else _ANY
 
-    def of_any(self, s, config):
-        return _ANY
+    def define(self, ref, schema, config):
+        try:
+            node = self.build(schema, config)
+        except _Unsupported as exc:
+            node = _refused_serializer(str(exc))
+        if ref in self.nodes:
+            raise SchemaError(f'Duplicate ref: `{ref}`')
+        self.nodes[ref] = node
 
-    of_is_instance = of_function_plain = of_any
 
-    def of_none(self, s, config):
-        return _scalar('none', lambda v: v is None, lambda v: False)
+def _refused_serializer(reason):
+    """A definition that is not implemented. It matters only to the values that reach it."""
+    def refuse(*args):
+        raise _Unsupported(reason)
 
-    def of_bool(self, s, config):
-        return _scalar('bool', lambda v: type(v) is bool, lambda v: False)
+    return _Out('...', refuse, refuse, refuse)
 
-    def of_int(self, s, config):
-        def ser(v, ex, include=None, exclude=None):
-            if type(v) is int:
-                return v
-            if not isinstance(v, int):
-                return ex.mismatch('int', v, include, exclude)
-            if ex.key:
-                return str(v)
-            if ex.check == 1:
-                raise PydanticSerializationUnexpectedValue()
-            return int.__int__(v) if ex.json else v
 
-        return _Out('int', ser, lambda: True)
+# ---------------------------------------------------------------- serialization: scalars
 
-    def of_str(self, s, config):
-        return _scalar('str', lambda v: type(v) is str, lambda v: isinstance(v, str),
-                       lambda v, ex: str.__str__(v) if ex.json else v)
+def _by_type(name, accepts, write, convert, key, retry=_never):
+    """`write` returns the JSON text of a value, or None when the value is not of the type."""
+    def ser(v, ex, include=None, exclude=None):
+        if ex.writing:
+            text = write(v, ex)
+            if text is not None:
+                return text
+        elif accepts(v):
+            return convert(v, ex, include, exclude)
+        ex.mismatch(name, v)
+        return _infer(v, ex, include, exclude)
 
-    def of_float(self, s, config):
-        nulls = config.get('ser_json_inf_nan', 'null') == 'null'
+    def as_key(v, ex, include=None, exclude=None):
+        if accepts(v):
+            return key(v)
+        ex.mismatch(name, v)
+        return _infer_key(v, ex)
 
-        def ser(v, ex, include=None, exclude=None):
-            if ex.key and isinstance(v, (int, float)):
-                return str(v)
-            if not (type(v) is float or (ex.check != 1 and isinstance(v, (int, float)))):
-                if ex.check and isinstance(v, (int, float)):
-                    raise PydanticSerializationUnexpectedValue()
-                return ex.mismatch('float', v, include, exclude)
-            if not ex.json:
-                return v
-            return None if ex.writing and nulls and not math.isfinite(v) else float(v)
+    return _Out(name, ser, as_key, retry)
 
-        return _Out('float', ser)
 
-    def of_literal(self, s, config):
-        expected = list(s['expected'])
-        texts = [x for x in expected if type(x) is str]
-        numbers = [x for x in expected if type(x) is int]
-        others = [x for x in expected if type(x) not in (str, int)]
+def _as_is(v, ex, include, exclude):
+    return v
 
-        def ser(v, ex, include=None, exclude=None):
-            if not ex.check:
-                return _infer(v, ex, include, exclude)
-            if isinstance(v, int) and type(v) is not bool and v in numbers:
-                return int.__int__(v) if ex.json else v
-            if isinstance(v, str) and str.__str__(v) in texts:
-                return str.__str__(v) if ex.json else v
-            return _infer(v, ex) if v in others else ex.mismatch(name, v)
 
-        name = f'literal[{",".join(repr(x) for x in expected)}]'
-        return _Out(name, ser)
+def _subclassed(kind, exact):
+    def convert(v, ex, include, exclude):
+        if type(v) is kind:
+            return v
+        if ex.check == _CHECK_EXACT:
+            raise PydanticSerializationUnexpectedValue()
+        return exact(v) if ex.json else _infer(v, ex, include, exclude)
 
-    def of_enum(self, s, config):
-        cls, kind = s['cls'], s.get('sub_type')
-        value = self.plain({'type': kind}, config) if kind else _ANY
+    return convert
 
-        def ser(v, ex, include=None, exclude=None):
-            if type(v) is not cls:
-                return ex.mismatch('enum', v, include, exclude)
-            return value.ser(v.value, ex, include, exclude) if ex.json else v
 
-        return _Out('enum', ser, value.retry)
+def _write_int(v, ex):
+    try:
+        return _int_text(operator.index(v))
+    except Exception:
+        return None
 
-    def of_url(self, s, config):
-        return _scalar('url', lambda v: False, lambda v: isinstance(v, Url), lambda v, ex: str(v) if ex.json else v)
 
-    def sequence(self, s, config, kind, label):
-        item = self.child(s, 'items_schema', config)
-        name = f'{label}[{item.name}]'
-
-        def ser(v, ex, include=None, exclude=None):
-            if ex.key:
-                return ex.container_key(name, v)
-            if not isinstance(v, kind):
-                return ex.mismatch(name, v, include, exclude)
-            _guard(v, ex)
-            if kind is list:
-                out = [item.ser(x, ex, *nested) for _, x, nested in _filtered(v, include, exclude)]
-            else:
-                items = [item.ser(x, ex, None, None) for x in v]
-                out = items if ex.json else kind(items)
-            ex.seen.discard(id(v))
-            return out
-
-        return _Out(name, ser, lambda: kind is list and item.retry())
-
-    def of_list(self, s, config):
-        return self.sequence(s, config, list, 'list')
-
-    def of_set(self, s, config):
-        return self.sequence(s, config, set, 'set')
-
-    def of_frozenset(self, s, config):
-        return self.sequence(s, config, frozenset, 'frozenset')
-
-    def of_tuple(self, s, config):
-        items = [self.build(x, config) for x in s['items_schema']]
-        variadic = s.get('variadic_item_index')
-        names = [x.name for x in items]
-        if variadic is not None:
-            names.insert(variadic + 1, '...')
-        name = f'tuple[{", ".join(names)}]'
-
-        def ser(v, ex, include=None, exclude=None):
-            if not isinstance(v, tuple):
-                return ex.mismatch(name, v, include, exclude)
-            chosen, length = items, len(v)
-            if variadic is not None:
-                repeated = max(0, length + 1 - len(items))
-                chosen = items[:variadic] + [items[variadic]] * repeated + items[variadic + 1:]
-            elif ex.check == 1 and length != len(items):
-                raise PydanticSerializationUnexpectedValue(f'Expected {len(items)} items, but got {length}')
-            out = []
-            for index, value, nested in _filtered(v, include, exclude):
-                out.append((chosen[index] if index < len(chosen) else _ANY).ser(value, ex, *nested))
-            if variadic is None and length != len(items):
-                which = 'too few items' if length < len(items) else 'extra items'
-                ex.warnings.append(f'Unexpected {which} present in tuple')
-            if ex.key:
-                return ','.join(_key_text(x, ex) for x in out)
-            return out if ex.json else tuple(out)
-
-        return _Out(name, ser, lambda: True)
-
-    def of_dict(self, s, config):
-        key_out, value_out = self.child(s, 'keys_schema', config), self.child(s, 'values_schema', config)
-        name = f'dict[{key_out.name}, {value_out.name}]'
-
-        def ser(v, ex, include=None, exclude=None):
-            if ex.key:
-                return ex.container_key(name, v)
-            if not isinstance(v, dict):
-                return ex.mismatch(name, v, include, exclude)
-            _guard(v, ex)
-            out = ex.new_object()
-            for key, value in v.items():
-                nested = _filter(key, include, exclude)
-                if nested is None:
-                    continue
-                ex.key = ex.json
-                try:
-                    new_key = key_out.ser(key, ex, None, None)
-                    if ex.json:
-                        new_key = _key_text(new_key, ex)
-                finally:
-                    ex.key = False
-                out[new_key] = value_out.ser(value, ex, *nested)
-            ex.seen.discard(id(v))
-            return out
-
-        return _Out(name, ser)
-
-    def of_nullable(self, s, config):
-        inner = self.build(s['schema'], config)
-
-        def ser(v, ex, include=None, exclude=None):
-            return None if v is None else inner.ser(v, ex, include, exclude)
-
-        return _Out('nullable', ser, inner.retry)
-
-    def of_default(self, s, config):
-        inner = self.build(s['schema'], config)
-        return _Out('default', inner.ser, inner.retry)
-
-    def of_function_before(self, s, config):
-        return self.build(s['schema'], config)
-
-    of_function_after = of_function_wrap = of_model_field = of_function_before
-
-    def of_chain(self, s, config):
-        return self.build(s['steps'][-1], config)
-
-    def of_lax_or_strict(self, s, config):
-        return self.build(s['strict_schema'], config)
-
-    def of_json_or_python(self, s, config):
-        text, python = self.build(s['json_schema'], config), self.build(s['python_schema'], config)
-
-        def ser(v, ex, include=None, exclude=None):
-            # `to_python` keeps to the Python side in JSON mode too, except for the keys of a dictionary
-            return (text if ex.writing or ex.key else python).ser(v, ex, include, exclude)
-
-        return _Out(f'json-or-python[json={text.name}, python={python.name}]', ser)
-
-    def of_definitions(self, s, config):
-        for definition in s['definitions']:
-            self.definitions.setdefault(definition['ref'], (definition, config))
-        return self.build(s['schema'], config)
-
-    def of_definition_ref(self, s, config):
-        ref, compiler = s['schema_ref'], self
-
-        asked = []
-
-        def ser(v, ex, include=None, exclude=None):
-            return compiler.resolve(ref).ser(v, ex, include, exclude)
-
-        def retry():
-            if not asked:
-                asked.append(False)  # The answer while a recursive definition asks about itself.
-                asked[0] = compiler.resolve(ref).retry()
-            return asked[0]
-
-        if s.get('serialization') is not None:
-            _unsupported('serialization on definition-ref')
-        return _Out('definition-ref', ser, retry)
-
-    def union(self, name, choices, choose=None):
-        """`choose` finds the choice for a value of a tagged union, or None."""
-        def retry():
-            return any(choice.retry() for choice in choices)
-
-        def attempt(choice, level, v, ex, include, exclude):
-            """One choice, checked and without writing: its result may turn out not to be the one."""
-            outer, seen = (ex.check, ex.writing, ex.field_name, ex.model), set(ex.seen)
-            ex.check, ex.writing = level, False
-            try:
-                return choice.ser(v, ex, include, exclude)
-            except Exception:
-                ex.seen = seen
-                raise
-            finally:
-                ex.check, ex.writing, ex.field_name, ex.model = outer
-
-        def first(candidates, level, v, ex, include, exclude, errors):
-            for choice in candidates:
-                try:
-                    return [attempt(choice, level, v, ex, include, exclude)]
-                except (NotImplementedError, RecursionError):
-                    raise
-                except Exception as exc:
-                    errors.append(exc)
+def _write_float(inf_nan):
+    def write(v, ex):
+        try:
+            return _float_text(_double(v), inf_nan)
+        except Exception:
             return None
 
-        def ser(v, ex, include=None, exclude=None):
-            chosen = choose(v) if choose else None
-            candidates, errors = [chosen] if chosen else choices, []
-            if ex.check:
-                found = first(candidates, ex.check, v, ex, include, exclude, errors)
-                if not found:
-                    raise errors[0] if chosen else PydanticSerializationUnexpectedValue(
-                        '\n'.join(f'{type(exc).__name__}: {exc}' for exc in errors))
-                return found[0]
-            if choose and not chosen:
-                message = PydanticSerializationUnexpectedValue(
-                    'Defaulting to left to right union serialization - failed to get discriminator value '
-                    'for tagged union serialization', None, None, v)
-                nothing = ' [input_value=None, input_type=NoneType]' if v is None else ''
-                ex.warnings.append(f'{message}{nothing}')
-            found = first(candidates, 1, v, ex, include, exclude, errors)
-            if not found and retry():
-                found = first(candidates, 2, v, ex, include, exclude, [])
-            if found:
-                return _infer(found[0], ex) if ex.writing else found[0]
-            for exc in errors:
-                ex.warnings.append(str(exc) if isinstance(exc, PydanticSerializationUnexpectedValue)
-                                   else f'{type(exc).__name__}: {exc}')
+    return write
+
+
+_NONE_OUT = _by_type('none', lambda v: v is None, lambda v, ex: 'null' if v is None else None, _as_is, lambda v: 'None')
+_BOOL_OUT = _by_type('bool', lambda v: type(v) is bool, lambda v, ex: _PUT['bool'](v, ex, None, None)
+                    if type(v) is bool else None, _as_is, lambda v: 'true' if v else 'false')
+_INT_OUT = _by_type('int', lambda v: isinstance(v, int), _write_int, _subclassed(int, int.__int__),
+                    lambda v: _lossy(str(v)), _always)
+_STR_OUT = _by_type('str', lambda v: isinstance(v, str), lambda v, ex: ex.quote(_encoded(v)) if isinstance(v, str) else None,
+                    lambda v, ex, i, e: _encoded(v) if ex.json and type(v) is not str else v, _lossy)
+_FLOAT_OUTS = {inf_nan: _by_type('float', lambda v: isinstance(v, (int, float)), _write_float(inf_nan),
+                                 _subclassed(float, _double), lambda v: _lossy(str(v)))
+               for inf_nan in ('null', 'constants', 'strings')}
+_URL_OUT = _by_type('url', lambda v: isinstance(v, Url), lambda v, ex: ex.quote(Url.__str__(v)) if isinstance(v, Url) else None,
+                    lambda v, ex, i, e: Url.__str__(v) if ex.json else v, lambda v: Url.__str__(v))
+for _out in (_NONE_OUT, _BOOL_OUT, _INT_OUT, _STR_OUT, _URL_OUT):
+    _serializer(_out.name)(lambda c, s, config, out=_out: out)
+
+
+@_serializer('any', 'is-instance', 'is-subclass', 'callable', 'function-plain')
+def _ser_any(c, s, config):
+    return _ANY
+
+
+@_serializer('float')
+def _ser_float(c, s, config):
+    return _FLOAT_OUTS[_inf_nan_mode(config)]
+
+
+@_serializer('literal')
+def _ser_literal(c, s, config):
+    expected = _instance(s['expected'], list)
+    if not expected:
+        raise SchemaError('`expected` should have length > 0')
+    name = f'literal[{",".join(repr(item) for item in expected)}]'
+    numbers, texts, others = set(), set(), []
+    for item in expected:
+        number = None if isinstance(item, bool) else _word(item)
+        if number is not None:
+            numbers.add(number)
+        elif isinstance(item, str):
+            texts.add(_encoded(item))
+        else:
+            others.append(item)
+
+    def found(v):
+        """The exact text or number for a value of this literal, or the value itself, or `_MISSING`."""
+        if numbers and type(v) is not bool and _word(v) in numbers:
+            return _word(v)
+        if texts and isinstance(v, str) and _encoded(v) in texts:
+            return _encoded(v)
+        return v if others and v in others else _MISSING
+
+    def ser(v, ex, include=None, exclude=None):
+        if ex.check:
+            plain = found(v)
+            if plain is not v and plain is not _MISSING:
+                return plain if ex.json else v
+            if plain is _MISSING:
+                ex.mismatch(name, v)
+        return _infer(v, ex, include, exclude)
+
+    def key(v, ex, include=None, exclude=None):
+        if ex.check:
+            plain = found(v)
+            if plain is not v and plain is not _MISSING:
+                return str(plain)
+            if plain is _MISSING:
+                ex.mismatch(name, v)
+        return _infer_key(v, ex)
+
+    return _Out(name, ser, key)
+
+
+def _word(v):
+    """The value as an integer of 64 bits, or None."""
+    try:
+        number = operator.index(v)
+    except Exception:
+        return None
+    return int(number) if -2**63 <= number < 2**63 else None
+
+
+@_serializer('enum')
+def _ser_enum(c, s, config):
+    sub_type = _option(s, 'sub_type', str)
+    if sub_type not in (None, 'int', 'str', 'float'):
+        raise SchemaError("`sub_type` must be one of: 'int', 'str', 'float' or None")
+    value = {None: _ANY, 'int': _INT_OUT, 'str': _STR_OUT}.get(sub_type) or _ser_float(c, s, config)
+    cls = _instance(s['cls'], type)
+
+    def ser(v, ex, include=None, exclude=None):
+        if type(v) is not cls:
+            ex.mismatch('enum', v)
             return _infer(v, ex, include, exclude)
+        return value.ser(v.value, ex, include, exclude) if ex.json else v
 
-        return _Out(name, ser, retry)
+    def key(v, ex, include=None, exclude=None):
+        if type(v) is not cls:
+            ex.mismatch('enum', v)
+            return _infer_key(v, ex)
+        return value.key(v.value, ex, include, exclude)
 
-    def of_union(self, s, config):
-        choices = [self.build(x[0] if isinstance(x, tuple) else x, config) for x in s['choices']]
-        if len(choices) == 1:
-            return choices[0]
-        return self.union(f'Union[{", ".join(c.name for c in choices)}]', choices)
-
-    def of_tagged_union(self, s, config):
-        tags = {tag: self.build(x, config) for tag, x in s['choices'].items()}
-        choices, discriminator = list(tags.values()), s['discriminator']
-        if len(choices) == 1:
-            return choices[0]
-        paths = None if callable(discriminator) else _alias_paths(discriminator)
-
-        def tag_of(v):
-            if paths is None:
-                return discriminator(v)
-            for path in paths:
-                tag = _follow(v, path, _ENTRIES if isinstance(v, dict) else _ATTRIBUTES)
-                if tag is not _MISSING:
-                    return tag
-            return None
-
-        def choose(v):
-            try:
-                tag = tag_of(v)
-            except Exception:
-                return None
-            return tags.get(tag)
-
-        return self.union(f'TaggedUnion[{", ".join(c.name for c in choices)}]', choices, choose)
-
-    def function(self, schema, spec, config):
-        function, wrap = spec['function'], spec['type'] == 'function-wrap'
-        label = _label(function)
-        when = spec.get('when_used', 'always')
-        inner = spec.get('schema') if wrap else None
-        if not inner:
-            inner = {k: v for k, v in schema.items() if k not in ('serialization', 'ref')}
-        # what the function wraps, and what serializes the values that it is not used for
-        handled = self.build(inner, config) if wrap or when != 'always' else _ANY
-        returns = self.child(spec, 'return_schema', config)
-        is_field, info_arg = spec.get('is_field_serializer', False), spec.get('info_arg', False)
-
-        def ser(v, ex, include=None, exclude=None):
-            if not _used(when, v, ex):
-                return handled.ser(v, ex, include, exclude)
-            args = [ex.model, v] if is_field else [v]
-            if wrap:
-                def handler(value, index_key=None):
-                    nested = include, exclude
-                    if index_key is not None:
-                        nested = _filter(index_key, include, exclude)
-                        if nested is None:
-                            raise PydanticOmit
-                    state = ex.for_handler()
-                    result = handled.ser(value, state, *nested)
-                    _finish(state, ex.warn)
-                    return result
-
-                args.append(handler)
-            if info_arg:
-                args.append(SerializationInfo(ex, include, exclude, ex.field_name if is_field else None))
-            try:
-                if is_field and ex.model is None:
-                    raise RuntimeError(f'Function {"wrap" if wrap else "plain"} serializer expected to be run inside the '
-                                       'context of a model field but no model was found')
-                result = function(*args)
-            except PydanticSerializationUnexpectedValue as exc:
-                if ex.check:
-                    raise
-                ex.warnings.append(str(exc))
-                return _infer(v, ex, include, exclude)
-            except _Unsupported:
-                raise
-            except Exception as exc:
-                text = str(exc)
-                if not isinstance(exc, PydanticSerializationError):
-                    reason = 'RecursionError' if isinstance(exc, RecursionError) else f'{type(exc).__name__}: {exc}'
-                    text = f'Error calling function `{label}`: {reason}'
-                outer = 'Error serializing to JSON: PydanticSerializationError: ' if ex.writing else ''
-                raise PydanticSerializationError(outer + text) from exc
-            return returns.ser(result, ex, None, None)
-
-        name = f'wrap_function[{label}, {handled.name}]' if wrap else f'plain_function[{label}]'
-        return _Out(name, ser, lambda: handled.retry() or returns.retry())
-
-    def to_string(self, spec):
-        when = spec.get('when_used', 'json-unless-none')
-
-        def ser(v, ex, include=None, exclude=None):
-            return str(v) if _used(when, v, ex) else v
-
-        return _Out('to-string', ser)
-
-    def fields(self, specs, computed, config, total=True):
-        fields = {}
-        for name, spec in specs:
-            default = None
-            inner = spec['schema']
-            while inner['type'].startswith('function-') and 'schema' in inner and 'serialization' not in inner:
-                inner = inner['schema']
-            if inner['type'] == 'default' and 'serialization' not in inner:
-                if 'default' in inner:
-                    default = lambda d=inner['default']: d
-                elif 'default_factory' in inner and not inner.get('default_factory_takes_data'):
-                    default = inner['default_factory']
-            fields[name] = (self.build(spec['schema'], config), spec.get('serialization_alias'),
-                            spec.get('serialization_exclude', False), spec.get('serialization_exclude_if'), default)
-        computed = [(c['property_name'], c.get('alias'), self.child(c, 'return_schema', config),
-                     c.get('serialization_exclude_if')) for c in computed or ()]
-        required = {name for name, spec in specs if spec.get('required', total)}
-        return _Fields(fields, computed, required, config.get('serialize_by_alias', False))
-
-    def of_model_fields(self, s, config):
-        table = self.fields(s['fields'].items(), s.get('computed_fields'), config)
-
-        def ser(v, ex, include=None, exclude=None):
-            if not isinstance(v, dict):
-                return ex.mismatch('general-fields', v, include, exclude)
-            return table.emit(v, v, ex, include, exclude)
-
-        return _Out('general-fields', ser)
-
-    def of_typed_dict(self, s, config):
-        total = s.get('total', config.get('typed_dict_total', True))
-        table = self.fields(s['fields'].items(), s.get('computed_fields'), config, total)
-        if _behavior(s, config) == 'allow':
-            table.extras = self.child(s, 'extras_schema', config)
-
-        def ser(v, ex, include=None, exclude=None):
-            if ex.key:
-                return ex.container_key('typed-dict', v)
-            if not isinstance(v, dict):
-                return ex.mismatch('general-fields', v, include, exclude)
-            _guard(v, ex)
-            outer, ex.model = ex.model, v
-            out = table.emit(v, v, ex, include, exclude)
-            ex.model = outer
-            ex.seen.discard(id(v))
-            return out
-
-        return _Out('typed-dict', ser)
-
-    def record(self, cls, body, accepts):
-        """A model or a dataclass. `accepts` decides outside a union, where a similar object is good enough."""
-        name = cls.__name__
-
-        def ser(v, ex, include=None, exclude=None):
-            if not (type(v) is cls if ex.check == 1 else isinstance(v, cls) if ex.check else accepts(v)):
-                return ex.mismatch(name, v, include, exclude)
-            if ex.key:
-                return _key_text(v, ex)
-            _guard(v, ex)
-            outer, ex.model = ex.model, v
-            out = body(v, ex, include, exclude)
-            ex.model = outer
-            ex.seen.discard(id(v))
-            return out
-
-        return _Out(name, ser, lambda: True)
-
-    def of_model(self, s, config):
-        config = s.get('config') or {}
-        cls, inner = s['cls'], s['schema']
-        if s.get('root_model'):
-            root = self.build(inner, config)
-
-            def body(v, ex, include, exclude):
-                outer, ex.field_name = ex.field_name, 'root'
-                out = root.ser(v.root, ex, include, exclude)
-                ex.field_name = outer
-                return out
-
-            return self.record(cls, body, lambda v: isinstance(v, cls))
-        allow = _behavior(s, config) == 'allow'
-        fields = inner
-        while fields['type'] in ('function-before', 'function-after', 'function-wrap'):
-            fields = fields['schema']
-        if fields['type'] != 'model-fields' or fields.get('serialization'):
-            _unsupported(f'serialization of a model of schema type {fields["type"]!r}')
-        table = self.fields(fields['fields'].items(), fields.get('computed_fields'), config)
-        extras = self.child(fields, 'extras_schema', config)
-
-        def body(v, ex, include, exclude):
-            values = v.__dict__
-            if ex.exclude_unset:
-                values = {k: x if k in v.__pydantic_fields_set__ else _MISSING for k, x in values.items()}
-            extra = v.__pydantic_extra__ if allow else None
-            return table.emit(v, values, ex, include, exclude, extra, extras)
-
-        return self.record(cls, body, lambda v: hasattr(v, '__dict__'))
-
-    def of_dataclass(self, s, config):
-        config = s.get('config') or {}
-        args = s['schema']
-        while args['type'] in ('function-before', 'function-after', 'function-wrap'):
-            args = args['schema']
-        table = self.fields([(f['name'], f) for f in args['fields'] if not f.get('init_only')],
-                            args.get('computed_fields'), config)
-
-        def body(v, ex, include, exclude):
-            return table.emit(v, {name: getattr(v, name) for name in s['fields']}, ex, include, exclude)
-
-        return self.record(s['cls'], body, lambda v: hasattr(v, '__dataclass_fields__'))
+    return _Out('enum', ser, key, value.retry)
 
 
-class _Fields:
-    """The named fields of a model, a dataclass or a typed dict. `extras` serializes other keys, if they are kept."""
+# ---------------------------------------------------------------- serialization: containers
 
-    def __init__(self, fields, computed, required, by_alias):
-        self.fields, self.computed, self.required = fields, computed, required
-        self.by_alias, self.extras = by_alias, None
+def _no_key(kind, name):
+    """A value whose schema is a container cannot be a key. What the schema does not describe is tried anyway."""
+    def key(v, ex, include=None, exclude=None):
+        if v is None:
+            raise TypeError(f'`{kind}` not valid as object key')
+        ex.mismatch(name, v)
+        return _infer_key(v, ex)
 
-    def emit(self, model, values, ex, include, exclude, extra=None, extras=_ANY):
-        out, outer, found = ex.new_object(), ex.field_name, 0
-        by_alias = self.by_alias if ex.by_alias is None else ex.by_alias
-        for name, value in values.items():
-            if not isinstance(name, str):
-                shown = "'None'" if name is None else f"'{type(name).__name__}' object"
-                raise TypeError(f"{shown} is not an instance of 'str'")
-            if name not in self.fields:
-                if self.extras:
-                    ex.field_name = name
-                    self.emit_extra(out, name, value, self.extras, ex, include, exclude)
-                    ex.field_name = outer
-                elif ex.check == 1:
-                    raise PydanticSerializationUnexpectedValue(
-                        f'Unexpected field `{name}`', name, type(model).__name__)
-                continue
-            found += name in self.required
-            serializer, alias, excluded, exclude_if, default = self.fields[name]
-            nested = None if excluded else _filter(name, include, exclude)
-            if (nested is None or value is _MISSING or (ex.exclude_none and value is None)
-                    or (exclude_if is not None and exclude_if(value))
-                    or (ex.exclude_defaults and default is not None and value == default())):
-                continue
-            ex.field_name = name
-            try:
-                out[alias if by_alias and alias else name] = serializer.ser(value, ex, *nested)
-            except PydanticOmit:
-                pass
-            ex.field_name = outer
-        if ex.check and found < len(self.required):
-            raise PydanticSerializationUnexpectedValue(
-                f'Expected {len(self.required)} fields but got {found}', outer, type(model).__name__, model)
-        for name, value in (extra or {}).items():
-            self.emit_extra(out, name, value, extras, ex, include, exclude)
-        if not (ex.exclude_computed or ex.round_trip):
-            self.emit_computed(out, model, by_alias, ex, include, exclude)
+    return key
+
+
+@_serializer('list')
+def _ser_list(c, s, config):
+    item = c.child(s, 'items_schema', config)
+    name = f'list[{item.name}]'
+
+    def ser(v, ex, include=None, exclude=None):
+        if not isinstance(v, list):
+            ex.mismatch(name, v)
+            return _infer(v, ex, include, exclude)
+        out = [item.ser(x, ex, *nested) for x, nested in _selected(list.__iter__(v), include, exclude, list.__len__(v))]
+        return _array(out, ex) if ex.writing else out
+
+    return _Out(name, ser, _no_key('list', name), item.retry)
+
+
+@_serializer('set', 'frozenset')
+def _ser_set(c, s, config):
+    item, label = c.child(s, 'items_schema', config), s['type']
+    name, kind = f'{label}[{item.name}]', set if label == 'set' else frozenset
+
+    def ser(v, ex, include=None, exclude=None):
+        if not isinstance(v, kind):
+            ex.mismatch(name, v)
+            return _infer(v, ex, include, exclude)
+        out = [item.ser(x, ex, include, exclude) for x in kind.__iter__(v)]
+        return _array(out, ex) if ex.writing else out if ex.json else kind(out)
+
+    return _Out(name, ser, _no_key(label, name))
+
+
+@_serializer('tuple')
+def _ser_tuple(c, s, config):
+    items = [c.build(item, config) for item in _instance(s['items_schema'], list)]
+    names, variadic = [item.name for item in items], _length(s, 'variadic_item_index')
+    if variadic is not None:
+        if variadic >= len(items):
+            _unsupported(f'variadic_item_index={variadic} with {len(items)} items')
+        names.insert(variadic + 1, '...')
+    name = f'tuple[{", ".join(names)}]'
+
+    def each(v, ex, include, exclude, method):
+        """The results for the items. An item without a schema counts as extra, unless one schema repeats."""
+        length, out = tuple.__len__(v), []
+        if variadic is not None:
+            chosen = items[:variadic] + [items[variadic]] * max(0, length + 1 - len(items)) + items[variadic + 1:]
+        elif ex.check == _CHECK_EXACT and length != len(items):
+            raise PydanticSerializationUnexpectedValue(f'Expected {len(items)} items, but got {length}')
+        else:
+            chosen = items + [_ANY] * (length - len(items))
+        extra = variadic is None and length > len(items)
+        for (index, item), nested in _selected(enumerate(tuple.__iter__(v)), include, exclude, length):
+            if extra and index >= len(items):
+                ex.warning(PydanticSerializationUnexpectedValue('Unexpected extra items present in tuple'))
+                extra = False
+            out.append(getattr(chosen[index], method)(item, ex, *nested))
+        if extra or (variadic is None and length < len(items)):
+            which = 'extra items' if extra else 'too few items'
+            ex.warning(PydanticSerializationUnexpectedValue(f'Unexpected {which} present in tuple'))
         return out
 
-    def emit_extra(self, out, name, value, serializer, ex, include, exclude):
-        nested = _filter(name, include, exclude)
-        if nested is not None and not (ex.exclude_none and value is None):
-            out[name] = serializer.ser(value, ex, *nested)
+    def ser(v, ex, include=None, exclude=None):
+        if not isinstance(v, tuple):
+            ex.mismatch(name, v)
+            return _infer(v, ex, include, exclude)
+        out = each(v, ex, include, exclude, 'ser')
+        return _array(out, ex) if ex.writing else out if ex.json else tuple(out)
 
-    def emit_computed(self, out, model, by_alias, ex, include, exclude):
-        outer = ex.field_name
-        for name, alias, serializer, exclude_if in self.computed:
-            nested = _filter(name, include, exclude)
+    def key(v, ex, include=None, exclude=None):
+        if not isinstance(v, tuple):
+            ex.mismatch(name, v)
+            return _infer_key(v, ex)
+        return ','.join(each(v, ex, None, None, 'key'))
+
+    return _Out(name, ser, key, _always)
+
+
+@_serializer('dict')
+def _ser_dict(c, s, config):
+    keys, values = c.child(s, 'keys_schema', config), c.child(s, 'values_schema', config)
+    name = f'dict[{keys.name}, {values.name}]'
+
+    def ser(v, ex, include=None, exclude=None):
+        if not isinstance(v, dict):
+            ex.mismatch(name, v)
+            return _infer(v, ex, include, exclude)
+        out = _Object(ex)
+        for key, value in dict.items(v):
+            nested = _filter(key, include, exclude)
+            if nested is not None:
+                key = keys.key(key, ex, *(nested if ex.writing else ())) if ex.json else keys.ser(key, ex)
+                out.add(key, values.ser(value, ex, *nested))
+        return out.done()
+
+    return _Out(name, ser, _no_key('dict', name))
+
+
+# ---------------------------------------------------------------- serialization: schemas around others
+
+@_serializer('function-before', 'function-after', 'function-wrap', 'custom-error')
+def _ser_inner(c, s, config):
+    return c.build(s['schema'], config)
+
+
+@_serializer('call')
+def _ser_call(c, s, config):
+    return c.child(s, 'return_schema', config)
+
+
+@_serializer('lax-or-strict')
+def _ser_lax_or_strict(c, s, config):
+    return c.build(s['strict_schema'], config)
+
+
+@_serializer('chain')
+def _ser_chain(c, s, config):
+    steps = _instance(s['steps'], list)
+    if not steps:
+        _unsupported('a chain without steps')
+    return c.build(steps[-1], config)
+
+
+@_serializer('arguments')
+def _ser_arguments(c, s, config):
+    raise SchemaError('`arguments` validators require a custom serializer')
+
+
+@_serializer('nullable')
+def _ser_nullable(c, s, config):
+    inner = c.build(s['schema'], config)
+
+    def ser(v, ex, include=None, exclude=None):
+        if v is None:
+            return 'null' if ex.writing else None
+        return inner.ser(v, ex, include, exclude)
+
+    def key(v, ex, include=None, exclude=None):
+        return 'None' if v is None else inner.key(v, ex, include, exclude)
+
+    return _Out('nullable', ser, key, inner.retry)
+
+
+@_serializer('default')
+def _ser_default(c, s, config):
+    factory, value = s.get('default_factory', _MISSING), s.get('default', _MISSING)
+    if factory is not _MISSING and value is not _MISSING:
+        raise SchemaError("'default' and 'default_factory' cannot be used together")
+    takes_data = _option(s, 'default_factory_takes_data', bool, False) if factory is not _MISSING else False
+    default = (lambda: value) if value is not _MISSING else None if factory is _MISSING or takes_data else factory
+    inner = c.build(s['schema'], config)
+    return _Out('default', inner.ser, inner.key, inner.retry, default)
+
+
+@_serializer('json-or-python')
+def _ser_json_or_python(c, s, config):
+    text, python = c.build(s['json_schema'], config), c.build(s['python_schema'], config)
+
+    def ser(v, ex, include=None, exclude=None):
+        # `to_python` keeps to the Python side in JSON mode too, except for the keys of a dictionary
+        return (text if ex.writing else python).ser(v, ex, include, exclude)
+
+    return _Out(f'json-or-python[json={text.name}, python={python.name}]', ser, text.key)
+
+
+@_serializer('definitions')
+def _ser_definitions(c, s, config):
+    for definition in _instance(s['definitions'], list):
+        c.define(_instance(_instance(definition, dict)['ref'], str), definition, config)
+    return c.build(s['schema'], config)
+
+
+@_serializer('definition-ref')
+def _ser_definition_ref(c, s, config):
+    ref, nodes, asked = _instance(s['schema_ref'], str), c.nodes, []
+    c.references.add(ref)
+
+    def ser(v, ex, include=None, exclude=None):
+        entry = id(v), id(nodes), ref
+        if entry in ex.seen:
+            raise ValueError(_CYCLE)
+        ex.seen.add(entry)
+        if ex.depth >= _recursion_limit:
+            raise ValueError(_DEPTH)
+        ex.depth += 1
+        try:
+            return nodes[ref].ser(v, ex, include, exclude)
+        finally:
+            ex.depth -= 1
+            ex.seen.discard(entry)
+
+    def key(v, ex, include=None, exclude=None):
+        return nodes[ref].key(v, ex, include, exclude)
+
+    def retry():
+        if not asked:
+            asked.append(False)  # the answer while a recursive definition asks about itself
+            asked[0] = nodes[ref].retry()
+        return asked[0]
+
+    return _Out('definition-ref', ser, key, retry)
+
+
+# ---------------------------------------------------------------- serialization: unions
+
+class _Union:
+    """The choices of a union. A choice returns values, also while the union writes, as it may turn out to be wrong."""
+
+    def __init__(self, choices):
+        if not choices:
+            raise SchemaError('One or more union choices required')
+        self.choices = choices
+
+    def retry(self):
+        return any(choice.retry() for choice in self.choices)
+
+    @staticmethod
+    def attempt(choice, method, check, v, ex, include, exclude):
+        outer = ex.check, ex.writing
+        ex.check, ex.writing = check, False
+        try:
+            return getattr(choice, method)(v, ex, include, exclude)
+        finally:
+            ex.check, ex.writing = outer
+
+    def first(self, choices, method, check, v, ex, include, exclude, errors):
+        """The result of the first choice that takes the value, in a list, or None."""
+        for choice in choices:
+            try:
+                return [self.attempt(choice, method, check, v, ex, include, exclude)]
+            except BaseException as exc:
+                _not_too_deep(exc)
+                errors.append(exc)
+        return None
+
+    def run(self, method, v, ex, include, exclude, chosen=None):
+        choices, errors = self.choices if chosen is None else [chosen], []
+        found = self.first(choices, method, ex.check or _CHECK_EXACT, v, ex, include, exclude, errors)
+        if found is None and ex.check:
+            raise errors[0] if chosen is not None else _union_error(errors)
+        if found is None and self.retry():
+            found = self.first(choices, method, _CHECK_SUBCLASS, v, ex, include, exclude, [])
+        if found is None:
+            for exc in errors:
+                ex.warning(exc if isinstance(exc, PydanticSerializationUnexpectedValue)
+                           else PydanticSerializationUnexpectedValue(_shown_error(exc)))
+        return found
+
+    def out(self, name, choose=lambda v, ex: None):
+        def ser(v, ex, include=None, exclude=None):
+            found = self.run('ser', v, ex, include, exclude, choose(v, ex))
+            if found is None:
+                return _infer(v, ex, include, exclude)
+            return _infer(found[0], ex) if ex.writing else found[0]
+
+        def key(v, ex, include=None, exclude=None):
+            found = self.run('key', v, ex, include, exclude, choose(v, ex))
+            return _infer_key(v, ex) if found is None else found[0]
+
+        return _Out(f'{name}[{", ".join(choice.name for choice in self.choices)}]', ser, key, self.retry)
+
+
+@_serializer('union')
+def _ser_union(c, s, config):
+    choices = [c.build(choice[0] if isinstance(choice, tuple) else choice, config)
+               for choice in _instance(s['choices'], list)]
+    return choices[0] if len(choices) == 1 else _Union(choices).out('Union')
+
+
+@_serializer('tagged-union')
+def _ser_tagged_union(c, s, config):
+    discriminator = s['discriminator']
+    paths = None if callable(discriminator) else _alias_paths(discriminator)
+    tags = {tag: c.build(choice, config) for tag, choice in _instance(s['choices'], dict).items()}
+    if len(tags) == 1:
+        return next(iter(tags.values()))
+
+    def tag_of(v):
+        for path in paths or [None]:
+            try:
+                if path is None:
+                    return discriminator(v)
+                tag = _follow(v, path, _ENTRIES if isinstance(v, dict) else _ATTRIBUTES)
+            except BaseException as exc:
+                _not_too_deep(exc)
+                continue
+            if tag is not _MISSING:
+                return tag
+        return _MISSING
+
+    def choose(v, ex):
+        tag = tag_of(v)
+        hash(tag)  # its error is that of the native module, unlike that of a dictionary in newer versions of Python
+        chosen = tags.get(tag)
+        if chosen is None and not ex.check:
+            text = ('Defaulting to left to right union serialization - failed to get discriminator value for tagged '
+                    'union serialization')
+            text += ' [input_value=None, input_type=NoneType]' if v is None else ''
+            ex.warning(PydanticSerializationUnexpectedValue(text, None, None, v))
+        return chosen
+
+    return _Union(list(tags.values())).out('TaggedUnion', choose)
+
+
+# ---------------------------------------------------------------- serialization: user functions
+
+_WHEN_USED = 'always', 'unless-none', 'json', 'json-unless-none'
+
+
+def _when_used(spec, default):
+    when = _option(spec, 'when_used', str, default)
+    if when not in _WHEN_USED:
+        raise SchemaError(f'Invalid value for `when_used`: {_debug(when)}')
+    return when
+
+
+def _is_used(when, v, ex):
+    return (ex.json or not when.startswith('json')) and not (v is None and when.endswith('unless-none'))
+
+
+class SerializationInfo:
+    """What a serializer function gets when it asks for it with `info_arg`."""
+    __slots__ = '_values', '_absent'
+
+    def __init__(self, ex, include, exclude, field_name=None):
+        filters = {'include': include, 'exclude': exclude, 'context': ex.context}
+        self._absent = {key for key, value in filters.items() if value is None}
+        self._values = {
+            **{key: None if value is _NO_RULE else value for key, value in filters.items()}, 'mode': ex.mode, 'by_alias': ex.by_alias,
+            'exclude_unset': ex.exclude_unset, 'exclude_defaults': ex.exclude_defaults, 'exclude_none': ex.exclude_none,
+            'exclude_computed_fields': ex.exclude_computed_fields, 'round_trip': ex.round_trip,
+            'serialize_as_any': False, 'polymorphic_serialization': None, 'field_name': field_name}
+
+    def __getattr__(self, name):
+        value = self._values.get(name, _MISSING)
+        if value is _MISSING or (name == 'field_name' and value is None):
+            raise AttributeError("No attribute named 'field_name'" if name == 'field_name' else
+                                 f"'SerializationInfo' object has no attribute {name!r}")
+        return value
+
+    @property
+    def __dict__(self):
+        return {key: value for key, value in list(self._values.items())[:11] if key not in self._absent}
+
+    def mode_is_json(self):
+        return self.mode == 'json'
+
+    def __repr__(self):
+        shown = {**dict(list(self._values.items())[:11]), 'by_alias': bool(self.by_alias)}
+        return 'SerializationInfo(' + ', '.join(
+            f"{key}='{value}'" if key == 'mode' else f'{key}={value!r}' for key, value in shown.items()) + ')'
+
+
+class SerializationCallable:
+    """The handler of a wrap serializer. Every call starts from the state that the serializer had."""
+    __slots__ = '_node', '_state', '_filters'
+
+    def __init__(self, node, ex, include, exclude):
+        self._node, self._state, self._filters = node, ex.copy(), (include, exclude)
+
+    def __call__(self, value, index_key=None):
+        ex, nested = self._state.copy(), self._filters
+        if index_key is not None:
+            index = _place(index_key)
+            if index is not None:
+                nested = _filter(index, *(_positive(spec, None) for spec in nested))
+            elif isinstance(index_key, (str, int)):
+                nested = _filter(index_key, *nested)
+            else:
+                raise TypeError(f"'index_key' is expected to be an integer or a string, got '{_shown_repr(index_key)}'")
             if nested is None:
-                continue
-            value = getattr(model, name)
-            if (ex.exclude_none and value is None) or (exclude_if is not None and exclude_if(value)):
-                continue
-            ex.field_name = name
-            out[alias if by_alias and alias else name] = serializer.ser(value, ex, *nested)
-        ex.field_name = outer
+                raise PydanticOmit
+        result = self._node.ser(value, ex, *nested)
+        ex.finish()
+        return result
+
+    def __repr__(self):
+        return f'SerializationCallable(serializer={self._node.name})'
 
 
-def _finish(ex, mode):
-    if not ex.warnings or mode in (False, 'none'):
-        return
-    lines = ''.join(f'\n  PydanticSerializationUnexpectedValue({w})' for w in ex.warnings)
-    message = f'Pydantic serializer warnings:{lines}'
-    if mode == 'error':
-        raise PydanticSerializationError(message)
-    _warnings.warn(message, UserWarning, stacklevel=3)
-
-
-def _run_serializer(function, to_json_wanted):
+def _place(v):
     try:
-        return function()
-    except RecursionError:
-        raise ValueError('Circular reference detected (depth exceeded)') from None
-    except (PydanticSerializationError, _Unsupported):
+        index = operator.index(v)
+    except Exception:
+        return None
+    return int(index) if 0 <= index < 2**64 else None
+
+
+def _function_serializer(c, s, spec, config, wrap):
+    function, is_field = spec['function'], _option(spec, 'is_field_serializer', bool, False)
+    info_arg, label = _option(spec, 'info_arg', bool, False), _label(function)
+
+    def without():
+        """The serializer for the schema itself."""
+        return c.build({key: value for key, value in s.items() if key not in ('serialization', 'ref')}, config)
+
+    inner = None if not wrap else c.build(spec['schema'], config) if 'schema' in spec else without()
+    returns, when = c.child(spec, 'return_schema', config), _when_used(spec, 'always')
+    if not wrap and when != 'always':
+        inner = without()
+    name = f'wrap_function[{label}, {inner.name}]' if wrap else f'plain_function[{label}]'
+
+    def call(v, ex, include, exclude):
+        """What the function returns, or `_MISSING` when it does not take the value and a warning says so."""
+        try:
+            args = [v]
+            if wrap:
+                args.append(SerializationCallable(inner, ex, include, exclude))
+            if is_field:
+                if ex.model is None:
+                    raise RuntimeError(f'Function {"wrap" if wrap else "plain"} serializer expected to be run inside '
+                                       'the context of a model field but no model was found')
+                args.insert(0, ex.model)
+            if info_arg:
+                if is_field and ex.field_name is None:
+                    raise RuntimeError('Model field context expected for field serialization info but no model field '
+                                       'was found')
+                args.append(SerializationInfo(ex, include, exclude, ex.field_name if is_field else None))
+            return function(*args)
+        except BaseException as exc:
+            _not_too_deep(exc)
+            if isinstance(exc, PydanticSerializationUnexpectedValue):
+                if ex.check:
+                    raise
+                ex.warning(exc)
+                return _MISSING
+            if isinstance(exc, PydanticSerializationError):
+                raise PydanticSerializationError(exc._message) from None
+            reason = 'RecursionError' if isinstance(exc, RecursionError) else _shown_error(exc)
+            raise PydanticSerializationError(f'Error calling function `{label}`: {reason}') from exc
+
+    def ser(v, ex, include=None, exclude=None):
+        if not _is_used(when, v, ex):
+            return inner.ser(v, ex, include, exclude)
+        result = call(v, ex, include, exclude)
+        return _infer(v, ex, include, exclude) if result is _MISSING else returns.ser(result, ex)
+
+    def key(v, ex, include=None, exclude=None):
+        if not _is_used(when, v, ex):
+            return inner.key(v, ex, include, exclude)
+        result = call(v, ex, include, exclude)
+        return _infer_key(v, ex) if result is _MISSING else returns.key(result, ex)
+
+    return _Out(name, ser, key, lambda: (inner is not None and inner.retry()) or returns.retry())
+
+
+@_serializer('to-string')
+def _ser_to_string(c, s, config):
+    when = _when_used(s, 'json-unless-none')
+
+    def ser(v, ex, include=None, exclude=None):
+        if ex.writing:
+            return 'null' if v is None and when.endswith('unless-none') else _text(str(v), ex)
+        return str(v) if _is_used(when, v, ex) else v
+
+    def key(v, ex, include=None, exclude=None):
+        return 'None' if v is None and when.endswith('unless-none') else _lossy(str(v))
+
+    return _Out('to-string', ser, key)
+
+
+# ---------------------------------------------------------------- serialization: fields and models
+
+@functools.cache
+def _sentinel():
+    """The value of a field that is left out: `pydantic_core.MISSING`."""
+    from pydantic_core import MISSING
+    return MISSING
+
+
+class _OutField:
+    def __init__(self, c, label, name, spec, config, required=True):
+        self.name, self.required = _instance(name, str), required
+        self.excluded = _option(spec, 'serialization_exclude', bool, False)
+        if self.excluded:
+            return
+        self.alias = _option(spec, 'serialization_alias', str)
+        self.has_condition, self.condition = 'serialization_exclude_if' in spec, spec.get('serialization_exclude_if')
+        self.node = _named(f'Field `{label}`', c, _instance(spec['schema'], dict), config)
+
+
+class _OutComputed:
+    def __init__(self, c, spec, config):
+        self.name = _instance(_instance(spec, dict)['property_name'], str)
+        self.node = _named(f'Computed field `{self.name}`', c, _instance(spec['return_schema'], dict), config)
+        self.alias = _option(spec, 'alias', str, self.name)
+        self.has_condition, self.condition = 'serialization_exclude_if' in spec, spec.get('serialization_exclude_if')
+
+
+def _named(what, c, schema, config):
+    try:
+        return c.build(schema, config)
+    except _Unsupported:
         raise
     except Exception as exc:
-        if not to_json_wanted:
-            raise
-        if isinstance(exc, UnicodeDecodeError) and not hasattr(exc, 'of_key'):
-            text = f'invalid utf-8 sequence of {exc.end - exc.start} bytes from index {exc.start}'
-        else:
-            text = f'{type(exc).__name__}: {exc}'
-        raise PydanticSerializationError(f'Error serializing to JSON: {text}') from None
+        raise SchemaError(f'{what}:\n  {_shown_error(exc)}') from None
 
 
-def _refuse(serialize_as_any, polymorphic_serialization=None):
-    if serialize_as_any:
+def _is_left_out(field, value, ex):
+    if (value is None and ex.exclude_none) or value is _sentinel():
+        return True
+    return field is not None and field.has_condition and _instance(field.condition(value), bool)
+
+
+class _OutFields(_Out):
+    """The named fields of a model, a dataclass or a typed dict. A model gives its extra values apart (`apart`), and a
+    typed dict among the others (`among`)."""
+
+    def __init__(self, c, s, fields, config, extras=None):
+        super().__init__('general-fields', self.serialize, _no_key('fields', 'general-fields'))
+        self.fields = {field.name: field for field in fields}
+        self.required = sum(field.required for field in self.fields.values())
+        self.extras, self.extra_node = extras, c.child(s, 'extras_schema', config) if extras else _ANY
+        self.by_alias = _option(config, 'serialize_by_alias', bool, False)
+        self.computed = [_OutComputed(c, spec, config) for spec in _option(s, 'computed_fields', list, ())]
+
+    def serialize(self, v, ex, include=None, exclude=None):
+        values, extra = v, None
+        if self.extras == 'apart' and isinstance(v, tuple) and tuple.__len__(v) == 2:
+            values, extra = v
+        elif self.extras == 'apart':
+            values = None
+        if not isinstance(values, dict) or not (extra is None or isinstance(extra, dict)):
+            ex.mismatch('general-fields', v)
+            return _infer(v, ex, include, exclude)
+        if ex.model is None:
+            raise PydanticSerializationUnexpectedValue('No model found for fields serialization')
+        return self.emit(ex.model, list(dict.items(values)), dict.items(extra or {}), ex, include, exclude)
+
+    def emit(self, model, values, extra, ex, include, exclude):
+        out, outer, found = _Object(ex), ex.field_name, 0
+        by_alias = self.by_alias if ex.by_alias is None else ex.by_alias
+        try:
+            for name, value in values:
+                field = self.fields.get(_instance(name, str))
+                if field is None:
+                    if self.extras == 'among':
+                        ex.field_name = name
+                        self.add_extra(out, name, value, ex, include, exclude)
+                        ex.field_name = outer
+                    elif ex.check == _CHECK_EXACT:
+                        raise PydanticSerializationUnexpectedValue(f'Unexpected field `{str.__str__(name)}`', name, type(model).__name__)
+                    continue
+                found += field.required
+                nested = None if field.excluded else _filter(name, include, exclude)
+                if nested is None or _is_left_out(field, value, ex) or (
+                        ex.exclude_defaults and field.node.default is not None and value == field.node.default()):
+                    continue
+                ex.field_name = name
+                out.add(name if not by_alias or field.alias is None else field.alias, field.node.ser(value, ex, *nested))
+                ex.field_name = outer
+            if ex.check and found < self.required:
+                raise PydanticSerializationUnexpectedValue(f'Expected {self.required} fields but got {found}', outer,
+                                                           type(model).__name__, model)
+            for name, value in extra:
+                self.add_extra(out, _instance(name, str), value, ex, include, exclude)
+            for field in () if ex.round_trip or ex.exclude_computed_fields else self.computed:
+                nested = _filter(field.name, include, exclude)
+                if nested is None:
+                    continue
+                value = getattr(model, field.name)
+                if not _is_left_out(field, value, ex):
+                    ex.field_name = field.name
+                    out.add(field.alias if by_alias else field.name, field.node.ser(value, ex, *nested))
+                    ex.field_name = outer
+        finally:
+            ex.field_name = outer
+        return out.done()
+
+    def add_extra(self, out, name, value, ex, include, exclude):
+        nested = _filter(name, include, exclude)
+        if nested is not None and not _is_left_out(None, value, ex):
+            out.add(name, self.extra_node.ser(value, ex, *nested))
+
+
+def _no_extras_schema(s, allowed):
+    if 'extras_schema' in s and not allowed:
+        raise SchemaError('extras_schema can only be used if extra_behavior=allow')
+
+
+@_serializer('model-fields')
+def _ser_model_fields(c, s, config):
+    allowed, fields = _behavior(s, config) == 'allow', _instance(s['fields'], dict)
+    _no_extras_schema(s, allowed)
+    return _OutFields(c, s, [_OutField(c, name, name, _instance(spec, dict), config) for name, spec in fields.items()],
+                      config, 'apart' if allowed else None)
+
+
+@_serializer('typed-dict')
+def _ser_typed_dict(c, s, config):
+    total = _option(s, 'total', bool, True, config, 'typed_dict_total')
+    _option(config, 'serialize_by_alias', bool)
+    allowed, specs = _behavior(s, config) == 'allow', _instance(s['fields'], dict)
+    _no_extras_schema(s, allowed)
+    fields = _OutFields(c, s, [_OutField(c, name, name, _instance(spec, dict), config, _option(spec, 'required', bool, total))
+                               for name, spec in specs.items()], config, 'among' if allowed else None)
+
+    def ser(v, ex, include=None, exclude=None):
+        outer, ex.model = ex.model, v
+        try:
+            return fields.serialize(v, ex, include, exclude)
+        finally:
+            ex.model = outer
+
+    return _Out('typed-dict', ser, _no_key('typed-dict', 'typed-dict'))
+
+
+@_serializer('dataclass-args')
+def _ser_dataclass_args(c, s, config):
+    fields = []
+    allowed = _behavior(s, config) == 'allow'
+    for index, spec in enumerate(_instance(s['fields'], list)):
+        name = _instance(spec, dict)['name']
+        if not _option(spec, 'init_only', bool, False):
+            fields.append(_OutField(c, index, name, spec, config))
+    rest = {key: value for key, value in s.items() if key != 'extras_schema'}  # which only the validator uses
+    return _OutFields(c, rest, fields, config, 'among' if allowed else None)
+
+
+def _class_serializer(cls, inner, accepts, values, field_name=None):
+    """`accepts` tells which other values serialize like this class when no union checks them, and `values` returns
+    what the inner serializer gets."""
+    name = cls.__name__
+
+    def is_one(v, ex):
+        return type(v) is cls if ex.check == _CHECK_EXACT else isinstance(v, cls) if ex.check else accepts(v)
+
+    def ser(v, ex, include=None, exclude=None):
+        if not (isinstance(v, cls) if field_name and ex.check != _CHECK_EXACT else is_one(v, ex)):
+            ex.mismatch(name, v)
+            return _infer(v, ex, include, exclude)
+        value, outer = values(v, ex), (ex.model, ex.field_name)
+        ex.model, ex.field_name = v, field_name or ex.field_name
+        try:
+            if isinstance(value, _Attributes):
+                return inner.emit(v, value, (), ex, include, exclude)
+            return inner.ser(value, ex, include, exclude)
+        finally:
+            ex.model, ex.field_name = outer
+
+    def key(v, ex, include=None, exclude=None):
+        if is_one(v, ex):
+            return _instance_key(v)
+        ex.mismatch(name, v)
+        return _infer_key(v, ex)
+
+    return _Out(name, ser, key, _always)
+
+
+@_serializer('model')
+def _ser_model(c, s, config):
+    config = _own_config(s)
+    cls = _instance(s['cls'], type)
+    inner, root = c.build(s['schema'], config), _option(s, 'root_model', bool, False)
+    allowed = _behavior(s, config) == 'allow'
+
+    def values(v, ex):
+        if root:
+            return v.root
+        out = _instance(v.__dict__, dict)
+        if ex.exclude_unset:
+            fields_set = _instance(v.__pydantic_fields_set__, set)
+            out = {key: value if key in fields_set else _sentinel() for key, value in dict.items(out)}
+        return (out, v.__pydantic_extra__) if allowed else out
+
+    return _class_serializer(cls, inner, lambda v: hasattr(v, '__dict__'), values, 'root' if root else None)
+
+
+class _Attributes:
+    """The fields of a dataclass, read one by one while they are serialized."""
+
+    def __init__(self, v, names):
+        self.v, self.names = v, names
+
+    def __iter__(self):
+        for name in self.names:
+            yield name, getattr(self.v, name)
+
+
+@_serializer('dataclass')
+def _ser_dataclass(c, s, config):
+    config = _own_config(s)
+    cls = _instance(s['cls'], type)
+    inner = c.build(s['schema'], config)
+    names = [_kept_text(name) for name in _instance(s['fields'], list)]
+
+    def values(v, ex):
+        fields = _Attributes(v, names)
+        return fields if isinstance(inner, _OutFields) else dict(fields)
+
+    return _class_serializer(cls, inner, lambda v: hasattr(v, '__dataclass_fields__'), values)
+
+
+# ---------------------------------------------------------------- serialization: public functions
+
+def _refuse(serialize_as_any, polymorphic_serialization):
+    if _instance(serialize_as_any, bool):
         _unsupported('serialize_as_any')
-    if polymorphic_serialization:
+    if polymorphic_serialization is not None and _instance(polymorphic_serialization, bool):
         _unsupported('polymorphic_serialization')
+
+
+def _warnings_mode(value):
+    if isinstance(value, bool):
+        return 'warn' if value else 'none'
+    text = isinstance(value, str) and _encodable(value)
+    if text and value in ('none', 'warn', 'error'):
+        return value
+    shown = "'None'" if value is None else f"'{type(value).__name__}' object"
+    raise TypeError(
+        "failed to extract enum WarningsArg ('Bool | Literal')\n- variant Bool (Bool): TypeError: failed to extract field "
+        f"WarningsArg::Bool.0, caused by TypeError: {shown} is not an instance of 'bool'\n- variant Literal (Literal): "
+        f"TypeError: failed to extract field WarningsArg::Literal.0, caused by {'Value' if text else 'Type'}"
+        "Error: Invalid warnings parameter, should be `'none'`, `'warn'`, `'error'` or a `bool`")
+
+
+def _to_bytes(node, value, ex, include, exclude, indent, ensure_ascii):
+    ex.write(indent, ensure_ascii)
+    try:
+        return node.ser(value, ex, include, exclude).encode()
+    except BaseException as exc:
+        _not_too_deep(exc)
+        whole = isinstance(exc, _Unwritable) and exc.whole
+        raise PydanticSerializationError(('' if whole else 'Error serializing to JSON: ') + _written_error(exc)) from None
+
+
+def _to_value(node, value, ex, include, exclude):
+    try:
+        return node.ser(value, ex, include, exclude)
+    except RecursionError as exc:
+        _not_too_deep(exc)
+        raise
 
 
 class SchemaSerializer:
     def __init__(self, schema, config=None, _use_prebuilt=True):
-        self._schema, self._config = schema, config
+        self._schema, self._config = _instance(schema, dict), config if config is None else _instance(config, dict)
+        _instance(_use_prebuilt, bool)
         self._built = None
 
     def __reduce__(self):
-        return SchemaSerializer, (self._schema, self._config)
+        return SchemaSerializer, (self._schema, self._config or None, False)
 
     def __repr__(self):
         return f'SchemaSerializer(serializer={self._node().name})'
 
     def _node(self):
         if self._built is None:
-            config = _check_config(self._config)
-            self._built = _SerCompiler().build(self._schema, config)
+            config = self._config or {}
+            _check_config({key: value for key, value in config.items() if key not in _CONFIG_MODES})
+            built = _SerCompiler().root(self._schema, config)
+            for key in _CONFIG_MODES:
+                if key in config:
+                    _config_mode(key, config[key])
+            self._inf_nan, self._built = _inf_nan_mode(config), built
         return self._built
-
-    def _inf_nan(self):
-        return (self._config or self._schema.get('config') or {}).get('ser_json_inf_nan', 'null')
-
-    def _nested(self, value, ex, include, exclude):
-        return self._node().ser(value, ex, include, exclude)
 
     def to_python(self, value, *, mode=None, include=None, exclude=None, by_alias=None, exclude_unset=False,
                   exclude_defaults=False, exclude_none=False, exclude_computed_fields=False, round_trip=False,
                   warnings=True, fallback=None, serialize_as_any=False, polymorphic_serialization=None,
                   context=None):
+        mode = 'python' if mode is None else _instance(mode, str)
+        _flags(by_alias)
+        flags = [_instance(flag, bool) for flag in (exclude_unset, exclude_defaults, exclude_none,
+                                                    exclude_computed_fields, round_trip)]
+        warn = _warnings_mode(warnings)
         _refuse(serialize_as_any, polymorphic_serialization)
-        ex = _Ser(mode or 'python', by_alias, exclude_unset, exclude_defaults, exclude_none,
-                  exclude_computed_fields, round_trip, context, fallback, warn=warnings)
-        ex.null_non_finite = ex.json and self._inf_nan() == 'null'
-        result = _run_serializer(lambda: self._node().ser(value, ex, include, exclude), False)
-        _finish(ex, warnings)
+        node = self._node()
+        ex = _Ser(mode, by_alias, *flags, context, fallback, self._inf_nan, warn)
+        result = _to_value(node, value, ex, include, exclude)
+        ex.finish()
         return result
 
     def to_json(self, value, *, indent=None, ensure_ascii=False, include=None, exclude=None, by_alias=None,
                 exclude_unset=False, exclude_defaults=False, exclude_none=False, exclude_computed_fields=False,
                 round_trip=False, warnings=True, fallback=None, serialize_as_any=False,
                 polymorphic_serialization=None, context=None):
+        indent = _indent(indent)
+        _flags(ensure_ascii, by_alias)
+        flags = [_instance(flag, bool) for flag in (exclude_unset, exclude_defaults, exclude_none,
+                                                    exclude_computed_fields, round_trip)]
+        warn = _warnings_mode(warnings)
         _refuse(serialize_as_any, polymorphic_serialization)
-        ex = _Ser('json', by_alias, exclude_unset, exclude_defaults, exclude_none, exclude_computed_fields,
-                  round_trip, context, fallback, warn=warnings)
-        inf_nan = self._inf_nan()
-        ex.null_non_finite, ex.writing = inf_nan == 'null', True
-        result = _run_serializer(
-            lambda: _encode_json(self._node().ser(value, ex, include, exclude), indent, ensure_ascii, inf_nan), True)
-        _finish(ex, warnings)
+        node = self._node()
+        ex = _Ser('json', by_alias, *flags, context, fallback, self._inf_nan, warn)
+        result = _to_bytes(node, value, ex, include, exclude, indent, ensure_ascii)
+        ex.finish()
         return result
 
 
-def to_jsonable_python(value, *, indent=None, include=None, exclude=None, by_alias=True,
-                       exclude_computed_fields=False, exclude_none=False, round_trip=False,
-                       timedelta_mode='iso8601', temporal_mode='iso8601', bytes_mode='utf8',
-                       inf_nan_mode='constants', serialize_unknown=False, fallback=None, serialize_as_any=False,
-                       polymorphic_serialization=None, context=None):
+def _indent(value):
+    return _length({'indent': value}, 'indent') if value is not None else None
+
+
+def _inferring(by_alias, exclude_none, round_trip, timedelta_mode, temporal_mode, bytes_mode, inf_nan_mode,
+               serialize_unknown, fallback, serialize_as_any, polymorphic_serialization, context):
+    """The state for a value without a schema. No warning comes from it."""
+    for flag in (by_alias, exclude_none, round_trip):
+        _instance(flag, bool)
+    modes = {'ser_json_timedelta': timedelta_mode, 'ser_json_temporal': temporal_mode, 'ser_json_bytes': bytes_mode,
+             'ser_json_inf_nan': inf_nan_mode}
+    for mode in modes.values():
+        _instance(mode, str)
+    _instance(serialize_unknown, bool)
     _refuse(serialize_as_any, polymorphic_serialization)
-    if (timedelta_mode, temporal_mode, bytes_mode) != ('iso8601', 'iso8601', 'utf8'):
-        _unsupported('non-default timedelta_mode, temporal_mode or bytes_mode')
-    ex = _Ser('json', by_alias, exclude_none=exclude_none, exclude_computed_fields=exclude_computed_fields,
-              round_trip=round_trip, context=context, fallback=fallback, serialize_unknown=serialize_unknown)
-    result = _infer(value, ex, include, exclude)
-    if inf_nan_mode != 'constants':
-        result = _replace_non_finite(result, inf_nan_mode)
-    _finish(ex, True)
-    return result
+    for key in _CONFIG_MODES:
+        _config_mode(key, modes[key])
+    return _Ser('json', by_alias, exclude_none=exclude_none, round_trip=round_trip, context=context, fallback=fallback,
+                inf_nan=inf_nan_mode, serialize_unknown=serialize_unknown)
 
 
-def _replace_non_finite(value, mode):
-    if isinstance(value, float) and not math.isfinite(value):
-        if mode == 'null':
-            return None
-        return 'NaN' if value != value else 'Infinity' if value > 0 else '-Infinity'
-    if isinstance(value, dict):
-        return {k: _replace_non_finite(v, mode) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_replace_non_finite(v, mode) for v in value]
-    return value
+def to_jsonable_python(value, *, include=None, exclude=None, by_alias=True, exclude_none=False, round_trip=False,
+                       timedelta_mode='iso8601', temporal_mode='iso8601', bytes_mode='utf8', inf_nan_mode='constants',
+                       serialize_unknown=False, fallback=None, serialize_as_any=False, polymorphic_serialization=None,
+                       context=None):
+    ex = _inferring(by_alias, exclude_none, round_trip, timedelta_mode, temporal_mode, bytes_mode, inf_nan_mode,
+                    serialize_unknown, fallback, serialize_as_any, polymorphic_serialization, context)
+    return _to_value(_ANY, value, ex, include, exclude)
 
 
-def to_json(value, *, indent=None, ensure_ascii=False, include=None, exclude=None, by_alias=True,
-            exclude_computed_fields=False, exclude_none=False, round_trip=False, timedelta_mode='iso8601',
-            temporal_mode='iso8601', bytes_mode='utf8', inf_nan_mode='constants', serialize_unknown=False,
-            fallback=None, serialize_as_any=False, polymorphic_serialization=None, context=None):
-    _refuse(serialize_as_any, polymorphic_serialization)
-    if (timedelta_mode, temporal_mode, bytes_mode) != ('iso8601', 'iso8601', 'utf8'):
-        _unsupported('non-default timedelta_mode, temporal_mode or bytes_mode')
-    ex = _Ser('json', by_alias, exclude_none=exclude_none, exclude_computed_fields=exclude_computed_fields,
-              round_trip=round_trip, context=context, fallback=fallback, serialize_unknown=serialize_unknown)
-    ex.writing = True
-    result = _run_serializer(
-        lambda: _encode_json(_infer(value, ex, include, exclude), indent, ensure_ascii, inf_nan_mode), True)
-    _finish(ex, True)
-    return result
+def to_json(value, *, indent=None, ensure_ascii=False, include=None, exclude=None, by_alias=True, exclude_none=False,
+            round_trip=False, timedelta_mode='iso8601', temporal_mode='iso8601', bytes_mode='utf8',
+            inf_nan_mode='constants', serialize_unknown=False, fallback=None, serialize_as_any=False,
+            polymorphic_serialization=None, context=None):
+    indent = _indent(indent)
+    _flags(ensure_ascii)
+    ex = _inferring(by_alias, exclude_none, round_trip, timedelta_mode, temporal_mode, bytes_mode, inf_nan_mode,
+                    serialize_unknown, fallback, serialize_as_any, polymorphic_serialization, context)
+    return _to_bytes(_ANY, value, ex, include, exclude, indent, ensure_ascii)
 
 
 def list_all_errors():

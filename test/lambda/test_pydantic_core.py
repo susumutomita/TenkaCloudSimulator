@@ -962,6 +962,82 @@ def validator_boundary_cases():
             record(f'wrong schema {key}{schema!r:.120}', lambda: SchemaValidator(chosen).title)
 
 
+def serializer_boundary_cases():
+    """Values, options and schemas at the borders of the rules for output."""
+    from pydantic_core import SchemaSerializer, to_json, to_jsonable_python
+    from pydantic_core import core_schema as cs
+
+    int_ = cs.int_schema()
+
+    def written(key, value, **options):
+        for function in (to_json, to_jsonable_python):
+            record(f'{key} {function.__name__} {value!r:.80} {options}', lambda: function(value, **options))
+
+    for schema in wrong_schemas():
+        for key, chosen in (('', schema), ('nested ', {'type': 'list', 'items_schema': schema})):
+            if schema.get('type') != 'chain':  # the native module ends with a panic
+                record(f'wrong schema {key}{schema!r:.120} to_json', lambda: SchemaSerializer(chosen).to_json([]))
+
+    source = [{'a': 1, 'b': 2}, {'a': 3, 'b': 4}, 5]
+    for options in ({'exclude': {0}}, {'include': {0: {'a'}}}, {'exclude': {'__all__': {'a'}}}, {'include': {1, 2}, 'exclude': {1: {'b'}}}, {'exclude': {-1}},
+                    {'include': {-1: {'a'}}}, {'exclude': {'x'}}, {'exclude': {1.0}}, {'include': set()}):
+        for value in (lambda: iter(source), lambda: (item for item in source), lambda: {'k': iter(source)}):
+            chosen = {side: {'k': given} for side, given in options.items()} if isinstance(value(), dict) else options
+            key = f'iterator filter {chosen} {type(value()).__name__}'
+            for function in (to_json, to_jsonable_python, SchemaSerializer(cs.any_schema()).to_json):
+                record(f'{key} {function.__qualname__}', lambda: function(value(), **chosen))
+
+    def by_alias(value, info):
+        return info.by_alias
+
+    record_ = dataclasses.make_dataclass('Record', ['n'])
+    model = type('Model', (), {'total': 5, '__pydantic_fields_set__': {'n'}, '__pydantic_extra__': None})()
+    model.n = 1
+    computed, asked = [cs.computed_field('total', int_, alias='')], cs.plain_serializer_function_ser_schema(by_alias, info_arg=True)
+    fields = {'typed': (cs.typed_dict_schema({'n': cs.typed_dict_field(int_, serialization_alias='')}), {'n': 1}),
+              'model': (cs.model_schema(type(model), cs.model_fields_schema({'n': cs.model_field(int_, serialization_alias='')}, computed_fields=computed)), model),
+              'dataclass': (cs.dataclass_schema(record_, cs.dataclass_args_schema('Record', [cs.dataclass_field('n', int_, serialization_alias='')]), ['n']), record_(1)),
+              'info': (cs.any_schema(serialization=asked), 1)}
+    for key, (schema, value) in fields.items():
+        for config in (None, {'serialize_by_alias': True}):
+            for flag in ({}, {'by_alias': None}, {'by_alias': True}, {'by_alias': False}):
+                serializer = SchemaSerializer(schema if config is None or key == 'info' else {**schema, 'config': config}, config)
+                record(f'alias {key} {config} {flag}', lambda: (serializer.to_json(value, **flag), serializer.to_python(value, **flag)))
+
+    def rules(value, info):
+        return sorted(info.__dict__), info.include, info.exclude
+
+    listed = cs.list_schema(cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(rules, info_arg=True)))
+    for options in ({'exclude': {0: None}}, {'include': {'__all__': None}}, {'include': {0: {1}}}, {}):
+        record(f'filter rules {options}', lambda: SchemaSerializer(listed).to_python([1], **options))
+
+    odd = [float('inf'), float('-inf'), float('nan'), 1.5]
+    for inf_nan in ('null', 'constants', 'strings', 'none', '', None):
+        for value in [odd, {key: key for key in odd}, float('inf'), {'k': (float('nan'),)}]:
+            written('non-finite', value, inf_nan_mode=inf_nan)
+            for schema in (cs.any_schema(), cs.list_schema(cs.float_schema()), cs.dict_schema(cs.float_schema(), cs.float_schema())):
+                config = {'ser_json_inf_nan': inf_nan}
+                for name, options in {'to_json': {}, 'to_python': {'mode': 'json'}}.items():
+                    record(f'non-finite {name} {schema} {config} {value}', lambda: getattr(SchemaSerializer(schema, config), name)(value, **options))
+    for option in ('timedelta_mode', 'temporal_mode', 'bytes_mode', 'inf_nan_mode'):
+        written('unknown mode', 1, **{option: 'other'})
+
+    for seconds in (61, -61, 29.5, 30, 60, 3599, -3599, 86399, 0, 0.5):
+        zone = datetime.timezone(datetime.timedelta(seconds=seconds))
+        for value in (datetime.time(0, 1, 2, tzinfo=zone), datetime.datetime(2024, 1, 2, 3, 4, 5, 6, tzinfo=zone)):
+            written(f'offset {seconds}', value)
+            written(f'offset {seconds}', {value: 1})
+    for value in (-1j, complex(float('inf'), float('nan')), complex(-0.0, 1), complex(1, -0.0), complex(1.5, 1e-7), complex(float('nan'), float('-inf')), 0j, complex(1e20, 2)):
+        written('complex', value)
+        written('complex', {value: 1})
+
+    tagged = cs.tagged_union_schema({'x': int_, 'y': cs.str_schema()}, 'tag')
+    for value in ({'tag': ['x']}, {'tag': {}}, {'tag': {1}}, {'tag': None}, {}):
+        for key, schema in {'': tagged, 'nested ': cs.union_schema([tagged, int_]), 'list ': cs.list_schema(tagged)}.items():
+            for name in ('to_json', 'to_python'):
+                record(f'tag {key}{name} {value}', lambda: getattr(SchemaSerializer(schema), name)([value] if key == 'list ' else value))
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1004,7 +1080,8 @@ if __name__ == '__main__':
     if '--child' in sys.argv:
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
-                      serializer_cases, validator_boundary_cases, random_cases, public_cases, openapi_cases):
+                      serializer_cases, validator_boundary_cases, serializer_boundary_cases,
+                      random_cases, public_cases, openapi_cases):
             group()
         print(json.dumps(results))
     else:
