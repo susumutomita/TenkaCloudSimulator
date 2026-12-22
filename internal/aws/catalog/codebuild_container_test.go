@@ -331,7 +331,7 @@ artifacts:
 		slices.Sort(names)
 		return strings.Join(names, " ")
 	}
-	project("plain", func(map[string]any) {})
+	project("plain", func(a map[string]any) { a["namespaceType"] = "NONE" })
 	if build := c.run("plain", nil); build["buildStatus"] != "SUCCEEDED" || stored() != "outbox/reports/fixed/one/a.txt outbox/reports/fixed/one/deep/b.txt" || string(h.stored["outbox/reports/fixed/one/a.txt"]) != "seven" {
 		t.Fatalf("%s\n%s\n%s", statuses(build), stored(), strings.Join(h.lines, "\n"))
 	}
