@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -44,6 +45,7 @@ type egressCloud struct {
 	order   []string                     // "<operation> <queue>" for queue changes
 	allowed map[string]bool              // "<action> <resource>"
 	created string                       // the last CreateBucket body
+	endless bool                         // lists always name the same next page
 }
 
 func newEgressCloud(t *testing.T) *egressCloud {
@@ -131,15 +133,32 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 		}
 		c.buckets["/"+bucket] = ""
 	case r.Method == http.MethodGet && key == "":
-		fmt.Fprint(w, "<ListBucketResult>")
-		for path := range c.objects {
-			if name, ok := strings.CutPrefix(path, "/"+bucket+"/"); ok {
-				fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", name)
+		var names []string
+		after, _ := hex.DecodeString(r.URL.Query().Get("continuation-token"))
+		for _, path := range slices.Sorted(maps.Keys(c.objects)) {
+			if name, ok := strings.CutPrefix(path, "/"+bucket+"/"); ok && name > string(after) {
+				names = append(names, name)
 			}
+		}
+		escaped := func(name string) string { return name }
+		fmt.Fprint(w, "<ListBucketResult>")
+		if r.URL.Query().Get("encoding-type") == "url" {
+			escaped = url.QueryEscape
+			fmt.Fprint(w, "<EncodingType>url</EncodingType>")
+		}
+		for i, name := range names {
+			if i == 2 {
+				fmt.Fprintf(w, "<NextContinuationToken>%x</NextContinuationToken>", names[1])
+				break
+			}
+			fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", escaped(name))
+		}
+		if c.endless {
+			fmt.Fprint(w, "<NextContinuationToken>again</NextContinuationToken>")
 		}
 		fmt.Fprint(w, "</ListBucketResult>")
 	case r.Method == http.MethodDelete:
-		delete(c.objects, r.URL.Path)
+		delete(c.objects, path.Clean(r.URL.Path)) // as a server that resolves dot segments
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		return false // fakeEmulator stores and returns objects.
@@ -330,14 +349,14 @@ func TestFunctionEgressIsolatesFunctions(t *testing.T) {
 			t.Errorf("reply queue %v", a)
 		}
 		bucket := "arn:aws:s3:::" + egressTestBucket[1:]
-		own, hosts, local := bucket+"/${aws:userid}/*", bucket+"/hosts.json", map[string]any{"StringEquals": map[string]any{"aws:PrincipalAccount": "000000000000"}}
-		objects := []any{"s3:GetObject", "s3:PutObject"}
+		local := map[string]any{"StringEquals": map[string]any{"aws:PrincipalAccount": "000000000000"}}
+		written, read := bucket+"/${aws:userid}/*/request", []any{bucket + "/${aws:userid}/*/response", bucket + "/hosts.json"}
 		if got, want := parse(c.buckets[egressTestBucket]).Statement, []map[string]any{
-			{"Effect": "Allow", "Principal": "*", "Action": objects, "Resource": own, "Condition": local},
-			{"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject", "Resource": hosts, "Condition": local},
-			{"Effect": "Deny", "Principal": "*", "Action": "s3:*", "NotResource": []any{own, hosts}, "Condition": others},
-			{"Effect": "Deny", "Principal": "*", "NotAction": objects, "Resource": own, "Condition": others},
-			{"Effect": "Deny", "Principal": "*", "NotAction": "s3:GetObject", "Resource": hosts, "Condition": others},
+			{"Effect": "Allow", "Principal": "*", "Action": "s3:PutObject", "Resource": written, "Condition": local},
+			{"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject", "Resource": read, "Condition": local},
+			{"Effect": "Deny", "Principal": "*", "Action": "s3:*", "NotResource": append([]any{written}, read...), "Condition": others},
+			{"Effect": "Deny", "Principal": "*", "NotAction": "s3:PutObject", "Resource": written, "Condition": others},
+			{"Effect": "Deny", "Principal": "*", "NotAction": "s3:GetObject", "Resource": read, "Condition": others},
 		}; !reflect.DeepEqual(got, want) {
 			t.Errorf("bucket policy %v", got)
 		}
@@ -390,7 +409,11 @@ func TestFunctionEgressRefuses(t *testing.T) {
 	for _, sender := range []string{"", "AIDATESTUSER0001", "AROATESTROLE0001", "AROATESTROLE0001:a/b", "AROATESTROLE0001:" + egressTestSender} {
 		egress.answer("us-east-1", sender, []byte(testMessage(nil)))
 	}
+	pages := c.called("ListRoles")
 	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", []byte(testMessage(nil)))
+	if pages = c.called("ListRoles") - pages; pages != 2 {
+		t.Errorf("an unknown role took %d pages", pages)
+	}
 	if calls.Load() != 0 {
 		t.Fatalf("%d refused requests were sent", calls.Load())
 	}
@@ -482,7 +505,7 @@ func TestFunctionEgressStoresLargeBodies(t *testing.T) {
 
 func TestFunctionEgressPreparesARegionOnce(t *testing.T) {
 	c := newEgressCloud(t)
-	leftover := egressTestBucket + "/" + egressTestSender + "/x/request"
+	leftover := egressTestBucket + "/" + egressTestSender + "/" + testRequest + "/request"
 	c.objects[leftover], c.objects["/reports/data"] = "client_secret=x", "kept"
 	egress := egressRoutes(t, c, http.NotFoundHandler(), map[string]functionServer{"codebuild": testOwner{}})
 	if err := egress.open(t.Context(), "us-east-1"); err != nil {
@@ -533,9 +556,87 @@ func TestFunctionEgressPreparesARegionOnce(t *testing.T) {
 	}
 }
 
+// A function chooses the keys in its folder. The operator's deletions must
+// not follow them to another bucket.
+func TestFunctionEgressSweepsOnlyItsOwnNames(t *testing.T) {
+	c := newEgressCloud(t)
+	folder := egressTestBucket + "/" + egressTestSender + "/"
+	leftovers := []string{folder + testRequest + "/request", folder + testRequest + "/response", egressTestBucket + "/AROAZTESTROLE001:last/" + testRequest + "/request"}
+	kept := []string{"/other-bucket/x", "/other-bucket/" + testRequest + "/request", egressTestBucket + "/../other-bucket/x", folder + "../../other-bucket/x", folder + "../../other-bucket/" + testRequest + "/request",
+		folder + "./x/request", folder + "/request", folder + "\x01/request", folder + testRequest + "/request/x", folder + testRequest + "/other", egressTestBucket + "/note"}
+	for _, key := range slices.Concat(leftovers, kept) {
+		c.objects[key] = "data"
+	}
+	egress := egressRoutes(t, c, http.NotFoundHandler(), nil)
+	c.locked(func() {
+		for _, key := range leftovers {
+			if c.objects[key] != "" {
+				t.Errorf("%q is left", key)
+			}
+		}
+		for _, key := range kept {
+			if c.objects[key] == "" {
+				t.Errorf("%q was deleted", key)
+			}
+		}
+		c.endless = true
+	})
+	if err := egress.open(t.Context(), "eu-west-1"); err == nil {
+		t.Error("a list without an end was accepted")
+	}
+}
+
+func TestNoIdentitySignsADotSegment(t *testing.T) {
+	c := newEgressCloud(t)
+	emulator := provisioningRoutes(t, c.fakeEmulator).emulator
+	requests := func() (count int) {
+		c.locked(func() { count = len(c.calls) })
+		return count
+	}
+	before := requests()
+	for _, path := range []string{"/bucket/../other/x", "/bucket/a/../../other/x", "/bucket/./x", "/bucket/x/..", "/..", "."} {
+		for _, service := range []string{"s3", "lambda"} {
+			if _, _, err := emulator.rest(t.Context(), "us-east-1", service, http.MethodDelete, path, nil, nil); err == nil {
+				t.Errorf("%s signed %q", service, path)
+			}
+			if _, err := emulator.signed(t.Context(), signer{"ASIAROLE", "secret", "token"}, "us-east-1", service, http.MethodGet, path, nil, nil); err == nil {
+				t.Errorf("a role signed %q for %s", path, service)
+			}
+		}
+	}
+	// A user pool names its trigger.
+	if _, _, err := (emulatorPools{emulator}).Trigger(t.Context(), "arn:aws:lambda:us-east-1:000000000000:function:a/../b", nil); err == nil {
+		t.Error("a trigger left its path")
+	}
+	if sent := requests() - before; sent != 0 {
+		t.Errorf("%d requests were sent", sent)
+	}
+	for _, path := range []string{"/tenka-egress-x/a..b/...", "/tenka-egress-x/..a//b."} {
+		if _, status, err := emulator.rest(t.Context(), "us-east-1", "s3", http.MethodDelete, path, nil, nil); err != nil || status != http.StatusNoContent {
+			t.Errorf("%q: %d %v", path, status, err)
+		}
+	}
+}
+
+func TestFunctionEgressAnswersWhileItStops(t *testing.T) {
+	c := newEgressCloud(t)
+	reached := make(chan struct{})
+	egress := egressRoutes(t, c, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(reached)
+		<-r.Context().Done()
+	}), nil)
+	c.deliver(egressTestSender, testMessage(nil))
+	<-reached
+	egress.stop()
+	if reply := c.reply(egressTestSender, testEnvironment); reply.Refused != "timed_out" {
+		t.Errorf("reply %+v", reply)
+	}
+}
+
 func TestFunctionEgressResumesAfterARestart(t *testing.T) {
 	c := newEgressCloud(t)
 	c.buckets[egressTestBucket] = ""
+	c.buckets["/tenka-egress-000000000000-made-up"] = "" // A role can create this one.
 	c.queues["tenka-egress-old"] = map[string]string{}
 	c.status["GET /"] = http.StatusServiceUnavailable
 	server := httptest.NewTLSServer(http.NotFoundHandler())
@@ -552,6 +653,9 @@ func TestFunctionEgressResumesAfterARestart(t *testing.T) {
 	}
 	egress := routes.provisioner.egress
 	egress.mu.Lock()
+	if len(egress.regions) != 1 {
+		t.Errorf("resumed %v", egress.regions)
+	}
 	for key, queue := range egress.replies {
 		if strings.HasSuffix(queue.url, "/tenka-egress-old") {
 			queue.used = time.Now().Add(-egressIdle - time.Second)
@@ -599,6 +703,7 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 		"not offered":       {"CodeBuild_20161006.CreateProject", `{"name":"archive"}`, "UnknownOperationException", "CreateProject"},
 		"another service":   {"Logs_20140328.StartBuild", `{"projectName":"archive"}`, "UnknownOperationException", "StartBuild"},
 		"no target":         {"", `{"projectName":"archive"}`, "UnknownOperationException", "this operation"},
+		"no service":        {"StartBuild", `{"projectName":"archive"}`, "UnknownOperationException", "StartBuild"},
 		"no project":        {"CodeBuild_20161006.StartBuild", `{}`, "UnknownOperationException", "StartBuild"},
 	} {
 		reply := call(test.operation, test.body)
@@ -713,10 +818,21 @@ func TestConfigureFunctionEgressRefusals(t *testing.T) {
 		if test.message == "" && err != nil || test.message != "" && (err == nil || !strings.Contains(err.Error(), test.message)) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if on := routes.provisioner.egress != nil; on != (test.message == "" && name != "nothing") {
+		on := routes.provisioner.egress != nil
+		if on != (test.message == "" && name != "nothing") {
 			t.Errorf("%s: enabled %v", name, on)
 		}
+		if on {
+			if err := routes.provisioner.egress.open(t.Context(), "us-east-1"); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
 		routes.Close()
+		c.locked(func() {
+			if hosts := c.objects[egressTestBucket+"/hosts.json"]; on && hosts != "[]" {
+				t.Errorf("%s: %q after the end", name, hosts)
+			}
+		})
 	}
 	var none *ServiceRoutes
 	if none.ConfigureFunctionEgress(nil, "", nil) != nil || none.ConfigureFunctionEgress([]string{"api.example.com=direct"}, "", nil) == nil {

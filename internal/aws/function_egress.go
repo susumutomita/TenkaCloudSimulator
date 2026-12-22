@@ -44,6 +44,8 @@ var (
 	egressSender = regexp.MustCompile(`^(AROA[A-Z0-9]{8,64}):([A-Za-z0-9_-]{1,64})$`)
 	egressID     = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	egressBucket = regexp.MustCompile(`^` + egressName + `-[0-9]{12}-([a-z0-9-]{1,32})$`)
+	// A stored body belongs to one request of one session.
+	egressObject = regexp.MustCompile(`^AROA[A-Z0-9]{8,64}:[A-Za-z0-9_-]{1,64}/[0-9a-f]{32}/(?:request|response)$`)
 )
 
 // functionServer answers requests of Lambda functions for an AWS service that
@@ -204,7 +206,7 @@ func (e *functionEgress) resumed() bool {
 	}
 	done := true
 	for _, name := range list.Names {
-		if match := egressBucket.FindStringSubmatch(name); match != nil {
+		if match := egressBucket.FindStringSubmatch(name); match != nil && slices.Contains(Regions, match[1]) {
 			done = e.open(ctx, match[1]) == nil && done
 		}
 	}
@@ -317,46 +319,62 @@ func (e *functionEgress) others() map[string]any {
 	return map[string]any{"ArnNotEquals": map[string]string{"aws:PrincipalArn": e.operator}}
 }
 
-// policies let a session use only its own folder and only send messages. The
-// denials also bind roles that may use every bucket and queue.
+// policies let a session write its requests, read its responses and send
+// messages. The denials also bind roles that may use every bucket and queue.
 func (e *functionEgress) policies(region string) (bucket, queue string) {
 	arn := "arn:aws:s3:::" + strings.TrimPrefix(e.bucket(region), "/") + "/"
-	own, hosts := arn+"${aws:userid}/*", arn+egressHosts
+	requests, responses, hosts := arn+"${aws:userid}/*/request", arn+"${aws:userid}/*/response", arn+egressHosts
 	target := "arn:aws:sqs:" + region + ":" + e.account + ":" + egressName
 	local := map[string]any{"StringEquals": map[string]string{"aws:PrincipalAccount": e.account}}
-	objects := []string{"s3:GetObject", "s3:PutObject"}
+	readable := []string{responses, hosts}
 	return policyDocument(
-			policyStatement{"Effect": "Allow", "Principal": "*", "Action": objects, "Resource": own, "Condition": local},
-			policyStatement{"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject", "Resource": hosts, "Condition": local},
-			policyStatement{"Effect": "Deny", "Principal": "*", "Action": "s3:*", "NotResource": []string{own, hosts}, "Condition": e.others()},
-			policyStatement{"Effect": "Deny", "Principal": "*", "NotAction": objects, "Resource": own, "Condition": e.others()},
-			policyStatement{"Effect": "Deny", "Principal": "*", "NotAction": "s3:GetObject", "Resource": hosts, "Condition": e.others()},
+			policyStatement{"Effect": "Allow", "Principal": "*", "Action": "s3:PutObject", "Resource": requests, "Condition": local},
+			policyStatement{"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject", "Resource": readable, "Condition": local},
+			policyStatement{"Effect": "Deny", "Principal": "*", "Action": "s3:*", "NotResource": []string{requests, responses, hosts}, "Condition": e.others()},
+			policyStatement{"Effect": "Deny", "Principal": "*", "NotAction": "s3:PutObject", "Resource": requests, "Condition": e.others()},
+			policyStatement{"Effect": "Deny", "Principal": "*", "NotAction": "s3:GetObject", "Resource": readable, "Condition": e.others()},
 		), policyDocument(
 			policyStatement{"Effect": "Allow", "Principal": "*", "Action": "sqs:SendMessage", "Resource": target, "Condition": local},
 			policyStatement{"Effect": "Deny", "Principal": "*", "NotAction": "sqs:SendMessage", "Resource": target, "Condition": e.others()},
 		)
 }
 
-// sweep empties the bucket. The bodies that an earlier process left behind can
-// hold credentials.
+// sweep deletes the bodies that an earlier process left behind. They can hold
+// credentials. A function chooses the keys in its folder, so only a key that
+// this protocol uses becomes part of a request of the operator.
 func (e *functionEgress) sweep(ctx context.Context, region string) error {
-	for {
-		data, status, err := e.emulator.rest(ctx, region, "s3", http.MethodGet, e.bucket(region), url.Values{"list-type": {"2"}}, nil)
-		var list struct {
-			XMLName xml.Name `xml:"ListBucketResult"`
-			Keys    []string `xml:"Contents>Key"`
+	// Escaped keys keep the answer valid XML, whatever a function stored.
+	for query := (url.Values{"list-type": {"2"}, "encoding-type": {"url"}}); ; {
+		data, status, err := e.emulator.rest(ctx, region, "s3", http.MethodGet, e.bucket(region), query, nil)
+		var page struct {
+			XMLName               xml.Name `xml:"ListBucketResult"`
+			EncodingType          string
+			Keys                  []string `xml:"Contents>Key"`
+			NextContinuationToken string
 		}
-		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &list) != nil {
+		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &page) != nil {
 			return errors.New("cannot list old requests")
 		}
-		if len(list.Keys) == 0 {
-			return nil
-		}
-		for _, key := range list.Keys {
+		for _, key := range page.Keys {
+			if page.EncodingType == "url" {
+				if key, err = url.QueryUnescape(key); err != nil {
+					continue
+				}
+			}
+			if !egressObject.MatchString(key) {
+				continue
+			}
 			if _, err := e.object(ctx, region, http.MethodDelete, key, nil); err != nil {
 				return err
 			}
 		}
+		if page.NextContinuationToken == "" {
+			return nil
+		}
+		if page.NextContinuationToken == query.Get("continuation-token") {
+			return errors.New("the list of old requests does not end")
+		}
+		query.Set("continuation-token", page.NextContinuationToken)
 	}
 }
 

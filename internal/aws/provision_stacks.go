@@ -421,6 +421,9 @@ func (e *localEmulator) signed(ctx context.Context, as signer, region, service, 
 }
 
 func (e *localEmulator) signedWith(ctx context.Context, as signer, region, service, method, path string, query url.Values, headers http.Header, body []byte) (*http.Response, error) {
+	if dotSegment(path) {
+		return nil, errors.New("a path with a dot segment is not signed")
+	}
 	now := time.Now().UTC()
 	signature := sdkSignature{service: service, region: region, date: now.Format("20060102")}
 	signature.scope = signature.date + "/" + region + "/" + service + "/aws4_request"
@@ -430,6 +433,13 @@ func (e *localEmulator) signedWith(ctx context.Context, as signer, region, servi
 	}
 	signature.headers = strings.ToLower(strings.Join(slices.Sorted(maps.Keys(headers)), ";"))
 	return e.sendAs(ctx, as, signature, method, path, strings.ReplaceAll(query.Encode(), "+", "%20"), headers, body)
+}
+
+// dotSegment finds "." and ".." in a path. A server that resolves them applies
+// a signed request to another resource, such as an object in another bucket.
+// Names in a path can come from a function, a template or an archive.
+func dotSegment(path string) bool {
+	return slices.ContainsFunc(strings.Split(path, "/"), func(part string) bool { return part == "." || part == ".." })
 }
 
 // templateObject is an S3 object named by a TemplateURL.
@@ -460,7 +470,7 @@ func parseTemplateURL(location string) (templateObject, error) {
 		object.pathStyle = true
 		object.bucket, object.key, _ = strings.Cut(path, "/")
 	}
-	if slices.ContainsFunc(strings.Split(object.key, "/"), func(part string) bool { return part == "." || part == ".." }) {
+	if dotSegment(object.key) {
 		return templateObject{}, invalid
 	}
 	if len(query) != 0 || !ValidBucket(object.bucket) || object.key == "" || len(object.key) > 1000 || !plainObjectPath.MatchString("/"+object.bucket+"/"+object.key) || strings.Contains(object.key, "//") {

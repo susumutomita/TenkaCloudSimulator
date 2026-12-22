@@ -262,9 +262,9 @@ bucket `tenka-egress-<account>-<region>`. Tenka deletes a request body before it
 sends the request, and a response body after one minute.
 
 The emulator enforces who may use them. A function can send messages, read its
-own answers and use its own folder of the bucket. This also holds for a role that
-allows every action, because the policies of the queues and the bucket deny
-everything else. Tenka takes the identity of the function from SQS and not from
+own answers, store its own request bodies and read its own response bodies. This
+also holds for a role that allows every action, because the policies of the
+queues and the bucket deny everything else. Tenka takes the identity of the function from SQS and not from
 the message. The roles of the functions stay as they are.
 
 ### Limits
