@@ -469,17 +469,25 @@ func (f *FederatedSignIn) authorize(w http.ResponseWriter, r *http.Request, doma
 	if err != nil {
 		return err
 	}
-	until := time.Now().Add(hostedPendingTTL)
-	pending := federatedRequest{id: request.ID, pool: pool.Id, trust: provider.trustedMetadata(), query: q, idp: idp, until: until}
+	pending := federatedRequest{id: request.ID, pool: pool.Id, trust: provider.trustedMetadata(), query: q, idp: idp, until: time.Now().Add(hostedPendingTTL)}
+	if err := f.await(w, "/"+domain+"/"+hostedACS, relay, pending); err != nil {
+		return err
+	}
+	http.Redirect(w, r, target.String(), http.StatusFound)
+	return nil
+}
+
+// await keeps a request for its browser. Like every holder of the lock, it
+// writes no answer: a browser that does not read would hold up everyone.
+func (f *FederatedSignIn) await(w http.ResponseWriter, path, relay string, pending federatedRequest) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	dropExpired(f.requests, func(p federatedRequest) time.Time { return p.until })
 	if len(f.requests) >= federatedLimit {
 		return refusal{http.StatusServiceUnavailable, "Too many sign-ins are waiting for an identity provider."}
 	}
-	pending.browser = f.bindBrowser(w, "/"+domain+"/"+hostedACS, relay, until)
+	pending.browser = f.bindBrowser(w, path, relay, pending.until)
 	f.requests[hostedDigest(relay)] = pending
-	http.Redirect(w, r, target.String(), http.StatusFound)
 	return nil
 }
 

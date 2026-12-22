@@ -102,10 +102,11 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	if _, err := readLocalSAMLSetupToken(link); err == nil {
 		t.Fatal("would use linked token")
 	}
-	root, cleanup, err := localSAMLSetupWorkspace(fixture)
+	files, cleanup, err := localSAMLSetupWorkspace(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
+	root := files.root
 	clean := false
 	t.Cleanup(func() {
 		if !clean {
@@ -137,13 +138,96 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	}
 }
 
+// troubledFile stops after some bytes, or runs something when it is closed.
+type troubledFile struct {
+	io.WriteCloser
+	limit int
+	close func() error
+}
+
+func (f troubledFile) Write(b []byte) (int, error) {
+	if len(b) <= f.limit {
+		return f.WriteCloser.Write(b)
+	}
+	n, err := f.WriteCloser.Write(b[:f.limit])
+	return n, errors.Join(err, errors.New("no space"))
+}
+
+func (f troubledFile) Close() error { return errors.Join(f.WriteCloser.Close(), f.close()) }
+
+// A failed save leaves no part of a private file. Other contents stay and are
+// reported, also when they came before the file was closed.
+func TestLocalSAMLSetupRemovesAFileItCouldNotSave(t *testing.T) {
+	const contents = "synthetic"
+	full := errors.New("could not close")
+	for name, test := range map[string]struct {
+		limit         int
+		during, after func(*os.Root) error
+		failed        error
+		left          string
+	}{
+		"saved":                {limit: 99},
+		"nothing written":      {},
+		"a part written":       {limit: 4},
+		"not closed":           {limit: 99, failed: full},
+		"changed":              {limit: 99, during: rewrite("operator-owned"), left: "operator-owned"},
+		"changed, not closed":  {limit: 99, during: rewrite("operator-owned"), failed: full, left: "operator-owned"},
+		"changed, same length": {limit: 99, during: rewrite("SYNTHETIC"), left: "SYNTHETIC"},
+		"a part, then changed": {limit: 4, during: rewrite("SYNT"), left: "SYNT"},
+		"removed at the next try": {limit: 99, failed: full,
+			during: func(r *os.Root) error { return errors.Join(r.Rename("code", "moved"), r.Mkdir("code", 0700)) },
+			after:  func(r *os.Root) error { return errors.Join(r.Remove("code"), r.Rename("moved", "code")) },
+		},
+	} {
+		root, err := os.OpenRoot(localSAMLSetupTestRoot(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer root.Close()
+		created, err := root.Create("code")
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := newRunFiles(root)
+		err = files.fill("code", troubledFile{created, test.limit, func() error {
+			if test.during != nil {
+				if err := test.during(root); err != nil {
+					t.Fatal(name, err)
+				}
+			}
+			return test.failed
+		}}, []byte(contents))
+		if saved := test.limit > len(contents) && test.failed == nil; (err == nil) != saved {
+			t.Error(name, "saved:", err)
+		}
+		if _, there := root.Lstat("code"); err != nil && test.during == nil && !os.IsNotExist(there) {
+			t.Error(name, "a failed file is still there", there)
+		}
+		if test.after != nil {
+			if err := test.after(root); err != nil {
+				t.Fatal(name, err)
+			}
+		}
+		err = files.remove()
+		left, readErr := root.ReadFile("code")
+		if test.left == "" && (err != nil || !os.IsNotExist(readErr)) ||
+			test.left != "" && (err == nil || !strings.Contains(err.Error(), "could not remove code from") || string(left) != test.left) {
+			t.Error(name, err, string(left), readErr)
+		}
+	}
+}
+
+func rewrite(contents string) func(*os.Root) error {
+	return func(root *os.Root) error { return root.WriteFile("code", []byte(contents), 0600) }
+}
+
 func TestLocalSAMLSetupDoesNotDeleteUnownedFilesInFixtureDirectory(t *testing.T) {
 	path := filepath.Join(localSAMLSetupTestRoot(t), "fixture")
-	root, cleanup, err := localSAMLSetupWorkspace(path)
+	files, cleanup, err := localSAMLSetupWorkspace(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := localSAMLSetupWrite(root, "login-code", []byte("synthetic")); err != nil {
+	if err := localSAMLSetupWrite(files.root, "login-code", []byte("synthetic")); err != nil {
 		t.Fatal(err)
 	}
 	for _, foreign := range []string{"notes", "state.sqlite", "state.sqlite-journal", "state.sqlite-wal", "state.sqlite-shm"} {

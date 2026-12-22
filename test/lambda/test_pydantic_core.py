@@ -2,7 +2,7 @@
 
 Usage: python test/lambda/test_pydantic_core.py, with the packages in requirements.txt installed.
 It runs every case once with each module in its own process. Results, errors and warnings must be equal.
-RANDOM_SEED=<text> draws other cases, and RANDOM_SCALE=<number> that many times as many.
+RANDOM_SEED=<integer> draws other cases, and RANDOM_SCALE=<number> that many times as many.
 """
 
 import collections
@@ -14,6 +14,7 @@ import fractions
 import json
 import os
 import pathlib
+import pickle
 import random
 import re
 import shutil
@@ -65,7 +66,20 @@ def check_side(pure_dir):
 
 def stable(text):
     text = re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)  # how C code names a type
-    return re.sub(r'( at |\.\.\.(?:(?:a?t)? )?)(0?x)?[0-9a-f]+(?=>|\.\.\.)', r'\1?', text)  # the address of an object, or the rest of it
+    for address in ADDRESSES:
+        text = address.sub(r'\1?', text)
+    return text
+
+
+# The address in the representation of an object, `<... at 0x...>`, or what an error message kept of it after it
+# cut the middle out. Other text stays as it is.
+INSIDE = r"<(?:[^<>']|<[\w.]*>)*"  # the start of such a representation, with names such as <lambda> in it
+ADDRESSES = [re.compile(part) for part in (
+    rf'({INSIDE} at )0x[0-9a-f]+(?=>|\.\.\.)',
+    r'( at )0x[0-9a-f]{8,}(?=>)',  # the start of the representation is cut
+    rf'({INSIDE}\.\.\.(?:(?:a?t)? )?)(?:0?x)?[0-9a-f]+(?=>)',
+    r'(\.\.\.(?:(?:a?t)? )?)(?:(?:0?x)[0-9a-f]{6,}|[0-9a-f]{8,})(?=>)',
+)]
 
 
 def around(*texts):
@@ -99,8 +113,18 @@ def group_of(key):
 
 
 def is_refusal(key, result):
-    """Whether the pure module refused a drawn case. Only drawn cases may be refused here."""
-    return bool(group_of(key)) and result is not None and result[:2] == ['raised', 'NotImplementedError']
+    """Whether the pure module refused a drawn case by the name of something that the case has. Only drawn cases
+    may be refused here."""
+    from pydantic_drawn import REFUSALS
+
+    if not group_of(key) or result is None or result[:2] != ['raised', 'NotImplementedError']:
+        return False
+    case = key.partition('|')[2]
+    for named, held in REFUSALS:
+        match = re.match(f'pure pydantic_core does not implement {named}', result[2])
+        if match and re.search(held.format(*map(re.escape, match.groups())) if match.groups() else held, case):
+            return True
+    return False
 
 
 def too_many(keys, refusals):
@@ -172,6 +196,12 @@ def check_comparison():
     refused('option', refuse, 'the option b')
     assert [text == 'ok' for text in results.values()] == [False, True, False, False, False], results
     assert stable("'0x12' <a at 0x12> <...f2> <b at 0x1...>") == "'0x12' <a at ?> <...?> <b at ?...>" and stable('0x12') != stable('0x34')
+    assert stable('cat at a>') != stable('cat at b>') and stable('x...a>') != stable('x...b>')
+    assert stable('<function f.<locals>.<lambda> at 0x1a>') == '<function f.<locals>.<lambda> at ?>'
+    key = "00001 drawn urls | 0 'http://xn--a.b'"
+    assert is_refusal(key, ['raised', 'NotImplementedError', "pure pydantic_core does not implement the internationalized host name 'a' in a URL"])
+    for message in ('', 'pure pydantic_core does not implement serialize_as_any', "pure pydantic_core does not implement config setting 'strict'=1"):
+        assert not is_refusal(key, ['raised', 'NotImplementedError', message]), message
 
 
 class Color(enum.Enum):
@@ -1138,6 +1168,230 @@ def serializer_boundary_cases():
                 record(f'tag {key}{name} {value}', lambda: getattr(SchemaSerializer(schema), name)([value] if key == 'list ' else value))
 
 
+def sibling_cases():
+    """A field or a tag with the name of a key of a schema does not hide the definitions of its siblings."""
+    from pydantic import BaseModel, Field
+
+    class Item(BaseModel):
+        x: int
+
+    for name in ('schema', 'type', 'other'):
+        def made():
+            from pydantic import create_model
+
+            box = create_model('Box', **{name: (str, ...), 'child': (Item, ...), 'again': (Item, ...)})
+            return box.model_validate({name: 'v', 'child': {'x': '5'}, 'again': {'x': 1}}).model_dump()
+
+        record(f'sibling of a field {name}', made)
+
+        def tagged():
+            from pydantic import create_model
+
+            first = create_model('First', kind=(Literal[name], ...), child=(Item, ...))
+            second = create_model('Second', kind=(Literal['b'], ...), child=(Item, ...))
+            box = create_model('Box', pick=(Union[first, second], Field(discriminator='kind')), child=(Item, ...))
+            return box.model_validate({'pick': {'kind': name, 'child': {'x': 1}}, 'child': {'x': 2}}).model_dump()
+
+        record(f'sibling of a choice {name}', tagged)
+
+
+def reused_cases():
+    """A caller may change its dicts and lists after it has made a validator or a serializer."""
+    from pydantic_core import SchemaSerializer, SchemaValidator
+    from pydantic_core import core_schema as cs
+
+    def reused(key, build, change, run):
+        built, given = build()
+        change(given)
+        record(f'reused {key}', lambda: run(built))
+
+    def validator(schema, config=None):
+        return lambda: (lambda given: (SchemaValidator(*given), given))((schema(), config and dict(config)))
+
+    def serializer(schema, config=None):
+        return lambda: (lambda given: (SchemaSerializer(*given), given))((schema(), config and dict(config)))
+
+    reused('type', validator(cs.int_schema), lambda g: g[0].update(type='str'), lambda v: v.validate_python('1'))
+    reused('pickled', validator(cs.int_schema), lambda g: g[0].update(type='str'), lambda v: pickle.loads(pickle.dumps(v)).validate_python('1'))
+    reused('nested', validator(lambda: cs.list_schema(cs.int_schema())), lambda g: g[0]['items_schema'].update(type='str'), lambda v: v.validate_python(['1']))
+    reused('strict', validator(cs.int_schema, {'strict': False}), lambda g: g[1].update(strict=True), lambda v: v.validate_python('1'))
+    reused('literal', validator(lambda: cs.literal_schema([1, 2])), lambda g: g[0]['expected'].append(3), lambda v: v.validate_python(3))
+    def refusing(kind, context, **message):
+        return lambda: cs.union_schema([cs.int_schema()], auto_collapse=False, custom_error_type=kind, custom_error_context=context, **message)
+
+    reused('custom context', validator(refusing('mine', {'a': 1}, custom_error_message='m {a}')),
+           lambda g: g[0]['custom_error_context'].update(a=2), lambda v: v.validate_python('x'))
+    reused('known context', validator(refusing('greater_than', {'gt': 1})),
+           lambda g: g[0]['custom_error_context'].update(gt=2), lambda v: v.validate_python('x'))
+    reused('default object', validator(lambda: cs.with_default_schema(cs.list_schema(), default=[1])), lambda g: g[0]['default'].append(2),
+           lambda v: v.get_default_value().value)
+    reused('field named default', validator(lambda: cs.typed_dict_schema({'default': cs.typed_dict_field(cs.int_schema())})),
+           lambda g: g[0]['fields']['default']['schema'].update(type='str'), lambda v: v.validate_python({'default': '1'}))
+    reused('added serialization', serializer(cs.any_schema), lambda g: g[0].update(serialization={'type': 'to-string'}), lambda z: z.to_json(1))
+    reused('inf mode', serializer(cs.float_schema, {'ser_json_inf_nan': 'null'}), lambda g: g[1].update(ser_json_inf_nan='constants'),
+           lambda z: z.to_json(float('inf')))
+
+    def shared():
+        ref = cs.definition_reference_schema('n')
+        node = cs.typed_dict_schema({'next': cs.typed_dict_field(cs.nullable_schema(ref)), 'other': cs.typed_dict_field(ref, required=False)}, ref='n')
+        schema = cs.definitions_schema(ref, [node])
+        ring = cs.any_schema(metadata={})
+        ring['metadata']['ring'] = ring
+        loop = cs.list_schema(cs.int_schema(), metadata={'parts': []})
+        loop['metadata']['parts'].append(loop)
+        return (SchemaValidator(schema).validate_python({'next': {'next': None}}), SchemaSerializer(ring).to_json(1),
+                SchemaValidator(loop).validate_python([1]))
+
+    record('reused recursive parts', shared)
+
+    deep = cs.int_schema()
+    for _ in range(1500):
+        deep = cs.list_schema(deep)
+    for key, use in (('validator', lambda: SchemaValidator(deep).title), ('serializer', lambda: SchemaSerializer(deep).to_python([]))):
+        refused(f'reused schema too deep for a {key}', use, 'deeper than this interpreter allows')
+
+
+class Stored(bytes):
+    """Bytes whose methods tell of other content than the bytes themselves."""
+
+    def decode(self, *args):
+        return '0'
+
+    def __bytes__(self):
+        return b'8'
+
+
+class Held(bytearray):
+    decode, __bytes__ = Stored.decode, Stored.__bytes__
+
+
+class Told(str):
+    def encode(self, *args):
+        return b'9'
+
+    def isascii(self):
+        return False
+
+
+def stored_cases():
+    """The content of a text or of bytes is read from the object, whatever its class defines."""
+    from pydantic_core import SchemaSerializer, SchemaValidator, Url, from_json, to_json, to_jsonable_python
+    from pydantic_core import core_schema as cs
+
+    for value in (Stored(b'1'), Held(b'1'), Told('1')):
+        name = type(value).__name__
+        for schema in (cs.int_schema(), cs.float_schema(), cs.bool_schema(), cs.str_schema(), cs.str_schema(max_length=3), cs.url_schema(),
+                       cs.literal_schema(['1']), cs.union_schema([cs.int_schema(), cs.str_schema()])):
+            record(f'stored {name} {schema}', lambda: SchemaValidator(schema).validate_python(value))
+            record(f'stored {name} json {schema}', lambda: SchemaValidator(schema).validate_json(value))
+        record(f'stored {name} from_json', lambda: from_json(value))
+        record(f'stored {name} to_json', lambda: (to_json(value), to_jsonable_python(value), to_json({value: value})))
+        record(f'stored {name} written', lambda: SchemaSerializer(cs.any_schema()).to_json(value))
+        record(f'stored {name} url', lambda: str(Url(value)))
+        record(f'stored {name} entries', lambda: SchemaValidator(cs.dict_schema(cs.int_schema(), cs.int_schema())).validate_python({value: value}))
+        record(f'stored {name} field', lambda: SchemaValidator(cs.typed_dict_schema({'1': cs.typed_dict_field(cs.int_schema())})).validate_python({value: value}))
+    alias = cs.typed_dict_schema({'a': cs.typed_dict_field(cs.int_schema(), validation_alias=Told('b'))}, extra_behavior='allow')
+    record('stored alias', lambda: SchemaValidator(alias).validate_python({'b': 1, Told('c'): 2}))
+
+
+def built_url_cases():
+    """A URL is built from the values that were checked."""
+    from pydantic_core import Url
+
+    class Port:
+        def __index__(self):
+            return 8080
+
+        def __str__(self):
+            return '80'
+
+    class Number(int):
+        def __str__(self):
+            return '80'
+
+    class Part(str):
+        def __str__(self):
+            return 'y'
+
+        def __format__(self, spec):
+            return 'y'
+
+        def __bool__(self):
+            return False
+
+    for parts in ({'port': Port()}, {'port': Number(8080)}, {'port': True}, {'port': -1}, {'port': -2**70}, {'port': 65536}, {'port': 2**70}, {'port': '1'},
+                  {'host': Part('x')}, {'scheme': Part('http')}, {'username': Part('u'), 'password': Part('p')}, {'password': Part('')},
+                  {'path': Part('p'), 'query': Part('q'), 'fragment': Part('f')}):
+        record(f'built url {[*parts]} {[str.__str__(v) if isinstance(v, str) else type(v).__name__ for v in parts.values()]} {parts.get("port") if type(parts.get("port")) is int else ""}',
+               lambda: str(Url.build(**{'scheme': 'http', 'host': 'x', **parts})))
+
+
+def count_cases():
+    """Only ASCII digits are a repetition count."""
+    from pydantic_core import SchemaValidator
+    from pydantic_core import core_schema as cs
+
+    for pattern in ('x{\uff10}', 'x{1,\uff12}', 'x{\u0663,}'):
+        refused(f'pattern {ascii(pattern)}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).validate_python(pattern),
+                f'the pattern {pattern!r}', 'SchemaError')
+
+
+def midpoint_cases():
+    """A float that is halfway between two shortest texts."""
+    from pydantic_core import PydanticKnownError, to_json
+
+    rng = random.Random(989)
+    exact = [2**50 + .25, 2**50 + .75, 2**49 + .125, 2**52 + .5, 2.0**60, 1e22, 1e23, 5e-324, .1, 100.0, 1e16]
+    drawn = [(rng.getrandbits(53) | 1) * 2.0**rng.randint(-60, 20) for _ in range(300)]
+    drawn += [2.0**rng.randint(44, 56) + rng.randint(0, 64) / 8 for _ in range(300)]
+    for value in exact + drawn:
+        for given in (value, -value):
+            record(f'midpoint {given!r}', lambda: (to_json(complex(given)), to_json(complex(1, given)), to_json(given),
+                                                   PydanticKnownError('greater_than', {'gt': given}).message()))
+
+
+def marker_cases():
+    """Only the template of a message has a plural marker."""
+    from pydantic_core import PydanticKnownError
+
+    for kind, context in (('value_error', {'error': '{expected_plural}'}), ('assertion_error', {'error': '{expected_plural}'}),
+                          ('string_pattern_mismatch', {'pattern': '{expected_plural}'}), ('mapping_type', {'error': '{expected_plural}'}),
+                          ('too_short', {'field_type': '{expected_plural}', 'min_length': 2, 'actual_length': 3}),
+                          ('too_long', {'field_type': '{expected_plural}', 'max_length': 1, 'actual_length': None})):
+        record(f'marker {kind} {context}', lambda: PydanticKnownError(kind, context).message())
+
+
+def polymorphic_cases():
+    """A serializer function reads the setting that the caller gave."""
+    from pydantic_core import SchemaSerializer, to_json, to_jsonable_python
+    from pydantic_core import core_schema as cs
+
+    def told(value, info):
+        return str(info.polymorphic_serialization), repr(info), info.serialize_as_any
+
+    def wrapped(value, handler, info):
+        return str(info.polymorphic_serialization), handler(value)
+
+    asked = cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(told, info_arg=True))
+    listed = cs.list_schema(asked, serialization=cs.wrap_serializer_function_ser_schema(wrapped, info_arg=True, schema=cs.list_schema(asked)))
+    served = type('Served', (), {'__pydantic_serializer__': SchemaSerializer(asked), '__init__': lambda self: setattr(self, 'a', 1)})()
+    plain = SchemaSerializer(cs.any_schema())
+    for given in ({}, {'polymorphic_serialization': False}, {'polymorphic_serialization': None}, {'serialize_as_any': False}):
+        for mode in ('python', 'json'):
+            record(f'polymorphic {mode} {given}', lambda: SchemaSerializer(listed).to_python([1], mode=mode, **given))
+        record(f'polymorphic text {given}', lambda: SchemaSerializer(listed).to_json([1], **given))
+        for function in (to_json, to_jsonable_python, plain.to_json, plain.to_python):
+            record(f'polymorphic own serializer {function.__name__} {given}', lambda: function(served, **given))
+
+
+def prebuilt_cases():
+    from pydantic_core import SchemaSerializer, SchemaValidator
+
+    for value in (1, None, 'x', True, False):
+        for cls in (SchemaValidator, SchemaSerializer):
+            record(f'prebuilt {cls.__name__} {value!r}', lambda: (cls({'type': 'int'}, _use_prebuilt=value), 'made')[1])
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1181,7 +1435,8 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, drawn_cases):
+                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases, midpoint_cases, marker_cases, polymorphic_cases, prebuilt_cases,
+                      drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()
         print(json.dumps(results))

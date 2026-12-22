@@ -5,17 +5,20 @@ import (
 	"crypto/tls"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entragraph"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
 )
 
 func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
@@ -26,22 +29,41 @@ func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
 		return runEntraGraphRegister(ctx, args[1:], output)
 	}
 	if len(args) == 1 && args[0] == "--help" {
-		_, err := io.WriteString(output, "entra-graph serve --directory NEW_PRIVATE_PATH [--saml]\n"+graphRegisterUsage+directoryUsage)
+		_, err := io.WriteString(output, "entra-graph serve --directory NEW_PRIVATE_PATH [--saml]\n"+directorySignInUsage+graphRegisterUsage+directoryUsage)
 		return err
 	}
 	flags := flag.NewFlagSet("entra-graph serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	saml := flags.Bool("saml", false, "bind one SAML provider to a directory resource")
+	applications := flags.Bool("saml-applications", false, "SAML sign-in for every enterprise application")
+	var replies []entraidp.LocalReply
+	flags.Func("local-reply", "local address of a public reply URL", func(value string) error {
+		reply, err := entraidp.ParseLocalReply(value)
+		replies = append(replies, reply)
+		return err
+	})
 	dir := flags.String("directory", "", "new private directory")
-	if len(args) == 0 || args[0] != "serve" || flags.Parse(args[1:]) != nil || flags.NArg() != 0 || !filepath.IsAbs(*dir) || filepath.Clean(*dir) != *dir {
+	if len(args) == 0 || args[0] != "serve" || flags.Parse(args[1:]) != nil || flags.NArg() != 0 || !filepath.IsAbs(*dir) || filepath.Clean(*dir) != *dir ||
+		*saml && *applications || len(replies) > 0 && !*applications ||
+		// The startup record is JSON, which cannot hold every path.
+		*applications && !utf8.ValidString(*dir) {
 		return errors.New("use entra-graph --help for the disposable directory options")
 	}
-	return serveEntraGraph(ctx, *dir, *saml, output)
+	var signIn *directorySignIn
+	if *applications {
+		signIn = &directorySignIn{replies: replies}
+	}
+	return serveEntraGraph(ctx, *dir, *saml, signIn, output)
 }
 
 // The optional directory has a separate trust root and operator from every
 // other listener. No app, password or app permission is created on startup.
-func serveEntraGraph(ctx context.Context, dir string, saml bool, output io.Writer) (result error) {
+func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directorySignIn, output io.Writer) (result error) {
+	// A write to a closed pipe would end the process by a signal, before it
+	// removes its private files. This way the write returns an error.
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGPIPE)
+	defer signal.Stop(broken)
 	parent := filepath.Dir(dir)
 	owner, err := graphRegisterDirectory(parent)
 	if err != nil {
@@ -68,23 +90,22 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, output io.Write
 		root.Close()
 		return errors.New("invalid private workspace")
 	}
-	var files []string
+	files := newRunFiles(root)
 	defer func() {
-		for _, f := range files {
-			if err := root.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-				result = errors.Join(result, err)
-			}
-		}
-		result = errors.Join(result, root.Close())
+		result = errors.Join(result, files.remove())
+		// While the root is open, no other directory can get its identity.
 		current, err := owner.Lstat(name)
-		if err != nil || !os.SameFile(info, current) {
+		same := err == nil && os.SameFile(info, current)
+		result = errors.Join(result, root.Close())
+		if !same {
 			result = errors.Join(result, errors.New("directory path changed"))
 			return
 		}
 		result = errors.Join(result, owner.Remove(name))
 	}()
 	const lifetime = 8 * time.Hour
-	ca, _, certs, err := localSSOTLSFor(1, time.Now(), lifetime)
+	started := time.Now()
+	ca, _, certs, err := localSSOTLSFor(1, started, lifetime)
 	if err != nil {
 		return err
 	}
@@ -99,12 +120,28 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, output io.Write
 		{"ca.pem", string(ca)}, {"tenant-id", d.TenantID + "\n"}, {"graph-id", d.GraphID + "\n"},
 		{"admin-token", admin + "\n"}, {"endpoint", "https://" + addr + "\n"},
 	} {
-		if err := localSAMLSetupWrite(root, entry.file, []byte(entry.value)); err != nil {
+		if err := files.write(entry.file, []byte(entry.value)); err != nil {
 			return errors.New("cannot write private directory settings")
 		}
-		files = append(files, entry.file)
+	}
+	headers := 8192
+	record := []byte("Local directory https://" + addr + "\n")
+	if signIn != nil {
+		line, err := signIn.start(files, dir, "https://"+addr, d, certs[0].Certificate[0], started.Add(lifetime))
+		if err != nil {
+			return err
+		}
+		defer signIn.tenant.Close()
+		record = append(record, line...)
+		// The query holds the SAML request. The cookies of all open forms and of
+		// other local services come along.
+		headers = 32 << 10
 	}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if signIn != nil && signIn.tenant.Handles(r.URL.Path) {
+			signIn.tenant.ServeHTTP(w, r)
+			return
+		}
 		if r.Host != addr || r.TLS == nil || !strings.HasPrefix(r.RemoteAddr, "127.0.0.1:") || r.URL.IsAbs() {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -117,14 +154,14 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, output io.Write
 		}
 		d.ServeHTTP(w, r)
 	})
-	server := &http.Server{Handler: handler, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	server := &http.Server{Handler: handler, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: headers, ErrorLog: log.New(io.Discard, "", 0)}
 	ctx, cancel := context.WithTimeout(ctx, lifetime)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
 		done <- server.Serve(tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: certs}))
 	}()
-	if _, err := fmt.Fprintf(output, "Local directory https://%s\n", addr); err != nil {
+	if _, err := output.Write(record); err != nil {
 		_ = server.Close()
 		<-done
 		return errors.New("could not publish local directory address")

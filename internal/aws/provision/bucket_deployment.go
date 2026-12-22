@@ -25,8 +25,11 @@ import (
 // in memory.
 const MaxDeployment = 512 << 20
 
-// deploys names the work in the text of a failure.
-const deploys = "BucketDeployment"
+// Parts of the text of a failure.
+const (
+	deploys          = "BucketDeployment"
+	unsupportedValue = "a value has a character other than printable ASCII"
+)
 
 var errTooLarge = NewFault(deploys, "SourceObjectKeys", "the files exceed 512 MiB")
 
@@ -490,14 +493,13 @@ func globs(field Word, patterns []string) ([]*regexp.Regexp, error) {
 	return result, nil
 }
 
-// Object is one entry in the list of a bucket.
-type Object struct {
-	Key  string
-	Size int64
-}
+// Object is one entry in the list of a bucket. Size is the text of the list, so
+// a missing size is not a size of zero.
+type Object struct{ Key, Size string }
 
 // Stale returns the objects that the deployment removes from its destination.
-// An empty object whose key ends with a slash stands for a folder and stays.
+// An empty object whose key ends with a slash stands for a folder and stays, so
+// every object needs a size.
 func (d BucketDeployment) Stale(objects []Object, files map[string][]byte) ([]Object, error) {
 	selected, err := d.filter()
 	if err != nil || !bool(d.Prune) {
@@ -505,8 +507,12 @@ func (d BucketDeployment) Stale(objects []Object, files map[string][]byte) ([]Ob
 	}
 	var stale []Object
 	for _, object := range objects {
+		size, err := strconv.ParseUint(object.Size, 10, 63)
+		if err != nil {
+			return nil, NewFault("s3:ListBucket", "DestinationBucketName", "the list has an object without a valid size")
+		}
 		name, below := strings.CutPrefix(object.Key, d.Prefix())
-		folder := object.Size == 0 && strings.HasSuffix(object.Key, "/")
+		folder := size == 0 && strings.HasSuffix(object.Key, "/")
 		if _, uploaded := files[name]; below && !uploaded && !folder && selected(name) {
 			stale = append(stale, object)
 		}
@@ -520,6 +526,13 @@ var systemHeaders = map[string]string{
 	"sse": "X-Amz-Server-Side-Encryption", "sse-kms-key-id": "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id",
 }
 
+// A header has a token of HTTP as its name. The AWS CLI sends only ASCII in a
+// value, and HTTP allows no control character but the tab.
+var (
+	headerName  = regexp.MustCompile("^[0-9A-Za-z!#$%&'*+.^_`|~-]+$")
+	headerValue = regexp.MustCompile(`^[\t -~]*$`)
+)
+
 // Headers returns the headers that store a file with its metadata.
 func (d BucketDeployment) Headers(name string) (http.Header, error) {
 	headers := http.Header{}
@@ -532,6 +545,9 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 		if header == "" {
 			return nil, NewFault(deploys, "SystemMetadata", "unsupported key")
 		}
+		if !headerValue.MatchString(value) {
+			return nil, NewFault(deploys, "SystemMetadata", unsupportedValue)
+		}
 		// Two spellings of one key would leave its value to the order of the map.
 		if seen[header] {
 			return nil, NewFault(deploys, "SystemMetadata", "repeated key")
@@ -540,6 +556,12 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 		headers.Set(header, value)
 	}
 	for key, value := range d.UserMetadata {
+		if !headerName.MatchString(key) {
+			return nil, NewFault(deploys, "UserMetadata", "a key is not a name that HTTP allows")
+		}
+		if !headerValue.MatchString(value) {
+			return nil, NewFault(deploys, "UserMetadata", unsupportedValue)
+		}
 		header := http.CanonicalHeaderKey("X-Amz-Meta-" + key)
 		if seen[header] {
 			return nil, NewFault(deploys, "UserMetadata", "repeated key")
@@ -550,8 +572,11 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 	return headers, nil
 }
 
-// contentTypes is the table of Python's mimetypes module, which the AWS CLI
-// uses.
+// contentTypes is a table of Python's mimetypes module, which the AWS CLI asks
+// for the type of a file. It is equal to mimetypes._types_map_default of CPython
+// 3.13.9, and it differs from the ones of 3.12.12 and 3.14.11. It holds no entry
+// of a mime.types file, which Python reads too if the computer has one. Which
+// Python runs the AWS CLI of the function is not recorded here.
 //
 //go:embed content_types.txt
 var contentTypes string

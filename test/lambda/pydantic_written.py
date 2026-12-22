@@ -298,11 +298,30 @@ def layout(rng):
     return options(rng, .2, indent=[0, 1, 2, None], ensure_ascii=[True, False])
 
 
+def held(given, seen=None):
+    """What a case adds to its text when its value holds an iterator, which the text may not show."""
+    seen = set() if seen is None else seen
+    if isinstance(given, collections.abc.Iterator):
+        return ' holds an iterator'
+    if id(given) in seen:
+        return ''
+    seen.add(id(given))
+    if isinstance(given, dict):
+        parts = [*dict.keys(given), *dict.values(given)]
+    elif isinstance(given, list):
+        parts = [*list.__iter__(given)]
+    elif isinstance(given, (tuple, set, frozenset, collections.deque, types.MappingProxyType, type({}.values()))):
+        parts = [*given.values()] if isinstance(given, types.MappingProxyType) else [*given]
+    else:
+        parts = [*getattr(given, '__dict__', {}).values()] + [getattr(given, name, None) for name in getattr(type(given), '__slots__', ()) if name in ('a', 'b', '__pydantic_extra__')]
+    return next(filter(None, (held(part, seen) for part in parts)), '')
+
+
 def written_values(rng):
     """Values without a schema, through each function and as each kind of output."""
     given = looped(rng) if chance(rng, .04) else value(rng, rng.randint(0, 3))
     way = rng.choice(['to_json', 'to_json', 'to_jsonable_python', 'python', 'mode', 'json'])
-    names = (f'{type(given).__name__}' if isinstance(given, (Speechless, Shelf)) else safe(given))
+    names = (f'{type(given).__name__}' if isinstance(given, (Speechless, Shelf)) else safe(given)) + held(given)
     if way.startswith('to_'):
         chosen = flags(rng, True) | (layout(rng) if way == 'to_json' else {})
         return f'{way} {names} {safe(chosen)}', lambda: (to_json if way == 'to_json' else to_jsonable_python)(given, **chosen)
@@ -592,7 +611,7 @@ def serializers(rng):
         bool(repr(serializer))
         return serializer.to_json(given, **chosen) if way == 'text' else serializer.to_python(given, mode=way, **chosen)
 
-    return f'{way} {ascii(schema)} {config} {safe(given)} {safe(chosen)}', run
+    return f'{way} {ascii(schema)} {config} {safe(given)} {safe(chosen)}{held(given)}', run
 
 
 # wrong schemas and arguments

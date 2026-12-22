@@ -26,6 +26,11 @@ func TestInteractiveSettingsMatchOnlyTheEnrolledPair(t *testing.T) {
 		!strings.Contains(body, "One-time synthetic login code") || strings.Contains(body, code) || strings.Contains(body, "test-relay") {
 		t.Fatal("interactive login must identify the simulation and link to its settings without echoing a credential")
 	}
+	for _, text := range []string{"<title>Entra サインイン · " + localTestApplication + " · ", "接続先　<code>" + localTestApplication + "</code>", "最長 2 分間"} {
+		if !strings.Contains(body, text) || strings.Contains(body, `role="alert"`) {
+			t.Fatal("the form of the enrolled fixture changed", text)
+		}
+	}
 	flow := hidden(t, body, "flow")
 	w := serve(f, incoming(t, http.MethodGet, endpoint, nil))
 	body = w.Body.String()

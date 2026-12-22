@@ -276,7 +276,8 @@ func TestAnEmptyListNeedsItsResult(t *testing.T) {
 	}
 }
 
-// These are the keys that the AWS Emulator finds in each form of a condition.
+// These are the keys that the AWS Emulator finds in each form of a condition. It
+// finds them only in what it receives.
 func TestEveryFormOfAConditionNamesItsKey(t *testing.T) {
 	const extra, limits = "arn:aws:iam::000000000000:policy/extra", "arn:aws:iam::000000000000:policy/limits"
 	f := newFakeEmulator(t)
@@ -299,6 +300,24 @@ func TestEveryFormOfAConditionNamesItsKey(t *testing.T) {
 				f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
 					if operation != "GetContextKeysForCustomPolicy" || !strings.Contains(form.Get("PolicyInputList.member.1")+form.Get("PolicyInputList.member.2"), action) {
 						return false
+					}
+					var want any
+					if err := json.Unmarshal([]byte(document), &want); err != nil {
+						t.Error(err)
+					}
+					object(want)["Statement"] = []any{object(want)["Statement"]}
+					received := 0
+					for i := 1; form.Has(fmt.Sprintf("PolicyInputList.member.%d", i)); i++ {
+						var got any
+						if err := json.Unmarshal([]byte(form.Get(fmt.Sprintf("PolicyInputList.member.%d", i))), &got); err != nil {
+							t.Error(err)
+						}
+						if reflect.DeepEqual(got, want) {
+							received++
+						}
+					}
+					if received != 1 {
+						t.Errorf("%s policy: %s was sent as %s and %s", place, document, form.Get("PolicyInputList.member.1"), form.Get("PolicyInputList.member.2"))
 					}
 					found := "<member>" + xmlText(cmp.Or(key, "aws:username, 'none'")) + "</member><member>aws:PrincipalArn</member>"
 					_, _ = io.WriteString(w, "<GetContextKeysForCustomPolicyResponse><GetContextKeysForCustomPolicyResult><ContextKeyNames>"+found+"</ContextKeyNames></GetContextKeysForCustomPolicyResult></GetContextKeysForCustomPolicyResponse>")

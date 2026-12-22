@@ -64,7 +64,12 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	if routes != nil && routes.emulator != nil && routes.external["cloudformation"] {
 		routes.channel = newProvisionChannel(routes.emulator)
 		routes.channel.roles = routes.roles
+		if routes.stacks != nil {
+			routes.stacks.expect = routes.expectRequests
+		}
 		if routes.roles != nil {
+			// Even without a type for Tenka, an update of a role can need a look
+			// at its template and at the present one.
 			routes.roles.keep = true
 		}
 	}
@@ -136,14 +141,15 @@ func (routes *ServiceRoutes) ServeOwned(handler http.Handler, secret string) {
 }
 
 func readLayerArchive(path string) ([]byte, error) {
-	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("layer archive %s must be a regular file", path) // Opening a pipe would wait for a writer.
-	}
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|openWithoutWaiting, 0)
 	if err != nil {
 		return nil, fmt.Errorf("layer archive: %w", err)
 	}
 	defer file.Close()
+	// Ask the open file. The path can name another one at any time.
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("layer archive %s must be a regular file", path)
+	}
 	return layerArchive(path, file)
 }
 
@@ -163,9 +169,10 @@ func layerArchive(path string, file io.Reader) ([]byte, error) {
 	return data, nil
 }
 
-// prepare returns the request body to send. It is the caller's own body
-// unless a template needs something the emulator cannot supply.
-func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+// stackForm reads a CloudFormation request. Every path of a request calls it
+// before anything else, so that no step takes another value of an ambiguous
+// request than the owner of the stack does.
+func stackForm(body []byte) (url.Values, error) {
 	form, err := url.ParseQuery(string(body))
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", "Invalid CloudFormation query."}
@@ -175,14 +182,27 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 			return nil, ssmFailure{"ValidationError", "Ambiguous CloudFormation query: " + name + " is repeated."}
 		}
 	}
-	action, stack, location := form.Get("Action"), form.Get("StackName"), form.Get("TemplateURL")
-	if action != "CreateStack" && action != "UpdateStack" && action != "CreateChangeSet" {
-		return body, nil
+	if !takesTemplate(form) {
+		return form, nil
 	}
 	previous := form.Get("UsePreviousTemplate")
-	if reused := previous != "" && !strings.EqualFold(previous, "false"); stack == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
+	if reused := previous != "" && !strings.EqualFold(previous, "false"); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
 		return nil, ssmFailure{"ValidationError", "Specify one StackName and only one of TemplateBody, TemplateURL and UsePreviousTemplate."}
 	}
+	return form, nil
+}
+
+func takesTemplate(form url.Values) bool {
+	return slices.Contains([]string{"CreateStack", "UpdateStack", "CreateChangeSet"}, form.Get("Action"))
+}
+
+// prepare returns the body to send for the request in form. It is the caller's
+// own body unless a template needs something the emulator cannot supply.
+func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
+	if !takesTemplate(form) {
+		return body, nil
+	}
+	stack, location := form.Get("StackName"), form.Get("TemplateURL")
 	source, object, err := s.emulator.namedTemplate(ctx, caller, region, form)
 	if err != nil {
 		return nil, err
@@ -241,7 +261,7 @@ func (e *localEmulator) presentTemplate(ctx context.Context, region, stack strin
 	if err != nil {
 		return nil, err
 	}
-	if status == http.StatusBadRequest && queryErrorCode(data) == "ValidationError" {
+	if unknownToStacks(status, data) {
 		return nil, nil
 	}
 	var answer struct {
@@ -253,20 +273,31 @@ func (e *localEmulator) presentTemplate(ctx context.Context, region, stack strin
 	return []byte(answer.Text), nil
 }
 
-// queryErrorCode returns the code of an error in the AWS Query protocol.
-func queryErrorCode(data []byte) string {
+// queryError returns the code and the message of an error in the AWS Query
+// protocol.
+func queryError(data []byte) (code, message string) {
 	var failure struct {
-		Code string `xml:"Error>Code"`
+		Code    string `xml:"Error>Code"`
+		Message string `xml:"Error>Message"`
 	}
 	_ = xml.Unmarshal(data, &failure)
-	return failure.Code
+	return failure.Code, failure.Message
+}
+
+// stackUnknown matches what CloudFormation says about a stack, or a resource of
+// a stack, that it does not know. Every other text can be about a stack that
+// exists, such as "Template does not exist for stack [s] in CREATE_FAILED state".
+var stackUnknown = regexp.MustCompile(`^(Stack|Resource) .+ does not exist`)
+
+func unknownToStacks(status int, data []byte) bool {
+	code, message := queryError(data)
+	return status == http.StatusBadRequest && code == "ValidationError" && stackUnknown.MatchString(message)
 }
 
 // guardUpdate refuses an update that would undo what Tenka did for a stack
 // under an earlier policy. It is for a simulator that prepares no template.
-func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region string, body []byte) error {
-	form, err := url.ParseQuery(string(body))
-	if err != nil || !updatesStack(form) || !form.Has("TemplateBody") && !form.Has("TemplateURL") {
+func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region string, form url.Values) error {
+	if !updatesStack(form) || !form.Has("TemplateBody") && !form.Has("TemplateURL") {
 		return nil
 	}
 	present, err := e.presentTemplate(ctx, region, form.Get("StackName"))
@@ -582,10 +613,14 @@ func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, sourc
 			NextMarker    string
 			LayerVersions []struct{ LayerVersionArn, Description string }
 		}
-		if status != http.StatusOK || json.Unmarshal(data, &versions) != nil {
+		// A layer without a version has an empty list, not a missing one.
+		if status != http.StatusOK || json.Unmarshal(data, &versions) != nil || versions.LayerVersions == nil {
 			return "", fmt.Errorf("cannot list the versions of the layer %s in the AWS Emulator (HTTP %d)", name, status)
 		}
 		for _, version := range versions.LayerVersions {
+			if listed := layerVersionARN.FindStringSubmatch(version.LayerVersionArn); listed == nil || listed[1] != name {
+				return "", fmt.Errorf("the AWS Emulator lists a version of the layer %s without its ARN", name)
+			}
 			if version.Description != description {
 				continue
 			}
