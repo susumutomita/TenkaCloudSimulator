@@ -629,6 +629,11 @@ the delegated hosted authorization endpoint. The delegated emulator must
 enforce resource authorization. If it does not accept SAML identity
 providers, let Tenka accept [their sign-ins](#saml-sign-in-for-emulator-pools).
 
+The authorization request needs exactly one `redirect_uri` on a registered
+viewer, in a query that can be read as a whole. A `;` or an invalid percent
+escape in any parameter, such as `state`, gets HTTP 400, also without Tenka's
+SAML sign-in.
+
 For [Cognito public clients](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html),
 POST a form of at most 8 KiB to the pool domain at `/oauth2/token`.
 The only accepted grant is `authorization_code` with a client ID, code,
