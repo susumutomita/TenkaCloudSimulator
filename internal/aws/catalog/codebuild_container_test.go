@@ -1,0 +1,526 @@
+package catalog
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// shellHost runs the scripts of a build with the shells of this machine, in a
+// private directory that stands for /codebuild/output.
+type shellHost struct {
+	order   BuildOrder
+	root    string
+	objects map[string][]byte
+	secrets map[string]string
+	refuse  error
+	// broken makes the engine fail after it wrote the archive of the files.
+	broken error
+	// block, when set, holds every command until the build ends.
+	block chan struct{}
+
+	mu     sync.Mutex
+	lines  []string
+	hidden []string
+	stored map[string][]byte
+	closed int
+}
+
+func (h *shellHost) here(text string) string {
+	return strings.ReplaceAll(text, "/codebuild/output", h.root)
+}
+
+func (h *shellHost) Open(context.Context) (map[string]string, error) {
+	return map[string]string{"AWS_REGION": h.order.Region, "OVERRIDDEN": "host"}, h.refuse
+}
+func (h *shellHost) Log(line string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.lines = append(h.lines, line)
+}
+func (h *shellHost) Hide(value string) { h.hidden = append(h.hidden, value) }
+func (h *shellHost) Object(_ context.Context, bucket, key string) ([]byte, error) {
+	if data, found := h.objects[bucket+"/"+key]; found {
+		return data, nil
+	}
+	return nil, &BuildFailure{"ACCESS_DENIED", "s3:GetObject: AccessDenied"}
+}
+func (h *shellHost) Store(_ context.Context, bucket, key string, data []byte, metadata map[string]string) error {
+	if metadata["codebuild-buildarn"] != h.order.ARN {
+		return errors.New("no build ARN")
+	}
+	h.stored[bucket+"/"+key] = data
+	return nil
+}
+func (h *shellHost) Parameter(_ context.Context, name string) (string, error) {
+	if value, found := h.secrets[name]; found {
+		return value, nil
+	}
+	return "", &BuildFailure{"ACCESS_DENIED", "ssm:GetParameter: AccessDeniedException"}
+}
+func (h *shellHost) Secret(ctx context.Context, id, stage, version string) (string, error) {
+	return h.Parameter(ctx, strings.Join([]string{id, stage, version}, "|"))
+}
+func (h *shellHost) Place(_ context.Context, files []BuildFile) error {
+	for _, file := range files {
+		path := h.here(file.Path)
+		dir := path
+		if !file.Directory {
+			dir = filepath.Dir(path)
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if !file.Directory {
+			if err := os.WriteFile(path, file.Data, os.FileMode(file.Mode)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+func (h *shellHost) Run(ctx context.Context, shell, script string, env map[string]string, output io.Writer) (int, error) {
+	if h.block != nil && env == nil && output == nil {
+		close(h.block)
+		<-ctx.Done()
+		return 0, context.Cause(ctx)
+	}
+	command := exec.CommandContext(ctx, shell, "-c", h.here(script))
+	command.Dir, command.Env = h.root, []string{"PATH=" + os.Getenv("PATH")}
+	for name, value := range env {
+		command.Env = append(command.Env, name+"="+h.here(value))
+	}
+	var text bytes.Buffer
+	command.Stdout, command.Stderr = &text, &text
+	if output != nil {
+		command.Stdout = output
+	}
+	err := command.Run()
+	for line := range strings.Lines(text.String()) {
+		h.Log(strings.TrimSuffix(line, "\n"))
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode(), nil
+	}
+	return 0, err
+}
+func (h *shellHost) Files(_ context.Context, dir string) (io.ReadCloser, error) {
+	var out bytes.Buffer
+	w := tar.NewWriter(&out)
+	err := errors.Join(w.AddFS(os.DirFS(h.here(dir))), w.Close())
+	return archiveStream{&out, h.broken}, err
+}
+
+type archiveStream struct {
+	io.Reader
+	err error
+}
+
+func (s archiveStream) Close() error { return s.err }
+func (h *shellHost) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.closed++
+}
+
+func (h *shellHost) said(text string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.ContainsFunc(h.lines, func(line string) bool { return strings.Contains(line, text) })
+}
+
+func containerTest(t *testing.T) (*cbTest, *shellHost) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the commands need a POSIX shell")
+	}
+	c := newCBTest(t)
+	h := &shellHost{root: t.TempDir(), objects: map[string][]byte{}, secrets: map[string]string{}, stored: map[string][]byte{}}
+	c.engine.cfg.BuildContainers = NewBuildContainers([]string{"aws/codebuild/standard:7.0"}, func(order BuildOrder) BuildHost {
+		h.order = order
+		return h
+	})
+	t.Cleanup(func() { c.engine.cfg.BuildContainers.Close() })
+	return c, h
+}
+
+// run starts a build and returns it once it has ended.
+func (c *cbTest) run(name string, extra map[string]any) map[string]any {
+	c.t.Helper()
+	build := c.start(name, extra)
+	if build["buildStatus"] != "IN_PROGRESS" || build["buildComplete"] != false {
+		c.t.Fatalf("StartBuild waited for the build: %v", build["buildStatus"])
+	}
+	for deadline := time.Now().Add(20 * time.Second); build["buildComplete"] != true; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			c.t.Fatal("the build does not end: " + cbPhases(build))
+		}
+		build = c.get(str(build["id"]))
+	}
+	return build
+}
+
+func statuses(build map[string]any) string {
+	var words []string
+	for _, item := range build["phases"].([]any) {
+		phase := item.(map[string]any)
+		words = append(words, str(phase["phaseType"])+"="+str(phase["phaseStatus"]))
+	}
+	return str(build["buildStatus"]) + ": " + strings.Join(words, " ")
+}
+
+const cbBefore = "SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED PROVISIONING=SUCCEEDED "
+
+func TestContainerBuildKeepsOneShellAndExports(t *testing.T) {
+	for _, shell := range []string{"bash", "/bin/sh"} {
+		c, h := containerTest(t)
+		c.project("ledger", `version: 0.2
+env:
+  shell: `+shell+`
+  variables: {FROM_SPEC: spec, OVERRIDDEN: spec}
+  exported-variables: [TOTAL, PLACE, OVERRIDDEN, NEVER_SET, LINES]
+phases:
+  build:
+    commands: |-
+      set -eu
+      printf '4\n5\n' > numbers.txt
+      . ./add.sh
+  pre_build:
+    commands:
+      - printf 'TOTAL=0\nwhile read n; do TOTAL=$((TOTAL + n)); done < numbers.txt\n' > add.sh
+      - mkdir deeper && cd deeper
+      - cd .. && test -z "${GONE-}" && GONE=1
+      - unset FROM_SPEC GONE
+  post_build:
+    commands:
+      - trap 'echo replaced' EXIT; cd /; PLACE="$PWD ${FROM_SPEC-unset} ${GONE-unset} $CODEBUILD_BUILD_SUCCEEDING"
+      - |-
+        LINES="it's
+        \"two\" lines"; exit 0
+`)
+		build := c.run("ledger", map[string]any{"environmentVariablesOverride": []any{map[string]any{"name": "OVERRIDDEN", "value": "request"}}})
+		exported, _ := json.Marshal(build["exportedEnvironmentVariables"])
+		want := `[{"name":"TOTAL","value":"9"},{"name":"PLACE","value":"/ unset unset 1"},{"name":"OVERRIDDEN","value":"request"},{"name":"NEVER_SET","value":""},{"name":"LINES","value":"it's\n\"two\" lines"}]`
+		if statuses(build) != "SUCCEEDED: "+cbBefore+"DOWNLOAD_SOURCE=SUCCEEDED INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD=SUCCEEDED POST_BUILD=SUCCEEDED UPLOAD_ARTIFACTS=SUCCEEDED FINALIZING=SUCCEEDED COMPLETED=" || string(exported) != want {
+			t.Errorf("%s: %s\n%s\n%s", shell, statuses(build), exported, strings.Join(h.lines, "\n"))
+		}
+		if !h.said("replaced") || h.closed == 0 {
+			t.Errorf("%s: closed %d times\n%s", shell, h.closed, strings.Join(h.lines, "\n"))
+		}
+	}
+}
+
+func TestContainerBuildPhaseTransitions(t *testing.T) {
+	after := cbBefore + "DOWNLOAD_SOURCE=SUCCEEDED "
+	for name, tc := range map[string]struct{ phases, want, said, silent string }{
+		"install fails": {"install: {commands: ['false', echo later], finally: [echo cleanup]}\n  build: {commands: [echo built]}",
+			"FAILED: " + after + "INSTALL=FAILED FINALIZING=SUCCEEDED COMPLETED=", "cleanup", "later"},
+		"pre_build fails": {"pre_build: {commands: [exit 3]}\n  build: {commands: [echo built]}",
+			"FAILED: " + after + "INSTALL=SUCCEEDED PRE_BUILD=FAILED FINALIZING=SUCCEEDED COMPLETED=", "exit status 3", "built"},
+		"build fails": {"build: {commands: ['false', echo later]}\n  post_build: {commands: ['echo succeeding=$CODEBUILD_BUILD_SUCCEEDING']}",
+			"FAILED: " + after + "INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD=FAILED POST_BUILD=SUCCEEDED UPLOAD_ARTIFACTS=SUCCEEDED FINALIZING=SUCCEEDED COMPLETED=", "succeeding=0", "later"},
+		"finally fails": {"build: {commands: [echo built], finally: ['false', echo later]}",
+			"FAILED: " + after + "INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD=FAILED POST_BUILD=SUCCEEDED UPLOAD_ARTIFACTS=SUCCEEDED FINALIZING=SUCCEEDED COMPLETED=", "built", "later"},
+		"build aborts": {"build: {on-failure: ABORT, commands: ['false']}\n  post_build: {commands: [echo later]}",
+			"FAILED: " + after + "INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD=FAILED UPLOAD_ARTIFACTS=SUCCEEDED FINALIZING=SUCCEEDED COMPLETED=", "exit status 1", "later"},
+		"install continues": {"install: {on-failure: CONTINUE, commands: ['false']}\n  build: {commands: [echo built]}",
+			"FAILED: " + after + "INSTALL=FAILED PRE_BUILD=SUCCEEDED BUILD=SUCCEEDED POST_BUILD=SUCCEEDED UPLOAD_ARTIFACTS=SUCCEEDED FINALIZING=SUCCEEDED COMPLETED=", "built", "nothing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, h := containerTest(t)
+			c.project("steps", "version: 0.2\nphases:\n  "+tc.phases+"\n")
+			build := c.run("steps", nil)
+			h.mu.Lock()
+			h.lines = slices.DeleteFunc(h.lines, func(line string) bool { return strings.Contains(line, "Running command") })
+			h.mu.Unlock()
+			if statuses(build) != tc.want || !h.said(tc.said) || h.said(tc.silent) {
+				t.Errorf("%s\n%s", statuses(build), strings.Join(h.lines, "\n"))
+			}
+		})
+	}
+	c, _ := containerTest(t)
+	c.project("steps", "version: 0.2\nphases:\n  build:\n    commands: ['exit 3']\n")
+	for _, item := range c.run("steps", nil)["phases"].([]any) {
+		if phase := item.(map[string]any); phase["phaseType"] == "BUILD" {
+			if got, _ := json.Marshal(phase["contexts"]); string(got) != `[{"message":"Error while executing command: exit 3. Reason: exit status 3","statusCode":"COMMAND_EXECUTION_ERROR"}]` {
+				t.Errorf("%s", got)
+			}
+		}
+	}
+}
+
+func TestContainerBuildVariables(t *testing.T) {
+	c, h := containerTest(t)
+	h.secrets = map[string]string{"/ledger/key": "parameter-value", "ledger||": `{"user":"clerk","pin":7}`, "arn:aws:secretsmanager:us-east-1:000000000000:secret:ledger-abcdef|AWSPREVIOUS|": "whole"}
+	project := cbProject("ledger", `version: 0.2
+env:
+  parameter-store: {KEY: /ledger/key}
+  secrets-manager: {USER_NAME: "ledger:user", PIN: "ledger:pin", OLD: "arn:aws:secretsmanager:us-east-1:000000000000:secret:ledger-abcdef::AWSPREVIOUS"}
+phases:
+  build:
+    commands:
+      - test "$KEY $USER_NAME $PIN $OLD $KIND" = "parameter-value clerk 7 whole parameter-value"
+      - test "$CODEBUILD_BUILD_ID $CODEBUILD_BUILD_NUMBER $AWS_REGION" = "`+"$CODEBUILD_BUILD_ID"+` 1 us-east-1" && test -n "$CODEBUILD_BUILD_ID"
+`, func(p map[string]any) {
+		p["environment"].(map[string]any)["environmentVariables"] = []any{map[string]any{"name": "KIND", "value": "/ledger/key", "type": "PARAMETER_STORE"}}
+	})
+	expect(t, c.call("CreateProject", project), 200, "")
+	if build := c.run("ledger", nil); build["buildStatus"] != "SUCCEEDED" {
+		t.Fatalf("%s\n%s", statuses(build), strings.Join(h.lines, "\n"))
+	}
+	for _, secret := range []string{"parameter-value", "clerk", "7", "whole"} {
+		if !slices.Contains(h.hidden, secret) {
+			t.Errorf("%s is not hidden from the log", secret)
+		}
+	}
+	// A variable that the role cannot read ends the build before a command.
+	delete(h.secrets, "/ledger/key")
+	if got := statuses(c.run("ledger", nil)); got != "FAILED: "+cbBefore+"DOWNLOAD_SOURCE=FAILED COMPLETED=" {
+		t.Error(got)
+	}
+	// The value of a secret must not leave through an exported variable.
+	h.secrets["/ledger/key"] = "parameter-value"
+	export := map[string]any{"buildspecOverride": "version: 0.2\nenv: {exported-variables: [KIND]}\nphases: {build: {commands: [true]}}\n"}
+	if build := c.run("ledger", export); build["buildStatus"] != "FAILED" || len(build["exportedEnvironmentVariables"].([]any)) != 0 {
+		t.Error(statuses(build))
+	}
+}
+
+func TestContainerBuildSourceAndArtifacts(t *testing.T) {
+	c, h := containerTest(t)
+	h.objects["inbox/source.zip"] = sourceArchive(t, "ci/build.yml", `version: 0.2
+phases:
+  build:
+    commands:
+      - mkdir -p dist/one/deep dist/two
+      - cp data.txt dist/one/a.txt; cp data.txt dist/one/deep/b.txt; cp data.txt dist/two/c.log; echo no > outside.txt
+artifacts:
+  files: ['**/*']
+  exclude-paths: ['**/*.log']
+  base-directory: dist
+  name: report-$CODEBUILD_BUILD_NUMBER
+`, "data.txt", "seven")
+	project := func(name string, change func(artifacts map[string]any)) {
+		t.Helper()
+		artifacts := map[string]any{"type": "S3", "location": "outbox", "path": "/reports/", "name": "fixed", "packaging": "NONE"}
+		change(artifacts)
+		expect(t, c.call("CreateProject", cbProject(name, "ci/build.yml", func(p map[string]any) {
+			p["source"] = map[string]any{"type": "S3", "location": "inbox/source.zip", "buildspec": "ci/build.yml"}
+			p["artifacts"] = artifacts
+		})), 200, "")
+	}
+	stored := func() string {
+		names := []string{}
+		for name := range h.stored {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		return strings.Join(names, " ")
+	}
+	project("plain", func(map[string]any) {})
+	if build := c.run("plain", nil); build["buildStatus"] != "SUCCEEDED" || stored() != "outbox/reports/fixed/one/a.txt outbox/reports/fixed/one/deep/b.txt" || string(h.stored["outbox/reports/fixed/one/a.txt"]) != "seven" {
+		t.Fatalf("%s\n%s\n%s", statuses(build), stored(), strings.Join(h.lines, "\n"))
+	}
+	clear(h.stored)
+	h.root = t.TempDir()
+	project("packed", func(a map[string]any) {
+		a["packaging"], a["namespaceType"], a["overrideArtifactName"] = "ZIP", "BUILD_ID", true
+	})
+	build := c.run("packed", nil)
+	_, uuid, _ := strings.Cut(str(build["id"]), ":")
+	if key := "outbox/reports/" + uuid + "/report-1"; stored() != key || build["artifacts"].(map[string]any)["location"] != "arn:aws:s3:::"+key || str(build["artifacts"].(map[string]any)["sha256sum"]) == "" {
+		t.Fatalf("%s: %v, %v", statuses(build), stored(), build["artifacts"])
+	}
+	for _, data := range h.stored {
+		archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil || len(archive.File) != 2 || archive.File[0].Name != "one/a.txt" {
+			t.Fatalf("%v, %v", archive, err)
+		}
+	}
+	// An unreadable source and an archive without the buildspec fail the build.
+	good := h.objects["inbox/source.zip"]
+	delete(h.objects, "inbox/source.zip")
+	if got := statuses(c.run("plain", nil)); got != "FAILED: "+cbBefore+"DOWNLOAD_SOURCE=FAILED COMPLETED=" {
+		t.Error(got)
+	}
+	h.objects["inbox/source.zip"] = sourceArchive(t, "other.yml", "version: 0.2")
+	if got := statuses(c.run("plain", nil)); got != "FAILED: "+cbBefore+"DOWNLOAD_SOURCE=FAILED COMPLETED=" {
+		t.Error(got)
+	}
+	h.objects["inbox/source.zip"], h.root, h.broken = good, t.TempDir(), errors.New("the engine failed")
+	clear(h.stored)
+	if got := statuses(c.run("plain", nil)); !strings.Contains(got, "UPLOAD_ARTIFACTS=FAILED") || len(h.stored) != 0 {
+		t.Error(got, stored())
+	}
+	h.root, h.broken = t.TempDir(), nil
+	missing := map[string]any{"buildspecOverride": "version: 0.2\nphases: {build: {commands: [echo built]}}\nartifacts: {files: [absent.txt]}\n"}
+	if got := statuses(c.run("plain", missing)); !strings.Contains(got, "UPLOAD_ARTIFACTS=FAILED") || !strings.HasPrefix(got, "FAILED") {
+		t.Error(got)
+	}
+}
+
+func TestContainerBuildInterruptions(t *testing.T) {
+	spec := "version: 0.2\nphases: {build: {commands: [echo begun]}, post_build: {commands: [echo later]}}\n"
+	for status, end := range map[string]func(*cbTest, string){
+		"STOPPED": func(c *cbTest, id string) { expect(c.t, c.call("StopBuild", map[string]any{"id": id}), 200, "") },
+		"TIMED_OUT": func(c *cbTest, id string) {
+			containers := c.engine.cfg.BuildContainers
+			containers.mu.Lock()
+			defer containers.mu.Unlock()
+			containers.active[id](errBuildTimeout)
+		},
+		"FAULT": func(c *cbTest, _ string) { c.engine.cfg.BuildContainers.Close() },
+	} {
+		c, h := containerTest(t)
+		c.project("wait", spec)
+		h.block = make(chan struct{})
+		id := str(c.start("wait", nil)["id"])
+		<-h.block
+		if got := statuses(c.get(id)); got != "IN_PROGRESS: "+cbBefore+"DOWNLOAD_SOURCE=SUCCEEDED INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD=IN_PROGRESS" {
+			t.Errorf("%s: %s", status, got)
+		}
+		end(c, id)
+		c.engine.cfg.BuildContainers.work.Wait()
+		if got := statuses(c.get(id)); got != status+": "+cbBefore+"DOWNLOAD_SOURCE=SUCCEEDED INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD="+status+" COMPLETED=" || h.closed == 0 {
+			t.Errorf("%s, closed %d times", got, h.closed)
+		}
+	}
+}
+
+func TestContainerBuildOfAnEarlierProcess(t *testing.T) {
+	c, h := containerTest(t)
+	c.project("wait", "version: 0.2\nphases: {build: {commands: [echo begun]}}\n")
+	done := c.run("wait", nil)
+	h.block = make(chan struct{})
+	id := str(c.start("wait", nil)["id"])
+	<-h.block
+	if _, err := c.db.Exec("INSERT INTO aws_codebuild_builds SELECT region,'wait:damaged',project,project_seq,9,start_ms,end_ms,stop_ms,timeout_min,'{',snapshot,'',fingerprint FROM aws_codebuild_builds WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	c.restart()
+	if got := statuses(c.get(id)); !strings.HasPrefix(got, "FAULT: ") || !strings.HasSuffix(got, "BUILD=FAULT COMPLETED=") {
+		t.Error(got)
+	}
+	if got := c.get(str(done["id"])); got["buildStatus"] != "SUCCEEDED" {
+		t.Errorf("a finished build changed to %v", got["buildStatus"])
+	}
+}
+
+func TestContainerBuildAdmission(t *testing.T) {
+	c, h := containerTest(t)
+	good := "version: 0.2\nphases: {build: {commands: [echo built]}}\n"
+	for name, tc := range map[string]struct {
+		reason string
+		change func(map[string]any)
+	}{
+		"image":   {"--build-image other:1=", func(p map[string]any) { p["environment"].(map[string]any)["image"] = "other:1" }},
+		"windows": {"environment.type", func(p map[string]any) { p["environment"].(map[string]any)["type"] = "WINDOWS_CONTAINER" }},
+		"vpc":     {"vpcConfig", func(p map[string]any) { p["vpcConfig"] = map[string]any{"vpcId": "vpc-1"} }},
+		"cache": {"cache.type", func(p map[string]any) {
+			p["cache"] = map[string]any{"type": "LOCAL", "modes": []any{"LOCAL_SOURCE_CACHE"}}
+		}},
+		"source": {"source.type", func(p map[string]any) {
+			p["source"] = map[string]any{"type": "GITHUB", "location": "https://example.test/a.git"}
+		}},
+		"artifacts": {"artifacts.type", func(p map[string]any) { p["artifacts"] = map[string]any{"type": "CODEPIPELINE"} }},
+		"s3 logs": {"s3Logs", func(p map[string]any) {
+			p["logsConfig"] = map[string]any{"s3Logs": map[string]any{"status": "ENABLED", "location": "logs/x"}}
+		}},
+		"reports": {`"reports"`, func(p map[string]any) { p["source"].(map[string]any)["buildspec"] = good + "reports: {}\n" }},
+		"run-as": {"run-as", func(p map[string]any) {
+			p["source"].(map[string]any)["buildspec"] = "version: 0.2\nphases: {build: {run-as: clerk, commands: [echo a]}}\n"
+		}},
+		"retry": {"on-failure", func(p map[string]any) {
+			p["source"].(map[string]any)["buildspec"] = "version: 0.2\nphases: {build: {on-failure: RETRY, commands: [echo a]}}\n"
+		}},
+		"version": {"version must be 0.2", func(p map[string]any) {
+			p["source"].(map[string]any)["buildspec"] = "version: 0.1\nphases: {build: {commands: [echo a]}}\n"
+		}},
+		"export of AWS": {"AWS_REGION", func(p map[string]any) {
+			p["source"].(map[string]any)["buildspec"] = good + "env: {exported-variables: [AWS_REGION]}\n"
+		}},
+	} {
+		expect(t, c.call("CreateProject", cbProject("refused-"+strings.ReplaceAll(name, " ", "-"), good, tc.change)), 200, "")
+		before := c.dump()
+		r := c.call("StartBuild", map[string]any{"projectName": "refused-" + strings.ReplaceAll(name, " ", "-")})
+		expect(t, r, 400, "InvalidInputException")
+		if !strings.Contains(strings.ReplaceAll(r.raw, `\"`, `"`), tc.reason) || c.dump() != before {
+			t.Errorf("%s: %s", name, r.raw)
+		}
+	}
+	// Default logs are delivered, so the build names their group and stream.
+	expect(t, c.call("CreateProject", cbProject("logged", good, func(p map[string]any) { delete(p, "logsConfig") })), 200, "")
+	build := c.run("logged", nil)
+	_, uuid, _ := strings.Cut(str(build["id"]), ":")
+	if h.order.LogGroup != "/aws/codebuild/logged" || h.order.LogStream != uuid || build["logs"].(map[string]any)["streamName"] != uuid {
+		t.Errorf("%+v, %v", h.order, build["logs"])
+	}
+	named := map[string]any{"logsConfigOverride": map[string]any{"cloudWatchLogs": map[string]any{"status": "ENABLED", "groupName": "ledgers", "streamName": "daily"}}}
+	build = c.run("logged", named)
+	_, uuid, _ = strings.Cut(str(build["id"]), ":")
+	if h.order.LogGroup != "ledgers" || h.order.LogStream != "daily/"+uuid {
+		t.Errorf("%+v", h.order)
+	}
+	expect(t, c.call("CreateProject", cbProject("quiet", good, func(p map[string]any) { p["environment"].(map[string]any)["privilegedMode"] = true })), 200, "")
+	if c.run("quiet", nil); h.order.LogGroup != "" {
+		t.Errorf("disabled logs went to %s", h.order.LogGroup)
+	}
+	if !h.said("privilegedMode has no effect") {
+		t.Error("the log hides that the container is not privileged")
+	}
+	h.refuse = &BuildFailure{"ACCESS_DENIED", "the role is not available"}
+	if got := statuses(c.run("quiet", nil)); got != "FAILED: SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED PROVISIONING=FAILED COMPLETED=" {
+		t.Error(got)
+	}
+	// The limit counts running builds only.
+	h.refuse = nil
+	if _, err := c.db.Exec(`UPDATE aws_codebuild_builds SET plan='{"phases":[]}', end_ms=start_ms+3600000`); err != nil {
+		t.Fatal(err)
+	}
+	count := func() (n int) {
+		if err := c.db.QueryRow("SELECT count(*) FROM aws_codebuild_builds").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for n := count(); n < cbMaxContainers; n++ {
+		c.run("quiet", nil)
+		if _, err := c.db.Exec(`UPDATE aws_codebuild_builds SET plan='{"phases":[]}', end_ms=start_ms+3600000`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "quiet"}), 400, "AccountLimitExceededException")
+}
+
+func TestArtifactLocations(t *testing.T) {
+	for pattern, names := range map[string][2]string{
+		"**/*":     {"a.txt one/a.txt .hidden", ""},
+		"*":        {"a.txt .hidden", "one/a.txt"},
+		"one/*":    {"one/a.txt", "a.txt one/two/a.txt"},
+		"one/**/*": {"one/a.txt one/two/a.txt", "a.txt"},
+		"./a.txt":  {"a.txt", "abtxt one/a.txt"},
+		"**/.*":    {".hidden one/.hidden", "a.txt"},
+	} {
+		for i, list := range names {
+			for name := range strings.FieldsSeq(list) {
+				if cbArtifactPattern(pattern).MatchString(name) != (i == 0) {
+					t.Errorf("%s matches %s: %v", pattern, name, i != 0)
+				}
+			}
+		}
+	}
+}

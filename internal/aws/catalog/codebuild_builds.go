@@ -59,6 +59,8 @@ var (
 	cbStartMembers = []string{"projectName", "buildspecOverride", "timeoutInMinutesOverride", "idempotencyToken", "logsConfigOverride", "environmentVariablesOverride"}
 	// cbEnvironmentMembers are the environment members a fixture build may carry.
 	cbEnvironmentMembers = []string{"type", "image", "computeType", "environmentVariables", "privilegedMode", "imagePullCredentialsType"}
+	// cbUnservedMembers are the project members that no build can honour.
+	cbUnservedMembers = []string{"secondarySources", "secondarySourceVersions", "secondaryArtifacts", "sourceVersion", "vpcConfig", "fileSystemLocations"}
 )
 
 func cbInvalid(format string, args ...any) error {
@@ -209,12 +211,17 @@ type cbBuild struct {
 	snapshot    map[string]any
 	token       string
 	fingerprint string
+	// run is the course of a container build, which has no plan.
+	run *cbRun
 }
 
 func (b *cbBuild) view(now int64) cbView {
 	stop := int64(-1)
 	if b.stop.Valid {
 		stop = b.stop.Int64
+	}
+	if b.run != nil {
+		return b.run.view(b.end, stop, now)
 	}
 	v := cbTimeline(b.start, b.plan, b.timeout, stop, now)
 	if source, ok := b.snapshot["source"].(map[string]any); ok && dataText(source["type"]) == "S3" {
@@ -240,6 +247,12 @@ func cbScan(s scanner) (*cbBuild, error) {
 	decoder.UseNumber()
 	if err := decoder.Decode(&b.snapshot); err != nil || b.snapshot == nil {
 		return nil, errors.New("stored CodeBuild build snapshot is corrupt; preserved for explicit repair")
+	}
+	if strings.HasPrefix(plan, "{") {
+		if err := json.Unmarshal([]byte(plan), &b.run); err != nil || b.timeout < 1 || b.end > b.start+b.timeout*60000 {
+			return nil, errors.New("stored CodeBuild build plan is corrupt; preserved for explicit repair")
+		}
+		return &b, nil
 	}
 	if err := json.Unmarshal([]byte(plan), &b.plan); err != nil || b.timeout < 1 || b.end != cbNaturalEnd(b.start, b.plan, b.timeout) {
 		return nil, errors.New("stored CodeBuild build plan is corrupt; preserved for explicit repair")
@@ -281,6 +294,12 @@ func (q *request) cbRender(b *cbBuild, now int64) map[string]any {
 	for member, value := range b.snapshot {
 		out[member] = value
 	}
+	if b.run != nil {
+		out["exportedEnvironmentVariables"] = append([]any{}, b.run.Exported...)
+		if b.run.Artifacts != nil {
+			out["artifacts"] = b.run.Artifacts
+		}
+	}
 	phases := make([]any, 0, len(view.phases)+1)
 	for _, phase := range view.phases {
 		item := map[string]any{"phaseType": phase.kind, "phaseStatus": phase.status, "startTime": cbTime(phase.start)}
@@ -294,6 +313,9 @@ func (q *request) cbRender(b *cbBuild, now int64) map[string]any {
 				code, msg = "CLIENT_ERROR", phase.failed
 			}
 			item["contexts"] = []any{map[string]any{"statusCode": code, "message": msg}}
+		}
+		if phase.code != "" {
+			item["contexts"] = []any{map[string]any{"statusCode": phase.code, "message": phase.message}}
 		}
 		phases = append(phases, item)
 	}
@@ -335,11 +357,62 @@ func (q *request) cbWrite(change func(*sql.Tx) error) error {
 
 // cbSettings is what one build takes from its project and its request.
 type cbSettings struct {
-	guest    *cbNodeJob
-	plan     cbPlan
-	timeout  int64
-	limit    int64 // concurrentBuildLimit, 0 when the project has none
-	snapshot map[string]any
+	guest     *cbNodeJob
+	container *cbContainerJob
+	plan      cbPlan
+	timeout   int64
+	limit     int64 // concurrentBuildLimit, 0 when the project has none
+	snapshot  map[string]any
+}
+
+// limits reads the timeout and the concurrency limit of a build. A value it
+// cannot use is named with the reason.
+func (settings *cbSettings) limits(project, input map[string]any) (member, reason string) {
+	// The documented default is 60 minutes; the model bounds the timeout to
+	// 5..2160 minutes on every write, so only a damaged row is outside it.
+	timeout, ok := float64(60), true
+	if stored, set := project["timeoutInMinutes"]; set {
+		timeout, ok = Number(stored)
+	}
+	if override, sent := input["timeoutInMinutesOverride"]; sent {
+		timeout, ok = Number(override)
+	}
+	if settings.timeout = int64(timeout); !ok || float64(settings.timeout) != timeout || settings.timeout < 5 || settings.timeout > 2160 {
+		return "timeoutInMinutes", "is stored outside 5 to 2160 minutes; update the project with a valid timeout"
+	}
+	if limit, set := project["concurrentBuildLimit"]; set {
+		n, _ := Number(limit)
+		if settings.limit = int64(n); n < 1 {
+			// A row stored before the limit was validated on write.
+			return "concurrentBuildLimit", "is stored as a value below 1; update the project with a limit of at least 1, or -1 to remove it"
+		}
+	}
+	return "", ""
+}
+
+// keep adds the project members that a build reports unchanged.
+func (settings *cbSettings) keep(project map[string]any) {
+	for _, member := range []string{"serviceRole", "queuedTimeoutInMinutes", "encryptionKey", "cache"} {
+		if value, set := project[member]; set {
+			settings.snapshot[member] = value
+		}
+	}
+}
+
+// cbUnservedMember names a filled project member that no build honours.
+func cbUnservedMember(project map[string]any) string {
+	for _, member := range cbUnservedMembers {
+		if cbFilled(project[member]) {
+			return member
+		}
+	}
+	if retries, _ := Number(project["autoRetryLimit"]); retries != 0 {
+		return "autoRetryLimit"
+	}
+	if cache, set := project["cache"].(map[string]any); set && dataText(cache["type"]) != "NO_CACHE" {
+		return "cache.type"
+	}
+	return ""
 }
 
 func cbFilled(value any) bool {
@@ -383,7 +456,7 @@ func cbFixture(project, input map[string]any, allowS3, workerLogs bool) (*cbSett
 	if auth, _ := source["auth"].(map[string]any); dataText(auth["type"]) == "SECRETS_MANAGER" {
 		return refuse("source.auth", "names a Secrets Manager secret, which the simulator cannot resolve")
 	}
-	for _, member := range []string{"secondarySources", "secondarySourceVersions", "secondaryArtifacts", "sourceVersion", "vpcConfig", "fileSystemLocations"} {
+	for _, member := range cbUnservedMembers {
 		if cbFilled(project[member]) {
 			return refuse(member, "is set, and the simulator has no source, artifact store, VPC or file system for a build")
 		}
@@ -442,24 +515,8 @@ func cbFixture(project, input map[string]any, allowS3, workerLogs bool) (*cbSett
 		}
 	}
 	settings := &cbSettings{plan: plan}
-	// The documented default is 60 minutes; the model bounds the timeout to
-	// 5..2160 minutes on every write, so only a damaged row is outside it.
-	timeout, ok := float64(60), true
-	if stored, set := project["timeoutInMinutes"]; set {
-		timeout, ok = Number(stored)
-	}
-	if override, sent := input["timeoutInMinutesOverride"]; sent {
-		timeout, ok = Number(override)
-	}
-	if settings.timeout = int64(timeout); !ok || float64(settings.timeout) != timeout || settings.timeout < 5 || settings.timeout > 2160 {
-		return refuse("timeoutInMinutes", "is stored outside 5 to 2160 minutes; update the project with a valid timeout")
-	}
-	if limit, set := project["concurrentBuildLimit"]; set {
-		n, _ := Number(limit)
-		if settings.limit = int64(n); n < 1 {
-			// A row stored before the limit was validated on write.
-			return refuse("concurrentBuildLimit", "is stored as a value below 1; update the project with a limit of at least 1, or -1 to remove it")
-		}
+	if member, reason := settings.limits(project, input); member != "" {
+		return refuse(member, reason)
 	}
 	built := map[string]any{}
 	for member, value := range source {
@@ -467,12 +524,21 @@ func cbFixture(project, input map[string]any, allowS3, workerLogs bool) (*cbSett
 	}
 	built["buildspec"] = buildspec
 	settings.snapshot = map[string]any{"source": built, "environment": environment, "logs": logs}
-	for _, member := range []string{"serviceRole", "queuedTimeoutInMinutes", "encryptionKey", "cache"} {
-		if value, set := project[member]; set {
-			settings.snapshot[member] = value
-		}
-	}
+	settings.keep(project)
 	return settings, nil
+}
+
+// cbSettle selects how a build runs. The operator enables containers for all
+// builds or for none, so the same project never runs in two ways.
+func (q *request) cbSettle(project map[string]any) (*cbSettings, error) {
+	if containers := q.e.cfg.BuildContainers; containers != nil {
+		return cbContainerBuild(project, q.input, containers.images)
+	}
+	if _, override := q.input["environmentVariablesOverride"]; override && q.e.cfg.BuildRunner == nil {
+		return nil, cbInvalid("environmentVariablesOverride is not supported without a configured worker.")
+	}
+	workerLogs := q.e.cfg.BuildRunner != nil && q.e.cfg.CodeBuildLogs != nil
+	return cbFixture(project, q.input, q.e.cfg.CodeBuildSource != nil, workerLogs)
 }
 
 func cbStartBuild(q *request) (map[string]any, error) {
@@ -485,6 +551,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 	sum := fingerprint(q.input, "idempotencyToken")
 	var build *cbBuild
 	var job *cbNodeJob
+	var container *cbContainerJob
 	var startLog func(context.Context)
 	err := q.cbWrite(func(tx *sql.Tx) error {
 		if token != "" {
@@ -530,13 +597,14 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		if _, override := q.input["environmentVariablesOverride"]; override && q.e.cfg.BuildRunner == nil {
-			return cbInvalid("environmentVariablesOverride is not supported without a configured worker.")
-		}
-		workerLogs := q.e.cfg.BuildRunner != nil && q.e.cfg.CodeBuildLogs != nil
-		settings, err := cbFixture(project.Document, q.input, q.e.cfg.CodeBuildSource != nil, workerLogs)
+		settings, err := q.cbSettle(project.Document)
 		if err != nil {
 			return err
+		}
+		if settings.container != nil {
+			if err := cbAdmitContainer(tx, now); err != nil {
+				return err
+			}
 		}
 		// A native project can be retired from its authoritative local row.
 		// An empty history says nothing about a delegated project's lifetime.
@@ -566,11 +634,14 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if kept >= cbMaxBuilds {
 			return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator stores at most 1000 builds per Region; delete builds with BatchDeleteBuilds."}
 		}
-		if err := q.cbDownload(tx, settings); err != nil {
-			return err
+		container = settings.container
+		if container == nil {
+			if err := q.cbDownload(tx, settings); err != nil {
+				return err
+			}
 		}
 		job = settings.guest
-		if _, override := q.input["environmentVariablesOverride"]; override && job == nil && settings.plan[0].SourceError == "" {
+		if _, override := q.input["environmentVariablesOverride"]; override && container == nil && job == nil && settings.plan[0].SourceError == "" {
 			return cbInvalid("environmentVariablesOverride is not supported for this buildspec.")
 		}
 		uuid, err := newID("uuid", "")
@@ -580,7 +651,12 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		build = &cbBuild{id: name + ":" + uuid, project: name, projectSeq: project.Seq, start: now, timeout: settings.timeout,
 			plan: settings.plan, snapshot: settings.snapshot, token: token, fingerprint: sum}
 		build.end = cbNaturalEnd(now, build.plan, build.timeout)
-		if logs, _ := build.snapshot["logs"].(map[string]any); logs == nil {
+		logs, _ := build.snapshot["logs"].(map[string]any)
+		if container != nil {
+			build.snapshot["logs"] = cbContainerLogs(logs, name, uuid)
+			build.end = now + build.timeout*60000
+			build.run = &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED", Start: now, End: now}, {Kind: "QUEUED", Status: "SUCCEEDED", Start: now, End: now}}}
+		} else if logs == nil {
 			if job == nil && settings.plan[0].SourceError == "" {
 				return cbInvalid("Default build logs require an isolated worker build.")
 			}
@@ -603,6 +679,9 @@ func cbStartBuild(q *request) (map[string]any, error) {
 			return err
 		}
 		plan, err := json.Marshal(build.plan)
+		if build.run != nil {
+			plan, err = json.Marshal(build.run)
+		}
 		if err != nil {
 			return err
 		}
@@ -616,6 +695,10 @@ func cbStartBuild(q *request) (map[string]any, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if container != nil {
+		// The build goes on without this request.
+		q.cbLaunch(build, container)
 	}
 	if job != nil {
 		// Persist admission and release the SQLite transaction before guest work.
@@ -710,7 +793,9 @@ func cbStopBuild(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if stopped {
+	if stopped && build.run != nil {
+		q.e.cfg.BuildContainers.stop(id)
+	} else if stopped {
 		q.cbTerminalLog(q.ctx, build, "STOPPED")
 	}
 	return q.cbOutput(map[string]any{"build": q.cbRender(build, now)})

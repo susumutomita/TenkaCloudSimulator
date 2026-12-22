@@ -28,6 +28,8 @@ type Config struct {
 	CodeBuildSource BuildSourceReader
 	BuildProject    BuildProjectReader
 	CodeBuildLogs   BuildLogWriter
+	// BuildContainers runs every build in a local container. nil runs none.
+	BuildContainers *BuildContainers
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 
@@ -459,6 +461,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == codeBuildModel {
 			if _, err := db.Exec(codeBuildSchema); err != nil {
+				return nil, err
+			}
+			if err := cbAbandon(db, cfg.Now().UnixMilli()); err != nil {
 				return nil, err
 			}
 		}
