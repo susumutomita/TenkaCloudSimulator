@@ -292,7 +292,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "dd8b8ba4ca7be581305b8a6461bf0138bbb46bbe1672771783f8de553a77359e",
+      "sha256": "7420b8d483a6c80d6f0f7f9310661e70c19c07853065548e1f6b395f651f9ab1",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
