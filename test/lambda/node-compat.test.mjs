@@ -54,7 +54,10 @@ test("encodes text into a buffer like Node.js", () => {
     assert.throws(() => encoder.encodeInto(source, new Uint8Array(4)), TypeError);
     assert.throws(() => native.encodeInto.call(encoder, source, new Uint8Array(4)), TypeError);
   }
-  for (const destination of [[], new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
+  for (const destination of [[], {}, new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
+  const foreign = runInNewContext("new Uint8Array(8)");
+  assert.deepEqual({...encoder.encodeInto("Hi", foreign)}, {read: 2, written: 2});
+  assert.deepEqual([...foreign.subarray(0, 3)], [72, 105, 0]);
 });
 
 test("signs like Node.js", () => {

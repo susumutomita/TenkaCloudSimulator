@@ -236,10 +236,13 @@ const parse = (...values) => {
 add(URL, "parse", (...values) => parse(...values));
 add(URL, "canParse", (...values) => parse(...values) !== null);
 
+// The type of a typed array, also of one from another realm.
+const typedArray = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
+
 // A bundled AWS SDK writes JSON requests with this method.
 add(TextEncoder.prototype, "encodeInto", function (source, destination) {
   if (typeof source !== "string") throw invalid("src", "of type string");
-  if (!(destination instanceof Uint8Array)) throw new TypeError('The "dest" argument must be an instance of Uint8Array');
+  if (typedArray.call(destination) !== "Uint8Array") throw new TypeError('The "dest" argument must be an instance of Uint8Array');
   const bytes = this.encode(source.toWellFormed()); // The emulator's encoder keeps lone surrogates.
   let written = Math.min(bytes.length, destination.length);
   // Do not cut a character: step back to the first byte of the one that does not fit.
