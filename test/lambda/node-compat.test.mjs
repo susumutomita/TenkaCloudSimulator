@@ -382,6 +382,47 @@ test("discards an unheard combined signal of a live source", async () => {
   assert.equal(getEventListeners(source.signal, "abort").length, 0);
 });
 
+test("collects what nothing else refers to like Node.js", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  const collected = async refs => {
+    for (let turn = 0; turn < 8; turn++) {
+      await sleep(1);
+      gc();
+    }
+    return refs.map(ref => ref.deref() === undefined);
+  };
+  // Each case returns weak references and what stays referred to.
+  const cases = {
+    "a listened signal that is dropped with its source": any => {
+      const [source, listener] = [new AbortController().signal, () => {}];
+      const signal = any([source]);
+      signal.addEventListener("abort", listener);
+      return {refs: [signal, source, listener].map(one => new WeakRef(one))};
+    },
+    "a listener whose own signal has aborted": any => {
+      const [source, listener] = [new AbortController(), () => {}];
+      const signal = any([source.signal]);
+      signal.addEventListener("abort", listener, {signal: AbortSignal.abort()});
+      return {kept: source, refs: [signal, listener].map(one => new WeakRef(one))};
+    },
+    "a once listener of a signal that has fired": any => {
+      const [source, listener] = [new AbortController(), () => {}];
+      const signal = any([source.signal]);
+      signal.addEventListener("abort", listener, {once: true});
+      source.abort();
+      return {kept: signal, refs: [new WeakRef(listener)]};
+    },
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+      const {kept, refs} = make(any);
+      assert.deepEqual(await collected(refs), refs.map(() => true), name);
+      assert.ok(kept !== null);
+    }
+  }
+});
+
 test("gives a controller without a reason the reason of Node.js", () => {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal]);
@@ -398,6 +439,19 @@ test("combines only signals", () => {
   }
   assert.throws(() => AbortSignal.any([{aborted: true, reason: 1}]), TypeError); // Node.js 22 accepts it.
   assert.equal(AbortSignal.any(new Set([AbortSignal.abort("set")])).reason, "set");
+});
+
+test("keeps the properties of a combined signal as Node.js has them", () => {
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    const signal = any([new AbortController().signal]);
+    assert.throws(() => { signal.aborted = true; }, TypeError);
+    assert.throws(() => { signal.reason = "set"; }, TypeError);
+    assert.deepEqual([signal.aborted, signal.reason], [false, undefined]);
+    assert.equal(signal.throwIfAborted, any([]).throwIfAborted);
+    assert.throws(() => signal.throwIfAborted.call(AbortSignal.abort("other")), error => error === "other");
+    signal.throwIfAborted = () => "set";
+    assert.equal(signal.throwIfAborted(), "set");
+  }
 });
 
 test("follows a signal whose listeners stop the event", () => {

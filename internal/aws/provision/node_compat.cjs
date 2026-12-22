@@ -45,12 +45,21 @@ add(AbortSignal, "abort", reason => {
 // does to the signal later can interrupt the abort of a source. As in the DOM
 // standard, it is aborted before a listener of that source runs, and its own
 // listeners run after those of a source that a controller aborts.
+//
+// Who keeps whom alive: a combined signal keeps its sources, to read which one
+// aborted. A source keeps a combined signal only while that one has an abort
+// listener and has not aborted. The registry holds both weakly, so a source and
+// its combined signals are collected once nothing else refers to them.
 const combined = new WeakMap(); // The state of a combined signal.
 const followed = new WeakMap(); // What follows a signal.
 const {abort} = AbortController.prototype;
+const {throwIfAborted} = AbortSignal.prototype;
 const {addAbortListener} = require("node:events"); // Its listeners cannot be stopped.
 const Ref = globalThis.WeakRef ?? class { constructor(value) { this.value = value; } deref() { return this.value; } };
-const collected = globalThis.FinalizationRegistry && new FinalizationRegistry(({source, ref}) => forget(source, ref));
+const collected = globalThis.FinalizationRegistry && new FinalizationRegistry(({source, ref}) => {
+  const alive = source.deref();
+  if (alive) forget(alive, ref);
+});
 
 function listen(source, listener) {
   if (!addAbortListener) {
@@ -90,7 +99,7 @@ function follow(source, ref, signal) {
     followed.set(source, record);
   }
   record.refs.add(ref);
-  collected?.register(signal, {source, ref}, ref);
+  collected?.register(signal, {source: new Ref(source), ref}, ref);
 }
 
 function forget(source, ref) {
@@ -109,53 +118,59 @@ function fire(state) {
     forget(source, state.ref);
   }
   collected?.unregister(state.ref);
+  state.listeners.clear(); // It aborts only once, so they keep nothing alive.
   abort.call(state.controller, state.reason);
 }
 
 // Replaces a property of a new signal. The runtime can keep it in the signal
-// itself or in its prototype, and reads and writes it as before.
+// itself or in its prototype. It stays as writable as it was.
 function shadow(signal, name, read, written) {
-  const own = Object.getOwnPropertyDescriptor(signal, name);
-  const inherited = () => Reflect.get(Object.getPrototypeOf(signal), name, signal);
-  let stored = own?.value;
-  const original = !own ? inherited : own.get ? () => own.get.call(signal) : () => stored;
+  let owner = signal;
+  while (!Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+  const found = Object.getOwnPropertyDescriptor(owner, name);
+  let stored = found.value;
+  const original = found.get ? () => found.get.call(signal) : () => stored;
+  const write = value => {
+    if (found.set) found.set.call(signal, value);
+    else stored = value;
+    written?.(value);
+  };
   Object.defineProperty(signal, name, {
     configurable: true,
-    enumerable: own?.enumerable ?? false,
+    enumerable: owner === signal && found.enumerable,
     get: () => read(original),
-    set: value => {
-      if (own?.set) own.set.call(signal, value);
-      else if (own) stored = value;
-      else Reflect.set(Object.getPrototypeOf(signal), name, value, signal);
-      written?.(value);
-    },
+    set: found.set || found.writable ? write : undefined,
   });
+}
+
+// Whether a signal has aborted and its controller has not set it yet.
+const pending = state => !state.fired && check(state);
+
+// The one method of all combined signals, so it is the same at each read.
+function throwPending() {
+  const state = combined.get(this);
+  if (state && pending(state)) throw state.reason;
+  return throwIfAborted.call(this);
 }
 
 function combine(sources) {
   const controller = new AbortController();
   const {signal} = controller;
-  const state = {controller, ref: new Ref(signal), sources: [...new Set(sources.flatMap(source => combined.get(source)?.sources ?? source))]};
+  const state = {controller, ref: new Ref(signal), listeners: new Map(), sources: [...new Set(sources.flatMap(source => combined.get(source)?.sources ?? source))]};
   combined.set(signal, state);
-  const pending = () => !state.fired && check(state);
-  shadow(signal, "aborted", original => pending() || original());
-  shadow(signal, "reason", original => pending() ? state.reason : original());
-  shadow(signal, "throwIfAborted", original => {
-    const method = original();
-    return function () {
-      if (pending()) throw state.reason;
-      return method.call(this);
-    };
-  });
+  shadow(signal, "aborted", original => pending(state) || original());
+  shadow(signal, "reason", original => pending(state) ? state.reason : original());
+  Object.defineProperty(signal, "throwIfAborted", {configurable: true, writable: true, value: throwPending});
 
-  const listeners = new Map(); // The listeners, each with its capture flags.
+  const {listeners} = state; // Each listener with its capture flags.
   const hold = () => {
     for (const source of state.fired ? [] : state.sources) {
       followed.get(source)?.held[listeners.size > 0 ? "add" : "delete"](signal);
     }
   };
   const note = (type, listener, options, added) => {
-    if (`${type}` !== "abort" || !listener) return;
+    // The runtime adds no listener whose own signal has aborted.
+    if (`${type}` !== "abort" || !listener || (added && options?.signal?.aborted)) return;
     const flags = listeners.get(listener) ?? new Set();
     flags[added ? "add" : "delete"](Boolean(typeof options === "boolean" ? options : options?.capture));
     if (flags.size > 0) listeners.set(listener, flags);
