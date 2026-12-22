@@ -586,12 +586,12 @@ so. Tenka handles each request in three steps:
   that was requested with a session policy, tags or MFA, and every session that
   such a session requests.
 - Tenka tells IAM the condition keys that it knows: the Region, the role and its
-  tags, the session, the account, the time and the use of HTTPS. If a policy or
-  the permissions boundary of the role depends on another key that the request
-  could have, such as `aws:SourceIp` or `aws:ResourceTag/<key>`, Tenka refuses
-  the request and names the key. This holds even if the key is in a statement
-  about another action. The same check protects bucket deployments and the
-  builds of state machines.
+  tags, the session, the account, the time and the use of HTTPS. A statement in
+  the policies or the permissions boundary of the role can depend on another key
+  that the request could have, such as `aws:SourceIp` or `aws:ResourceTag/<key>`.
+  If that statement can apply to the operation, Tenka refuses the request and
+  names the key. The same check protects bucket deployments and the builds of
+  state machines.
 - Any other service that Tenka owns, such as `ssm` in the sample policy, still
   refuses requests that a role signs.
 
