@@ -391,13 +391,6 @@
       "disposition": "formal-infrastructure",
       "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
       "models": []
-    },
-    {
-      "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "273bf85aeb1bc9306bf81895209bdbc2cbc3e7da0cdc19af044723d3efa4f1a7",
-      "disposition": "test-support",
-      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
-      "models": []
     }
   ]
 }
