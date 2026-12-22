@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
@@ -223,21 +224,42 @@ type forecastStats struct {
 	count, nulls, nans int64
 	distinct           map[string]bool
 	numeric            bool
-	min, max           float64
-	sum                float64
-	mean, deviations   float64 // The running mean and the sum of squared deviations from it.
 	values             int64
+	min, max           forecastNumber
+	sum, squares       big.Float
 }
+
+// forecastNumber keeps a value exactly, with its text in the statistics.
+type forecastNumber struct {
+	value *big.Float
+	text  string
+}
+
+// forecastExactBits holds the sum and the sum of squares of a whole object
+// without rounding. A squared float64 is a multiple of 2^-2148 below 2^2048.
+// An object has fewer than 2^20 values.
+const forecastExactBits = 2148 + 2048 + 40
 
 func (s *forecastStats) output() map[string]any {
 	out := map[string]any{"Count": s.count, "CountDistinct": int64(len(s.distinct)), "CountNull": s.nulls, "CountNan": s.nans}
 	if s.numeric && s.values > 0 {
-		out["Min"] = strconv.FormatFloat(s.min, 'g', -1, 64)
-		out["Max"] = strconv.FormatFloat(s.max, 'g', -1, 64)
-		out["Avg"] = s.sum / float64(s.values)
-		out["Stddev"] = math.Sqrt(s.deviations / float64(s.values))
+		out["Min"], out["Max"] = s.min.text, s.max.text
+		out["Avg"], out["Stddev"] = s.averages()
 	}
 	return out
+}
+
+// averages returns the mean and the population standard deviation. Only the
+// last steps round, so neither row order nor the processor changes them.
+func (s *forecastStats) averages() (float64, float64) {
+	exact := func() *big.Float { return new(big.Float).SetPrec(forecastExactBits) }
+	short := func() *big.Float { return new(big.Float).SetPrec(128) }
+	n := big.NewFloat(float64(s.values))
+	// n² times the variance is n times the sum of squares minus the squared sum.
+	spread := exact().Sub(exact().Mul(n, &s.squares), exact().Mul(&s.sum, &s.sum))
+	mean, _ := short().Quo(&s.sum, n).Float64()
+	deviation, _ := short().Quo(short().Sqrt(spread), n).Float64()
+	return mean, deviation
 }
 
 // forecastParse checks every row of a CSV object against the dataset schema
@@ -301,7 +323,7 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 				if err != nil {
 					return nil, 0, fmt.Sprintf("Line %d, attribute %s: %q is not an integer.", line, names[i], value)
 				}
-				s.add(float64(n))
+				s.add(new(big.Float).SetInt64(n), strconv.FormatInt(n, 10))
 			case "float":
 				f, err := strconv.ParseFloat(value, 64)
 				if err != nil || math.IsInf(f, 0) {
@@ -311,7 +333,7 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 					s.nans++
 					continue
 				}
-				s.add(f)
+				s.add(big.NewFloat(f), strconv.FormatFloat(f, 'g', -1, 64))
 			case "timestamp":
 				if _, err := time.Parse(layout, value); err != nil {
 					return nil, 0, fmt.Sprintf("Line %d, attribute %s: %q does not have the timestamp format %s.", line, names[i], value, map[string]string{forecastTimeDate: "yyyy-MM-dd", forecastTimeFull: "yyyy-MM-dd HH:mm:ss"}[layout])
@@ -324,31 +346,23 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 	}
 	out := map[string]any{}
 	for i, name := range names {
-		if s := stats[i]; !finite(s.sum) || !finite(s.deviations) {
-			return nil, 0, "The statistics of attribute " + name + " are too large for a finite float."
-		}
 		out[name] = stats[i].output()
 	}
 	return out, rows, ""
 }
 
-func finite(f float64) bool { return !math.IsInf(f, 0) && !math.IsNaN(f) }
-
-func (s *forecastStats) add(f float64) {
-	if s.values == 0 || f < s.min {
-		s.min = f
+func (s *forecastStats) add(value *big.Float, text string) {
+	number := forecastNumber{value, text}
+	if s.values == 0 || value.Cmp(s.min.value) < 0 {
+		s.min = number
 	}
-	if s.values == 0 || f > s.max {
-		s.max = f
+	if s.values == 0 || value.Cmp(s.max.value) > 0 {
+		s.max = number
 	}
 	s.values++
-	s.sum += f
-	// Welford's method keeps the digits that subtracting two large squares
-	// loses. The conversion rounds the product on its own. Without it, arm64
-	// fuses the two operations and stores a different last digit than amd64.
-	delta := f - s.mean
-	s.mean += delta / float64(s.values)
-	s.deviations += float64(delta * (f - s.mean))
+	s.sum.SetPrec(forecastExactBits).Add(&s.sum, value)
+	square := new(big.Float).SetPrec(forecastExactBits).Mul(value, value)
+	s.squares.SetPrec(forecastExactBits).Add(&s.squares, square)
 }
 
 func forecastCreateDatasetImportJob(q *request) (map[string]any, error) {
