@@ -826,6 +826,9 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 	const role = "Resources:\n  Role:\n    Type: AWS::IAM::Role\n    Properties:\n      ManagedPolicyArns: [" + testInsights + "]\n"
 	for name, template := range map[string]string{
 		"two documents":   role + "---\nResources: {}\n",
+		"two after JSON":  testTemplate(testPool) + "\n---\nResources: {}\n",
+		"two objects":     testTemplate(testPool) + testTemplate(),
+		"another version": "%YAML 1.2\n---\n" + role,
 		"an anchor":       role + "  T: &topic\n    Type: AWS::SNS::Topic\n",
 		"a merge":         role + "  T:\n    <<: {Type: AWS::SNS::Topic}\n",
 		"a list as a key": role + "Metadata:\n  ? [a, b]\n  : c\n",
@@ -847,6 +850,9 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported YAML") || len(f.calls) != 0 {
 			t.Errorf("%s: %d %s %v", name, w.Code, w.Body, f.calls)
 		}
+		if w := operatorCall(t, provisioningRoutes(t, f), updateStack(template)); w.Code != http.StatusBadRequest || len(f.calls) != 0 {
+			t.Errorf("an update with %s: %d %s %v", name, w.Code, w.Body, f.calls)
+		}
 	}
 	f := newFakeEmulator(t)
 	numbers := role + "Metadata: {hexadecimal: 0x10, octal: 0o10, large: 123456789012345678901234567890, decimal: 1.50, date: 2012-10-17, text: '7', whole: -42, share: 0.25, one: 1.0, zero: -0, tiny: 0.0001, account: 012345678901, infinity: .inf, billion: 1000000000, signed: +9007199254740993.0, grouped: 9_007_199_254_740_993, short: -.5, open: 5.e3, tagged: !!int '5', word: !!str 5, yes: !!bool 'True', list: !!seq [!!null '']}\n"
@@ -859,6 +865,25 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		`"signed":"+9007199254740993.0"`, `"grouped":"9_007_199_254_740_993"`, `"short":"-.5"`, `"open":"5.e3"`, `"tagged":5`, `"word":"5"`, `"yes":true`, `"list":[null]`} {
 		if !strings.Contains(f.stack.Get("TemplateBody"), want) {
 			t.Errorf("%s is missing in %s", want, f.stack.Get("TemplateBody"))
+		}
+	}
+}
+
+// A template that looks like JSON is YAML if a comment follows it.
+func TestACommentAfterATemplateKeepsItsPreparation(t *testing.T) {
+	const comment = " # note\n"
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	renamed := testTemplate(`"Pool":{"Type":"AWS::Cognito::UserPool","Properties":{"UserPoolName":"n"}}`) + comment
+	change := updateStack(renamed)
+	change.Set("Action", "CreateChangeSet")
+	for _, form := range []url.Values{createStack(testTemplate(testPool) + comment), updateStack(renamed), change} {
+		if w := operatorCall(t, routes, form); w.Code != http.StatusOK || object(object(f.sent()["PoolTenkaMfa"])["Properties"])["MfaConfiguration"] != "ON" {
+			t.Fatalf("%s: %d %s, sent %s", form.Get("Action"), w.Code, w.Body, f.stack.Get("TemplateBody"))
+		}
+		f.template = f.stack.Get("TemplateBody")
+		if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}, "StackName": {"s"}}); !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(form.Get("TemplateBody"))+"</TemplateBody>") {
+			t.Errorf("%s: the original template was not returned: %s", form.Get("Action"), w.Body)
 		}
 	}
 }

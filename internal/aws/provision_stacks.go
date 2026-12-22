@@ -289,7 +289,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		return nil, err
 	}
 	if err != nil {
-		// The emulator owns template errors.
+		// The emulator refuses it too, and owns the error.
 		return nil, nil
 	}
 	if err := template.CheckMetadata(); err != nil {

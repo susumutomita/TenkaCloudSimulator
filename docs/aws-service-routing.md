@@ -222,8 +222,11 @@ layer version ARN. The flag can be repeated.
 
 The simulator reads the template of `CreateStack`, `UpdateStack` and
 `CreateChangeSet`, and asks the emulator for each managed policy and layer the
-template names. It changes only the references that the emulator cannot
-resolve:
+template names. An ARN can be text, or `Fn::Join` and both forms of `Fn::Sub` can
+make it from text, numbers and `AWS::Partition`, `AWS::Region` and
+`AWS::URLSuffix`. It can also be a branch of `Fn::If`. An ARN that depends on
+anything else goes to the emulator as it is. Tenka changes only the references
+that the emulator cannot resolve:
 
 - A copied policy is a customer managed policy under `/tenka/aws-managed/`. Its
   name starts with `tenka.`, and its ARN differs from the AWS managed one.
@@ -380,9 +383,12 @@ emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
 differently, one whose `Metadata` is not an object, and YAML that has no exact
 JSON form: anchors, aliases, merge keys, several documents, and tags such as
-`!!set` or `!!binary`. A plain number that JSON would change, such as `010` or
-`1.50`, stays text, as in CloudFormation. A template that needs more than 51,200
-bytes after the change also fails. Pass that one with `TemplateURL`. In a stack that the
+`!!set` or `!!binary`. JSON with a comment is YAML. Tenka also refuses YAML that
+it cannot read, even if the emulator can, such as the directive `%YAML 1.2` or the
+escape `\/` in a template with a comment. A plain number that JSON would change,
+such as `010` or `1.50`, stays text, as in CloudFormation. A template that needs
+more than 51,200 bytes after the change also fails. Pass that one with
+`TemplateURL`. In a stack that the
 [resource providers](#cloudformation-resource-providers) divide, Tenka changes
 the part that goes to the emulator, and only a template within that limit works.
 
