@@ -1106,7 +1106,7 @@ func TestLocalReplies(t *testing.T) {
 		}
 	}
 	const wildcard, exact, openPort = "https://*.login.example=https://127.0.0.1:9443/*", "https://shop.example=https://127.0.0.1:9445/shop", "https://*.id.example=https://127.0.0.1/*"
-	const public = "https://bakery.login.example/saml2/acs"
+	const public, lastLabel = "https://bakery.login.example/saml2/acs", "https://192.0.2.*=https://127.0.0.1:9443/*"
 	for name, tc := range map[string]struct {
 		registered         []string
 		requested          string
@@ -1130,6 +1130,10 @@ func TestLocalReplies(t *testing.T) {
 		"any port":                    {[]string{"https://bakery.id.example/acs"}, "https://127.0.0.1:50123/bakery/acs", []string{openPort}, "https://127.0.0.1:50123/bakery/acs", "https://127.0.0.1:50123/bakery/acs"},
 		"any port, other application": {[]string{"https://bakery.id.example/acs"}, "https://127.0.0.1:50123/dairy/acs", []string{openPort}, "", ""},
 		"any port, public name":       {[]string{"https://bakery.id.example/acs"}, "https://bakery.id.example/acs", []string{openPort}, "", ""},
+		"first label is a number":     {[]string{"https://7.login.example/acs"}, "", []string{wildcard}, "https://7.login.example/acs", "https://127.0.0.1:9443/7/acs"},
+		"last label":                  {[]string{"https://192.0.2.example/acs"}, "", []string{lastLabel}, "https://192.0.2.example/acs", "https://127.0.0.1:9443/example/acs"},
+		"IPv4 is not a name":          {[]string{"https://192.0.2.10/acs"}, "", []string{lastLabel}, "", ""},
+		"IPv4 has its own mapping":    {[]string{"https://192.0.2.10/acs"}, "", []string{lastLabel, "https://192.0.2.10=https://127.0.0.1:9445/ten"}, "https://192.0.2.10/acs", "https://127.0.0.1:9445/ten/acs"},
 		"public port":                 {[]string{"https://bakery.login.example:8443/acs"}, "https://bakery.login.example:8443/acs", []string{wildcard}, "", ""},
 		"public query":                {[]string{public + "?a=1"}, public + "?a=1", []string{wildcard}, "", ""},
 		"the issuer itself":           {[]string{tenantTestOrigin + "/acs"}, tenantTestOrigin + "/acs", nil, "", ""},

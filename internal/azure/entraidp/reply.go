@@ -24,13 +24,14 @@ const (
 	anyPort = "https://127.0.0.1"
 	// One label of a public host name.
 	replyLabel = `[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`
+	// As in a reply URL, the last label starts with a letter.
+	replyLast = `[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`
 	// The directory stores no longer reply URL.
 	maxReply = 256
 )
 
 var (
-	// As in a reply URL, the last label starts with a letter.
-	replyHost   = regexp.MustCompile(`^(?:(?:\*|` + replyLabel + `)\.)+(?:\*|[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)$`)
+	replyHost   = regexp.MustCompile(`^(?:(?:\*|` + replyLabel + `)\.)+(?:\*|` + replyLast + `)$`)
 	replyTarget = regexp.MustCompile(`^(https://127\.0\.0\.1(?::[1-9][0-9]{0,4})?)((?:/[A-Za-z0-9_.~*-]+)*)$`)
 )
 
@@ -66,7 +67,11 @@ func ParseLocalReply(text string) (LocalReply, error) {
 	if _, err := exactLoopbackURL(origin+path, true); err != nil {
 		return LocalReply{}, malformed
 	}
-	pattern := strings.ReplaceAll(regexp.QuoteMeta(host), `\*`, "("+replyLabel+")")
+	label := replyLabel
+	if strings.HasSuffix(host, "*") {
+		label = replyLast // The last number of an IPv4 address is not a label.
+	}
+	pattern := strings.ReplaceAll(regexp.QuoteMeta(host), `\*`, "("+label+")")
 	return LocalReply{regexp.MustCompile("^" + pattern + "$"), target[1], target[2]}, nil
 }
 
