@@ -10,10 +10,24 @@
       "models": []
     },
     {
+      "path": "scripts/test-coverage-gate.py",
+      "sha256": "1423f0f0d7f3965789897e2eea601e1787ad0aacb85848785812cb2da35fd6ea",
+      "disposition": "validation-tooling",
+      "reason": "Check the module race schedule for complete, non-overlapping shards and isolation of long state sweeps, without changing acceptance thresholds.",
+      "models": []
+    },
+    {
       "path": "scripts/test-formal-gate.py",
       "sha256": "2d24b507033f1757a094873042ddf6832963b59e9550be2ebf285a4b14621e61",
       "disposition": "formal-infrastructure",
       "reason": "Exercise rejection of a missing control before model I/O and verify that a restored inventory still rejects a missing model file. No runtime implementation or model is changed.",
+      "models": []
+    },
+    {
+      "path": "test/ci/run_module_go_tests.py",
+      "sha256": "e39d13abf999466fcfb4b22e93636ef782fea9ac666e493fd0373b366c3f0852",
+      "disposition": "test-support",
+      "reason": "Schedule expensive server state sweeps individually and partition the catalog more finely. All race tests, deadlines and coverage checks remain mandatory.",
       "models": []
     }
   ]

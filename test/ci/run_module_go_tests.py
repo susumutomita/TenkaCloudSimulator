@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 
 FLAGS = ('test', '-p', '1', '-race', '-coverpkg=./...')
 SERVER_PARTS = 4
-CATALOG_PARTS = 3
+CATALOG_PARTS = 6
+STATE_SWEEP = 'TestCompositionRefusesStateWithForeignObjectsInPlaceOfTables'
 SERVER = './internal/server'
 CATALOG = './internal/aws/catalog'
 NAME = re.compile(r'(?:Test|Example|Fuzz)\w*')
@@ -21,6 +22,18 @@ def listed_tests(output, parts=SERVER_PARTS):
     if len(tests) < parts or len(tests) != len(set(tests)):
         raise ValueError('test inventory is empty, incomplete, or duplicated')
     return tests
+
+
+def partitions(target, inventory, parts):
+    # Each state sweep can consume most of a package deadline on its own.
+    # Separate them before striping so new tests cannot shift heavy cases together.
+    sweeps, regular = [], []
+    for name in inventory:
+        if target == SERVER and name.startswith(STATE_SWEEP):
+            sweeps.append([name])
+        else:
+            regular.append(name)
+    return sweeps + [regular[i::parts] for i in range(min(parts, len(regular)))]
 
 
 def run_partition(command, expected, package):
@@ -74,8 +87,9 @@ def run(go, output, scratch):
         ('catalog', CATALOG, catalog, CATALOG_PARTS),
     ):
         inventory = listed_tests(subprocess.check_output([*go, *FLAGS, '-list', '.*', target], text=True), parts)
-        for index in range(parts):
-            tests = inventory[index::parts]
+        groups = partitions(target, inventory, parts)
+        parts = len(groups)
+        for index, tests in enumerate(groups):
             profile = scratch / f'{label}-{index}.out'
             selector = '^(' + '|'.join(map(re.escape, tests)) + ')$'
             print(f'{label} test partition {index + 1}/{parts}: {len(tests)} tests', flush=True)
