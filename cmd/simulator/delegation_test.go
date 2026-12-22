@@ -49,7 +49,8 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 		"without auth":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--unsafe-no-auth"}, "requires authenticated standalone loopback"},
 		"viewers without SDK":  {[]string{"--aws-delegation-policy", writePolicy(t, viewers)}, "require an ephemeral simulator with --aws-sdk-dir"},
 		"layer without policy": {[]string{"--aws-lambda-layer", layer + "none.zip"}, "requires a policy that lets tenka provision AWS::Lambda::Function"},
-		"missing layer file":   {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+filepath.Join(t.TempDir(), "none.zip")), "must be a regular file"},
+		"missing layer file":   {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+filepath.Join(t.TempDir(), "none.zip")), "layer archive: open"},
+		"layer is a directory": {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+t.TempDir()), "must be a regular file"},
 	} {
 		if err := run(ctx, append(slices.Clone(state), tc.args...), io.Discard); err == nil || !strings.Contains(err.Error(), tc.message) {
 			t.Errorf("%s: error %v, want %q", name, err, tc.message)

@@ -18,7 +18,7 @@
     },
     {
       "path": "cmd/simulator/delegation_test.go",
-      "sha256": "c1e3f33ae5e566fd61b4c0f57e417dcfa88e776469a84f4106b65f980d3dffd3",
+      "sha256": "6e97e6c89b522ce1ef48b540112ce8c0789852d772a3d4ffac78ed8ce35c840e",
       "disposition": "modeled",
       "reason": "Exercises startup refusals and the printed owner table.",
       "models": [
