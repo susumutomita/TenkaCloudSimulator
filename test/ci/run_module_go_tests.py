@@ -9,16 +9,17 @@ import sys
 from tempfile import TemporaryDirectory
 
 FLAGS = ('test', '-p', '1', '-race', '-coverpkg=./...')
-PARTS = 3  # Same server partition count as the hosted race matrix.
+SERVER_PARTS = 4
+CATALOG_PARTS = 3
 SERVER = './internal/server'
 CATALOG = './internal/aws/catalog'
 NAME = re.compile(r'(?:Test|Example|Fuzz)\w*')
 
 
-def listed_tests(output):
+def listed_tests(output, parts=SERVER_PARTS):
     tests = sorted(line for line in output.splitlines() if NAME.fullmatch(line))
-    if len(tests) < PARTS or len(tests) != len(set(tests)):
-        raise ValueError('server test inventory is empty, incomplete, or duplicated')
+    if len(tests) < parts or len(tests) != len(set(tests)):
+        raise ValueError('test inventory is empty, incomplete, or duplicated')
     return tests
 
 
@@ -45,7 +46,7 @@ def run_partition(command, expected, package):
         if child.wait():
             raise subprocess.CalledProcessError(child.returncode, command)
     if sorted(ran) != expected or sorted(passed) != expected:
-        raise ValueError(f'server test partition did not pass exactly its inventory: {expected}')
+        raise ValueError(f'test partition did not pass exactly its inventory: {expected}')
 
 
 def run(go, output, scratch):
@@ -58,7 +59,6 @@ def run(go, output, scratch):
         raise ValueError('expected distinct server and AWS catalog packages in the module')
     expected = scratch / 'packages.txt'
     expected.write_text('\n'.join(packages) + '\n')
-    inventory = listed_tests(subprocess.check_output([*go, *FLAGS, '-list', '.*', SERVER], text=True))
     manifests = []
 
     def manifest(name, packages, profile, part=None):
@@ -69,20 +69,20 @@ def run(go, output, scratch):
         path.write_text(json.dumps(data))
         manifests.append(str(path))
 
-    for index in range(PARTS):
-        tests = inventory[index::PARTS]
-        profile = scratch / f'server-{index}.out'
-        selector = '^(' + '|'.join(map(re.escape, tests)) + ')$'
-        print(f'Server test partition {index + 1}/{PARTS}: {len(tests)} tests', flush=True)
-        run_partition([*go, *FLAGS, '-timeout=15m', '-count=1', '-json',
-                       f'-coverprofile={profile}', '-run', selector, SERVER], tests, server)
-        manifest(f'server-{index}', [server], profile,
-                 {'index': index, 'count': PARTS, 'listed': inventory, 'tests': tests})
-
-    # Hosted CI already runs this catalog package with a 15-minute limit.
-    profile = scratch / 'catalog.out'
-    subprocess.run([*go, *FLAGS, '-timeout=15m', '-count=1', f'-coverprofile={profile}', CATALOG], check=True)
-    manifest('catalog', [catalog], profile)
+    for label, target, package, parts in (
+        ('server', SERVER, server, SERVER_PARTS),
+        ('catalog', CATALOG, catalog, CATALOG_PARTS),
+    ):
+        inventory = listed_tests(subprocess.check_output([*go, *FLAGS, '-list', '.*', target], text=True), parts)
+        for index in range(parts):
+            tests = inventory[index::parts]
+            profile = scratch / f'{label}-{index}.out'
+            selector = '^(' + '|'.join(map(re.escape, tests)) + ')$'
+            print(f'{label} test partition {index + 1}/{parts}: {len(tests)} tests', flush=True)
+            run_partition([*go, *FLAGS, '-timeout=15m', '-count=1', '-json',
+                           f'-coverprofile={profile}', '-run', selector, target], tests, package)
+            manifest(f'{label}-{index}', [package], profile,
+                     {'index': index, 'count': parts, 'listed': inventory, 'tests': tests})
 
     profile = scratch / 'rest.out'
     subprocess.run([*go, *FLAGS, '-count=1', f'-coverprofile={profile}', *rest], check=True)

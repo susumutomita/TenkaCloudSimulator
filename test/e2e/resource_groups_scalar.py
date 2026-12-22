@@ -3,13 +3,14 @@
 This is a browser/native HTTP witness, not official SDK compatibility evidence.
 The ordinary SDK fixture is resource_group_ecr_members.py.
 """
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import hashlib
 from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import tempfile
 from urllib.parse import urlsplit
 
@@ -45,6 +46,44 @@ def native(team, method, path, fields=None, *, service=None, operation=None, sta
         return json.loads(body) if body else {}
     finally:
         connection.close()
+
+
+def read_state(path, *, since=None, operations=(), principal='simulator-admin', denied=False):
+    """Require an unchanged database except for the exact CloudTrail append."""
+    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+        db.execute('BEGIN')
+        audit = 'aws_cloudtrail_events'
+        high, = db.execute('SELECT seq FROM sqlite_sequence WHERE name=?', (audit,)).fetchone()
+        assert db.execute('SELECT max(seq) FROM aws_cloudtrail_events').fetchone() == (high,)
+        start = high if since is None else since[1]
+        assert high == start + len(operations), 'Unexpected CloudTrail sequence change'
+        # Retain all old audit records, all other sequence values and every application table.
+        content = {}
+        for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+            query = 'SELECT * FROM "' + name.replace('"', '""') + '"'
+            if name == audit:
+                rows = db.execute(query + ' WHERE seq <= ?', (start,))
+            elif name == 'sqlite_sequence':
+                rows = db.execute(query + ' WHERE name <> ?', (audit,))
+            else:
+                rows = db.execute(query)
+            content[name] = sorted(map(repr, rows))
+        digest = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).digest()
+        if since is None:
+            return digest, high
+        assert digest == since[0], 'A read modified stored state or previous audit history'
+        events = db.execute('SELECT seq,region,source,name,read_only,username,record '
+                            'FROM aws_cloudtrail_events WHERE seq > ? ORDER BY seq', (start,))
+        for index, (row, expected) in enumerate(zip(events, operations, strict=True), 1):
+            seq, region, source, name, flag, user, record = row
+            assert seq == start + index and flag == 'true' and name == expected
+            assert region == 'us-east-1' and source == 'resource-groups.amazonaws.com'
+            assert user == principal
+            event = json.loads(record)
+            assert event['readOnly'] is True and event['eventName'] == name
+            assert event['eventSource'] == source and event['awsRegion'] == region
+            assert event['userIdentity']['principalId'] == principal
+            assert event.get('errorCode') == ('ForbiddenException' if denied else None)
 
 
 def members(team, name=NAME):
@@ -169,22 +208,22 @@ def run():
                     spec = context.request.get(owner.endpoint + '/_simulator/docs/catalog/resource-groups.json').json()
                     for path, operation in [('/get-group-query', 'GetGroupQuery'), ('/list-group-resources', 'ListGroupResources')]:
                         assert spec['paths'][path]['post']['summary'] == operation
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     query = native(owner, 'POST', '/get-group-query', {'Group': NAME}, service='resource-groups')
                     assert query == {'GroupQuery': {'GroupName': NAME, 'ResourceQuery': QUERY}}
                     send(context, owner, '/get-group-query', {'Group': NAME}, query)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, identifiers(repository['repositoryArn']))
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('GetGroupQuery', 'GetGroupQuery', 'ListGroupResources'))
                     native(owner, 'POST', '/', {'resourceArn': repository['repositoryArn'], 'tagKeys': ['Team']}, service='ecr', operation='UntagResource')
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, {'ResourceIdentifiers': [], 'Resources': []})
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',))
                     native(owner, 'POST', '/', {'resourceArn': repository['repositoryArn'], 'tags': [{'Key': 'Team', 'Value': 'blue'}]}, service='ecr', operation='TagResource')
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, identifiers(repository['repositoryArn']))
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',))
                 with context_for(participant) as context:
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     # Obtain the modeled error through the same native read,
                     # without borrowing any participant authority for the browser.
                     connection = HTTPConnection('127.0.0.1', owner.port, timeout=5)
@@ -199,15 +238,20 @@ def run():
                     finally:
                         connection.close()
                     send(context, owner, '/list-group-resources', {'Group': NAME}, refusal, 403)
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',) * 2,
+                               principal='scalar-partial-reader', denied=True)
                 owner.close()
                 owner.start()
                 with context_for(owner.token) as context:
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, identifiers(repository['repositoryArn']))
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',))
                 assert not outside
-        assert members(peer) == identifiers(peer_repository['repositoryArn']) and frame(peer.database) == peer_before
+        # Check isolation before our own peer read appends its management event.
+        assert frame(peer.database) == peer_before
+        before = read_state(peer.database)
+        assert members(peer) == identifiers(peer_repository['repositoryArn'])
+        read_state(peer.database, since=before, operations=('ListGroupResources',))
         assert members(owner) == identifiers(repository['repositoryArn'])
     assert not Path(directory).exists()
     print(json.dumps({'ok': True, 'binarySha256': digest, 'scalarSends': 6,
