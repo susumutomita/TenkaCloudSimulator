@@ -472,7 +472,8 @@ func (t *Tenant) nameID(request tenantRequest, app Application) saml.NameID {
 // https://learn.microsoft.com/entra/identity-platform/single-sign-out-saml-protocol
 func (t *Tenant) signOut(w http.ResponseWriter, request *element) {
 	var app Application
-	known := request.child("NameID") != nil
+	end, limited := request.attribute("NotOnOrAfter")
+	known := request.child("NameID") != nil && (!limited || utcTime(end))
 	if known {
 		app, known = t.apps.ByIdentifier(request.child("Issuer").text)
 	}

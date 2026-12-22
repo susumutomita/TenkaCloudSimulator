@@ -137,24 +137,63 @@ func declared(name xml.Name) bool {
 	return name.Space == "" || strings.Contains(name.Space, ":")
 }
 
+// A member is a permitted element of a message with its permitted attributes.
+type member struct {
+	xml.Name
+	content
+	attributes []string
+}
+
+type content int
+
+const (
+	opaque content = iota // Neither the content nor the attributes are looked at.
+	empty
+	text
+)
+
 // requestMembers lists the permitted members of each message in the order of
 // the SAML schema. Everything else is refused. Entra refuses a Subject. A
 // RequestedAuthnContext and a Scoping would need a choice of methods and a
-// proxy. The content of Signature, Extensions and Conditions is not looked at.
+// proxy.
 // https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol
 // https://learn.microsoft.com/entra/identity-platform/single-sign-out-saml-protocol
-var requestMembers = map[xml.Name][]xml.Name{
-	{Space: samlProtocol, Local: "AuthnRequest"}: {{Space: samlAssertion, Local: "Issuer"}, {Space: xmlSignature, Local: "Signature"},
-		{Space: samlProtocol, Local: "Extensions"}, {Space: samlProtocol, Local: "NameIDPolicy"}, {Space: samlAssertion, Local: "Conditions"}},
-	{Space: samlProtocol, Local: "LogoutRequest"}: {{Space: samlAssertion, Local: "Issuer"}, {Space: xmlSignature, Local: "Signature"},
-		{Space: samlProtocol, Local: "Extensions"}, {Space: samlAssertion, Local: "NameID"}, {Space: samlProtocol, Local: "SessionIndex"}},
+var requestMembers = func() map[xml.Name][]member {
+	issuer := member{xml.Name{Space: samlAssertion, Local: "Issuer"}, text, []string{"Format"}}
+	signature := member{Name: xml.Name{Space: xmlSignature, Local: "Signature"}}
+	extensions := member{Name: xml.Name{Space: samlProtocol, Local: "Extensions"}}
+	return map[xml.Name][]member{
+		{Space: samlProtocol, Local: "AuthnRequest"}: {issuer, signature, extensions,
+			{xml.Name{Space: samlProtocol, Local: "NameIDPolicy"}, empty, []string{"Format", "SPNameQualifier", "AllowCreate"}},
+			{Name: xml.Name{Space: samlAssertion, Local: "Conditions"}}},
+		{Space: samlProtocol, Local: "LogoutRequest"}: {issuer, signature, extensions,
+			{xml.Name{Space: samlAssertion, Local: "NameID"}, text, []string{"NameQualifier", "SPNameQualifier", "Format", "SPProvidedID"}},
+			{xml.Name{Space: samlProtocol, Local: "SessionIndex"}, text, nil}},
+	}
+}()
+
+func (m member) permits(e *element) bool {
+	return m.content == opaque ||
+		e.only(m.attributes) && len(e.children) == 0 && (strings.Trim(e.text, xmlSpace) != "") == (m.content == text)
 }
 
-// An xs:ID has no colon. The time of a request is in UTC. As in Entra, it can
-// be old.
+// only tells whether an element has no other attributes than these. The
+// declaration of a namespace does not count.
+func (e *element) only(attributes []string) bool {
+	for name := range e.attributes {
+		declaration := name.Space == "xmlns" || name == (xml.Name{Local: "xmlns"})
+		if !declaration && (name.Space != "" || !slices.Contains(attributes, name.Local)) {
+			return false
+		}
+	}
+	return true
+}
+
+// An xs:ID has no colon. The times of a request are in UTC. As in Entra, they
+// can be old.
 var (
-	messageID    = regexp.MustCompile(`^[_A-Za-z][A-Za-z0-9_.-]{0,127}$`)
-	issueInstant = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$`)
+	messageID = regexp.MustCompile(`^[_A-Za-z][A-Za-z0-9_.-]{0,127}$`)
+	utcForm   = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$`)
 )
 
 func readMessage(document []byte) (*element, bool) {
@@ -163,27 +202,30 @@ func readMessage(document []byte) (*element, bool) {
 		return nil, false
 	}
 	members := requestMembers[root.name]
-	for _, member := range root.children {
-		at := slices.Index(members, member.name)
-		if at < 0 {
+	for _, child := range root.children {
+		at := slices.IndexFunc(members, func(m member) bool { return m.Name == child.name })
+		if at < 0 || !members[at].permits(child) {
 			return nil, false
 		}
-		if members = members[at:]; member.name.Local != "SessionIndex" {
+		if members = members[at:]; child.name.Local != "SessionIndex" {
 			members = members[1:]
 		}
-		switch member.name.Local {
-		case "Issuer", "NameID", "SessionIndex":
-			ok = ok && member.text != "" && len(member.children) == 0
-		case "NameIDPolicy":
-			ok = ok && strings.Trim(member.text, xmlSpace) == "" && len(member.children) == 0
-		}
 	}
+	issuer := root.child("Issuer")
+	if issuer == nil {
+		return nil, false
+	}
+	// The issuer is an application, which is an entity.
+	format, present := issuer.attribute("Format")
 	version, _ := root.attribute("Version")
 	id, _ := root.attribute("ID")
 	issued, _ := root.attribute("IssueInstant")
-	_, err := time.Parse(time.RFC3339, issued)
-	return root, ok && root.child("Issuer") != nil && version == "2.0" && messageID.MatchString(id) &&
-		issueInstant.MatchString(issued) && err == nil && !strings.HasPrefix(issued, "0000")
+	return root, (!present || format == entityIssuer) && version == "2.0" && messageID.MatchString(id) && utcTime(issued)
+}
+
+func utcTime(value string) bool {
+	_, err := time.Parse(time.RFC3339, value)
+	return err == nil && utcForm.MatchString(value) && !strings.HasPrefix(value, "0000")
 }
 
 // flag reads an optional xs:boolean.

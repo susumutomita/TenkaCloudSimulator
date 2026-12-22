@@ -394,6 +394,18 @@ func TestTenantRequestRules(t *testing.T) {
 		"request, cut off":          {replace("</samlp:AuthnRequest>", ""), "", 400},
 		"logout, no issuer":         {logout("<Issuer>urn:bakery</Issuer>", ""), "", 400},
 		"logout of another schema":  {logout("SAML:2.0:protocol", "SAML:1.0:protocol"), "", 400},
+		"rule, other case":          {child(`<samlp:NameIDPolicy format="` + string(saml.TransientNameIDFormat) + `"/>`), "", 400},
+		"rule, foreign format":      {child(`<samlp:NameIDPolicy xmlns:p="urn:p" p:Format="` + string(saml.TransientNameIDFormat) + `"/>`), "", 400},
+		"rule, other qualifier":     {child(`<samlp:NameIDPolicy NameQualifier="urn:a"/>`), "", 400},
+		"rule, declarations":        {child(`<samlp:NameIDPolicy xmlns="urn:a" xmlns:Format="urn:b" xmlns:format="urn:c"/>`), "", 200},
+		"end of a sign-in":          {attribute(`NotOnOrAfter="yesterday"`), "", 200}, // Entra ignores it.
+		"logout, all attributes":    {logout("<NameID>", `<NameID NameQualifier="a" SPNameQualifier="b" SPProvidedID="c" Format="`+string(saml.PersistentNameIDFormat)+`">`), "", 200},
+		"logout, rule on the name":  {logout("<NameID>", `<NameID AllowCreate="true">`), "", 400},
+		"logout, session format":    {logout("</samlp:LogoutRequest>", `<samlp:SessionIndex Format="urn:group">a</samlp:SessionIndex></samlp:LogoutRequest>`), "", 400},
+		"logout, end":               {logout(` Version=`, ` NotOnOrAfter="2001-02-03T04:10:06Z" Version=`), "", 200},
+		"logout, end not a time":    {logout(` Version=`, ` NotOnOrAfter="yesterday" Version=`), "", 400},
+		"logout, empty end":         {logout(` Version=`, ` NotOnOrAfter="" Version=`), "", 400},
+		"logout, end, no zone":      {logout(` Version=`, ` NotOnOrAfter="2001-02-03T04:10:06" Version=`), "", 400},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := x.send("GET", redirectTo(tc.document, tc.extra), "", nil)
@@ -727,6 +739,23 @@ func TestTenantDecidesFromOneLookup(t *testing.T) {
 		t.Fatal("mixed settings", lookups, a.Subject.NameID)
 	}
 	body(t, x.submit(x.open(strings.Replace(plainRequest, tenantTestACS, tenantTestACS+"2", 1), ""), x.code), 403)
+}
+
+// The issuer of a request is an application. An application is an entity, and
+// the name of an entity has no qualifier.
+func TestTenantReadsTheIssuerAsAnEntity(t *testing.T) {
+	x := newTenantTest(t)
+	for attribute, status := range map[string]int{
+		"": 200, ` Format="` + entityIssuer + `"`: 200, ` xmlns:Format="urn:a"`: 200,
+		` Format="` + string(saml.EmailAddressNameIDFormat) + `"`: 400, ` Format="` + string(saml.UnspecifiedNameIDFormat) + `"`: 400, ` Format=""`: 400,
+		` NameQualifier="a"`: 400, ` SPNameQualifier="a"`: 400, ` SPProvidedID="a"`: 400, ` AllowCreate="true"`: 400, ` format="` + entityIssuer + `"`: 400,
+	} {
+		for name, document := range map[string]string{"sign-in": plainRequest, "sign-out": plainLogout} {
+			t.Run(name+attribute, func(t *testing.T) {
+				body(t, x.send("GET", redirectTo(strings.Replace(document, "<Issuer>", "<Issuer"+attribute+">", 1), ""), "", nil), status)
+			})
+		}
+	}
 }
 
 // A request without an address gets the first registered one. The answer does
