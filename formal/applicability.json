@@ -1025,7 +1025,7 @@
     },
     {
       "path": "internal/azure/entraidp/message.go",
-      "sha256": "1f4b7c205518cb234efda29cf9e0cb1c514aa087f70f1914e755fbbbe162f5e7",
+      "sha256": "4728850c47eeec273b1157bdfe9e61c8f322c5430747dd04b004e3971c4c4473",
       "disposition": "modeled",
       "reason": "Reads one compressed SAML message and permits only the members that the issuer decides on or ignores.",
       "models": [
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "c0769cc9ba5c323f058286ceaaf88d9947efe8f070ac8ffd0915b685cf303c80",
+      "sha256": "3c15b7bd50c8438bac12873859b8489b60dd42c46047b573db97cb51341d52f2",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
