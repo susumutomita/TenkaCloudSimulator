@@ -271,8 +271,9 @@ resolve:
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
-Whoever may publish to that topic can repeat such a request while the stack is
-changing, within the same limits.
+Tenka refuses a request without the seal that it wrote into the template of the
+stack. Whoever may read these messages or that template in the emulator can
+repeat such a request while the stack is changing, within the same limits.
 A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy.
 After you change the owner of a type, the next update of a stack uses the new

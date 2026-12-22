@@ -171,7 +171,7 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
 		return body, nil // UsePreviousTemplate, or a template that the emulator refuses
 	}
-	rendered, err := s.render(ctx, region, source)
+	rendered, err := s.render(ctx, region, form.Get("StackName"), source)
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
@@ -196,7 +196,7 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 }
 
 // render returns nil when the emulator can use the template as it is.
-func (s *stackProvisioner) render(ctx context.Context, region string, source []byte) ([]byte, error) {
+func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte) ([]byte, error) {
 	template, err := provision.Parse(source, region)
 	if errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported) {
 		return nil, err
@@ -252,7 +252,7 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			return nil, err
 		}
 	}
-	return template.Render(s.types, replacements, custom, topic, s.emulator.secret)
+	return template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
 }
 
 // connectBuilds prepares what Tenka needs to run the builds of a stack: tasks

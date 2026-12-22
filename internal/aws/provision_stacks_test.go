@@ -529,8 +529,9 @@ func TestProvisioningSuppliesWhatTheEmulatorLacks(t *testing.T) {
 	if got := object(object(resources["Fn"])["Properties"])["Layers"]; !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:Tools:1"}) {
 		t.Errorf("layer: %v", got)
 	}
-	if got := object(object(resources["PoolTenkaMfa"])["Properties"])["ServiceToken"]; got != testTopic {
-		t.Errorf("topic: %v", got)
+	seal := provision.RequestSeal("operator-secret", testStack, provision.MFAType, "PoolTenkaMfa")
+	if got := object(object(resources["PoolTenkaMfa"])["Properties"]); got["ServiceToken"] != testTopic || got["TenkaSeal"] != seal {
+		t.Errorf("topic and seal: %v", got)
 	}
 	for _, operation := range []string{"CreatePolicy", "POST /2018-10-31/layers/Tools/versions", "CreateTopic"} {
 		if count := f.called(operation); count != 1 {
@@ -603,7 +604,8 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	sent := f.sent()
-	if got := object(object(sent["Role"])["Properties"])["ManagedPolicyArns"]; !reflect.DeepEqual(got, []any{testCopy}) || sent["PoolTenkaMfa"] == nil || sent["Logging"] != nil {
+	if got := object(object(sent["Role"])["Properties"])["ManagedPolicyArns"]; !reflect.DeepEqual(got, []any{testCopy}) || sent["Logging"] != nil ||
+		object(object(sent["PoolTenkaMfa"])["Properties"])["TenkaSeal"] != provision.RequestSeal("operator-secret", testStack, provision.MFAType, "PoolTenkaMfa") {
 		t.Errorf("the delegated part was not prepared: %v", sent)
 	}
 	var kinds []string
@@ -1007,6 +1009,18 @@ func TestRoleKeysAreKeptOnlyForProvisioning(t *testing.T) {
 	}
 }
 
+// sealed is a request from a template that the simulator prepared.
+func sealed(request map[string]any) map[string]any {
+	properties, ok := request["ResourceProperties"].(map[string]any)
+	if !ok || properties["TenkaSeal"] != nil {
+		return request
+	}
+	request, properties = maps.Clone(request), maps.Clone(properties)
+	properties["TenkaSeal"] = provision.RequestSeal("operator-secret", fmt.Sprint(request["StackId"]), fmt.Sprint(request["ResourceType"]), fmt.Sprint(request["LogicalResourceId"]))
+	request["ResourceProperties"] = properties
+	return request
+}
+
 func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	f := newFakeEmulator(t)
 	routes := provisioningRoutes(t, f)
@@ -1023,7 +1037,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		value := map[string]any{"RequestType": "Create", "ResponseURL": home, "StackId": "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1", "RequestId": "r", "LogicalResourceId": "PoolTenkaMfa",
 			"ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"UserPoolId": "us-east-1_Abc123", "MfaConfiguration": "OPTIONAL"}}
 		change(value)
-		data, err := json.Marshal(value)
+		data, err := json.Marshal(sealed(value))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1052,6 +1066,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		"another pool":          {set("ResourceProperties", map[string]any{"UserPoolId": "us-east-1_Other1", "MfaConfiguration": "OFF"}), "FAILED", "PoolTenkaMfa"},
 		"unknown mode":          {set("ResourceProperties", map[string]any{"UserPoolId": "us-east-1_Abc123", "MfaConfiguration": "MAYBE"}), "FAILED", "PoolTenkaMfa"},
 		"malformed":             {set("ResourceProperties", "x"), "FAILED", "PoolTenkaMfa"},
+		"no seal":               {set("ResourceProperties", map[string]any{"UserPoolId": "us-east-1_Abc123", "MfaConfiguration": "OFF", "TenkaSeal": ""}), "FAILED", "PoolTenkaMfa"},
 	} {
 		f.answers, f.unlisted = nil, 1
 		if err := answer(request(test.change)); err != nil || len(f.answers) != 1 {
@@ -1060,6 +1075,14 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		if got := f.answers[0]; got.Status != test.status || got.PhysicalResourceId != test.physical || got.RequestId != "r" || (got.Reason == "") != (test.status == "SUCCESS") {
 			t.Errorf("%s: %+v", name, got)
 		}
+	}
+	f.resources["New"] = "<ResourceType>AWS::Cognito::UserPool</ResourceType>"
+	if channel.owns(t.Context(), "us-east-1", testStack, "New", "AWS::Cognito::UserPool", "") {
+		t.Error("a stack owns a user pool without an ID")
+	}
+	f.resources["Old"] = "<PhysicalResourceId>us-east-1_Old123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><ResourceStatus>DELETE_COMPLETE</ResourceStatus>"
+	if channel.owns(t.Context(), "us-east-1", testStack, "Old", "AWS::Cognito::UserPool", "us-east-1_Old123") {
+		t.Error("a stack owns a user pool that it has deleted")
 	}
 	before := f.called("SetUserPoolMfaConfig")
 	for _, idle := range []string{strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "DELETE_IN_PROGRESS", 1), strings.Replace(asking, "Custom::TenkaUserPoolMfa", "Custom::Other", 1)} {

@@ -168,7 +168,7 @@ func (s *deploymentStage) ask(t *testing.T, kind string, properties, old map[str
 
 func (s *deploymentStage) send(t *testing.T, request map[string]any) customResponse {
 	t.Helper()
-	message, err := json.Marshal(request)
+	message, err := json.Marshal(sealed(request))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,8 +568,8 @@ func TestARollbackGetsItsAnswers(t *testing.T) {
 func TestARepeatedRequestRunsItsWorkOnce(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.during("CREATE_IN_PROGRESS")
-	message, err := json.Marshal(map[string]any{"RequestType": "Create", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "Deploy",
-		"ResourceType": provision.DeploymentType, "ResourceProperties": deploymentProperties()})
+	message, err := json.Marshal(sealed(map[string]any{"RequestType": "Create", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "Deploy",
+		"ResourceType": provision.DeploymentType, "ResourceProperties": deploymentProperties()}))
 	if err != nil {
 		t.Fatal(err)
 	}
