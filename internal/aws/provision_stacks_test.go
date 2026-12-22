@@ -278,7 +278,9 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<R><CreateTopicResult><TopicArn>%s</TopicArn></CreateTopicResult></R>", testTopic)
 	case "Subscribe":
 	case "ListSubscriptionsByTopic":
-		fmt.Fprintf(w, "<R><ListSubscriptionsByTopicResult><Subscriptions><member><Protocol>sqs</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:tenka-provision</Endpoint></member>%s</Subscriptions></ListSubscriptionsByTopicResult></R>", f.subscriptions)
+		fmt.Fprintf(w, "<R><ListSubscriptionsByTopicResult><Subscriptions><member><Protocol>sqs</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:tenka-provision</Endpoint><SubscriptionArn>%s:1</SubscriptionArn></member>%s</Subscriptions></ListSubscriptionsByTopicResult></R>", testTopic, f.subscriptions)
+	case "GetSubscriptionAttributes":
+		fmt.Fprint(w, "<R><GetSubscriptionAttributesResult><Attributes><entry><key>RawMessageDelivery</key><value>true</value></entry></Attributes></GetSubscriptionAttributesResult></R>")
 	case "DeleteMessage":
 		f.removed = append(f.removed, fmt.Sprint(input["ReceiptHandle"]))
 	case "SetTopicAttributes":
@@ -617,7 +619,7 @@ func TestProvisioningSuppliesWhatTheEmulatorLacks(t *testing.T) {
 	if got := object(object(resources["PoolTenkaMfa"])["Properties"]); got["ServiceToken"] != testTopic || got["TenkaSeal"] != seal {
 		t.Errorf("topic and seal: %v", got)
 	}
-	for _, operation := range []string{"CreatePolicy", "POST /2018-10-31/layers/Tools/versions", "CreateTopic"} {
+	for _, operation := range []string{"CreatePolicy", "POST /2018-10-31/layers/Tools/versions"} {
 		if count := f.called(operation); count != 1 {
 			t.Errorf("%s was called %d times", operation, count)
 		}
@@ -1562,7 +1564,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	channel := routes.provisioner.channel
 	channel.patience = time.Second
 	const asking = "<ResourceType>Custom::TenkaUserPoolMfa</ResourceType><ResourceStatus>CREATE_IN_PROGRESS</ResourceStatus>"
-	f.resources = map[string]string{"Pool": "<PhysicalResourceId>us-east-1_Abc123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType>", "PoolTenkaMfa": asking}
+	f.resources = map[string]string{"Pool": listed("AWS::Cognito::UserPool", "CREATE_COMPLETE", "us-east-1_Abc123"), "PoolTenkaMfa": asking}
 	home := "https://" + f.server.Listener.Addr().String() + "/answer"
 	answer := func(message []byte) error {
 		defer channel.forget(message)

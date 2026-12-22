@@ -287,18 +287,35 @@ resolve:
   Before it changes a bucket, Tenka reads the sources and refuses what it cannot
   deploy exactly. This includes sources that need one path for a file and for a
   folder, and a marker whose value has an object with more than one key, because
-  the prepared template does not keep the order of the keys.
+  the prepared template does not keep the order of the keys. It also includes a
+  key with a dot segment or with more than 1,024 bytes, and metadata whose name
+  HTTP does not allow or whose value is not printable ASCII.
+- A bucket deployment with `RetainOnDelete` set to `false` removes the files of
+  a place that it leaves only if Tenka knows that it wrote there. Its physical ID
+  names the place where its creation stored files, and no other place counts:
+  - An update from that place to another one stores the new files first and then
+    removes the old ones.
+  - If the creation failed before it stored a file, its rollback removes nothing.
+  - The rollback of an update removes nothing at the place that it leaves, even
+    if the update had stored files there.
+  - A deployment that has moved leaves its files behind when it moves again or
+    ends. Remove them yourself before you delete their bucket.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
 A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
-goes on while no simulator runs. Up to 16 requests are answered at the same time,
-but only one bucket deployment holds its files in memory.
+goes on while no simulator runs. It includes the wait for an earlier request of
+the same resource, the work and the sending of the answer. The work ends after at
+most five minutes. It leaves 12 seconds for the answer, or half of the time if
+that is less. Up to 16 requests are answered at the same time, but only one
+bucket deployment holds its files in memory.
 The policies of the topic and the queue let only CloudFormation send a request
-and only the local operator read one. If somebody else already subscribed to the
-topic, a stack that needs it fails before it is created. Delete that subscription
-first. Tenka also refuses a request without the seal that it wrote into the
-template of the stack, and a request from before the operation that runs now.
+and only the local operator read one. Each stack that needs the topic first
+checks its subscriptions. The stack fails before it is created if the queue has
+no subscription with raw message delivery, or if somebody else subscribed.
+Delete the wrong subscription first. Tenka also refuses a request without the
+seal that it wrote into the template of the stack, and a request from before the
+operation that runs now.
 Everybody who may read the events of a stack can read why a request failed. The
 reason names the operation, the property and the kind of error, but no value of
 the template and no message of the emulator.
