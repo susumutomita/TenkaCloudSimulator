@@ -58,7 +58,7 @@ var signingNames = map[string]string{
 
 var resourceType = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}::[A-Za-z0-9]{1,64}$`)
 var namespaceName = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}$`)
-var parsePosition = regexp.MustCompile(`parse error at (?:<[a-z]+>:)?(\d+:\d+)`)
+var parsePosition = regexp.MustCompile(`\d+:\d+`)
 
 // AnyOther stands for every resource type outside the namespaces in Table.
 // "*" cannot appear in a document, so no statement can name it.
@@ -95,11 +95,9 @@ func Parse(name string, document []byte, universe Universe) (*Policy, error) {
 	statements, err := cedar.NewPolicyListFromBytes("", document)
 	if err != nil {
 		// The library quotes the text it stopped at. A mistyped path can name
-		// an unrelated private file, so report the position alone.
-		if at := parsePosition.FindStringSubmatch(err.Error()); at != nil {
-			return nil, fmt.Errorf("invalid delegation policy %q at line:column %s", name, at[1])
-		}
-		return nil, fmt.Errorf("invalid delegation policy %q", name)
+		// an unrelated private file, so report the position in front of the
+		// quote alone.
+		return nil, fmt.Errorf("invalid delegation policy %q at line:column %s", name, parsePosition.FindString(err.Error()))
 	}
 	if len(statements) == 0 {
 		return nil, fmt.Errorf("delegation policy %q has no statements", name)

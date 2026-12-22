@@ -231,7 +231,7 @@
     },
     {
       "path": "internal/aws/delegation/policy.go",
-      "sha256": "f00ee1572cb6683757a9fe2bd42aaa26a55e9e1a4f7ebe903beb456550b4f6d6",
+      "sha256": "6678355eac7175baa880e8cf16a59aa25d1e50d8b80cf9601370ba28bfde69f6",
       "disposition": "modeled",
       "reason": "Accepts a policy only when every service and resource type has exactly one owner, an optional route has its implementer or none, and every statement can apply.",
       "models": [
@@ -251,7 +251,7 @@
     },
     {
       "path": "internal/aws/delegation/policy_test.go",
-      "sha256": "185a53a08792b6bf3c9c1b3903a83292c8cc365029d90ca89a9e0bd69a4b8d24",
+      "sha256": "761a97f4d912b64ba6c3868a5606c09c08941e2832b7cc47e843e2a3eb260a57",
       "disposition": "modeled",
       "reason": "Exercises owner selection and refusals.",
       "models": [

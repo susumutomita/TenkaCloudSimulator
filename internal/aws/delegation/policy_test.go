@@ -156,8 +156,9 @@ func everySpace() string {
 }
 
 func TestErrorsNeverQuoteAnUnrelatedFile(t *testing.T) {
-	for _, document := range []string{"fixtureMarker", "fixtureMarker = 1", `permit (principal, action, resource) fixtureMarker;`, `"fixtureMarker`, "permit (principal, action, resource) when { fixtureMarker };", "@fixtureMarker"} {
-		if _, err := Parse("test.cedar", []byte(document), universe); err == nil || strings.Contains(err.Error(), "fixtureMarker") {
+	for _, document := range []string{"fixtureMarker", "fixtureMarker = 1", `permit (principal, action, resource) fixtureMarker;`, `"fixtureMarker`, "permit (principal, action, resource) when { fixtureMarker };", "@fixtureMarker",
+		"\"fixtureMarker", "permit (principal, action, resource) when { \"fixtureMarker\\q\" };", "permit (principal, action, resource) when { \"fixtureMarker\\u{zz}\" };", "fixtureMarker\x00", "/* fixtureMarker"} {
+		if _, err := Parse("test.cedar", []byte(document), universe); err == nil || !strings.Contains(err.Error(), "at line:column 1:") || strings.Contains(err.Error(), "fixtureMarker") {
 			t.Errorf("%q: error %v", document, err)
 		}
 	}
