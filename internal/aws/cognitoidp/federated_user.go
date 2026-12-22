@@ -64,7 +64,10 @@ func (e triggerRefusal) callback(query url.Values) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	values := target.Query()
+	values, err := url.ParseQuery(target.RawQuery)
+	if err != nil {
+		return nil, err
+	}
 	values.Set("error", "invalid_request")
 	values.Set("error_description", e.Error())
 	if state := query.Get("state"); state != "" {
@@ -338,21 +341,25 @@ func (f *FederatedSignIn) code(ctx context.Context, pool userPool, domain string
 	return target, nil
 }
 
-// answersSignIn accepts only the registered callback with a code and the
-// application's own state.
+// answersSignIn accepts only the registered callback with one code and the
+// application's own state. The browser gets the address as it is, so every
+// part of it counts, also a part that a lenient reader would skip.
 func answersSignIn(target *url.URL, query url.Values) bool {
 	callback, err := url.Parse(query.Get("redirect_uri"))
 	if err != nil || target == nil {
 		return false
 	}
-	answer := target.Query()
-	expected := callback.Query()
-	if answer.Get("code") == "" || !slices.Equal(answer["state"], query["state"]) {
+	expected, err := url.ParseQuery(callback.RawQuery)
+	if err != nil {
+		return false
+	}
+	answer, err := url.ParseQuery(target.RawQuery)
+	if err != nil || len(answer["code"]) != 1 || answer.Get("code") == "" || !slices.Equal(answer["state"], query["state"]) {
 		return false
 	}
 	answer.Del("code")
 	answer.Del("state")
-	return target.Scheme == callback.Scheme && target.Host == callback.Host && target.Path == callback.Path &&
+	return target.Scheme == callback.Scheme && target.Host == callback.Host && target.EscapedPath() == callback.EscapedPath() &&
 		target.User == nil && target.Fragment == "" && answer.Encode() == expected.Encode()
 }
 

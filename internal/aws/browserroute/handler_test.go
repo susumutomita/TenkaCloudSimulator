@@ -52,13 +52,16 @@ func TestPublicClientBoundary(t *testing.T) {
 			}
 		})
 	}
-	r := httptest.NewRequest("GET", "/oauth2/authorize?redirect_uri="+url.QueryEscape(origin+"/callback"), nil)
-	r.Host = pool
-	r.TLS = &tls.ConnectionState{ServerName: pool}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != 307 || w.Header().Get("Location") != "https://"+h.Host+"/books"+r.RequestURI {
-		t.Fatal("navigation changed")
+	// A query that a lenient reader would only read in part goes nowhere.
+	for extra, want := range map[string]int{"": 307, "&state=a%2Fb": 307, "&state=%zz": 400, "&state=a;b": 400} {
+		r := httptest.NewRequest("GET", "/oauth2/authorize?redirect_uri="+url.QueryEscape(origin+"/callback")+extra, nil)
+		r.Host = pool
+		r.TLS = &tls.ConnectionState{ServerName: pool}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if location := w.Header().Get("Location"); w.Code != want || want == 307 && location != "https://"+h.Host+"/books"+r.RequestURI || want != 307 && location != "" {
+			t.Errorf("%q: %d to %q", extra, w.Code, location)
+		}
 	}
 }
 

@@ -627,7 +627,9 @@ each pool and caller that the emulator accepts. It changes with every start. The
 
 A browser that opens `/oauth2/authorize` with `identity_provider`, or
 `/logout`, moves to this listener. Without `identity_provider` it reaches the
-emulator's own page.
+emulator's own page. As in Cognito, PKCE is optional. A request that uses it
+needs `code_challenge_method=S256` and a valid `code_challenge`, or it is
+refused at once.
 
 After a valid answer from the identity provider, Tenka does the following:
 

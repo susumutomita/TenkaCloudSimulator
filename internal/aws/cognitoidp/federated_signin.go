@@ -292,6 +292,11 @@ func signInQuery(raw string) (url.Values, error) {
 	if q.Get("response_type") != "code" {
 		return nil, refuse("Only response_type=code is supported.")
 	}
+	// Like Cognito, accept a client that does not use PKCE. A challenge that the
+	// owner could not verify ends here, before anything has changed.
+	if (q.Has("code_challenge") || q.Has("code_challenge_method")) && (q.Get("code_challenge_method") != "S256" || !hostedCanonicalNonce(q.Get("code_challenge"))) {
+		return nil, refuse("A sign-in with PKCE needs code_challenge_method=S256 and the code_challenge of a verifier.")
+	}
 	return q, nil
 }
 

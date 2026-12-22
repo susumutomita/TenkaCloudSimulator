@@ -57,13 +57,18 @@ func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		dest.Path = "/_aws/execute-api/" + b.APIs[r.Host] + u.Path
 	case r.Host == b.DiscoveryHost && b.Discovery[u.Path] != "" && u.RawQuery == "" && r.Method == "GET":
 	case b.Domains[r.Host] != "" && u.Path == "/oauth2/authorize" && r.Method == "GET":
-		redirect, err := url.Parse(u.Query().Get("redirect_uri"))
-		if err != nil || redirect.Scheme != "https" || redirect.User != nil || b.Origins[redirect.Host] == "" || len(u.Query()["redirect_uri"]) != 1 {
+		query, err := url.ParseQuery(u.RawQuery)
+		if err != nil || len(query["redirect_uri"]) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		redirect, err := url.Parse(query.Get("redirect_uri"))
+		if err != nil || redirect.Scheme != "https" || redirect.User != nil || b.Origins[redirect.Host] == "" {
 			w.WriteHeader(400)
 			return
 		}
 		dest.Path = "/" + b.Domains[r.Host] + u.Path
-		if b.SignIn != "" && u.Query().Has("identity_provider") {
+		if b.SignIn != "" && query.Has("identity_provider") {
 			b.enterSignIn(w, dest)
 			return
 		}

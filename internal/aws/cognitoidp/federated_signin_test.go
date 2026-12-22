@@ -368,6 +368,14 @@ func libraryQuery(changes ...string) url.Values {
 	return q
 }
 
+func without(names ...string) url.Values {
+	q := libraryQuery()
+	for _, name := range names {
+		q.Del(name)
+	}
+	return q
+}
+
 func decodeRedirect(t *testing.T, location, field string, message any) *url.URL {
 	t.Helper()
 	u, err := url.Parse(location)
@@ -488,21 +496,28 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		change func(readingDesk)
 		text   string
 	}{
-		"another domain":           {domain: "archive"},
-		"unknown client":           {query: libraryQuery("client_id", "abcdefghijklmnop0123456789")},
-		"malformed client":         {query: libraryQuery("client_id", "../clients")},
-		"unregistered callback":    {query: libraryQuery("redirect_uri", hostedFixtureCallback+"&next=other")},
-		"scope of another client":  {query: libraryQuery("scope", "openid library/write")},
-		"unknown provider":         {query: libraryQuery("identity_provider", "Other")},
-		"implicit flow":            {query: libraryQuery("response_type", "token")},
-		"unsupported parameter":    {query: libraryQuery("prompt", "none")},
-		"repeated parameter":       {query: url.Values{"client_id": {libraryClient, libraryClient}}},
-		"provider for no client":   {change: func(d readingDesk) { d.client.SupportedIdentityProviders = []string{"COGNITO"} }},
-		"client without OAuth":     {change: func(d readingDesk) { d.client.AllowedOAuthFlowsUserPoolClient = false }},
-		"client without code flow": {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
-		"provider of another type": {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
-		"encrypted responses":      {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
-		"token trigger":            {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
+		"another domain":            {domain: "archive"},
+		"unknown client":            {query: libraryQuery("client_id", "abcdefghijklmnop0123456789")},
+		"malformed client":          {query: libraryQuery("client_id", "../clients")},
+		"unregistered callback":     {query: libraryQuery("redirect_uri", hostedFixtureCallback+"&next=other")},
+		"scope of another client":   {query: libraryQuery("scope", "openid library/write")},
+		"unknown provider":          {query: libraryQuery("identity_provider", "Other")},
+		"implicit flow":             {query: libraryQuery("response_type", "token")},
+		"unsupported parameter":     {query: libraryQuery("prompt", "none")},
+		"repeated parameter":        {query: url.Values{"client_id": {libraryClient, libraryClient}}},
+		"challenge without method":  {query: without("code_challenge_method"), text: "PKCE"},
+		"method without challenge":  {query: without("code_challenge"), text: "PKCE"},
+		"empty challenge":           {query: libraryQuery("code_challenge", ""), text: "PKCE"},
+		"plain challenge":           {query: libraryQuery("code_challenge_method", "plain", "code_challenge", strings.Repeat("v", 43)), text: "PKCE"},
+		"short challenge":           {query: libraryQuery("code_challenge", hostedDigest("v")[:42]), text: "PKCE"},
+		"padded challenge":          {query: libraryQuery("code_challenge", hostedDigest("v")+"="), text: "PKCE"},
+		"challenge with stray bits": {query: libraryQuery("code_challenge", strings.Repeat("A", 42)+"B"), text: "PKCE"},
+		"provider for no client":    {change: func(d readingDesk) { d.client.SupportedIdentityProviders = []string{"COGNITO"} }},
+		"client without OAuth":      {change: func(d readingDesk) { d.client.AllowedOAuthFlowsUserPoolClient = false }},
+		"client without code flow":  {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
+		"provider of another type":  {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
+		"encrypted responses":       {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
+		"token trigger":             {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
 		"versioned token trigger": {change: func(d readingDesk) {
 			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f"}
 		}},
@@ -720,6 +735,54 @@ func TestFederatedSignInShortensATriggersMessage(t *testing.T) {
 	q := returned(t, d.answer(d.begin(libraryQuery()), nil))
 	if want := "PreSignUp failed with error " + strings.Repeat("あ", 170) + "."; q.Get("error_description") != want {
 		t.Fatalf("%d bytes: %s", len(q.Get("error_description")), q.Get("error_description"))
+	}
+}
+
+// Cognito does not require PKCE of a client. The owner sees that it is absent.
+func TestFederatedSignInAcceptsARequestWithoutPKCE(t *testing.T) {
+	d := openReadingDesk(t)
+	query := without("code_challenge", "code_challenge_method")
+	if returned(t, d.answer(d.begin(query), nil)).Get("code") == "" || d.asked.Has("code_challenge") || d.asked.Has("code_challenge_method") {
+		t.Fatalf("the owner's page received %v", d.asked)
+	}
+}
+
+func TestASignInReturnsOnlyTheCompleteCallback(t *testing.T) {
+	const callback = "https://127.0.0.1:18447/a%2Fb?app=one&app=two"
+	query := url.Values{"redirect_uri": {callback}, "state": {"s 1"}}
+	for answer, want := range map[string]bool{
+		callback + "&code=c&state=s+1":                                     true,
+		"https://127.0.0.1:18447/a%2Fb?code=c&app=one&state=s%201&app=two": true,
+		"https://127.0.0.1:18447/a/b?app=one&app=two&code=c&state=s+1":     false,
+		"https://127.0.0.1:18447/a%2Fb?app=two&app=one&code=c&state=s+1":   false,
+		"https://127.0.0.1:18447/a%2Fb?app=one&code=c&state=s+1":           false,
+		callback + "&code=c&code=d&state=s+1":                              false,
+		callback + "&code=&code=c&state=s+1":                               false,
+		callback + "&code=&state=s+1":                                      false,
+		callback + "&code=c&state=s+1&state=s+1":                           false,
+		callback + "&code=c&state=s+2":                                     false,
+		callback + "&code=c&state=s+1&next=%zz":                            false,
+		callback + "&code=c&state=s+1&a=1;b=2":                             false,
+		callback + "&code=c&state=s+1#code=d":                              false,
+		"https://u@127.0.0.1:18447/a%2Fb?app=one&app=two&code=c&state=s+1": false,
+	} {
+		target, err := url.Parse(answer)
+		if err != nil || answersSignIn(target, query) != want {
+			t.Errorf("%s: %v, not %v", answer, err, want)
+		}
+	}
+	// What the registered address cannot hold twice is not returned either.
+	target, _ := url.Parse("https://127.0.0.1:18447/?code=own&code=c")
+	if answersSignIn(target, url.Values{"redirect_uri": {"https://127.0.0.1:18447/?code=own"}}) {
+		t.Error("returned a second code")
+	}
+	target, _ = url.Parse("https://127.0.0.1:18447/?a=%zz&code=c")
+	damaged := url.Values{"redirect_uri": {"https://127.0.0.1:18447/?a=%zz"}}
+	if answersSignIn(target, damaged) {
+		t.Error("returned a query that readers understand differently")
+	}
+	if _, err := (triggerRefusal{"PreSignUp", "no"}).callback(damaged); err == nil {
+		t.Error("reported a refusal without a part of the registered address")
 	}
 }
 
