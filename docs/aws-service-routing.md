@@ -567,7 +567,11 @@ The layer adds:
   `Content-Type` of Node.js. A body can be read once, and `clone` copies it.
 - `fetch` with redirects, `gzip`, `deflate` and `br` bodies, and `signal`.
 - `Blob.stream`, `Readable.toWeb`, `Readable.fromWeb` and the module
-  `node:stream/web` with these classes.
+  `node:stream/web` with these classes. An ES module gets them with
+  `require` or as the default export: `import web from "node:stream/web"`. The
+  emulator finds no single names, such as `import {ReadableStream} from
+  "node:stream/web"`, in a layer, so that import fails. The global
+  `ReadableStream` works everywhere.
 
 These raise an error that names them:
 

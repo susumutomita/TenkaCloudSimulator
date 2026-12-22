@@ -76,8 +76,7 @@ func TestCompatLayerIsStable(t *testing.T) {
 	node := map[string]string{"nodejs/tenka-compat.cjs": load, "nodejs/tenka-streams.cjs": string(nodeStreams), "nodejs/tenka-fetch.cjs": string(nodeFetch)}
 	// Code can load the module under two names.
 	for _, folder := range []string{"nodejs/node_modules/node:stream/", "nodejs/node_modules/stream/"} {
-		node[folder+"package.json"] = `{"exports":{"./web":{"import":"./web.mjs","default":"./web.cjs"}}}`
-		node[folder+"web.mjs"] = "export const " + web + " = globalThis;\n"
+		node[folder+"package.json"] = `{"exports":{"./web":"./web.cjs"}}`
 		node[folder+"web.cjs"] = "const " + web + " = globalThis;\nmodule.exports = " + web + ";\n"
 	}
 	egress := maps.Clone(node)

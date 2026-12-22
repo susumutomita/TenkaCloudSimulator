@@ -32,7 +32,9 @@ const (
 	loadEgress  = "require(\"./tenka-egress.cjs\");\n"
 
 	// The classes of the module node:stream/web that streamsFile adds. A runtime
-	// that has the module does not look for the files of a layer.
+	// that has the module does not look for the files of a layer. The emulator
+	// reads a layer with the rules of require, also for an import, and finds no
+	// names in the file then. An ES module here would only break require.
 	webClasses = "{ReadableStream, ReadableStreamDefaultReader, ReadableStreamDefaultController, CountQueuingStrategy, ByteLengthQueuingStrategy}"
 )
 
@@ -60,8 +62,7 @@ func nodeFiles(more string) []layerFile {
 	for _, name := range []string{"node:stream", "stream"} {
 		folder := "nodejs/node_modules/" + name
 		files = append(files,
-			layerFile{folder + "/package.json", []byte(`{"exports":{"./web":{"import":"./web.mjs","default":"./web.cjs"}}}`)},
-			layerFile{folder + "/web.mjs", []byte("export const " + webClasses + " = globalThis;\n")},
+			layerFile{folder + "/package.json", []byte(`{"exports":{"./web":"./web.cjs"}}`)},
 			layerFile{folder + "/web.cjs", []byte("const " + webClasses + " = globalThis;\nmodule.exports = " + webClasses + ";\n")})
 	}
 	return files
