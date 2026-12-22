@@ -106,13 +106,13 @@ const (
 // tells reports whether the view decides a condition with this key, by its
 // value or because the request does not have it.
 func (v requestView) tells(key, action string) bool {
-	if _, stated := v.entries[key]; stated {
-		return true
-	}
 	if slices.ContainsFunc(v.unknown, func(name string) bool {
 		return name == key || strings.HasSuffix(name, "/") && strings.HasPrefix(key, name)
 	}) {
 		return false
+	}
+	if _, stated := v.entries[key]; stated {
+		return true
 	}
 	return key == tagKeys || strings.HasPrefix(key, requestTag) || strings.HasPrefix(key, resourceTag) || absent(key, action)
 }
@@ -128,7 +128,11 @@ func (v requestView) withTags(prefix string, tags provision.Tags) requestView {
 		return v
 	}
 	for name, value := range tags.Values {
-		v.entries[prefix+strings.ToLower(name)] = oneValue("string", value)
+		key := prefix + strings.ToLower(name)
+		if _, twice := v.entries[key]; twice {
+			v.unknown = append(v.unknown, key) // Two tags differ only in case.
+		}
+		v.entries[key] = oneValue("string", value)
 	}
 	for _, name := range tags.Open {
 		v.unknown = append(v.unknown, prefix+strings.ToLower(name))

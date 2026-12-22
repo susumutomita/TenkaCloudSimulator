@@ -35,6 +35,8 @@ Resources:
   Whisper: {Type: AWS::SNS::Topic, Properties: {Tags: [!If [Quiet, {Key: team, Value: quiet}, !Ref AWS::NoValue], !If [Live, {Key: live, Value: x}, !Ref AWS::NoValue]]}}
   Riddle: {Type: AWS::SNS::Topic, Properties: {Tags: !If [Hidden, [], []]}}
   Puzzle: {Type: AWS::SNS::Topic, Properties: {Tags: [{Key: !Ref Secret, Value: x}]}}
+  Twins: {Type: AWS::SNS::Topic, Properties: {Tags: [{Key: team, Value: a}, {Key: team, Value: b}]}}
+  Double: {Type: AWS::SNS::Topic, Properties: {Tags: [{Key: team, Value: !Ref Secret}, {Key: team, Value: b}]}}
   Parcel: {Type: AWS::SSM::Parameter, Properties: {Tags: {team: a, aws:cloudformation:stack-name: own}}}
   Import: {Type: AWS::SSM::Parameter, Properties: {Tags: !Ref Shelf}}
   Copy: {Type: AWS::SSM::Parameter, Properties: {Tags: {'Fn::GetAtt': [Parcel, Tags]}}}
@@ -84,6 +86,8 @@ Resources:
 		"Whisper":   `"AWS::SNS::Topic","Tags":` + tags("Whisper", `"team":"quiet"`) + `,"Parents":null,"PassedTo":""`,
 		"Riddle":    `"AWS::SNS::Topic","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Puzzle":    `"AWS::SNS::Topic","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Twins":     `"AWS::SNS::Topic","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Double":    `"AWS::SNS::Topic","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Parcel":    `"AWS::SSM::Parameter","Tags":{"Complete":true,"Values":{"aws:cloudformation:logical-id":"Parcel","aws:cloudformation:stack-name":"own","owner":"o","team":"a"},` + open + `},"Parents":null,"PassedTo":""`,
 		"Import":    `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Copy":      `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":null,"PassedTo":""`,

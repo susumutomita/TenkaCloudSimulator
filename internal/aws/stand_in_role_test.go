@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 const standInKey = "ASIASTANDIN1"
@@ -26,10 +28,18 @@ type standInStage struct {
 	gone     []string
 	found    bool // whether the stack exists
 	tags     string
-	values   string     // the parameters of the stack
-	sent     url.Values // the last change of the stack
-	settled  []string   // the actions that the last role got without a condition
+	values   string                        // the parameters of the stack
+	sent     url.Values                    // the last change of the stack
+	settled  []string                      // the actions that the last role got without a condition
+	asked    func()                        // runs after each DescribeStacks
+	changed  string                        // when the stack changed last
+	owner    string                        // the stack of the change set, if it is another one
+	needs    map[string][]neededPermission // what an operation needs, apart from what the policies of the stage allow
+	allowed  map[neededPermission]bool     // what the last role got without a condition
+	bodies   []string                      // of the operations in needs
 }
+
+const stageStack = "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1"
 
 const (
 	stageTemplate  = `{"Parameters":{"Team":{"Type":"String"}},"Resources":{"Journal":{"Type":"AWS::Logs::LogGroup","Properties":{"Tags":[{"Key":"team","Value":{"Ref":"Team"}}]}}}}`
@@ -62,7 +72,7 @@ func newStandInStage(t *testing.T) *standInStage {
 }
 
 // serve answers what the emulator does with roles and stacks.
-func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation string, form url.Values, _ []byte) bool {
+func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
 	name := form.Get("RoleName")
 	switch operation {
 	case "CreateRole":
@@ -70,13 +80,23 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 	case "PutRolePolicy":
 		s.given[name][form.Get("PolicyName")] = form.Get("PolicyDocument")
 		if form.Get("PolicyName") == name {
-			var policy struct{ Statement []struct{ Action []string } }
+			var policy struct {
+				Statement []struct {
+					Action   []string
+					Resource json.RawMessage
+				}
+			}
 			if err := json.Unmarshal([]byte(form.Get("PolicyDocument")), &policy); err != nil {
 				s.t.Error(err)
 			}
-			s.settled = nil
+			s.settled, s.allowed = nil, map[neededPermission]bool{}
 			for _, statement := range policy.Statement {
 				s.settled = append(s.settled, statement.Action...)
+				var resource string
+				_ = json.Unmarshal(statement.Resource, &resource)
+				for _, action := range statement.Action {
+					s.allowed[neededPermission{action, resource}] = true
+				}
 			}
 		}
 	case "AttachRolePolicy":
@@ -141,9 +161,12 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 			fmt.Fprint(w, "<ErrorResponse><Error><Code>ValidationError</Code></Error></ErrorResponse>")
 			return true
 		}
-		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus><RoleARN>%s</RoleARN>%s<Tags>%s</Tags></member></Stacks></DescribeStacksResult></R>", s.state, s.serviceRole, s.values, s.tags)
+		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackId>%s</StackId><StackStatus>%s</StackStatus><LastUpdatedTime>%s</LastUpdatedTime><RoleARN>%s</RoleARN>%s<Tags>%s</Tags></member></Stacks></DescribeStacksResult></R>", stageStack, s.state, s.changed, s.serviceRole, s.values, s.tags)
+		if s.asked != nil {
+			s.asked()
+		}
 	case "DescribeChangeSet":
-		fmt.Fprintf(w, "<R><DescribeChangeSetResult><ChangeSetId>c-id</ChangeSetId><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", s.values, s.tags)
+		fmt.Fprintf(w, "<R><DescribeChangeSetResult><ChangeSetId>c-id</ChangeSetId><StackId>%s%s</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", stageStack, s.owner, s.values, s.tags)
 	case "GetTemplate":
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(s.template[form.Get("ChangeSetName")]))
 	case "CreateStack", "UpdateStack", "DeleteStack", "ExecuteChangeSet":
@@ -153,7 +176,19 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 		fmt.Fprint(w, "<R/>")
 		s.sent = form
 	default:
-		return false
+		needs, asked := s.needs[operation]
+		if !asked {
+			return false
+		}
+		s.bodies = append(s.bodies, string(body))
+		for _, need := range needs {
+			if !strings.Contains(r.Header.Get("Authorization"), standInKey) || !s.allowed[need] {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprintf(w, `{"__type":"AccessDeniedException","message":"User: arn:aws:sts::000000000000:assumed-role/x is not authorized to perform: %s on resource: %s because no identity-based policy allows the %[1]s action"}`, need.action, need.resource)
+				return true
+			}
+		}
+		fmt.Fprint(w, `{"done":true}`)
 	}
 	if operation == "CreateRole" || strings.HasSuffix(operation, "Policy") && !strings.HasPrefix(operation, "Get") && !strings.HasPrefix(operation, "Simulate") {
 		fmt.Fprint(w, "<R/>")
@@ -177,8 +212,9 @@ func (s *standInStage) simulate(w http.ResponseWriter, form url.Values) {
 	}
 	var policy struct {
 		Statement []struct {
-			Action    string
-			Condition json.RawMessage
+			Action                string
+			Resource, NotResource core.StringList
+			Condition             json.RawMessage
 		}
 	}
 	if err := json.Unmarshal([]byte(document), &policy); err != nil {
@@ -190,6 +226,9 @@ func (s *standInStage) simulate(w http.ResponseWriter, form url.Values) {
 		if err != nil || form.Get("ActionNames.member."+strconv.Itoa(i+1)) != statement.Action {
 			s.t.Error(statement, err)
 			continue
+		}
+		if resource := form.Get("ResourceArns.member.1"); resource != "" {
+			holds[0] = holds[0] && (namesAction(statement.Resource, resource) || statement.NotResource != nil && !namesAction(statement.NotResource, resource))
 		}
 		fmt.Fprintf(w, "<member><EvalActionName>%s</EvalActionName><EvalDecision>%s</EvalDecision></member>", statement.Action, map[bool]string{true: "allowed", false: "implicitDeny"}[holds[0]])
 	}
@@ -334,22 +373,23 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 		change         func(*standInStage)
 		want           string // the settled actions; without any, the caller's own role signs
 	}{
-		"creation":                        {stageRequest("CreateStack", teamParameter...), "", "", nil, both},
-		"creation for another team":       {stageRequest("CreateStack", append(slices.Clone(teamParameter), "Parameters.member.1.ParameterValue", "films")...), "", "", nil, ""},
-		"creation from an object":         {stageRequest("CreateStack", "TemplateURL", "https://s3.us-east-1.amazonaws.com/templates/t.json", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.ParameterValue", "books"), "", "", func(s *standInStage) { s.objects["/templates/t.json"] = stageTemplate }, both},
-		"tags of the stack":               {stageRequest("CreateStack", "TemplateBody", `{"Resources":{"Journal":{"Type":"AWS::Logs::LogGroup"}}}`, "Tags.member.1.Key", "team", "Tags.member.1.Value", "books"), "", "", nil, both},
-		"update with a kept parameter":    {stageRequest("UpdateStack", "TemplateBody", stageTemplate, "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.UsePreviousValue", "true"), pool, "CREATE_COMPLETE", nil, both},
-		"update with the same template":   {stageRequest("UpdateStack", "UsePreviousTemplate", "true", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.UsePreviousValue", "true"), stageTemplate, "CREATE_COMPLETE", nil, both},
-		"update that keeps the tags":      {stageRequest("UpdateStack", "TemplateBody", `{"Resources":{"Journal":{"Type":"AWS::Logs::LogGroup"}}}`), pool, "CREATE_COMPLETE", func(s *standInStage) { s.tags = "<member><Key>team</Key><Value>books</Value></member>" }, both},
-		"deletion":                        {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", nil, "logs:Delete*"},
-		"deletion of a stack without one": {stageRequest("DeleteStack"), "", "", nil, ""},
-		"a change set":                    {stageRequest("ExecuteChangeSet", "ChangeSetName", "c"), "", "REVIEW_IN_PROGRESS", nil, both},
-		"a change set by its ID":          {url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {"c"}}, "", "REVIEW_IN_PROGRESS", nil, both},
-		"a stack with a service role":     {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) { s.serviceRole = "arn:aws:iam::000000000000:role/r" }, ""},
-		"a request with a service role":   {stageRequest("DeleteStack", "RoleARN", "arn:aws:iam::000000000000:role/r"), stageTemplate, "CREATE_COMPLETE", nil, ""},
-		"a hidden parameter":              {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) { s.values = strings.ReplaceAll(s.values, "books", "****") }, ""},
-		"another operation":               {stageRequest("DescribeStackEvents"), stageTemplate, "CREATE_COMPLETE", nil, ""},
-		"a template that is none":         {stageRequest("CreateStack", "TemplateBody", "["), "", "", nil, ""},
+		"creation":                          {stageRequest("CreateStack", teamParameter...), "", "", nil, both},
+		"creation for another team":         {stageRequest("CreateStack", append(slices.Clone(teamParameter), "Parameters.member.1.ParameterValue", "films")...), "", "", nil, ""},
+		"creation from an object":           {stageRequest("CreateStack", "TemplateURL", "https://s3.us-east-1.amazonaws.com/templates/t.json", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.ParameterValue", "books"), "", "", func(s *standInStage) { s.objects["/templates/t.json"] = stageTemplate }, both},
+		"tags of the stack":                 {stageRequest("CreateStack", "TemplateBody", `{"Resources":{"Journal":{"Type":"AWS::Logs::LogGroup"}}}`, "Tags.member.1.Key", "team", "Tags.member.1.Value", "books"), "", "", nil, both},
+		"update with a kept parameter":      {stageRequest("UpdateStack", "TemplateBody", stageTemplate, "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.UsePreviousValue", "true"), pool, "CREATE_COMPLETE", nil, both},
+		"update with the same template":     {stageRequest("UpdateStack", "UsePreviousTemplate", "true", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.UsePreviousValue", "true"), stageTemplate, "CREATE_COMPLETE", nil, both},
+		"update that keeps the tags":        {stageRequest("UpdateStack", "TemplateBody", `{"Resources":{"Journal":{"Type":"AWS::Logs::LogGroup"}}}`), pool, "CREATE_COMPLETE", func(s *standInStage) { s.tags = "<member><Key>team</Key><Value>books</Value></member>" }, both},
+		"deletion":                          {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", nil, "logs:Delete*"},
+		"deletion of a stack without one":   {stageRequest("DeleteStack"), "", "", nil, ""},
+		"a change set":                      {stageRequest("ExecuteChangeSet", "ChangeSetName", "c"), "", "REVIEW_IN_PROGRESS", nil, both},
+		"a change set by its ID":            {url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {"c"}}, "", "REVIEW_IN_PROGRESS", nil, both},
+		"a stack with a service role":       {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) { s.serviceRole = "arn:aws:iam::000000000000:role/r" }, ""},
+		"a request with a service role":     {stageRequest("DeleteStack", "RoleARN", "arn:aws:iam::000000000000:role/r"), stageTemplate, "CREATE_COMPLETE", nil, ""},
+		"a hidden parameter":                {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) { s.values = strings.ReplaceAll(s.values, "books", "****") }, ""},
+		"a creation of a stack that exists": {stageRequest("CreateStack", teamParameter...), stageTemplate, "CREATE_COMPLETE", nil, ""},
+		"another operation":                 {stageRequest("DescribeStackEvents"), stageTemplate, "CREATE_COMPLETE", nil, ""},
+		"a template that is none":           {stageRequest("CreateStack", "TemplateBody", "["), "", "", nil, ""},
 		"a policy about its own role": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			s.policies[stageManaged] = `{"Statement":{"Effect":"Allow","Action":"s3:*","Resource":"*","Condition":{"StringLike":{"aws:PrincipalArn":"x"}}}}`
 		}, ""},
@@ -508,9 +548,86 @@ func TestAStackChangesOnlyAsItWasEvaluated(t *testing.T) {
 	if s.sent.Get("TemplateBody") != source || s.sent.Has("TemplateURL") || s.sent.Get("Parameters.member.1.ParameterValue") != "books" || s.called(standInKey+" CreateStack") != 1 {
 		t.Errorf("sent %v", s.sent)
 	}
+	s.found, s.state, s.template[""] = true, "REVIEW_IN_PROGRESS", stageTemplate
 	s.send(stageRequest("ExecuteChangeSet", "ChangeSetName", "c"))
-	if s.sent.Get("ChangeSetName") != "c-id" || s.sent.Get("StackName") != "s" {
+	if s.sent.Get("ChangeSetName") != "c-id" || s.sent.Get("StackName") != stageStack {
+		t.Errorf("sent %v", s.sent)
+	}
+	s.state = "CREATE_COMPLETE"
+	s.send(stageRequest("DeleteStack"))
+	if s.sent.Get("StackName") != stageStack || s.called(standInKey+" DeleteStack") != 1 {
 		t.Errorf("sent %v", s.sent)
 	}
 	s.settle()
+}
+
+func TestAStackThatChangesDuringTheEvaluationNeedsANewRequest(t *testing.T) {
+	for name, change := range map[string]func(*standInStage){
+		"an update":            func(s *standInStage) { s.changed = "2026-12-22T20:14:33Z" },
+		"a change that starts": func(s *standInStage) { s.state = "UPDATE_IN_PROGRESS" },
+		"a deletion":           func(s *standInStage) { s.found = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStandInStage(t)
+			s.found, s.template[""] = true, stageTemplate
+			s.asked = func() { change(s) }
+			if w := s.send(stageRequest("DeleteStack")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "InternalFailure") || s.called("DeleteStack") != 0 {
+				t.Errorf("%d %s", w.Code, w.Body)
+			}
+			s.settle()
+			if len(s.gone) != 1 {
+				t.Errorf("deleted %v", s.gone)
+			}
+		})
+	}
+}
+
+func TestAChangeSetOfAnotherStackIsNotExecuted(t *testing.T) {
+	s := newStandInStage(t)
+	s.found, s.state, s.template["c-id"], s.owner = true, "REVIEW_IN_PROGRESS", stageTemplate, "2"
+	if w := s.send(stageRequest("ExecuteChangeSet", "ChangeSetName", "c")); w.Code != http.StatusBadRequest || s.called("ExecuteChangeSet") != 0 {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+func TestOnlyRequestsThatEveryReaderUnderstandsTheSameAreEvaluated(t *testing.T) {
+	const first, second = "Parameters.member.1.", "Tags.member.1."
+	for name, test := range map[string]struct {
+		clear bool
+		more  []string
+	}{
+		"a parameter and a tag":              {true, []string{first + "ParameterKey", "Team", first + "ParameterValue", "books", second + "Key", "Team", second + "Value", "books"}},
+		"no parameters and no tags":          {true, []string{"Parameters", "", "Tags", ""}},
+		"parameters that differ in case":     {true, []string{first + "ParameterKey", "Team", "Parameters.member.2.ParameterKey", "team"}},
+		"a kept parameter":                   {true, []string{first + "ParameterKey", "Team", first + "UsePreviousValue", "true"}},
+		"a parameter that is not kept":       {true, []string{first + "ParameterKey", "Team", first + "UsePreviousValue", "false", first + "ParameterValue", "books"}},
+		"a template that is not the old one": {true, []string{"TemplateBody", "{}", "UsePreviousTemplate", "false"}},
+		"the old template":                   {true, []string{"UsePreviousTemplate", "true"}},
+		"a parameter that is given twice":    {false, []string{first + "ParameterKey", "Team", "Parameters.member.2.ParameterKey", "Team"}},
+		"a tag that is given twice":          {false, []string{second + "Key", "Team", "Tags.member.2.Key", "Team"}},
+		"tags that differ in case":           {false, []string{second + "Key", "Team", "Tags.member.2.Key", "team"}},
+		"a kept parameter with a value":      {false, []string{first + "ParameterKey", "Team", first + "UsePreviousValue", "true", first + "ParameterValue", "books"}},
+		"another word for true":              {false, []string{first + "ParameterKey", "Team", first + "UsePreviousValue", "True"}},
+		"another number":                     {false, []string{"Tags.member.01.Key", "Team"}},
+		"another list":                       {false, []string{"Tags.1.Key", "Team"}},
+		"another field of a parameter":       {false, []string{first + "ResolvedValue", "books"}},
+		"tags without a list":                {false, []string{"Tags", "Team"}},
+		"a body and the old template":        {false, []string{"TemplateBody", "{}", "UsePreviousTemplate", "true"}},
+		"a URL and the old template":         {false, []string{"TemplateURL", "https://s3.us-east-1.amazonaws.com/a/b", "UsePreviousTemplate", "true"}},
+		"a body and a URL":                   {false, []string{"TemplateBody", "{}", "TemplateURL", "https://s3.us-east-1.amazonaws.com/a/b"}},
+		"another word for the old template":  {false, []string{"UsePreviousTemplate", "TRUE"}},
+	} {
+		if got := readsOneWay(stageRequest("UpdateStack", test.more...)); got != test.clear {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if readsOneWay(url.Values{"StackName": {"s", "other"}}) {
+		t.Error("two values of a field are clear")
+	}
+	s := newStandInStage(t)
+	request := stageRequest("CreateStack", append(slices.Clone(teamParameter), "Tags.member.1.Key", "team", "Tags.member.1.Value", "books", "Tags.member.2.Key", "team", "Tags.member.2.Value", "films")...)
+	s.send(request)
+	if s.called("ASIACALLER01 CreateStack") != 1 || s.called("CreateRole") != 0 || s.sent.Encode() != request.Encode() {
+		t.Errorf("calls: %v", s.calls)
+	}
 }

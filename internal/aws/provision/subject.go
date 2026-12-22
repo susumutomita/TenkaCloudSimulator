@@ -215,6 +215,9 @@ func (v Values) tags(value any) Tags {
 		if !ok || dynamic(name) {
 			return false
 		}
+		if _, twice := tags.Values[name]; twice || slices.Contains(tags.Open, name) {
+			return false // Nobody knows which one applies.
+		}
 		text, known := v.text(value)
 		tags.state(name, text, known)
 		return true

@@ -1,0 +1,324 @@
+package aws
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	readerPool  = "arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_readers"
+	journalLogs = "arn:aws:logs:us-east-1:000000000000:log-group:/library/journal"
+)
+
+// repeatStage is a stage whose role calls operations itself.
+func repeatStage(t *testing.T, policy string, needs map[string][]neededPermission) *standInStage {
+	t.Helper()
+	s := newStandInStage(t)
+	s.routes.external["cognito-idp"], s.routes.external["logs"] = true, true
+	role := s.roles["reports"]
+	role.inline = policy
+	s.roles["reports"], s.needs = role, needs
+	serve := s.more
+	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		switch operation {
+		case "ListTagsForResource":
+			fmt.Fprint(w, map[bool]string{true: `{"Tags":{"team":"books"}}`, false: `{}`}[strings.Contains(string(body), readerPool)])
+		case "GetResources":
+			var in struct{ ResourceARNList []string }
+			if err := json.Unmarshal(body, &in); err != nil || r.Header.Get("X-Amz-Target") != "ResourceGroupsTaggingAPI_20170126.GetResources" {
+				t.Error("GetResources", err, r.Header.Get("X-Amz-Target"))
+			}
+			if slices.Equal(in.ResourceARNList, []string{journalLogs}) {
+				fmt.Fprintf(w, `{"ResourceTagMappingList":[{"ResourceARN":%q,"Tags":[{"Key":"team","Value":"books"}]}]}`, journalLogs)
+			} else if len(in.ResourceARNList) == 1 && strings.HasSuffix(in.ResourceARNList[0], "/other") {
+				fmt.Fprintf(w, `{"ResourceTagMappingList":[{"ResourceARN":%q,"Tags":[{"Key":"team","Value":"books"}]}]}`, journalLogs)
+			} else {
+				fmt.Fprint(w, `{"ResourceTagMappingList":[]}`)
+			}
+		default:
+			return serve(w, r, operation, form, body)
+		}
+		return true
+	}
+	return s
+}
+
+func (s *standInStage) call(service, operation, body string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	w := httptest.NewRecorder()
+	if !s.routes.ForwardEmulatorRole(w, roleRequest(s.t.Context(), signer{"ASIACALLER01", rolesSecret, rolesToken}, service, operation, body, time.Now())) {
+		s.t.Fatal("the role request was not delegated")
+	}
+	return w
+}
+
+func allowIf(actions, resource, condition string) string {
+	return fmt.Sprintf(`{"Effect":"Allow","Action":%q,"Resource":%q,"Condition":%s}`, actions, resource, condition)
+}
+
+func onePolicy(statements ...string) string {
+	return `{"Version":"2012-10-17","Statement":[` + strings.Join(statements, ",") + `]}`
+}
+
+const teamOfResource = `{"StringEquals":{"aws:ResourceTag/team":"books"}}`
+
+func TestARefusedRequestRunsAgainIfAConditionHolds(t *testing.T) {
+	read := neededPermission{"cognito-idp:DescribeUserPool", readerPool}
+	s := repeatStage(t, onePolicy(allowIf("cognito-idp:Describe*", "arn:aws:cognito-idp:*:*:userpool/*", teamOfResource)), map[string][]neededPermission{"DescribeUserPool": {read}})
+	const body = `{"UserPoolId":"us-east-1_readers"}`
+	if w := s.call("cognito-idp", "DescribeUserPool", body); w.Code != http.StatusOK || w.Body.String() != `{"done":true}` {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if !slices.Equal(s.bodies, []string{body, body}) || s.called("ASIACALLER01 DescribeUserPool") != 1 || s.called(standInKey+" DescribeUserPool") != 1 {
+		t.Errorf("sent %q in %v", s.bodies, s.calls)
+	}
+	if want := map[neededPermission]bool{read: true}; !reflect.DeepEqual(s.allowed, want) {
+		t.Errorf("the other role may do %v", s.allowed)
+	}
+	name, form := s.role()
+	if form.Get("Description") != "TenkaCloud Simulator uses this role for one request" || form.Get("PermissionsBoundary") != stageBoundary {
+		t.Errorf("role %v", form)
+	}
+	s.settle()
+	if !slices.Equal(s.gone, []string{name}) || s.called("DescribeStacks") != 0 {
+		t.Errorf("deleted %v after %v", s.gone, s.calls)
+	}
+	if _, live := s.routes.roles.withKey(standInKey, time.Now()); live {
+		t.Error("the session of the other role is still valid")
+	}
+}
+
+func TestARequestThatNeedsTwoPermissionsRunsAfterBoth(t *testing.T) {
+	first, second := neededPermission{"logs:CreateLogGroup", journalLogs}, neededPermission{"logs:TagResource", journalLogs}
+	policy := onePolicy(allowIf("logs:*", "*", `{"StringEquals":{"aws:RequestTag/team":"books"}}`))
+	s := repeatStage(t, policy, map[string][]neededPermission{"CreateLogGroup": {first, second}})
+	if w := s.call("logs", "CreateLogGroup", `{"logGroupName":"/library/journal","tags":{"team":"books"}}`); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if want := map[neededPermission]bool{first: true, second: true}; !reflect.DeepEqual(s.allowed, want) || len(s.bodies) != 3 {
+		t.Errorf("%v after %d requests", s.allowed, len(s.bodies))
+	}
+	s.settle()
+
+	many := []neededPermission{}
+	for i := range 9 {
+		many = append(many, neededPermission{fmt.Sprint("logs:Step", i), journalLogs})
+	}
+	s = repeatStage(t, policy, map[string][]neededPermission{"CreateLogGroup": many})
+	if w := s.call("logs", "CreateLogGroup", `{"tags":{"team":"books"}}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "logs:Step4 on") || len(s.bodies) != 1+permissionsPerRequest {
+		t.Errorf("%d requests: %d %s", len(s.bodies), w.Code, w.Body)
+	}
+	s.settle()
+}
+
+func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
+	const (
+		create   = "logs:CreateLogGroup"
+		team     = `{"StringEquals":{"aws:RequestTag/team":"books"}}`
+		justTeam = `{"ForAllValues:StringEquals":{"aws:TagKeys":["team"]},"Null":{"aws:TagKeys":"false"}}`
+	)
+	group := []neededPermission{{create, journalLogs}}
+	for name, tc := range map[string]struct {
+		policy, service, operation, body string
+		needs                            []neededPermission
+		runs                             bool
+	}{
+		"a tag of the request in a map":              {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"a tag of the request in a list":             {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"Tags":[{"Key":"team","Value":"books"}]}`, group, true},
+		"a tag in a list with other names":           {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"Tags":[{"TagKey":"team","TagValue":"books"}]}`, group, true},
+		"the tags of a user pool":                    {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"UserPoolTags":{"team":"books"}}`, group, true},
+		"another value of the tag":                   {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"films"}}`, group, false},
+		"no tag":                                     {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"logGroupName":"x"}`, group, false},
+		"the tag deeper in the request":              {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"},"more":[{"Tags":{"team":"films"}}]}`, group, false},
+		"two members with tags":                      {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"},"Tags":{"team":"films"}}`, group, false},
+		"the same member twice":                      {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"films"},"tags":{"team":"books"}}`, group, false},
+		"the same tag twice in a map":                {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"films","team":"books"}}`, group, false},
+		"the same tag twice in a list":               {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"Tags":[{"Key":"team","Value":"films"},{"Key":"team","Value":"books"}]}`, group, false},
+		"a tag in two spellings":                     {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books","Team":"films"}}`, group, false},
+		"only permitted keys":                        {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"films"}}`, group, true},
+		"another key, too":                           {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"films","year":"1"}}`, group, false},
+		"removes a permitted key":                    {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tagKeys":["team"]}`, group, true},
+		"removes another key":                        {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tagKeys":["year"]}`, group, false},
+		"removes and adds tags":                      {onePolicy(allowIf(create, "*", justTeam)), "logs", "CreateLogGroup", `{"tagKeys":["team"],"tags":{"team":"books"}}`, group, false},
+		"an unknown member about tags":               {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tagSpecification":{"team":"books"}}`, group, false},
+		"no JSON":                                    {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `tags`, group, false},
+		"two documents":                              {onePolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}{}`, group, false},
+		"the region":                                 {onePolicy(allowIf(create, "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "logs", "CreateLogGroup", `{}`, group, true},
+		"another region":                             {onePolicy(allowIf(create, "*", `{"StringEquals":{"aws:RequestedRegion":"eu-west-1"}}`)), "logs", "CreateLogGroup", `{}`, group, false},
+		"the service that sent the request":          {onePolicy(allowIf(create, "*", `{"StringEquals":{"aws:CalledViaFirst":"cloudformation.amazonaws.com"}}`)), "logs", "CreateLogGroup", `{}`, group, false},
+		"a direct request":                           {onePolicy(allowIf(create, "*", `{"Bool":{"aws:ViaAWSService":"false"}}`)), "logs", "CreateLogGroup", `{}`, group, true},
+		"a condition key that Tenka does not know":   {onePolicy(allowIf(create, "*", `{"StringEquals":{"logs:LogGeneratingResourceArns":"x"}}`)), "logs", "CreateLogGroup", `{}`, group, false},
+		"another resource":                           {onePolicy(allowIf(create, "arn:aws:logs:*:*:log-group:/archive/*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"another action":                             {onePolicy(allowIf("logs:Delete*", "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"actions that a statement leaves out":        {onePolicy(`{"Effect":"Allow","NotAction":"iam:*","Resource":"*","Condition":` + team + `}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a statement without a condition":            {onePolicy(`{"Effect":"Allow","Action":"logs:*","Resource":"*"}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a denial that applies":                      {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a denial that does not apply":               {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"Bool":{"aws:SecureTransport":"false"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"a denial that nobody can evaluate":          {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"StringEquals":{"logs:LogGeneratingResourceArns":"x"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a denial of all actions but some":           {onePolicy(allowIf(create, "*", team), `{"Effect":"Deny","NotAction":"iam:*","Resource":"*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a tag of the resource":                      {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs}}, true},
+		"a tag of the group of a stream":             {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "GetLogEvents", `{}`, []neededPermission{{"logs:GetLogEvents", journalLogs + ":log-stream:today"}}, true},
+		"a tag of a group with its streams":          {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "TagResource", `{}`, []neededPermission{{"logs:TagResource", journalLogs + ":*"}}, true},
+		"a resource that the emulator does not list": {onePolicy(allowIf("logs:*", "*", `{"Null":{"aws:ResourceTag/team":"true"}}`)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs + "s"}}, false},
+		"the tags of another resource":               {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs + "/other"}}, false},
+		"a user pool without tags":                   {onePolicy(allowIf("cognito-idp:*", "*", `{"Null":{"aws:ResourceTag/team":"true"}}`)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, true},
+		"a user pool of another team":                {onePolicy(allowIf("cognito-idp:*", "*", teamOfResource)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := repeatStage(t, tc.policy, map[string][]neededPermission{tc.operation: tc.needs})
+			w := s.call(tc.service, tc.operation, tc.body)
+			if runs := w.Code == http.StatusOK; runs != tc.runs {
+				t.Errorf("%d %s after %v", w.Code, w.Body, s.calls)
+			}
+			if !tc.runs && (!strings.Contains(w.Body.String(), "AccessDeniedException") || len(s.bodies) != 1 || s.called("CreateRole") != 0) {
+				t.Errorf("%d requests, %s, %v", len(s.bodies), w.Body, s.calls)
+			}
+			s.settle()
+		})
+	}
+}
+
+func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
+	policy := onePolicy(allowIf("*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`))
+	group := map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}, "GetAccessKeyInfo": {{"sts:GetAccessKeyInfo", "*"}}}
+	for name, tc := range map[string]struct {
+		service, operation, body string
+		change                   func(*standInStage)
+	}{
+		"without the feature":                {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.routes.standIns = nil }},
+		"a session with a policy of its own": {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.regrant(func(g *roleGrant) { g.limited = true }) }},
+		"a session without its secret":       {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.regrant(func(g *roleGrant) { g.secret = "" }) }},
+		"a large request":                    {"logs", "CreateLogGroup", `{"x":"` + strings.Repeat("x", repeatedBody) + `"}`, nil},
+		"AWS STS":                            {"sts", "", "Action=GetAccessKeyInfo&Version=2011-06-15", nil},
+		"an emulator that evaluates nothing": {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.status["SimulateCustomPolicy"] = http.StatusBadRequest }},
+		"an emulator that makes no role":     {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.status["CreateRole"] = http.StatusBadRequest }},
+		"a role that nobody knows any more":  {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { delete(s.roles, "reports") }},
+		"a policy about the caller's name": {"logs", "CreateLogGroup", `{}`, func(s *standInStage) {
+			role := s.roles["reports"]
+			role.inline = onePolicy(allowIf("*", "*", `{"StringEquals":{"aws:PrincipalArn":"x"}}`))
+			s.roles["reports"] = role
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := repeatStage(t, policy, group)
+			if tc.change != nil {
+				tc.change(s)
+			}
+			w := s.call(tc.service, tc.operation, tc.body)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "is not authorized to perform") || len(s.bodies) != 1 {
+				t.Errorf("%d requests: %d %s", len(s.bodies), w.Code, w.Body)
+			}
+		})
+	}
+	// The same request runs without any of these reasons.
+	s := repeatStage(t, policy, group)
+	if w := s.call("logs", "CreateLogGroup", `{"x":"`+strings.Repeat("x", repeatedBody-8)+`"}`); w.Code != http.StatusOK {
+		t.Errorf("%d %s %v", w.Code, w.Body, s.calls)
+	}
+	s.settle()
+}
+
+// regrant changes the session of the caller.
+func (s *standInStage) regrant(change func(*roleGrant)) {
+	s.routes.roles.mu.Lock()
+	defer s.routes.roles.mu.Unlock()
+	for id, grant := range s.routes.roles.grants {
+		change(&grant)
+		s.routes.roles.grants[id] = grant
+	}
+}
+
+func TestTheSecondAnswerIsLost(t *testing.T) {
+	s := repeatStage(t, onePolicy(allowIf("*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`)), map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}})
+	serve := s.more
+	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation == "CreateLogGroup" && strings.Contains(r.Header.Get("Authorization"), standInKey) {
+			panic(http.ErrAbortHandler)
+		}
+		return serve(w, r, operation, form, body)
+	}
+	if w := s.call("logs", "CreateLogGroup", `{}`); w.Code != http.StatusBadGateway {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	s.settle()
+}
+
+func TestARefusalNamesOneActionOnOneResource(t *testing.T) {
+	const text = "User: x is not authorized to perform: logs:TagResource on resource: %s because no identity-based policy allows the logs:TagResource action"
+	for name, tc := range map[string]struct {
+		status int
+		body   string
+		want   neededPermission
+	}{
+		"a refusal":                {403, fmt.Sprintf(text, journalLogs), neededPermission{"logs:TagResource", journalLogs}},
+		"a refusal with 400":       {400, fmt.Sprintf(text, "*"), neededPermission{"logs:TagResource", "*"}},
+		"a group with its streams": {400, fmt.Sprintf(text, journalLogs+":*"), neededPermission{"logs:TagResource", journalLogs + ":*"}},
+		"another status":           {500, fmt.Sprintf(text, journalLogs), neededPermission{}},
+		"a success":                {200, fmt.Sprintf(text, journalLogs), neededPermission{}},
+		"many resources":           {403, fmt.Sprintf(text, "arn:aws:logs:*"), neededPermission{}},
+		"a pattern":                {403, fmt.Sprintf(text, journalLogs+"?"), neededPermission{}},
+		"a variable":               {403, fmt.Sprintf(text, journalLogs+"${aws:username}"), neededPermission{}},
+		"another action":           {403, strings.Replace(fmt.Sprintf(text, journalLogs), "allows the logs:Tag", "allows the logs:Untag", 1), neededPermission{}},
+		"an explicit deny":         {403, "User: x is not authorized to perform: logs:TagResource on resource: " + journalLogs + " with an explicit deny in an identity-based policy", neededPermission{}},
+		"a boundary":               {403, strings.Replace(fmt.Sprintf(text, journalLogs), "identity-based policy", "permissions boundary", 1), neededPermission{}},
+		"a late refusal":           {403, strings.Repeat(" ", refusalBody) + fmt.Sprintf(text, journalLogs), neededPermission{}},
+	} {
+		resp := &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}
+		need, refused := missing(resp)
+		if need != tc.want || refused != (tc.want != neededPermission{}) {
+			t.Errorf("%s: %v %t", name, need, refused)
+		}
+		if left, err := io.ReadAll(resp.Body); err != nil || string(left) != tc.body {
+			t.Errorf("%s: %d bytes of the answer are left: %v", name, len(left), err)
+		}
+	}
+	resp := &http.Response{StatusCode: 403, Body: io.NopCloser(io.MultiReader(strings.NewReader("half"), brokenBody{io.ErrUnexpectedEOF}))}
+	if _, refused := missing(resp); refused {
+		t.Error("half of an answer is a refusal")
+	}
+	if left, err := io.ReadAll(resp.Body); err != io.ErrUnexpectedEOF || string(left) != "half" {
+		t.Errorf("left %q: %v", left, err)
+	}
+}
+
+func TestASimulatorRemovesTheRoleOfOneRequest(t *testing.T) {
+	s := newStandInStage(t)
+	s.set(func() {
+		s.made["first"], s.given["first"] = url.Values{"Description": {standInOnce}}, map[string]string{"first": "{}"}
+	})
+	s.routes.standIns.resume()
+	s.settle()
+	if s.called("DescribeStacks") != 0 {
+		t.Errorf("calls: %v", s.calls)
+	}
+}
+
+func TestTagsInAURLAreTagsOfTheRequest(t *testing.T) {
+	for query, want := range map[string]sentTags{
+		"":                         {set: requestTags(httptest.NewRequest("GET", "/", nil), nil).set},
+		"tagKeys=team&tagKeys=a":   {set: requestTags(httptest.NewRequest("GET", "/", nil), nil).set, removed: []string{"team", "a"}},
+		"tagging=team%3Dbooks":     {},
+		"Tags.member.1.Key=a&x=%z": {},
+	} {
+		if got := requestTags(httptest.NewRequest("DELETE", "/tags?"+query, nil), nil); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v", query, got)
+		}
+	}
+	for _, body := range []string{`{"Tags":"team"}`, `{"Tags":[{"Key":"team","Value":"a","Extra":1}]}`, `{"Tags":[{"Key":1}]}`, `{"Tags":[{"Value":"a"}]}`, `{"Tags":["team"]}`, `{"Tags":{"team":1}}`, `{"Tags":{"":"a"}}`, `{"tagKeys":"team"}`, `[]`, `{"a":1`, `{"a":1} x`} {
+		if got := requestTags(httptest.NewRequest("POST", "/", nil), []byte(body)); got.set.Complete || got.removed != nil {
+			t.Errorf("%s: %+v", body, got)
+		}
+	}
+	if got := requestTags(httptest.NewRequest("POST", "/", nil), []byte(`{"Tags":[{"Key":"team"}]}`)); !reflect.DeepEqual(got.set.Values, map[string]string{"team": ""}) {
+		t.Errorf("a tag without a value: %+v", got)
+	}
+}

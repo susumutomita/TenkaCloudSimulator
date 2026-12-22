@@ -791,9 +791,9 @@ so. Tenka handles each request in three steps:
 ### Conditions of a role's policies
 
 The AWS Emulator does not tell its policy engine what a condition needs for most
-requests that CloudFormation makes in the name of a role. A statement with a
-condition then never applies. A role that AWS allows to create a stack gets
-`AccessDenied`. This affects CloudWatch, CloudWatch Logs, Amazon Cognito,
+requests that CloudFormation makes in the name of a role, and for some requests
+that a role makes itself. A statement with a condition then never applies. A role
+that AWS allows to create a stack gets `AccessDenied`. For stacks, this affects CloudWatch, CloudWatch Logs, Amazon Cognito,
 DynamoDB, EventBridge, KMS, Secrets Manager, SNS, SQS, Step Functions and
 Systems Manager, and `iam:PassRole` for functions.
 
@@ -839,10 +839,13 @@ rules follow from that:
   AWS Emulator alone decides about them.
 - In a permissions boundary, Tenka evaluates each conditional `Deny`. A
   conditional `Allow` there stays as the AWS Emulator evaluates it.
-- Tenka sends the template that it evaluated, not its URL. It leaves requests
-  alone that give a template of more than 51,200 bytes by URL, and requests that
-  have the same field twice. To use such a template, create a change set and
-  execute it.
+- Tenka sends the template that it evaluated, not its URL, and names the stack by
+  its ID. If the stack changes during the evaluation, the request fails. Send it
+  again.
+- Tenka leaves requests alone that give a template of more than 51,200 bytes by
+  URL, and requests that two readers could understand in different ways, for
+  example with the same field, parameter or tag twice. To use a large template,
+  create a change set and execute it.
 - IAM limits the inline policies of a role to 10,240 bytes together. If the
   statements do not fit next to those of the caller's role, the request fails and
   the log names the reason.
@@ -858,6 +861,27 @@ Three differences remain while a stack changes:
 - A resource policy that names the caller's role does not match the other role.
 - The AWS Emulator checks the creation of an alarm as `monitoring:DescribeAlarms`.
   The role needs that permission.
+
+A role's own requests go to the AWS Emulator first. If it answers that no
+identity-based policy allows an action on a resource, Tenka evaluates the
+statements with a condition for exactly this action and this resource. If one
+allows it and none denies it, Tenka makes a role as for a stack. This role gets
+the one permission that was missing and sends the request again. Then Tenka
+deletes the role. It repeats this for at most four permissions for each request.
+In all other cases the caller gets the first answer. These rules apply:
+
+- Tenka knows the caller, the Region, the time, the tags in the request and the
+  tags of the resource. A statement with another condition key does not apply, and
+  a `Deny` with such a key keeps the refusal.
+- The tags of a request count if they are a map or a list at the top of a JSON
+  body, or keys to remove in the URL. Any other member about tags makes them
+  unknown.
+- The tags of a resource are unknown if the AWS Emulator does not list it with
+  tags. Tenka reads them before it sends the request again, so a change of the
+  tags between the two steps has no effect on this request.
+- Tenka never repeats requests of more than 1 MiB, requests to Amazon S3 and AWS
+  STS, and requests to CloudFormation that the AWS Emulator refuses for the action
+  itself.
 
 ### Names of distributions
 

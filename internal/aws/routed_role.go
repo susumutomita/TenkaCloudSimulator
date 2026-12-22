@@ -216,7 +216,8 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	limit := allowTime(w, sig.service)
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
-	if !slices.Contains(interpretedServices, sig.service) {
+	interpreted := slices.Contains(interpretedServices, sig.service)
+	if !interpreted && !routes.standIns.repeatable(r, sig, grant) {
 		return routes.finish(w, r, sig, nil, grant.limited, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
@@ -230,6 +231,11 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	prepares := sig.service == "cloudformation" && routes.channel != nil
 	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
+	if !interpreted && !verified { // The AWS Emulator tells what is wrong.
+		return routes.finish(w, r, sig, nil, grant.limited, func() (*http.Response, error) {
+			return routes.emulator.relay(ctx, r, sig, nil, "", bytes.NewReader(body), int64(len(body)))
+		})
+	}
 	if !verified && (grant.secret != "" || prepares) {
 		return deny()
 	}
@@ -291,8 +297,11 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	routes.expectRequests(sig, body)
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
 		resp, err := routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
-		if other != nil {
+		switch {
+		case other != nil:
 			other.sent(err == nil && resp.StatusCode != http.StatusOK)
+		case err == nil && verified && routes.standIns.repeatable(r, sig, grant):
+			return routes.standIns.repeat(ctx, r, sig, grant, body, resp)
 		}
 		return resp, err
 	})

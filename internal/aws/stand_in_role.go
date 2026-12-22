@@ -20,11 +20,11 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
-// standIns run a change of a stack for a role whose policies have conditions
-// that the AWS Emulator cannot evaluate. A role that exists only for this
-// change signs the request. It has the policies of the caller's role and the
-// statements that apply to the change without their conditions. So no other
-// session of the caller's role can do more than before.
+// standIns send requests for a role whose policies have conditions that the AWS
+// Emulator cannot evaluate. A role that exists only for this request signs it.
+// It has the policies of the caller's role and the statements that apply,
+// without their conditions. So no other session of the caller's role can do more
+// than before.
 type standIns struct {
 	emulator *localEmulator
 	roles    *emulatorRoleGrants
@@ -40,6 +40,7 @@ const (
 	standInPath    = "/tenka/stand-in/"
 	standInSession = 12 * time.Hour // the longest that IAM allows
 	standInPurpose = "TenkaCloud Simulator uses this role until this stack is at rest: "
+	standInOnce    = "TenkaCloud Simulator uses this role for one request"
 
 	templateBodyLimit = 51_200 // bytes, as CloudFormation limits TemplateBody
 
@@ -79,6 +80,7 @@ type standInRole struct {
 type stackState struct {
 	ID         string `xml:"StackId"`
 	Status     string `xml:"StackStatus"`
+	Changed    string `xml:"LastUpdatedTime"`
 	Role       string `xml:"RoleARN"`
 	Parameters []struct {
 		Key   string `xml:"ParameterKey"`
@@ -114,19 +116,60 @@ func (s stackState) tags() map[string]string {
 // back: it names what Tenka has read, so nobody can exchange that.
 func (s *standIns) forChange(ctx context.Context, region string, caller roleGrant, body []byte) (*standInRole, []byte, error) {
 	form, err := url.ParseQuery(string(body))
-	if err != nil || !slices.Contains(stackCalls, form.Get("Action")) || form.Get("RoleARN") != "" {
+	if err != nil || !slices.Contains(stackCalls, form.Get("Action")) || form.Get("RoleARN") != "" || !readsOneWay(form) {
 		return nil, body, nil
-	}
-	for _, values := range form {
-		if len(values) != 1 {
-			return nil, body, nil // Two readers could choose different values.
-		}
 	}
 	made, err := s.forForm(ctx, region, caller, form)
 	if made == nil {
 		return nil, body, err
 	}
 	return made, []byte(form.Encode()), err
+}
+
+var (
+	listField = regexp.MustCompile(`^(?:Parameters\.member\.[1-9][0-9]*\.(?:ParameterKey|ParameterValue|UsePreviousValue)|Tags\.member\.[1-9][0-9]*\.(?:Key|Value))$`)
+	switches  = []string{"", "true", "false"}
+)
+
+// readsOneWay reports whether two readers of a request cannot understand it in
+// different ways. It knows the forms that are clear, and refuses any other.
+func readsOneWay(form url.Values) bool {
+	named := map[string]bool{}
+	for field, values := range form {
+		if len(values) != 1 {
+			return false
+		}
+		if !strings.HasPrefix(field, "Parameters") && !strings.HasPrefix(field, "Tags") || (field == "Parameters" || field == "Tags") && values[0] == "" {
+			continue
+		}
+		if !listField.MatchString(field) {
+			return false
+		}
+		name := values[0]
+		switch {
+		case strings.HasSuffix(field, ".ParameterKey"):
+		case strings.HasSuffix(field, ".Key"):
+			name = "tag " + strings.ToLower(name) // as condition keys compare it
+		case strings.HasSuffix(field, ".UsePreviousValue"):
+			if !slices.Contains(switches, name) || name == "true" && form.Has(strings.TrimSuffix(field, "UsePreviousValue")+"ParameterValue") {
+				return false
+			}
+			continue
+		default:
+			continue
+		}
+		if named[name] {
+			return false
+		}
+		named[name] = true
+	}
+	sources := 0
+	for _, stated := range []bool{form.Has("TemplateBody"), form.Has("TemplateURL"), form.Get("UsePreviousTemplate") == "true"} {
+		if stated {
+			sources++
+		}
+	}
+	return sources <= 1 && slices.Contains(switches, form.Get("UsePreviousTemplate"))
 }
 
 func (s *standIns) forForm(ctx context.Context, region string, caller roleGrant, form url.Values) (*standInRole, error) {
@@ -139,30 +182,67 @@ func (s *standIns) forForm(ctx context.Context, region string, caller roleGrant,
 		}
 		form.Set("StackName", change.State.ID)
 	}
+	now, _, err := s.describe(ctx, region, form.Get("StackName"))
+	if err != nil {
+		return nil, err
+	}
+	present, next, err := s.subjects(ctx, region, caller.signer, now, form)
+	if err != nil || len(present)+len(next) == 0 {
+		return nil, err
+	}
+	policies, err := s.callerPolicies(ctx, region, caller, true)
+	if policies == nil {
+		return nil, err
+	}
+	settled, err := settledStatements(policies.statements, stackViews(callerContext(region, policies.principal, policies.role), present, next), region, policies.account(), s.emulator.judge(ctx, region))
+	if err != nil || settled == "" {
+		return nil, err
+	}
+	made, err := s.create(ctx, region, form.Get("StackName"), caller, policies, settled)
+	if err != nil {
+		return nil, err
+	}
+	// Another request can have changed the stack in the meantime.
+	then, _, err := s.describe(ctx, region, form.Get("StackName"))
+	if err != nil || then.ID != now.ID || then.Status != now.Status || then.Changed != now.Changed {
+		made.leave()
+		if err == nil {
+			err = fmt.Errorf("the stack %s changed during the evaluation", form.Get("StackName"))
+		}
+		return nil, err
+	}
+	return made, nil
+}
+
+// callerPolicies decide what a session of a role may do.
+type callerPolicies struct {
+	principal  rolePrincipal
+	role       emulatorRole
+	policies   []rolePolicy
+	statements []roleStatement // without what a permissions boundary allows, because that is no permission
+}
+
+func (c *callerPolicies) account() string { return strings.Split(c.principal.arn, ":")[4] }
+
+// callerPolicies returns nil if no other role can stand in for this one.
+func (s *standIns) callerPolicies(ctx context.Context, region string, caller roleGrant, forwarded bool) (*callerPolicies, error) {
 	session := roleSessionID.FindStringSubmatch(caller.session)
 	if session == nil {
 		return nil, nil
-	}
-	present, next, err := s.subjects(ctx, region, caller.signer, form)
-	if err != nil || len(present)+len(next) == 0 {
-		return nil, err
 	}
 	e := s.emulator
 	arn, err := e.roleWithID(ctx, region, session[1])
 	if err != nil {
 		return nil, err
 	}
-	principal := rolePrincipal{arn: arn, id: session[1], session: session[2], forwarded: true}
-	role, err := e.role(ctx, region, principal)
-	if err != nil {
+	found := &callerPolicies{principal: rolePrincipal{arn: arn, id: session[1], session: session[2], forwarded: forwarded}}
+	if found.role, err = e.role(ctx, region, found.principal); err != nil {
 		return nil, err
 	}
-	policies, err := e.policies(ctx, region, role.name(), role.Boundary)
-	if err != nil {
+	if found.policies, err = e.policies(ctx, region, found.role.name(), found.role.Boundary); err != nil {
 		return nil, err
 	}
-	var statements []roleStatement
-	for _, policy := range policies {
+	for _, policy := range found.policies {
 		read, err := roleStatements(policy.document)
 		if err != nil {
 			return nil, err
@@ -170,22 +250,15 @@ func (s *standIns) forForm(ctx context.Context, region string, caller roleGrant,
 		for _, statement := range read {
 			if slices.ContainsFunc(statement.keys, namesCaller) {
 				// The emulator would compare the name of the other role.
-				log.Printf("a policy of %s has a condition on the caller itself. The AWS Emulator evaluates the policies of this role for stacks alone", arn)
+				log.Printf("a policy of %s has a condition on the caller itself. The AWS Emulator evaluates the conditions of this role alone", arn)
 				return nil, nil
 			}
-		}
-		for _, statement := range read {
-			// A permissions boundary allows nothing itself.
 			if !policy.limits || !statement.allow {
-				statements = append(statements, statement)
+				found.statements = append(found.statements, statement)
 			}
 		}
 	}
-	settled, err := settledStatements(statements, stackViews(callerContext(region, principal, role), present, next), region, strings.Split(arn, ":")[4], e.judge(ctx, region))
-	if err != nil || settled == "" {
-		return nil, err
-	}
-	return s.create(ctx, region, form.Get("StackName"), caller, role, policies, session[2], settled)
+	return found, nil
 }
 
 // namesCaller recognizes a condition key that differs between two roles with
@@ -196,13 +269,17 @@ func namesCaller(key string) bool {
 
 // subjects returns the resources that the stack has and those that the request
 // gives it. There are none if the emulator can tell what is wrong, or if the
-// stack has a service role.
-func (s *standIns) subjects(ctx context.Context, region string, caller signer, form url.Values) (present, next []provision.Subject, err error) {
-	stack := form.Get("StackName")
+// stack has a service role. The request then names the stack by its ID, which
+// no other stack gets.
+func (s *standIns) subjects(ctx context.Context, region string, caller signer, now stackState, form url.Values) (present, next []provision.Subject, err error) {
+	stack, found := form.Get("StackName"), now.ID != ""
 	name := stackNameOf(stack)
-	now, found, err := s.describe(ctx, region, stack)
-	if err != nil || now.Role != "" {
-		return nil, nil, err
+	if now.Role != "" || found == (form.Get("Action") == "CreateStack") {
+		return nil, nil, nil
+	}
+	if found {
+		stack = now.ID
+		form.Set("StackName", stack)
 	}
 	values, hidden := now.parameters()
 	var source []byte
@@ -216,9 +293,6 @@ func (s *standIns) subjects(ctx context.Context, region string, caller signer, f
 	}
 	switch form.Get("Action") {
 	case "CreateStack", "UpdateStack":
-		if form.Has("TemplateBody") && form.Has("TemplateURL") {
-			return nil, nil, nil
-		}
 		if form.Has("TemplateBody") || form.Has("TemplateURL") {
 			if source, _, err = s.emulator.namedTemplate(ctx, caller, region, form); err != nil {
 				return nil, nil, err
@@ -254,8 +328,8 @@ func (s *standIns) subjects(ctx context.Context, region string, caller signer, f
 		if err := s.read(ctx, region, "DescribeChangeSet", stack, form.Get("ChangeSetName"), &change); err != nil {
 			return nil, nil, err
 		}
-		if change.State.ChangeSet == "" {
-			return nil, nil, fmt.Errorf("a change set of the stack %s has no ID", stack)
+		if change.State.ChangeSet == "" || change.State.ID != now.ID {
+			return nil, nil, fmt.Errorf("the change set does not belong to the stack %s", stack)
 		}
 		form.Set("ChangeSetName", change.State.ChangeSet) // Another one can get its name.
 		var template struct {
@@ -313,7 +387,7 @@ func (s *standIns) describe(ctx context.Context, region, stack string) (state st
 	var answer struct {
 		Stacks []stackState `xml:"DescribeStacksResult>Stacks>member"`
 	}
-	if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || len(answer.Stacks) != 1 || answer.Stacks[0].Status == "" {
+	if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || len(answer.Stacks) != 1 || answer.Stacks[0].Status == "" || answer.Stacks[0].ID == "" {
 		return state, false, fmt.Errorf("cannot read the stack %s (HTTP %d)", stack, status)
 	}
 	return answer.Stacks[0], true, nil
@@ -333,8 +407,12 @@ func (s *standIns) read(ctx context.Context, region, action, stack, changeSet st
 }
 
 // create makes the role and starts its session.
-func (s *standIns) create(ctx context.Context, region, stack string, caller roleGrant, role emulatorRole, policies []rolePolicy, session, settled string) (made *standInRole, err error) {
-	e := s.emulator
+func (s *standIns) create(ctx context.Context, region, stack string, session roleGrant, caller *callerPolicies, settled string) (made *standInRole, err error) {
+	e, role := s.emulator, caller.role
+	purpose := standInOnce
+	if stack != "" {
+		purpose = standInPurpose + region + " " + stack
+	}
 	operator, err := e.operator(ctx, region)
 	if err != nil {
 		return nil, err
@@ -352,7 +430,7 @@ func (s *standIns) create(ctx context.Context, region, stack string, caller role
 		}
 	}()
 	form := iamForm("CreateRole", "RoleName", made.name, "Path", standInPath, "AssumeRolePolicyDocument", string(trust),
-		"MaxSessionDuration", strconv.Itoa(int(standInSession/time.Second)), "Description", standInPurpose+region+" "+stack)
+		"MaxSessionDuration", strconv.Itoa(int(standInSession/time.Second)), "Description", purpose)
 	if role.Boundary != "" {
 		form.Set("PermissionsBoundary", role.Boundary)
 	}
@@ -366,7 +444,7 @@ func (s *standIns) create(ctx context.Context, region, stack string, caller role
 		form.Set("Tags.member."+strconv.Itoa(i)+".Value", tag.Value)
 	}
 	steps := []url.Values{form}
-	for _, policy := range policies {
+	for _, policy := range caller.policies {
 		switch {
 		case policy.limits:
 		case policy.inline:
@@ -381,9 +459,8 @@ func (s *standIns) create(ctx context.Context, region, stack string, caller role
 			return made, err
 		}
 	}
-	account := strings.Split(role.ARN, ":")[4]
 	data, status, err := e.query(ctx, region, "sts", url.Values{"Action": {"AssumeRole"}, "Version": {routeVersions["sts"]},
-		"RoleArn": {"arn:aws:iam::" + account + ":role" + standInPath + made.name}, "RoleSessionName": {session},
+		"RoleArn": {"arn:aws:iam::" + caller.account() + ":role" + standInPath + made.name}, "RoleSessionName": {caller.principal.session},
 		"DurationSeconds": {strconv.Itoa(int(standInSession / time.Second))}})
 	var answer struct {
 		Key     string    `xml:"AssumeRoleResult>Credentials>AccessKeyId"`
@@ -395,11 +472,11 @@ func (s *standIns) create(ctx context.Context, region, stack string, caller role
 		return made, err
 	}
 	if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || answer.Key == "" || answer.Secret == "" || answer.Token == "" {
-		return made, fmt.Errorf("cannot assume the role for a change of the stack %s (HTTP %d)", stack, status)
+		return made, fmt.Errorf("cannot assume the role %s (HTTP %d)", made.name, status)
 	}
 	made.signer = signer{answer.Key, answer.Secret, answer.Token}
 	// What Tenka does for the stack is still a matter of the caller's role.
-	made.release = s.roles.lend(made.signer, caller.session, answer.Expires)
+	made.release = s.roles.lend(made.signer, session.session, answer.Expires)
 	return made, nil
 }
 
@@ -507,7 +584,7 @@ func (s *standIns) resume() {
 		left, err := s.leftovers()
 		if err == nil {
 			for _, role := range left {
-				role.sent(false)
+				role.sent(role.stack == "") // Nothing waits for the answer to one request.
 			}
 			return
 		}
@@ -535,7 +612,9 @@ func (s *standIns) leftovers() ([]*standInRole, error) {
 			return nil, err
 		}
 		for _, role := range page.Roles {
-			if task := standInTask.FindStringSubmatch(role.Description); task != nil {
+			if role.Description == standInOnce {
+				left = append(left, &standInRole{owner: s, name: role.Name, region: browserRegion})
+			} else if task := standInTask.FindStringSubmatch(role.Description); task != nil {
 				left = append(left, &standInRole{owner: s, name: role.Name, region: task[1], stack: task[2]})
 			}
 		}
