@@ -1269,6 +1269,66 @@ func TestOnlyAMarkedPoolGetsItsRequirementBack(t *testing.T) {
 	}
 }
 
+// A writer can act between two calls of the sign-in. The mark is read again
+// after the configuration, right before the change.
+func TestAChangeDuringAConfigurationReadIsKept(t *testing.T) {
+	for name, tc := range map[string]struct {
+		read   int // the configuration read during which the tag changes
+		status int
+		mode   string
+	}{
+		"before the lift":        {read: 2, status: http.StatusBadGateway, mode: "ON"},
+		"before the restoration": {read: 3, status: http.StatusOK, mode: "OPTIONAL"},
+	} {
+		d := openReadingDesk(t)
+		reads := 0
+		d.during = func(operation string) error {
+			if operation == "GetUserPoolMfaConfig" {
+				if reads++; reads == tc.read {
+					d.tags[PoolMFATag] = "theirs"
+				}
+			}
+			return nil
+		}
+		w := d.answer(d.begin(libraryQuery()), nil)
+		d.signIn.repair.Wait()
+		if w.Code != tc.status || d.mfa != tc.mode || d.tags[PoolMFATag] != "theirs" || d.reserved {
+			t.Errorf("%s: status %d, mfa %s, tags %v, reserved %v", name, w.Code, d.mfa, d.tags, d.reserved)
+		}
+	}
+}
+
+// A mode that somebody sets while the sign-in marks the pool stays.
+func TestAModeSetDuringTheMarkingIsKept(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode string
+		fail string // an operation that fails once after the marking
+	}{
+		"optional":                           {mode: "OPTIONAL"},
+		"off":                                {mode: "OFF"},
+		"optional, and a read that fails":    {mode: "OPTIONAL", fail: "GetUserPoolMfaConfig"},
+		"optional, and a removal that fails": {mode: "OPTIONAL", fail: "UntagResource"},
+	} {
+		d := openReadingDesk(t)
+		marked, failed := false, false
+		d.during = func(operation string) error {
+			switch {
+			case operation == "TagResource":
+				d.mfa, marked = tc.mode, true
+			case marked && !failed && operation == tc.fail:
+				failed = true
+				return errors.New("down")
+			}
+			return nil
+		}
+		d.answer(d.begin(libraryQuery()), nil)
+		d.signIn.repair.Wait()
+		if d.mfa != tc.mode || len(d.tags) != 0 || len(d.modes) != 0 || d.reserved || failed != (tc.fail != "") {
+			t.Errorf("%s: mfa %s, tags %v, changes %v, reserved %v", name, d.mfa, d.tags, d.modes, d.reserved)
+		}
+	}
+}
+
 // blockedBrowser takes no answer until it is released.
 type blockedBrowser struct {
 	*httptest.ResponseRecorder

@@ -715,11 +715,15 @@ domains. Requests that go directly to the emulator, such as its own sign-in
 page, do not wait either.
 
 The pool carries the tag `tenka:mfa-required` with the value `true` until the
-requirement is back. Tenka looks at the tag before each change. If somebody
-removes the tag or gives it another value, Tenka leaves the pool as it is. A
-pool that already has the tag with another value gets no sign-in until you
-remove it. If the emulator refuses the restoration or answers incompletely,
-Tenka repeats it, the browser gets no code and the requests keep waiting. If the
+requirement is back. Tenka looks at the tag again right before each change of
+the requirement or of the tag. If somebody removes the tag or gives it another
+value, Tenka leaves the pool as it is. Cognito has no conditional change, so a
+change that reaches the emulator directly between that look and Tenka's change
+can be overwritten. A pool that requires MFA and already has the tag with
+another value gets no sign-in until you remove it. If somebody changes the MFA
+setting while Tenka marks the pool, Tenka keeps the new setting and removes the
+mark. If the emulator refuses the restoration or answers incompletely, Tenka
+repeats it, the browser gets no code and the requests keep waiting. If the
 simulator stops in between, the next one restores every pool with that tag at
 its start, also without this feature. To keep MFA optional in such a pool,
 remove the tag before you start it.
