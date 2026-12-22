@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -26,8 +27,54 @@ def load(name, path):
 build = load('release_build', ROOT / 'scripts/build-release.py')
 verify = load('release_verify', ROOT / 'scripts/verify-release.py')
 tag_check = load('release_tag', ROOT / 'scripts/verify-release-tag.py')
+smoke = load('release_smoke', ROOT / 'test/ci/release_smoke.py')
 COMMIT = 'a' * 40
 FLAGS = ['-mod=readonly', '-trimpath', '-buildvcs=false', '-ldflags=-s -w']
+
+
+class ReleaseCLITests(unittest.TestCase):
+    root = ('Usage of simulator:\n  -aws-route value\n  -aws-emulator-dir string\n'
+            '  -aws-sdk-dir string\n  -ssm-key-file string\n')
+    graph = 'entra-graph register-application --directory DIR --display-name NAME\n'
+    saml = 'Usage of entra-saml:\n  -wait-for-sp\n'
+
+    def check(self, replace=None, status=None):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            binary = directory / 'candidate'
+            commands = {'--help': self.root, 'entra-graph --help': self.graph, 'entra-saml --help': self.saml}
+            commands.update(replace or {})
+            cases = [f'{shlex.quote(cmd)}) printf "%s" {shlex.quote(text)}; exit {1 if status == cmd else 0};;'
+                     for cmd, text in commands.items()]
+            binary.write_text('#!/bin/sh\ncase "$*" in\n' + '\n'.join(cases) + '\n*) exit 2;;\nesac\n')
+            binary.chmod(0o700)
+            smoke.check_cli(binary, directory)
+
+    def test_complete_help(self):
+        self.check()
+
+    def test_old_or_similarly_named_flags_do_not_count(self):
+        with self.assertRaisesRegex(ValueError, 'aws-route'):
+            self.check({'--help': 'Usage of simulator:\n  -listen string\n'})
+        for flag in ('aws-route', 'aws-emulator-dir', 'aws-sdk-dir', 'ssm-key-file'):
+            with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, flag):
+                text = self.root.replace('-' + flag, '-' + flag + '-legacy')
+                self.check({'--help': text + f'    See --{flag} in another command\n'})
+        with self.assertRaisesRegex(ValueError, 'wait-for-sp'):
+            self.check({'entra-saml --help': self.saml.replace('wait-for-sp', 'wait-for-sp-timeout')})
+
+    def test_only_the_graph_registration_command_counts(self):
+        for line in ('entra-graph register-application-old --directory DIR',
+                     'See entra-graph register-application --directory DIR', 'register-application'):
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, 'register-application'):
+                self.check({'entra-graph --help': line})
+
+    def test_empty_or_unsuccessful_help_is_rejected_even_when_flags_are_printed(self):
+        for cmd in ('--help', 'entra-graph --help', 'entra-saml --help'):
+            with self.subTest(command=cmd), self.assertRaises(ValueError):
+                self.check({cmd: ''})
+            with self.subTest(command=cmd), self.assertRaises(subprocess.CalledProcessError):
+                self.check(status=cmd)
 
 
 class ManifestTests(unittest.TestCase):

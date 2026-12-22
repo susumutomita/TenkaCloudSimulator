@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -57,11 +58,30 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 	if err := run(ctx, append(append(slices.Clone(state), emulator...), "--aws-delegation-policy", writePolicy(t, functions)), io.Discard); err != nil {
 		t.Errorf("a policy that lets tenka provision functions was refused: %v", err)
 	}
+	// The printed list is where an operator checks the spelling of these names.
+	printed := append(slices.Clone(state), "--print-aws-delegation", "--aws-delegation-policy", writePolicy(t, delegated+
+		`forbid (principal == Emulator::"tenka", action == Action::"provision", resource in Service::"AWS::New") when { resource == ResourceType::"AWS::New::Kind" };`))
 	var table bytes.Buffer
-	if err := run(ctx, append(slices.Clone(state), "--aws-delegation-policy", writePolicy(t, delegated), "--print-aws-delegation"), &table); err != nil {
+	if err := run(ctx, printed, &table); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(table.String(), "aws\n") == 0 || strings.Contains(table.String(), "tenka\n") || strings.Contains(table.String(), "endpoint") {
-		t.Fatalf("unexpected table\n%s", table.String())
+	if strings.Contains(table.String(), "tenka\n") || strings.Contains(table.String(), "endpoint") {
+		t.Errorf("unexpected table\n%s", table.String())
+	}
+	rows := map[string]int{}
+	for _, line := range strings.Split(table.String(), "\n") {
+		rows[strings.Join(strings.Fields(line), " ")]++
+	}
+	for _, want := range []string{"provision AWS::New::* aws", "provision AWS::New::Kind aws", "provision * aws", "serve ssm aws"} {
+		if rows[want] != 1 {
+			t.Errorf("%d rows %q in\n%s", rows[want], want, table.String())
+		}
+	}
+	reader, writer := io.Pipe()
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ctx, printed, writer); !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("a failed write returned %v", err)
 	}
 }

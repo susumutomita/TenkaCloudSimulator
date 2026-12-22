@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/cedar-policy/cedar-go"
 )
@@ -34,8 +35,11 @@ const MaxPolicyBytes = 64 << 10
 
 var owners = []Owner{AWS, Tenka}
 
-// A CloudFormation namespace also belongs to the service that signs its API
-// calls, so one statement about Service::"ec2" covers both actions.
+// A resource type has its namespace as a parent, and one service for the whole
+// namespace if this list has one. So "in Service::"ec2"" covers the calls and
+// the types of EC2. The service is not looked up per type: identity pools
+// belong to "cognito-idp" and AWS::ECR::PublicRepository to "ecr". A
+// namespace itself has no parent.
 var signingNames = map[string]string{
 	"AWS::ApplicationAutoScaling": "application-autoscaling",
 	"AWS::CloudFormation":         "cloudformation",
@@ -58,7 +62,6 @@ var signingNames = map[string]string{
 
 var resourceType = regexp.MustCompile(`^(?:AWS::[A-Za-z0-9]{1,64}::[A-Za-z0-9]{1,64}|Custom::[A-Za-z0-9_@-]{1,60})$`)
 var namespaceName = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}$`)
-var parsePosition = regexp.MustCompile(`\d+:\d+`)
 
 // AnyOther stands for every resource type outside the namespaces in Table.
 // "*" cannot appear in a document, so no statement can name it.
@@ -92,12 +95,15 @@ func Parse(name string, document []byte, universe Universe) (*Policy, error) {
 	if len(document) > MaxPolicyBytes {
 		return nil, fmt.Errorf("delegation policy %q exceeds %d bytes", name, MaxPolicyBytes)
 	}
+	if at := refused(document); at >= 0 {
+		line, column := place(document, at)
+		return nil, fmt.Errorf("unsupported syntax in delegation policy %q at line:column %d:%d", name, line, column)
+	}
 	statements, err := cedar.NewPolicyListFromBytes("", document)
 	if err != nil {
-		// The library quotes the text it stopped at. A mistyped path can name
-		// an unrelated private file, so report the position in front of the
-		// quote alone.
-		return nil, fmt.Errorf("invalid delegation policy %q at line:column %s", name, parsePosition.FindString(err.Error()))
+		// The syntax check leaves the library nothing to refuse. Its message
+		// would quote the document, which can be an unrelated private file.
+		return nil, fmt.Errorf("invalid delegation policy %q", name)
 	}
 	if len(statements) == 0 {
 		return nil, fmt.Errorf("delegation policy %q has no statements", name)
@@ -164,15 +170,6 @@ func (p *Policy) Provision(kind string) (Owner, error) {
 		return "", fmt.Errorf("unsupported resource type %q", kind)
 	}
 	return p.owner(Provision, entity("ResourceType", kind))
-}
-
-// Default returns whose handlers create the types of a namespace that no
-// ResourceType statement names.
-func (p *Policy) Default(namespace string) (Owner, error) {
-	if !namespaceName.MatchString(namespace) {
-		return "", fmt.Errorf("unsupported namespace %q", namespace)
-	}
-	return p.owner(Provision, entity("ResourceType", namespace+"::"+AnyOther))
 }
 
 // member returns a resource with the services it belongs to.
@@ -250,10 +247,11 @@ func (p *Policy) permitted(action string, resource cedar.EntityUID) ([]Owner, er
 	var result []Owner
 	for _, owner := range owners {
 		decision, diagnostic := cedar.Authorize(p.set, entities, request(owner, action, resource))
-		// Cedar skips a statement it cannot evaluate. A skipped forbid would
-		// silently change the owner, so treat it as a broken document.
+		// Cedar skips a statement it cannot evaluate. The syntax check admits
+		// none, but a skipped forbid would silently change the owner.
 		if len(diagnostic.Errors) != 0 {
-			return nil, fmt.Errorf("cannot evaluate delegation policy for %s: %s", resource, diagnostic.Errors[0])
+			// The evaluator's message can repeat text of any length from the file.
+			return nil, fmt.Errorf("cannot evaluate the delegation policy statement at line %d for %s %s", diagnostic.Errors[0].Position.Line, action, resource)
 		}
 		if decision == cedar.Allow {
 			result = append(result, owner)
@@ -330,33 +328,61 @@ func sorted(values []string) []string {
 
 var entityKinds = []string{"Emulator", "Action", "Service", "Operation", "Feature", "ResourceType"}
 
+// What each clause may name. In a list, one name of the right kind would
+// otherwise hide the others from checkScopes. Conditions compare freely.
+var scopeKinds = map[string][]string{
+	"principal":  {"Emulator"},
+	"action":     {"Action"},
+	"resource":   {"Service", "Operation", "Feature", "ResourceType"},
+	"conditions": entityKinds,
+}
+
+// short cuts a name from the document, so that no message repeats a whole
+// file. Print the result with %q unless it is an identifier.
+func short(name string) string {
+	const most = 80
+	if len(name) <= most {
+		return name
+	}
+	end := most
+	for !utf8.RuneStart(name[end]) {
+		end--
+	}
+	return name[:end] + "…"
+}
+
 // A misspelled name matches nothing, which Cedar accepts. Compare every
 // entity literal with the universe so that a typo cannot be ignored.
 func (p *Policy) checkNames(statements cedar.PolicyList) error {
 	var problems []error
 	for _, statement := range statements {
-		data, err := statement.MarshalJSON()
-		if err != nil {
-			return fmt.Errorf("invalid delegation policy: %w", err)
-		}
 		var clauses map[string]any
-		if err := json.Unmarshal(data, &clauses); err != nil {
-			return fmt.Errorf("invalid delegation policy: %w", err)
+		data, err := statement.MarshalJSON()
+		if err == nil {
+			err = json.Unmarshal(data, &clauses)
 		}
-		// An annotation names nothing. It has no effect on a decision.
+		if err != nil {
+			return fmt.Errorf("cannot read the delegation policy statement at line %d", statement.Position().Line)
+		}
 		for _, clause := range []string{"principal", "action", "resource", "conditions"} {
+			kinds := scopeKinds[clause]
 			walkEntities(clauses[clause], func(kind, id string) {
 				switch {
 				case !p.known(kind, id):
-					problems = append(problems, fmt.Errorf("unknown name %s::%q in delegation policy", kind, id))
+					problems = append(problems, fmt.Errorf("unknown name %s::%q in delegation policy", short(kind), short(id)))
+				case !slices.Contains(kinds, kind):
+					problems = append(problems, fmt.Errorf("%s::%q cannot stand in the %s scope of the delegation policy", kind, id, clause))
 				case kind == "ResourceType":
 					p.types = append(p.types, id)
 				case kind == "Service" && namespaceName.MatchString(id):
 					p.spaces = append(p.spaces, id)
 				}
 			}, func(kind string) {
-				if !slices.Contains(entityKinds, kind) {
-					problems = append(problems, fmt.Errorf("unknown entity type %s in delegation policy", kind))
+				switch {
+				case !slices.Contains(entityKinds, kind):
+					problems = append(problems, fmt.Errorf("unknown entity type %s in delegation policy", short(kind)))
+				case !slices.Contains(kinds, kind):
+					problems = append(problems, fmt.Errorf("entity type %s cannot stand in the %s scope of the delegation policy", kind, clause))
 				}
 			})
 		}
@@ -364,8 +390,9 @@ func (p *Policy) checkNames(statements cedar.PolicyList) error {
 	return listed(problems)
 }
 
-// checkScopes refuses a statement that no request can match, such as a
-// service in place of an emulator. Conditions may be false. The head may not.
+// checkScopes refuses a statement whose principal, action and resource match
+// no request together, such as a namespace that is compared with "==".
+// Conditions are left out. They may be false for every request.
 func (p *Policy) checkScopes(statements cedar.PolicyList) error {
 	decisions := p.decisions()
 	var problems []error

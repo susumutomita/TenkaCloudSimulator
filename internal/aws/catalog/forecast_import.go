@@ -237,8 +237,10 @@ type forecastNumber struct {
 
 // forecastExactBits holds the sum and the sum of squares of a whole object
 // without rounding. A squared float64 is a multiple of 2^-2148 below 2^2048.
-// An object has fewer than 2^20 values.
-const forecastExactBits = 2148 + 2048 + 40
+// An object has fewer than 2^20 values. Eight more bits keep a quotient or a
+// square root on its side of the midpoint between two float64 values: a
+// deviation that is not a midpoint is more than 2^-3215 away from it.
+const forecastExactBits = 2148 + 2048 + 40 + 8
 
 func (s *forecastStats) output() map[string]any {
 	out := map[string]any{"Count": s.count, "CountDistinct": int64(len(s.distinct)), "CountNull": s.nulls, "CountNan": s.nans}
@@ -249,16 +251,16 @@ func (s *forecastStats) output() map[string]any {
 	return out
 }
 
-// averages returns the mean and the population standard deviation. Only the
-// last steps round, so neither row order nor the processor changes them.
+// averages returns the mean and the population standard deviation, each as the
+// float64 nearest to the exact result. Neither row order nor the processor
+// changes them.
 func (s *forecastStats) averages() (float64, float64) {
 	exact := func() *big.Float { return new(big.Float).SetPrec(forecastExactBits) }
-	short := func() *big.Float { return new(big.Float).SetPrec(128) }
 	n := big.NewFloat(float64(s.values))
 	// n² times the variance is n times the sum of squares minus the squared sum.
 	spread := exact().Sub(exact().Mul(n, &s.squares), exact().Mul(&s.sum, &s.sum))
-	mean, _ := short().Quo(&s.sum, n).Float64()
-	deviation, _ := short().Quo(short().Sqrt(spread), n).Float64()
+	mean, _ := exact().Quo(&s.sum, n).Float64()
+	deviation, _ := exact().Quo(exact().Sqrt(spread), n).Float64()
 	return mean, deviation
 }
 
@@ -332,6 +334,9 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 				if math.IsNaN(f) {
 					s.nans++
 					continue
+				}
+				if f == 0 {
+					f = 0 // Drop the sign: -0 and 0 are the same minimum or maximum.
 				}
 				s.add(big.NewFloat(f), strconv.FormatFloat(f, 'g', -1, 64))
 			case "timestamp":
