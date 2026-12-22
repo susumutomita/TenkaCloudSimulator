@@ -105,7 +105,6 @@ const digest = (name, ...parts) => {
 // DER. A length has only one form, and nothing may follow the last element of
 // a sequence. Node.js accepts bytes after the outermost element.
 function element(der, at = 0) {
-  if ((der[at] & 0x1f) === 0x1f) throw new Broken(); // A tag of several bytes.
   let start = at + 2;
   let length = der[at + 1];
   if (length >= 0x80) {
@@ -932,7 +931,7 @@ const nameIds = {
 const latin1 = value => value.toString("latin1");
 const units = size => value => {
   if (value.length % size > 0) throw new Broken();
-  const list = Array.from({length: value.length / size}, (_, at) => value.readUIntBE(at * size, size));
+  const list = Array.from({length: value.length / size}, (_, at) => Number(number(value.subarray(at * size, (at + 1) * size))));
   if (list.some(unit => unit > 0x10ffff || unit >> 11 === 0x1b)) throw new Broken(); // No character, or half of one.
   return String.fromCodePoint(...list);
 };
@@ -1064,7 +1063,6 @@ function readCertificate(data) {
     if (read.end !== der.length) throw new Broken();
     return read;
   } catch (error) {
-    if (!(error instanceof Broken)) throw error;
     reason = error.message;
   }
   return reading(() => certificate(data), () => Object.hasOwn(pemErrors, reason) ?
@@ -1091,7 +1089,7 @@ const extensionForms = {
 };
 const sound = ({extensions}) => new Set(extensions.map(({id}) => id)).size === extensions.length && extensions.every(({id, value}) => {
   try {
-    if (Object.hasOwn(extensionForms, id)) extensionForms[id](element(value));
+    extensionForms[id]?.(element(value));
     return true;
   } catch (error) {
     return !(error instanceof Broken);
@@ -1195,7 +1193,8 @@ function chosen(algorithm, operation) {
   }
   if (!importing && name === "RSA-PSS") {
     const length = Number(algorithm.saltLength);
-    if (algorithm.saltLength === undefined || !(length >= 0 && length < 2 ** 32)) throw failure(TypeError, "ERR_MISSING_OPTION", "RSA-PSS needs a saltLength");
+    if (algorithm.saltLength === undefined) throw failure(TypeError, "ERR_MISSING_OPTION", "RSA-PSS needs a saltLength");
+    if (!(length > -1 && length < 2 ** 32)) throw failure(TypeError, Number.isFinite(length) ? "ERR_OUT_OF_RANGE" : "ERR_INVALID_ARG_TYPE", "The saltLength of RSA-PSS is out of range");
     result.saltLength = Math.trunc(length);
   }
   return result;
@@ -1248,7 +1247,7 @@ function imported(format, data, algorithm, extractable, usages) {
   const raw = (format === "raw" || format === "raw-public") && !name.startsWith("RSA");
   if (format === "jwk") data ??= {};
   if (!raw && !["jwk", "spki", "pkcs8"].includes(format)) throw problem("NotSupportedError", `Unable to import ${name} using ${format} format`);
-  if (format === "jwk" ? typeof data !== "object" || data === null || isBytes(data) : typeof data === "string" || !isBytes(data)) throw wrongType("keyData", format === "jwk" ? "a JSON web key" : buffers, data);
+  if (format === "jwk" ? typeof data !== "object" && typeof data !== "function" : typeof data === "string" || !isBytes(data)) throw wrongType("keyData", format === "jwk" ? "a JSON web key" : buffers, data);
   const type = format === "pkcs8" || format === "jwk" && data.d !== undefined ? "private" : "public";
   // A wrong use comes before a wrong key.
   if (list.some(usage => usage !== (type === "private" ? "sign" : "verify"))) throw problem("SyntaxError", `Unsupported key usage for ${name} key`);

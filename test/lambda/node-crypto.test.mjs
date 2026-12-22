@@ -154,7 +154,7 @@ test("compares and describes keys like Node.js", () => {
       const kinds = [0, 1, 0, 2, 3, 3, 3];
       if (kinds[one] === kinds[two]) assert.equal(equal(native), wanted, `${one} ${two}`);
     }
-    for (const options of [undefined, null, [], "pem", {}, {format: "jwk"}, {format: "buffer"}, {format: "pem"}, {format: "text", type: "spki"}, {format: "pem", type: "text"}, {format: "pem", type: 1}, {format: "jwk", passphrase: "x"}, {format: "text", passphrase: "x"},
+    for (const options of [undefined, null, [], "pem", {}, {format: "jwk"}, {format: "buffer"}, {format: "pem"}, {format: "text", type: "spki"}, {format: "pem", type: "text"}, {format: "pem", type: 1}, {format: "pem", type: ["spki"]}, {format: "pem", type: ["pkcs8"]}, {format: "jwk", passphrase: "x"}, {format: "text", passphrase: "x"},
       {format: "der", type: "pkcs8", passphrase: "x"}, {format: "pem", type: "pkcs8", passphrase: "x"}, {format: "pem", type: "pkcs8", cipher: 1}, {format: "pem", type: "spki", cipher: "aes-256-cbc", passphrase: "x"}]) same(crypto => create(crypto)[one].export(options), JSON.stringify(options));
   }
   refused(crypto => new crypto.KeyObject("secret", {}));
@@ -164,6 +164,7 @@ test("compares and describes keys like Node.js", () => {
 
 test("takes a secret key for an HMAC, and no other key", () => {
   accepted(crypto => crypto.createHmac("sha256", crypto.createSecretKey(message)).update("x").digest("hex"));
+  accepted(crypto => crypto.createHmac("sha256", new Uint8Array(message).buffer).update("x").digest("hex"));
   // The text of a public key must not become the secret of a forged token.
   refused(crypto => crypto.createHmac("sha256", crypto.createPublicKey(rsa.public)));
 });
@@ -173,7 +174,7 @@ test("reads PEM texts like Node.js", () => {
     "with CRLF": text => text.replaceAll("\n", "\r\n"), "with CR": text => text.replaceAll("\n", "\r"), "without the last line break": text => text.trimEnd(), "after other text": text => `note\n${text}note`,
     "after text on the same line": text => `note ${text}`, "before text on the same line": text => `${text.trimEnd()} note`, "after an empty line": text => text.replace("-----\n", "-----\n\n"),
     "with an empty line inside": text => text.replace(/\n(.{64})\n(?=[\s\S]*\n.{64}\n)/, "\n$1\n\n"), "with long lines": text => text.replace(/([^-])\n(?!-)/g, "$1"), "with spaces at the end": text => text.replaceAll("\n", " \t\n"),
-    "with a space in front": text => ` ${text}`, "after a mark of the byte order": text => `\ufeff${text}`, "without an end": text => text.slice(0, text.indexOf("-----END")), "with another end": text => text.replace(/END /, "END X"),
+    "with a space in front": text => ` ${text}`, "after a mark of the byte order": text => `\ufeff${text}`, "without an end": text => text.slice(0, text.indexOf("-----END")), "with another end": text => text.replace(/END /, "END X"), "with a start as its end": text => text.replace("-----END", "-----BEGIN"),
     "with a wrong digit": text => text.replace(/\n(.{9})./, "\n$1*"), "with too much padding": text => text.replace("\n-----END", "=\n-----END"), "with a digit too many": text => text.replace("\n-----END", "A\n-----END"),
     "after another block": text => pem("OTHER", message) + text, "after a block without an end": text => `-----BEGIN OTHER-----\n${text}`, "twice": text => text + text, "with its first line twice": text => text.replace("\n", `\n${text.split("\n", 1)[0]}\n`), "with four wrong digits": text => text.replace(/\n(.{8})/, "\n$1****"), "with padding inside": text => text.replace(/\n(.{8})/, "\n$1===="),
      "with other data": text => text.replace(/\n[\s\S]*\n-----END/, "\nAAAA\n-----END"),
@@ -249,10 +250,10 @@ test("reads the structures of RSA keys like Node.js", () => {
   }
   const attribute = tlv(0x30, ids.rsa, tlv(0x31, nothing));
   for (const [name, der, type, wanted] of [["complete", pkcs8(ids.rsa, [nothing], whole), "pkcs8", accepted], ["with attributes", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0, attribute)), "pkcs8", accepted], ["PKCS #1", whole, "pkcs1", accepted],
-    ["with a public key", tlv(0x30, integer(1n), tlv(0x30, ids.rsa, nothing), tlv(4, whole), tlv(0x81, zero, zero)), "pkcs8", accepted],
+    ["of version 1", tlv(0x30, integer(1n), tlv(0x30, ids.rsa, nothing), tlv(4, whole)), "pkcs8", accepted], ["with a public key", tlv(0x30, integer(1n), tlv(0x30, ids.rsa, nothing), tlv(4, whole), tlv(0x81, zero, zero)), "pkcs8", accepted],
     ["PKCS #1 of version 1", tlv(0x30, integer(1n), ...values), "pkcs1", refused], ["PKCS #1 with a number too many", tlv(0x30, integer(0n), ...values, integer(1n)), "pkcs1", refused], ["PKCS #1 with a number too few", tlv(0x30, integer(0n), ...values.slice(1)), "pkcs1", refused],
     ["with nothing", pkcs8(ids.rsa, [nothing], Buffer.alloc(0)), "pkcs8", refused], ["cut", pkcs8(ids.rsa, [nothing], whole).subarray(0, -1), "pkcs8", refused]]) wanted(open(der, type, "createPrivateKey"), name);
-  for (const [name, der] of [["with other attributes", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0, nothing))], ["with attributes twice", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0), tlv(0xa0))],
+  for (const [name, der] of [["with other attributes", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0, nothing))], ["with an attribute of other parts", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0, tlv(0x30, integer(1n), nothing)))], ["with attributes twice", pkcs8(ids.rsa, [nothing], whole, tlv(0xa0), tlv(0xa0))],
     ["with something else", tlv(0x30, integer(1n), tlv(0x30, ids.rsa, nothing), tlv(4, whole), tlv(0x82, zero, zero))], ["of version 2", tlv(0x30, integer(2n), tlv(0x30, ids.rsa, nothing), tlv(4, whole))], ["of version 0 with a public key", pkcs8(ids.rsa, [nothing], whole, tlv(0x81, zero, zero))]]) {
     for (const crypto of [native, ours]) assert.throws(() => open(der, "pkcs8", "createPrivateKey")(crypto), {name: "Error"}, name);
   }
@@ -1044,21 +1045,26 @@ const algorithms = [[odd[0], {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, "RSAS
   [curves["P-521"], {name: "ecdsa", namedCurve: "P-521"}, {name: "ECDSA", hash: "SHA-512"}], [edwards, "Ed25519", "Ed25519"]];
 const dataOf = ({publicKey, privateKey, jwk}, format, kind) => {
   if (format === "jwk") return (kind === "private" ? privateKey : publicKey).export({format});
-  if (format === "raw") return jwk.kty === "EC" ? Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, "base64url"), Buffer.from(jwk.y, "base64url")]) : Buffer.from(jwk.x ?? "", "base64url");
+  if (format.startsWith("raw")) return jwk.kty === "EC" ? Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, "base64url"), Buffer.from(jwk.y, "base64url")]) : Buffer.from(jwk.x ?? "", "base64url");
   return (format === "spki" ? publicKey : privateKey).export({format: "der", type: format});
 };
-const formats = [["jwk", "public"], ["jwk", "private"], ["spki", "public"], ["pkcs8", "private"], ["raw", "public"]];
+const formats = [["jwk", "public"], ["jwk", "private"], ["spki", "public"], ["pkcs8", "private"], ["raw", "public"], ["raw-public", "public"]];
 
 test("imports and exports CryptoKeys like Node.js", async () => {
   for (const [key, algorithm] of algorithms) {
     for (const [format, kind] of formats) {
       const data = dataOf(key, format, kind);
-      for (const usages of [["verify"], ["sign"], [], ["sign", "verify"], ["encrypt"], ["other"], undefined]) for (const extractable of [true, false]) await web(subtle => subtle.importKey(format, data, algorithm, extractable, usages), `${format} ${kind} ${usages}`);
+      for (const usages of [["verify"], ["sign"], [], ["sign", "verify"], ["encrypt"], ["other"], undefined, null, {}, "verify", new Set(["verify"])]) for (const extractable of [true, false]) await web(subtle => subtle.importKey(format, data, algorithm, extractable, usages), `${format} ${kind} ${usages}`);
       const use = [kind === "private" ? "sign" : "verify"];
       for (const [to] of [...formats.slice(1), ["other"]]) for (const extractable of [true, false]) await web(async subtle => subtle.exportKey(to, await subtle.importKey(format, data, algorithm, extractable, use)), `${format} ${kind} to ${to}`);
       for (const [other] of algorithms) await web(subtle => subtle.importKey(format, dataOf(other, format, kind), algorithm, true, use), `${format} of another key`);
-      if (format !== "jwk") for (const wrong of [Buffer.alloc(0), Buffer.concat([data, zero]), data.subarray(0, -1), "text", undefined]) if (!(format === "raw" && key.jwk.kty === "RSA")) await web(subtle => subtle.importKey(format, wrong, algorithm, true, use), `${format} damaged`);
+      if (format !== "jwk") for (const wrong of [Buffer.alloc(0), Buffer.concat([data, zero]), data.subarray(0, -1), "text", undefined]) if (!(format.startsWith("raw") && key.jwk.kty === "RSA")) await web(subtle => subtle.importKey(format, wrong, algorithm, true, use), `${format} damaged`);
     }
+    for (const format of ["raw-secret", "raw-seed"]) await web(subtle => subtle.importKey(format, message, algorithm, true, ["verify"]), format);
+    for (const data of [{}, [], () => 1]) await web(subtle => subtle.importKey("spki", data, algorithm, true, ["verify"]), `${typeof data} as bytes`);
+    await web(subtle => subtle.importKey("spki", Buffer.from("no key"), algorithm, true, ["sign"]), "wrong use of a broken key");
+    await web(subtle => subtle.importKey("jwk", {...key.jwk, use: "enc"}, algorithm, true, []), "no use of a key for encryption");
+    for (const data of [undefined, null, 1, "text", [], message, () => 1]) await web(subtle => subtle.importKey("jwk", data, algorithm, true, ["verify"]), `${typeof data} as a JSON Web Key`);
     for (const change of [{alg: "RS256"}, {alg: "PS384"}, {alg: "ES256"}, {alg: "ES512"}, {alg: "EdDSA"}, {alg: "Ed25519"}, {use: "sig"}, {use: "enc"}, {ext: false}, {key_ops: ["verify"]}, {key_ops: ["sign"]}, {key_ops: ["verify", "verify"]}, {key_ops: "verify"}, {kty: "other"}, {crv: "P-384"}, {x: "AA"}, {n: undefined}]) {
       for (const extractable of [true, false]) await web(subtle => subtle.importKey("jwk", {...key.jwk, ...change}, algorithm, extractable, ["verify"]), JSON.stringify(change));
     }
@@ -1083,15 +1089,30 @@ test("signs and verifies with CryptoKeys like Node.js", async () => {
     await web(async subtle => subtle.sign(operation, await open(subtle, "verify"), message), "sign with a public key");
     await web(async subtle => subtle.verify(operation, await open(subtle, "sign"), message, message), "verify with a private key");
     for (const wrong of ["Ed25519", {name: "ECDSA", hash: "SHA-256"}, {name: "RSA-PSS", saltLength: 1000}, {name: "RSA-PSS"}, "other"]) await web(async subtle => (await subtle.sign(wrong, await open(subtle, "sign"), message)).byteLength, JSON.stringify(wrong));
-    for (const wrong of ["text", undefined, 1]) await web(async subtle => subtle.sign(operation, await open(subtle, "sign"), wrong), `${wrong}`);
+    for (const wrong of ["text", undefined, 1]) {
+      await web(async subtle => subtle.sign(operation, await open(subtle, "sign"), wrong), `${wrong}`);
+      await web(async subtle => subtle.verify(operation, await open(subtle, "verify"), message, wrong), `${wrong}`);
+      await web(async subtle => subtle.verify(operation, await open(subtle, "verify"), wrong, message), `${wrong}`);
+    }
+    if (operation.saltLength) for (const saltLength of [0, 78, 79, 20.9, -0.5, "20", "text", Infinity, -1, 2 ** 32]) for (const kind of ["sign", "verify"]) { // 128 bytes, less 48 for the digest and 2.
+      const options = {...operation, saltLength};
+      await web(async subtle => kind === "sign" ? (await subtle.sign(options, await open(subtle, kind), message)).byteLength : subtle.verify(options, await open(subtle, kind), Buffer.alloc(128), message), `${kind} ${saltLength}`);
+    }
   }
-  await web(async subtle => subtle.sign("HMAC", await subtle.importKey("raw", message, {name: "HMAC", hash: "SHA-256"}, true, ["sign"]), message), "HMAC of the runtime");
+  const short = pair("rsa", {modulusLength: 512});
+  await web(async subtle => subtle.sign("RSASSA-PKCS1-v1_5", await subtle.importKey("pkcs8", dataOf(short, "pkcs8"), {name: "RSASSA-PKCS1-v1_5", hash: "SHA-512"}, true, ["sign"]), message), "a digest that is longer than the key");
+  const hmac = subtle => subtle.importKey("raw", message, {name: "HMAC", hash: "SHA-256"}, true, ["sign", "verify"]);
+  await web(async subtle => subtle.sign("HMAC", await hmac(subtle), message), "HMAC of the runtime");
+  assert.equal(await web(async subtle => subtle.verify("HMAC", await hmac(subtle), native.createHmac("sha256", message).update("x").digest(), Buffer.from("x"))), true);
+  await web(async subtle => subtle.exportKey("raw", await hmac(subtle)), "HMAC key of the runtime");
+  await web(async subtle => (await subtle.generateKey({name: "HMAC", hash: "SHA-256"}, true, ["sign"])).type, "new HMAC key of the runtime");
   const [key, algorithm] = algorithms[2];
   const open = subtle => subtle.importKey("spki", dataOf(key, "spki"), algorithm, true, ["verify"]);
   await web(async (subtle, crypto) => crypto.verify("sha256", message, await open(subtle), native.sign("sha256", message, key.private)), "CryptoKey in crypto.verify");
   await web(async (subtle, crypto) => crypto.KeyObject.from(await open(subtle)), "KeyObject of a CryptoKey");
   await web(async (subtle, crypto) => crypto.KeyObject.from({}), "KeyObject of nothing");
   await web(async (subtle, crypto) => crypto.createPublicKey(key.public).toCryptoKey(algorithm, true, ["verify"]), "CryptoKey of a KeyObject");
+  await web(async (subtle, crypto) => crypto.createPublicKey(key.public).toCryptoKey(algorithm, true, ["sign"]), "CryptoKey with a wrong use");
   await web(async subtle => new (await open(subtle)).constructor(), "CryptoKey without an import");
 });
 
@@ -1116,6 +1137,8 @@ test("names what it does not support", async () => {
   const certificate = new ours.X509Certificate(certify(curves["P-256"]));
   for (const name of ["infoAccess", "keyUsage"]) unsupported(() => certificate[name], name);
   for (const name of ["checkHost", "checkIssued", "checkPrivateKey", "toLegacyObject"]) unsupported(() => certificate[name](), name);
+  await assert.rejects(ours.subtle.importKey("spki", strange.publicKey.export({type: "spki", format: "der"}), {name: "ECDSA", namedCurve: "P-256"}, true, ["verify"]), {name: "NotSupportedError", message: /elliptic curve/});
+  for (const tag of [0xa0, 0xa3, 0xa5]) unsupported(() => new ours.X509Certificate(certify(curves["P-256"], {extensions: [extension(17, tlv(0x30, tlv(tag, nothing)))]})).subjectAltName, "alternative name");
   for (const algorithm of ["Ed25519", {name: "RSA-PSS"}]) await assert.rejects(ours.subtle.generateKey(algorithm, true, ["sign"]), {name: "NotSupportedError", message: /key generation/});
 });
 
@@ -1132,9 +1155,17 @@ delete globalThis.CryptoKey;
 if (process.env.STAND_IN) {
   const bare = {crypto: {constants: {}}, util: {...require("node:util"), types: {}}};
   for (const name of kept) bare.crypto[name] = crypto[name];
+  bare.crypto.hash = () => "kept"; // A later runtime can have a part of it.
   const load = Module._load;
   Module._load = function (name, ...rest) { return bare[name.replace("node:", "")] ?? load.call(this, name, ...rest); };
   delete Module.syncBuiltinESMExports; // The emulator has none. In Node.js it reads all names.
+  // The emulator reads no base64 text that another text would be the right one for.
+  const {from} = Buffer;
+  Buffer.from = (value, encoding, ...rest) => {
+    const result = from(value, encoding, ...rest);
+    if (typeof value === "string" && /^base64/.test(encoding) && result.toString(encoding).replace(/=/g, "") !== value.replace(/=/g, "")) throw new TypeError("invalid base64");
+    return result;
+  };
 } else {
   // An ES module takes its names from the module itself, whose constants are fixed.
   for (const name of Object.getOwnPropertyNames(crypto)) if (name !== "constants" && !kept.includes(name)) delete crypto[name];
@@ -1144,15 +1175,18 @@ const run = (name, text, env = {}) => {
   writeFileSync(join(folder, name), text);
   return JSON.parse(execFileSync(process.execPath, ["--require", join(folder, "strip.cjs"), "--require", join(folder, "tenka-compat.cjs"), join(folder, name)], {encoding: "utf8", env: {...process.env, NODE_OPTIONS: "", ...env}}));
 };
+const shortest = bytes => bytes.subarray(bytes.findIndex(byte => byte !== 0));
 const token = {key: rsa.jwk, signature: native.sign("sha256", message, rsa.private).toString("base64url")};
 
+// Node.js reads each of these texts, though another text is the right one for its bytes.
+const texts = ["AQABA", "AR", "Af", "AQF", "AQ*AB", "AQ=AB", "A Q\nA B"];
 test("loads the keys when a function uses them", () => {
   const result = run("late.cjs", `
 const crypto = require("node:crypto");
 const {types} = require("node:util");
 const loaded = () => Object.keys(require.cache).some(name => name.endsWith("tenka-crypto.cjs"));
 const steps = [loaded()];
-crypto.createHmac("sha256", "secret").update("x").digest();
+for (const key of ["secret", Buffer.from("secret"), new Uint8Array(3)]) crypto.createHmac("sha256", key).update("x").digest();
 crypto.createHash("sha256").update("x").digest();
 steps.push(loaded(), "createVerify" in crypto, Object.keys(crypto).includes("createVerify"), loaded());
 const key = crypto.createPublicKey({key: ${JSON.stringify(token.key)}, format: "jwk"});
@@ -1164,7 +1198,9 @@ const values = {
   hmac: crypto.createHmac("sha256", secret).update("x").digest("hex") === crypto.createHmac("sha256", "secret").update("x").digest("hex"), confused: refused(() => crypto.createHmac("sha256", key)),
   derived: Buffer.from(crypto.hkdfSync("sha256", secret, "a", "b", 8)).equals(Buffer.from(crypto.hkdfSync("sha256", "secret", "a", "b", 8))), types: [types.isKeyObject(key), types.isKeyObject({}), types.isCryptoKey(key)],
   constants: [crypto.constants.RSA_PKCS1_PSS_PADDING, crypto.constants.RSA_PSS_SALTLEN_DIGEST, crypto.constants.RSA_PSS_SALTLEN_AUTO], scrypt: refused(() => crypto.scryptSync("a", "b", 1)),
-  same: crypto.createVerify === crypto.createVerify, own: (crypto.sign = 1, crypto.sign),
+  texts: ${JSON.stringify(texts)}.map(e => crypto.createPublicKey({key: {...${JSON.stringify(token.key)}, e}, format: "jwk"}).export({format: "jwk"}).e),
+  spaced: ["base64", "BASE64URL"].map(encoding => crypto.createVerify("sha256").update("header.payload").verify(key, ${JSON.stringify(token.signature.replace(/^(.{9})/, "$1 \n"))}, encoding)),
+  hash: crypto.hash("sha256", "x"), same: crypto.createVerify === crypto.createVerify, own: (crypto.sign = 1, crypto.sign),
 };
 (async () => {
   const imported = await crypto.subtle.importKey("jwk", ${JSON.stringify(token.key)}, {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, true, ["verify"]);
@@ -1176,7 +1212,7 @@ const values = {
 `, {STAND_IN: "1"});
   assert.deepEqual(result, {
     steps: [false, false, true, true, false], now: true, right: true, wrong: false, names: [], hmac: true, confused: "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE", derived: true, types: [true, false, false],
-    constants: [6, -1, -2], scrypt: "The AWS Emulator's Lambda runtime does not support scrypt (crypto.scryptSync)", same: true, own: 1, web: [true, true, true],
+    constants: [6, -1, -2], scrypt: "The AWS Emulator's Lambda runtime does not support scrypt (crypto.scryptSync)", hash: "kept", same: true, spaced: [true, true], texts: texts.map(text => shortest(Buffer.from(text, "base64")).toString("base64url")), own: 1, web: [true, true, true],
   });
 });
 
