@@ -1269,6 +1269,79 @@ func TestOnlyAMarkedPoolGetsItsRequirementBack(t *testing.T) {
 	}
 }
 
+// blockedBrowser takes no answer until it is released.
+type blockedBrowser struct {
+	*httptest.ResponseRecorder
+	writing, release chan struct{}
+}
+
+func (b blockedBrowser) WriteHeader(status int) {
+	close(b.writing)
+	<-b.release
+	b.ResponseRecorder.WriteHeader(status)
+}
+
+// A browser that does not read its redirect holds up no other sign-in.
+func TestABlockedRedirectHoldsNoLock(t *testing.T) {
+	signedIn := func(d readingDesk) []*http.Cookie {
+		return d.answer(d.begin(libraryQuery()), withSession).Result().Cookies()
+	}
+	signOut := func(cookies []*http.Cookie) *http.Request {
+		r := visit("/library/logout?" + url.Values{"client_id": {libraryClient}, "logout_uri": {libraryHome}}.Encode())
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		return r
+	}
+	for name, request := range map[string]func(d readingDesk) *http.Request{
+		"sign-in":                  func(readingDesk) *http.Request { return visit("/library/oauth2/authorize?" + libraryQuery().Encode()) },
+		"sign-out without one":     func(readingDesk) *http.Request { return signOut(nil) },
+		"sign-out at the provider": func(d readingDesk) *http.Request { return signOut(signedIn(d)) },
+		"sign-out of a second tab": func(d readingDesk) *http.Request {
+			r := signOut(signedIn(d))
+			d.during = func(operation string) error {
+				if operation == "DescribeIdentityProvider" {
+					d.signIn.mu.Lock()
+					defer d.signIn.mu.Unlock()
+					clear(d.signIn.sessions)
+				}
+				return nil
+			}
+			return r
+		},
+	} {
+		d := openReadingDesk(t)
+		r := request(d)
+		browser := blockedBrowser{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+		served := make(chan struct{})
+		go func() {
+			defer close(served)
+			d.signIn.ServeHTTP(browser, r)
+		}()
+		<-browser.writing
+		waited := make(chan struct{})
+		go func() {
+			defer close(waited)
+			gone, leave := context.WithCancel(context.Background())
+			leave()
+			if release, err := d.signIn.hold(gone, "another user"); err == nil {
+				release()
+			}
+		}()
+		select {
+		case <-waited:
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: another user waits for this browser", name)
+		}
+		close(browser.release)
+		<-served
+		<-waited
+		if browser.Code != http.StatusFound {
+			t.Errorf("%s: status %d %s", name, browser.Code, browser.Body)
+		}
+	}
+}
+
 // Without a known mode the mark is the only record of the requirement.
 func TestAnIncompleteAnswerKeepsTheMark(t *testing.T) {
 	for name, change := range map[string]func(readingDesk){
