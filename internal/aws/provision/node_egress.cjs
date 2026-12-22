@@ -115,6 +115,7 @@ async function send(url, method, headers, body, stopped) {
 
 // https.request sends synchronously when a request ends. Hold the request back
 // until its answer is here, so that timers and other requests keep running.
+// fetch sends its requests this way too.
 const answers = new Map();
 globalThis.__lambdaRuntime = {...runtime, httpSend(method, url, headers, body) {
   const id = JSON.parse(headers).find(([name]) => name === marker)?.[1];
@@ -141,47 +142,4 @@ prototype.end = function (chunk, encoding, callback) {
     end.call(this, done);
   });
   return this;
-};
-
-// The runtime's own fetch loses request headers, ignores the abort signal and
-// follows no redirect.
-const media = body => typeof body === "string" ? "text/plain;charset=UTF-8"
-  : body instanceof URLSearchParams ? "application/x-www-form-urlencoded;charset=UTF-8" : undefined;
-const failed = (message, code) => new TypeError("fetch failed", {cause: Object.assign(new Error(message), {code})});
-const codes = {unknown_service: "ENOTFOUND", timed_out: "ETIMEDOUT"};
-const runtimeFetch = globalThis.fetch;
-globalThis.fetch = async function fetch(resource, init) {
-  let url = URL.parse(resource?.url ?? resource);
-  if (!url || !served(url)) return runtimeFetch(resource, init);
-  const request = new Request(resource, init);
-  const {signal, redirect} = request;
-  const headers = new Headers(request.headers);
-  const defaults = {accept: "*/*", "user-agent": "node", "content-type": media(init?.body)};
-  for (const [name, value] of Object.entries(defaults)) if (value && !headers.has(name)) headers.set(name, value);
-  headers.delete("accept-encoding"); // The answer arrives as it is.
-  let {method} = request;
-  let body = Buffer.from(await request.arrayBuffer());
-  for (let hops = 0; ; hops++) {
-    if (signal?.aborted) throw signal.reason;
-    if (!served(url)) return runtimeFetch(url.href, {method, headers, redirect, ...(body.length > 0 && {body})});
-    const answer = await exchange(url.href.replace(/#.*/s, ""), method, [...headers], body, () => signal?.aborted);
-    if (signal?.aborted) continue;
-    if (answer.refused) throw failed(answer.detail || `${url.href} addresses no service this emulator serves`, codes[answer.refused] ?? "ECONNREFUSED");
-    const location = [301, 302, 303, 307, 308].includes(answer.status) && answer.headers.find(([name]) => name.toLowerCase() === "location")?.[1];
-    if (!location || redirect === "manual") {
-      const bytes = [101, 204, 205, 304].includes(answer.status) ? null : Buffer.from(answer.body, "base64");
-      const response = new Response(bytes, {status: answer.status, statusText: answer.reason, headers: answer.headers});
-      return Object.defineProperties(response, {url: {value: url.href}, redirected: {value: hops > 0}});
-    }
-    if (redirect === "error" || hops === 20) throw failed(redirect === "error" ? "unexpected redirect" : "redirect count exceeded");
-    const next = URL.parse(location, url.href);
-    if (!next) throw failed("invalid redirect URL");
-    // Fetch Standard, "HTTP-redirect fetch".
-    if (answer.status === 303 && !["GET", "HEAD"].includes(method) || answer.status < 303 && method === "POST") {
-      [method, body] = ["GET", Buffer.alloc(0)];
-      for (const name of ["encoding", "language", "location", "type", "length"]) headers.delete(`content-${name}`);
-    }
-    if (next.origin !== url.origin) for (const name of ["authorization", "proxy-authorization", "cookie", "host"]) headers.delete(name);
-    url = next;
-  }
 };
