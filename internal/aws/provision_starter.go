@@ -38,23 +38,24 @@ type stackOperation struct {
 
 func (o stackOperation) deletes() bool { return o.first == "DELETE_IN_PROGRESS" }
 
-// starter returns the access key that started the running operation of a stack.
-// The emulator's own records decide, so it also holds for a call that did not
+// starters returns the access keys of the calls that can have started the
+// running operation of a stack. The right one is always among them. The
+// emulator's own records decide, so it also holds for a call that did not
 // pass this simulator and for a template of an earlier caller. CloudTrail in
 // the emulator names the operator for every call, but keeps the right key.
-func (c *provisionChannel) starter(ctx context.Context, region, stack string) (key string, err error) {
+func (c *provisionChannel) starters(ctx context.Context, region, stack string) (keys []string, err error) {
 	unknown := errors.New("cannot find out who changes the stack")
 	operation, before, err := c.running(ctx, region, stack)
 	if err != nil {
-		return "", unknown
+		return nil, unknown
 	}
 	err = c.poll(ctx, func(ctx context.Context) error {
-		if key = c.caller(ctx, region, stack, operation, before); key == "" {
+		if keys = c.callers(ctx, region, stack, operation, before); len(keys) == 0 {
 			return unknown
 		}
 		return nil
 	})
-	return key, err
+	return keys, err
 }
 
 // running returns the newest operation of a stack that a call started, and the
@@ -117,36 +118,36 @@ func called(found []stackOperation) (operation stackOperation, before []stackOpe
 	return operation, before, false
 }
 
-// caller returns the access key of the call that started an operation, or
-// nothing if the records do not tell. CloudTrail relates most calls to their
-// operation. The others name only the stack. Such a call counts when every
-// operation that it can belong to has its call, and all of them have one key.
-func (c *provisionChannel) caller(ctx context.Context, region, stack string, operation stackOperation, before []stackOperation) string {
-	since, related, key := operation.start, 0, ""
+// callers returns the access keys of the calls that can have started an
+// operation, or nothing if a record is still missing. CloudTrail relates most
+// calls to their operation. The others name only the stack. They count when
+// every operation that they can belong to has its call.
+func (c *provisionChannel) callers(ctx context.Context, region, stack string, operation stackOperation, before []stackOperation) []string {
+	since, related := operation.start, 0
 	if len(before) != 0 {
 		since = before[len(before)-1].start
 	}
 	input := map[string]any{"StartTime": since.Add(-trailSlack).Unix(), "EndTime": operation.start.Add(trailDelay).Unix(),
 		"LookupAttributes": []any{map[string]string{"AttributeKey": "EventSource", "AttributeValue": "cloudformation.amazonaws.com"}}}
-	several := false
+	var keys []string
 	for {
 		var page struct {
 			Events    []struct{ CloudTrailEvent string }
 			NextToken string
 		}
 		if c.emulator.jsonCall(ctx, region, "cloudtrail", cognitoMedia, lookupEvents, input, &page) != nil {
-			return ""
+			return nil
 		}
 		for _, event := range page.Events {
 			var call stackCall
 			if json.Unmarshal([]byte(event.CloudTrailEvent), &call) != nil {
-				return ""
+				return nil
 			}
 			if call.ErrorCode != "" || !slices.Contains(stackCalls, call.EventName) {
 				continue
 			}
 			if id := call.ResponseElements.OperationId; id == operation.id {
-				return call.UserIdentity.AccessKeyId
+				return []string{call.UserIdentity.AccessKeyId}
 			} else if id != "" {
 				if slices.ContainsFunc(before, func(o stackOperation) bool { return o.id == id }) {
 					related++
@@ -158,26 +159,25 @@ func (c *provisionChannel) caller(ctx context.Context, region, stack string, ope
 			}
 			named, err := c.names(ctx, region, stack, call)
 			if err != nil {
-				return ""
+				return nil
 			}
 			if named {
 				related++
-				several = several || key != "" && key != call.UserIdentity.AccessKeyId
-				key = call.UserIdentity.AccessKeyId
+				keys = append(keys, call.UserIdentity.AccessKeyId)
 			}
 		}
 		if page.NextToken == "" {
 			break
 		}
 		if page.NextToken == input["NextToken"] {
-			return "" // The pages have no end.
+			return nil // The pages have no end.
 		}
 		input["NextToken"] = page.NextToken
 	}
-	if several || related <= len(before) {
-		return ""
+	if related <= len(before) {
+		return nil
 	}
-	return key
+	return keys
 }
 
 // names reports whether a call names a stack. The ARN of a change set does not

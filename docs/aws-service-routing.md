@@ -292,6 +292,9 @@ The local operator needs no permission. Tenka finds the caller in the
 emulator's CloudTrail records. It can evaluate a role session that was assumed
 through the simulator without a session policy, session tags or MFA. For any
 other session, give the stack a service role. Otherwise the work fails.
+CloudTrail does not relate `ExecuteChangeSet`, `ContinueUpdateRollback` and
+`DeleteStack` to an operation. If one operation follows another within about 30
+seconds, the callers of both need the permission.
 
 A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy.

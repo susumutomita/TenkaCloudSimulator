@@ -146,6 +146,20 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 	if got := ask(t, f, channel, "removed tags"); got.Status != "FAILED" || f.called("UntagResource") != 0 {
 		t.Errorf("allowed in part: %+v, %d calls", got, f.called("UntagResource"))
 	}
+	// CloudTrail does not tell which of two callers it was.
+	for second, want := range map[string]string{"EmulatorOperator": "SUCCESS", deployKey: "SUCCESS", limitedKey: "FAILED"} {
+		for _, keys := range [][]string{{deployKey, second}, {second, deployKey}} {
+			f, channel := stage(t)
+			f.trail = nil
+			f.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(string, string, map[string]string) bool { return true }}}
+			for _, key := range keys {
+				f.trail = append(f.trail, trailEvent{5, trailCall("ExecuteChangeSet", key, `"requestParameters":{"stackName":"s"}`)})
+			}
+			if got := ask(t, f, channel, "tags"); got.Status != want || (f.called("TagResource") == 1) != (want == "SUCCESS") {
+				t.Errorf("one of %v: %+v", keys, got)
+			}
+		}
+	}
 	for name, unknown := range map[string]func(*fakeEmulator){
 		"a refused call": func(f *fakeEmulator) { f.status["DescribeStacks"] = http.StatusBadRequest },
 		"no stack":       func(f *fakeEmulator) { f.state = "" },

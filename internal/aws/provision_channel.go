@@ -621,7 +621,8 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 }
 
 // allow refuses what the stack itself may not do. CloudFormation works as the
-// service role of the stack, or else in the name of the caller.
+// service role of the stack, or else in the name of the caller. If several
+// callers are possible, each of them needs the permission.
 func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, resource string) error {
 	var stack struct {
 		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
@@ -630,14 +631,16 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 	if c.describe(ctx, region, "DescribeStacks", request.StackId, &stack) != nil || stack.Status == "" {
 		return errors.New("cannot read the service role of the stack")
 	}
-	principal := rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}
-	if stack.Role == "" {
-		key, err := c.starter(ctx, region, request.StackId)
-		if err != nil {
-			return err
-		}
+	if stack.Role != "" {
+		return c.permit(ctx, region, rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}, action, resource)
+	}
+	keys, err := c.starters(ctx, region, request.StackId)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
 		if key == c.emulator.key {
-			return nil // The operator may do everything.
+			continue // The operator may do everything.
 		}
 		grant, _ := c.roles.withKey(key, time.Now())
 		parts := roleSessionID.FindStringSubmatch(grant.session)
@@ -648,16 +651,19 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 		if err != nil {
 			return fmt.Errorf("cannot find the role that changes the stack: %w", err)
 		}
-		principal = rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}
-	}
-	refused, err := c.emulator.refusal(ctx, region, principal, action, resource)
-	if err != nil {
-		return err
-	}
-	if refused != "" {
-		return fmt.Errorf("%s is not authorized to perform: %s on resource: %s", principal.arn, action, refused)
+		if err := c.permit(ctx, region, rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}, action, resource); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func (c *provisionChannel) permit(ctx context.Context, region string, principal rolePrincipal, action, resource string) error {
+	refused, err := c.emulator.refusal(ctx, region, principal, action, resource)
+	if err == nil && refused != "" {
+		err = fmt.Errorf("%s is not authorized to perform: %s on resource: %s", principal.arn, action, refused)
+	}
+	return err
 }
 
 type stackResource struct {
