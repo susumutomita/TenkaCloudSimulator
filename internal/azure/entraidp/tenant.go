@@ -1,24 +1,17 @@
 package entraidp
 
 import (
-	"bytes"
-	"compress/flate"
 	"crypto"
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/xml"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/crewjam/saml"
 	dsig "github.com/russellhaering/goxmldsig"
@@ -26,10 +19,9 @@ import (
 )
 
 const (
-	tenantFlowLife   = 5 * time.Minute
-	maxTenantFlows   = 64
-	maxTenantMessage = 12 << 10
-	federationPath   = "/federationmetadata/2007-06/federationmetadata.xml"
+	tenantFlowLife = 5 * time.Minute
+	maxTenantFlows = 64
+	federationPath = "/federationmetadata/2007-06/federationmetadata.xml"
 )
 
 // Applications finds the enterprise applications of one directory. Every call
@@ -81,6 +73,7 @@ type Tenant struct {
 	until   time.Time
 	publish func(string) error
 	public  TenantPublication
+	cookies string // the start of the name of every form cookie
 
 	// mu is never held while a client sends or receives.
 	mu     sync.Mutex
@@ -128,8 +121,8 @@ func NewTenant(config TenantConfig) (*Tenant, error) {
 	}
 	base := config.Origin + "/" + dir.TenantID
 	t := &Tenant{apps: config.Applications, origin: config.Origin, local: config.LocalReplies, until: config.Until, publish: config.Publish,
-		public: TenantPublication{Directory: dir, Issuer: base + "/", SignInURL: base + "/saml2", MetadataURL: base + federationPath},
-		flows:  make(map[string]*tenantFlow)}
+		public:  TenantPublication{Directory: dir, Issuer: base + "/", SignInURL: base + "/saml2", MetadataURL: base + federationPath},
+		cookies: "__Host-tcsim-saml-" + dir.TenantID[:8] + "-", flows: make(map[string]*tenantFlow)}
 	return t, t.rotate()
 }
 
@@ -260,17 +253,17 @@ func (t *Tenant) signer(app Application) (*saml.IdentityProvider, error) {
 // and sign-out share one address.
 func (t *Tenant) receive(w http.ResponseWriter, r *http.Request) {
 	document, request, ok := redirectMessage(r.URL.RawQuery)
-	var root message
+	var message *element
 	if ok {
-		root, ok = readMessage(document)
+		message, ok = readMessage(document)
 	}
-	if ok && root.kind == "LogoutRequest" {
-		t.signOut(w, document)
+	if ok && message.name.Local == "LogoutRequest" {
+		t.signOut(w, message)
 		return
 	}
 	var app Application
 	var to destination
-	if ok = ok && readAuthnRequest(document, root, &request); ok {
+	if ok = ok && readAuthnRequest(message, &request); ok {
 		app, to, ok = t.resolve(request)
 	}
 	if ok {
@@ -286,6 +279,7 @@ func (t *Tenant) receive(w http.ResponseWriter, r *http.Request) {
 		refused(w, status)
 		return
 	}
+	t.forget(w, r)
 	http.SetCookie(w, browserCookie(t.cookie(id), browser, int(tenantFlowLife.Seconds())))
 	t.page(w, "login", interactiveView{Name: app.Name}, id, http.StatusOK)
 }
@@ -334,10 +328,27 @@ func (t *Tenant) page(w http.ResponseWriter, page string, view interactiveView, 
 	writeInteractivePage(w, &view, t.origin, page, flow, status)
 }
 
-// One cookie per form lets one browser sign in from several tabs.
+// cookie names the cookie of a form. A browser sends the cookies of every
+// directory on this computer to all of them, so the name has the tenant.
 func (t *Tenant) cookie(flow string) string {
 	digest := sha256.Sum256([]byte(flow))
-	return "__Host-tcsim-entra-" + base64.RawURLEncoding.EncodeToString(digest[:12])
+	return t.cookies + base64.RawURLEncoding.EncodeToString(digest[:12])
+}
+
+// forget lets the browser drop the cookies of forms that are no longer open.
+// They would pile up until the listener refuses the size of a request.
+func (t *Tenant) forget(w http.ResponseWriter, r *http.Request) {
+	open := map[string]bool{}
+	t.mu.Lock()
+	for id := range t.flows {
+		open[t.cookie(id)] = true
+	}
+	t.mu.Unlock()
+	for _, cookie := range r.Cookies() {
+		if strings.HasPrefix(cookie.Name, t.cookies) && !open[cookie.Name] {
+			http.SetCookie(w, browserCookie(cookie.Name, "", -1))
+		}
+	}
 }
 
 // accepts compares with every code that was current while the form was open.
@@ -386,6 +397,7 @@ func (t *Tenant) finish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	flow, now, status := t.redeem(id, code, r.CookiesNamed(t.cookie(id)))
+	t.forget(w, r)
 	switch {
 	case status == http.StatusOK:
 	case status != http.StatusBadRequest:
@@ -398,7 +410,6 @@ func (t *Tenant) finish(w http.ResponseWriter, r *http.Request) {
 		t.page(w, "login", interactiveView{Name: flow.name, Retry: true}, id, status)
 		return
 	}
-	http.SetCookie(w, browserCookie(t.cookie(id), "", -1))
 	// The settings can change while a form is open. Decide with the current
 	// ones, all from one lookup.
 	app, to, ok := t.resolve(flow.request)
@@ -457,143 +468,15 @@ func (t *Tenant) nameID(request tenantRequest, app Application) saml.NameID {
 // application without a registered logout URL gets no LogoutResponse. Entra
 // does not consider the value of the NameID.
 // https://learn.microsoft.com/entra/identity-platform/single-sign-out-saml-protocol
-func (t *Tenant) signOut(w http.ResponseWriter, document []byte) {
-	var request saml.LogoutRequest
-	known := xml.Unmarshal(document, &request) == nil && request.Issuer != nil && request.NameID != nil && request.NameID.Value != ""
+func (t *Tenant) signOut(w http.ResponseWriter, request *element) {
 	var app Application
+	known := request.child("NameID") != nil
 	if known {
-		app, known = t.apps.ByIdentifier(request.Issuer.Value)
+		app, known = t.apps.ByIdentifier(request.child("Issuer").text)
 	}
 	if !known {
 		t.page(w, "refused", interactiveView{}, "", http.StatusBadRequest)
 		return
 	}
 	t.page(w, "signed-out", interactiveView{Name: app.Name}, "", http.StatusOK)
-}
-
-// redirectMessage decodes the HTTP-Redirect binding. Like Entra without
-// required verification certificates, it does not check a signature, and
-// nothing after this point treats the request as signed.
-// https://learn.microsoft.com/entra/identity/enterprise-apps/howto-enforce-signed-saml-authentication
-func redirectMessage(raw string) (document []byte, request tenantRequest, ok bool) {
-	q, err := url.ParseQuery(raw)
-	if err != nil || len(q["SAMLRequest"]) != 1 || len(q["RelayState"]) > 1 {
-		return nil, request, false
-	}
-	request.relay, request.hasRelay = q.Get("RelayState"), q.Has("RelayState")
-	// An HTML form cannot carry these characters unchanged.
-	if !utf8.ValidString(request.relay) || strings.ContainsFunc(request.relay, unicode.IsControl) {
-		return nil, request, false
-	}
-	packed, err := base64.StdEncoding.DecodeString(q.Get("SAMLRequest"))
-	if err != nil {
-		return nil, request, false
-	}
-	document, err = io.ReadAll(io.LimitReader(flate.NewReader(bytes.NewReader(packed)), maxTenantMessage+1))
-	return document, request, err == nil && len(document) <= maxTenantMessage
-}
-
-// message is the root element of a protocol message.
-type message struct {
-	kind       string
-	attributes map[string]string
-}
-
-// An xs:ID has no colon. The time of a request is in UTC. As in Entra, it can
-// be old.
-var (
-	messageID    = regexp.MustCompile(`^[_A-Za-z][A-Za-z0-9_.-]{0,127}$`)
-	issueInstant = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$`)
-)
-
-// Attributes that any XML element can have. The issuer does not use them.
-var schemaHints = map[xml.Name]bool{
-	{Space: "http://www.w3.org/2001/XMLSchema-instance", Local: "schemaLocation"}: true,
-	{Space: "http://www.w3.org/2001/XMLSchema-instance", Local: "type"}:           true,
-}
-
-// readMessage lists what a protocol message can look like. encoding/xml alone
-// stops after the first element, takes the last one of two members and ignores
-// the namespace of an attribute: it reads even xmlns:ID as an ID.
-func readMessage(document []byte) (message, bool) {
-	root := message{attributes: map[string]string{}}
-	decoder := xml.NewDecoder(bytes.NewReader(document))
-	children := map[string]bool{}
-	for depth := 0; ; {
-		token, err := decoder.Token()
-		if err == io.EOF {
-			return root, root.attributes["Version"] == "2.0" && messageID.MatchString(root.attributes["ID"]) &&
-				issueInstant.MatchString(root.attributes["IssueInstant"])
-		}
-		if err != nil {
-			return root, false
-		}
-		switch token := token.(type) {
-		case xml.Directive:
-			return root, false
-		case xml.CharData:
-			if depth < 2 && len(bytes.TrimSpace(token)) > 0 {
-				return root, false
-			}
-		case xml.EndElement:
-			depth--
-		case xml.StartElement:
-			depth++
-			if depth > 2 {
-				continue // The issuer reads nothing below the members of the root.
-			}
-			name, values := token.Name.Local, map[string]string{}
-			for _, a := range token.Attr {
-				_, repeated := values[a.Name.Local]
-				if repeated || a.Name.Space != "" && a.Name.Space != "xmlns" && !schemaHints[a.Name] {
-					return root, false
-				}
-				values[a.Name.Local] = a.Value
-			}
-			switch {
-			case depth == 1 && root.kind == "":
-				root.kind, root.attributes = name, values
-			case depth == 1 || children[name] && name != "SessionIndex":
-				return root, false
-			default:
-				children[name] = true
-			}
-		}
-	}
-}
-
-// readAuthnRequest follows the request rules of Entra's SAML protocol.
-// Members that the protocol says are ignored are not looked at.
-// https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol
-func readAuthnRequest(document []byte, root message, request *tenantRequest) bool {
-	var a saml.AuthnRequest
-	if xml.Unmarshal(document, &a) != nil || a.Issuer == nil ||
-		// The protocol refuses a Subject. The other three need a session, a
-		// choice of authentication method or a proxy, which do not exist here.
-		a.Subject != nil || a.IsPassive != nil && *a.IsPassive || a.RequestedAuthnContext != nil || a.Scoping != nil {
-		return false
-	}
-	request.id, request.entityID, request.acs = a.ID, a.Issuer.Value, a.AssertionConsumerServiceURL
-	// An address or a name rule that is present but empty is not an absent one.
-	if _, present := root.attributes["AssertionConsumerServiceURL"]; present && request.acs == "" {
-		return false
-	}
-	if policy := a.NameIDPolicy; policy != nil {
-		for _, member := range []struct {
-			value *string
-			into  *string
-		}{{policy.Format, &request.nameFormat}, {policy.SPNameQualifier, &request.qualifier}} {
-			if member.value != nil {
-				*member.into = *member.value
-				if *member.value == "" {
-					return false
-				}
-			}
-		}
-	}
-	switch saml.NameIDFormat(request.nameFormat) {
-	case "", saml.PersistentNameIDFormat, saml.UnspecifiedNameIDFormat, saml.EmailAddressNameIDFormat, saml.TransientNameIDFormat:
-		return true
-	}
-	return false
 }

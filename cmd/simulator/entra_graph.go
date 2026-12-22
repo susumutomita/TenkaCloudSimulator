@@ -80,14 +80,9 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directo
 		root.Close()
 		return errors.New("invalid private workspace")
 	}
-	var files []string
+	files := newRunFiles(root)
 	defer func() {
-		for _, f := range files {
-			if err := root.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-				result = errors.Join(result, err)
-			}
-		}
-		result = errors.Join(result, root.Close())
+		result = errors.Join(result, files.remove(), root.Close())
 		current, err := owner.Lstat(name)
 		if err != nil || !os.SameFile(info, current) {
 			result = errors.Join(result, errors.New("directory path changed"))
@@ -112,16 +107,14 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directo
 		{"ca.pem", string(ca)}, {"tenant-id", d.TenantID + "\n"}, {"graph-id", d.GraphID + "\n"},
 		{"admin-token", admin + "\n"}, {"endpoint", "https://" + addr + "\n"},
 	} {
-		if err := localSAMLSetupWrite(root, entry.file, []byte(entry.value)); err != nil {
+		if err := files.write(entry.file, []byte(entry.value)); err != nil {
 			return errors.New("cannot write private directory settings")
 		}
-		files = append(files, entry.file)
 	}
 	headers := 8192
 	record := []byte("Local directory https://" + addr + "\n")
 	if signIn != nil {
-		files = append(files, signInRecordFile, signInCodeFile)
-		line, err := signIn.start(root, dir, "https://"+addr, d, certs[0].Certificate[0], started.Add(lifetime))
+		line, err := signIn.start(files, dir, "https://"+addr, d, certs[0].Certificate[0], started.Add(lifetime))
 		if err != nil {
 			return err
 		}

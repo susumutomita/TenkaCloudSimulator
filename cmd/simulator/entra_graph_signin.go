@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -12,7 +11,6 @@ import (
 
 const (
 	signInRecordFile = "saml.json"
-	signInCodeFile   = "login-code"
 
 	directorySignInUsage = "entra-graph serve --directory NEW_PRIVATE_PATH --saml-applications [--local-reply https://PUBLIC_HOST=https://127.0.0.1[:PORT][/PATH]]\n" +
 		"Every enterprise application that Graph configures can sign in at the directory's own address. The addresses are in NEW_PRIVATE_PATH/saml.json.\n"
@@ -37,13 +35,13 @@ type signInRecord struct {
 	LoginCodeFile string `json:"loginCodeFile"`
 }
 
-func (s *directorySignIn) start(root *os.Root, dir, origin string, d *entragraph.Directory, leaf []byte, until time.Time) ([]byte, error) {
+func (s *directorySignIn) start(files *runFiles, dir, origin string, d *entragraph.Directory, leaf []byte, until time.Time) ([]byte, error) {
 	pin, err := browserPin(leaf)
 	if err != nil {
 		return nil, err
 	}
 	s.tenant, err = entraidp.NewTenant(entraidp.TenantConfig{Applications: directoryApplications{d}, Origin: origin,
-		LocalReplies: s.replies, Until: until, Publish: localSAMLCodePublisher(root)})
+		LocalReplies: s.replies, Until: until, Publish: files.publishCode})
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +51,7 @@ func (s *directorySignIn) start(root *os.Root, dir, origin string, d *entragraph
 		return nil, err
 	}
 	line = append(line, '\n')
-	return line, localSAMLSetupWrite(root, signInRecordFile, line)
+	return line, files.write(signInRecordFile, line)
 }
 
 // directoryApplications lets the issuer read the directory's applications.

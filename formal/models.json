@@ -60632,6 +60632,17 @@
             }
           ],
           "expect_invariant": "DiscardAuthority"
+        },
+        {
+          "id": "KeepDiscardedApp",
+          "edits": [
+            {
+              "old": "/\\ apps' = apps \\ {target} /\\ principals'",
+              "new": "/\\ apps' = apps /\\ principals'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
         }
       ]
     },
@@ -75672,6 +75683,7 @@
         "internal/azure/entragraph/settings_test.go",
         "internal/azure/entragraph/state.go",
         "internal/azure/entragraph/templates.go",
+        "internal/azure/entraidp/message.go",
         "internal/azure/entraidp/reply.go",
         "internal/azure/entraidp/tenant.go",
         "internal/azure/entraidp/tenant_test.go"
@@ -75826,6 +75838,17 @@
             {
               "old": "KnownReply(holder, to) /\\ holder \\in selected",
               "new": "KnownReply(holder, to)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenRegistered"
+        },
+        {
+          "id": "OpenAtZero",
+          "edits": [
+            {
+              "old": "to |-> to, from |-> code]\n        /\\ last'",
+              "new": "to |-> to, from |-> 0]\n        /\\ last'",
               "count": 1
             }
           ],

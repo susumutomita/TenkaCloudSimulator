@@ -235,23 +235,60 @@ func newLocalSAMLWorkspace(parent *os.Root, name string) (*os.Root, func() error
 }
 
 func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
+	_, err := localSAMLSetupCreate(root, name, contents)
+	return err
+}
+
+func localSAMLSetupCreate(root *os.Root, name string, contents []byte) (os.FileInfo, error) {
 	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return errors.New("could not create local SAML setup fixture file")
+		return nil, errors.New("could not create local SAML setup fixture file")
 	}
 	return localSAMLSetupSave(root, name, f, contents)
 }
 
 // localSAMLSetupSave fills a file that this process just created. A failure
 // leaves no part of the contents behind.
-func localSAMLSetupSave(root *os.Root, name string, f *os.File, contents []byte) error {
-	created, statErr := f.Stat()
+func localSAMLSetupSave(root *os.Root, name string, f *os.File, contents []byte) (os.FileInfo, error) {
+	created, err := f.Stat()
 	_, writeErr := f.Write(contents)
-	if errors.Join(writeErr, f.Close()) == nil {
-		return nil
+	if errors.Join(err, writeErr, f.Close()) == nil {
+		return created, nil
 	}
-	if current, err := root.Lstat(name); statErr == nil && err == nil && os.SameFile(created, current) {
+	if current, lookErr := root.Lstat(name); err == nil && lookErr == nil && os.SameFile(created, current) {
 		_ = root.Remove(name)
 	}
-	return errors.New("could not save local SAML setup fixture file")
+	return nil, errors.New("could not save local SAML setup fixture file")
+}
+
+// runFiles are the files that this process created in its private directory.
+type runFiles struct {
+	root  *os.Root
+	owned map[string]os.FileInfo
+}
+
+func newRunFiles(root *os.Root) *runFiles { return &runFiles{root, map[string]os.FileInfo{}} }
+
+func (f *runFiles) write(name string, contents []byte) error {
+	info, err := localSAMLSetupCreate(f.root, name, contents)
+	if err == nil {
+		f.owned[name] = info
+	}
+	return err
+}
+
+// remove leaves a file that somebody else put in the place of one of them, and
+// reports it.
+func (f *runFiles) remove() error {
+	var result error
+	for name, info := range f.owned {
+		current, err := f.root.Lstat(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || !os.SameFile(info, current) || f.root.Remove(name) != nil {
+			result = errors.Join(result, errors.New("could not remove "+name+" from the private directory"))
+		}
+	}
+	return result
 }

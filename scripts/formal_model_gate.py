@@ -12413,6 +12413,7 @@ REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'DiscardRegistration',
     'DiscardTrustedApplication',
     'ReaderDiscards',
+    'KeepDiscardedApp',
     'IgnoreUserConsent',
     'AdmitOtherListener',
     'ApplicationMayManage',
@@ -12476,6 +12477,7 @@ REQUIRED_MUTANTS['EntraTenantSignIn'] = {
     'KeepCurrentCode',
     'KeepSubmittedForm',
     'OpenWithoutCertificate',
+    'OpenAtZero',
 }
 REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
     'cmd/simulator/entra_graph.go',
@@ -12488,6 +12490,7 @@ REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
     'internal/azure/entragraph/settings_test.go',
     'internal/azure/entragraph/state.go',
     'internal/azure/entragraph/templates.go',
+    'internal/azure/entraidp/message.go',
     'internal/azure/entraidp/reply.go',
     'internal/azure/entraidp/tenant.go',
     'internal/azure/entraidp/tenant_test.go',

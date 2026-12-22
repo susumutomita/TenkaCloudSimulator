@@ -111,7 +111,8 @@ Discard(c, target, private) ==
     /\ issued' = issued \ {target} /\ live' = live \ {target}
     /\ checked' = checked \ {target} /\ UNCHANGED <<used, templates, written>>
     /\ last' = Receipt("discard", "application", c, private,
-                       target \in templates /\ target \notin (grants \cup passwords))
+                       /\ target \in templates /\ target \notin (grants \cup passwords)
+                       /\ <<apps', principals'>> = <<apps \ {target}, principals \ {target}>>)
 
 \* Application.Read.All permits directory reads, including reads of peers.
 \* Only the registration read-back must match the newly created object.

@@ -47,10 +47,11 @@ and 256 active grants. Its lifetime is bounded to eight hours.
 
 A refusal by a Graph operation has the JSON form of Graph, with an `error.code`
 such as `Request_BadRequest`, `Authorization_RequestDenied` or
-`Request_ResourceNotFound`. When the token endpoint refuses the content of a form,
-the answer has the OAuth form, where `error` is a string. For another method or
-content type it has the Graph form. A request that the listener itself refuses, for example
-because of its `Host`, gets a 403 without JSON.
+`Request_ResourceNotFound`. The token endpoint has the OAuth form, where `error`
+is a string, once the request itself is valid: a wrong field, secret or scope. A
+wrong method, header, query or content type, a body over 16 KiB and one that is
+not UTF-8 have the Graph form there too. A request that the listener itself
+refuses, for example because of its `Host`, gets a 403 without JSON.
 
 Separate Graph and SAML processes do not share state. Registration
 alone establishes no browser session. Groups, group membership, B2B
@@ -380,10 +381,17 @@ therefore have the same result, and none of them counts as verified. Only the
 registered reply URLs protect the response.
 
 The [request rules](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol)
-of Entra apply. A request is one XML document without a document type, and
-`IssueInstant` is a UTC time that ends with `Z`. A second `Issuer`, or an
-attribute that occurs twice, is refused. The name formats are persistent, email
-address, unspecified and transient.
+of Entra apply. A request is one XML document without a document type. Its
+members have the order of the SAML schema, and `IssueInstant` is a UTC time that
+ends with `Z`. The name formats are persistent, email address, unspecified and
+transient.
+
+These limits belong to this directory and not to Entra. The query of a request
+has at most 8 KiB, and the XML at most 12 KiB. An `ID` has at most 128 ASCII
+characters. An assertion is valid from three seconds before its issue until one
+minute after it, and never longer than the directory or its certificate. The
+local address of an application has at most 384 characters. Its path has only
+letters, digits and `-._~`, and no dot segment.
 
 | Requested name format | Name identifier |
 | --- | --- |

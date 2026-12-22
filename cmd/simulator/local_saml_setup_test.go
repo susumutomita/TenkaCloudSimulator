@@ -160,7 +160,7 @@ func TestLocalSAMLSetupRemovesAFileItCouldNotFill(t *testing.T) {
 				t.Skip("this system does not rename an open file")
 			}
 		}
-		if err := localSAMLSetupSave(root, "code", readOnly, []byte("synthetic")); err == nil {
+		if _, err := localSAMLSetupSave(root, "code", readOnly, []byte("synthetic")); err == nil {
 			t.Fatal("a failed write was reported as saved")
 		}
 		if _, err := os.Lstat(name); os.IsNotExist(err) == replaced {

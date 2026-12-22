@@ -11,10 +11,12 @@ import (
 	"errors"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -260,85 +262,127 @@ func TestTenantRequestRules(t *testing.T) {
 		document, extra string
 		status          int
 	}{
-		"plain":                    {plainRequest, "", 200},
-		"no ACS":                   {replace(`AssertionConsumerServiceURL="`+tenantTestACS+`"`, ""), "", 200},
-		"ignored attributes":       {attribute(`Consent="x" Destination="https://elsewhere.example/" ProviderName="p" ProtocolBinding="urn:x" ForceAuthn="true" IsPassive="false"`), "", 200},
-		"ignored conditions":       {child(`<Conditions NotOnOrAfter="2001-02-03T04:05:06Z"/>`), "", 200},
-		"other query members":      {plainRequest, "&login_hint=someone", 200},
-		"wrong signature":          {plainRequest, "&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=AAAA", 200},
-		"persistent":               {policy(string(saml.PersistentNameIDFormat)), "", 200},
-		"email":                    {policy(string(saml.EmailAddressNameIDFormat)), "", 200},
-		"unspecified":              {policy(string(saml.UnspecifiedNameIDFormat)), "", 200},
-		"transient":                {policy(string(saml.TransientNameIDFormat)), "", 200},
-		"other name format":        {policy("urn:oasis:names:tc:SAML:2.0:nameid-format:kerberos"), "", 400},
-		"unknown issuer":           {replace("urn:bakery", "urn:bakery2"), "", 400},
-		"issuer case":              {replace("urn:bakery", "urn:Bakery"), "", 400},
-		"client ID as issuer":      {replace("urn:bakery", "app-bakery"), "", 400},
-		"no issuer":                {replace("<Issuer>urn:bakery</Issuer>", ""), "", 400},
-		"unregistered ACS":         {replace(tenantTestACS, tenantTestACS+"2"), "", 400},
-		"ACS of another app":       {replace(tenantTestACS, "https://127.0.0.1:9444/dairy/acs"), "", 400},
-		"version":                  {replace(`Version="2.0"`, `Version="1.1"`), "", 400},
-		"ID with a number":         {replace(`ID="_one"`, `ID="1one"`), "", 400},
-		"no ID":                    {replace(`ID="_one"`, ``), "", 400},
-		"no time":                  {replace(`IssueInstant="2001-02-03T04:05:06Z"`, ``), "", 400},
-		"passive":                  {attribute(`IsPassive="true"`), "", 400},
-		"subject":                  {child(`<Subject><NameID>someone</NameID></Subject>`), "", 400},
-		"authentication context":   {child(`<samlp:RequestedAuthnContext Comparison="exact"><AuthnContextClassRef>urn:x</AuthnContextClassRef></samlp:RequestedAuthnContext>`), "", 400},
-		"scoping":                  {child(`<samlp:Scoping ProxyCount="1"/>`), "", 400},
-		"response":                 {strings.ReplaceAll(plainRequest, "AuthnRequest", "Response"), "", 400},
-		"not XML":                  {"hello", "", 400},
-		"too large":                {child("<!--" + strings.Repeat("x", maxTenantMessage) + "-->"), "", 400},
-		"too large, padding":       {plainRequest + strings.Repeat("\n", maxTenantMessage), "", 400},
-		"two relay states":         {plainRequest, "&RelayState=a&RelayState=b", 400},
-		"relay state line break":   {plainRequest, "&RelayState=a%0Ab", 400},
-		"relay state not UTF-8":    {plainRequest, "&RelayState=%ff", 400},
-		"two requests":             {plainRequest, "&SAMLRequest=AAAA", 400},
-		"empty name format":        {policy(""), "", 400},
-		"name qualifier":           {child(`<samlp:NameIDPolicy SPNameQualifier="urn:group"/>`), "", 200},
-		"empty name qualifier":     {child(`<samlp:NameIDPolicy SPNameQualifier=""/>`), "", 400},
-		"empty ACS":                {replace(tenantTestACS, ""), "", 400},
-		"ID with a colon":          {replace(`ID="_one"`, `ID="_one:1"`), "", 400},
-		"time of another zone":     {replace(`04:05:06Z`, `04:05:06+09:00`), "", 400},
-		"time without a zone":      {replace(`04:05:06Z`, `04:05:06`), "", 400},
-		"time with a comma":        {replace(`04:05:06Z`, `04:05:06,123Z`), "", 400},
-		"no such time":             {replace(`T04:`, `T94:`), "", 400},
-		"two documents":            {plainRequest + plainRequest, "", 400},
-		"empty second document":    {plainRequest + `<AuthnRequest ID="_two" Version="2.0" IssueInstant="2026-01-02T04:05:06Z"/>`, "", 400},
-		"two kinds":                {plainRequest + plainLogout, "", 400},
-		"text after the end":       {plainRequest + "x", "", 400},
-		"text between members":     {child("x"), "", 400},
-		"no such day":              {replace(`2001-02-03T`, `2001-02-30T`), "", 400},
-		"space after the end":      {plainRequest + "\n", "", 200},
-		"document type":            {"<!DOCTYPE x>" + plainRequest, "", 400},
-		"declaration, comment":     {`<?xml version="1.0"?><!-- x -->` + plainRequest, "", 200},
-		"two issuers":              {child("<Issuer>urn:bakery</Issuer>"), "", 400},
-		"two name rules":           {child("<samlp:NameIDPolicy/><samlp:NameIDPolicy/>"), "", 400},
-		"two IDs":                  {replace(`ID="_one"`, `ID="_one" ID="_one"`), "", 400},
-		"prefix called ID":         {replace(`ID="_one"`, `ID="_one" xmlns:ID="urn:a"`), "", 400},
-		"foreign ID":               {replace(`ID="_one"`, `xmlns:a="urn:a" a:ID="_one"`), "", 400},
-		"two formats":              {child(`<samlp:NameIDPolicy Format="` + string(saml.TransientNameIDFormat) + `" Format="` + string(saml.PersistentNameIDFormat) + `"/>`), "", 400},
-		"schema location":          {replace(`ID="_one"`, `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="a b" ID="_one"`), "", 200},
-		"repeated below a member":  {child("<samlp:Extensions><a/><a/></samlp:Extensions>"), "", 200},
-		"time in long form":        {replace(`04:05:06Z`, `04:05:06.1839884Z`), "", 200},
-		"logout":                   {plainLogout, "&RelayState=a", 200},
-		"logout, no time":          {logout(` IssueInstant="2001-02-03T04:05:06Z"`, ""), "", 400},
-		"logout, time, no zone":    {logout(`04:05:06Z`, `04:05:06`), "", 400},
-		"logout, time, comma":      {logout(`04:05:06Z`, `04:05:06,123Z`), "", 400},
-		"logout, two documents":    {plainLogout + plainLogout, "", 400},
-		"logout, two issuers":      {logout("<Issuer>", "<Issuer>urn:bakery</Issuer><Issuer>"), "", 400},
-		"logout, two names":        {logout("<NameID>", "<NameID>someone</NameID><NameID>"), "", 400},
-		"logout, two sessions":     {logout("</samlp:LogoutRequest>", "<samlp:SessionIndex>a</samlp:SessionIndex><samlp:SessionIndex>b</samlp:SessionIndex></samlp:LogoutRequest>"), "", 200},
-		"logout, other zone":       {logout(`04:05:06Z`, `04:05:06+09:00`), "", 400},
-		"logout, no name":          {logout("<NameID>someone</NameID>", ""), "", 400},
-		"logout, empty name":       {logout("someone", ""), "", 400},
-		"logout, unknown issuer":   {logout("urn:bakery", "urn:other"), "", 400},
-		"logout, version":          {logout(`Version="2.0"`, `Version="1.1"`), "", 400},
-		"logout, no ID":            {logout(` ID="_two"`, ""), "", 400},
-		"logout, ID with a colon":  {logout(`ID="_two"`, `ID="_two:1"`), "", 400},
-		"logout, cut off":          {logout("</samlp:LogoutRequest>", ""), "", 400},
-		"request, cut off":         {replace("</samlp:AuthnRequest>", ""), "", 400},
-		"logout, no issuer":        {logout("<Issuer>urn:bakery</Issuer>", ""), "", 400},
-		"logout of another schema": {logout("SAML:2.0:protocol", "SAML:1.0:protocol"), "", 400},
+		"plain":                     {plainRequest, "", 200},
+		"no ACS":                    {replace(`AssertionConsumerServiceURL="`+tenantTestACS+`"`, ""), "", 200},
+		"ignored attributes":        {attribute(`Consent="x" Destination="https://elsewhere.example/" ProviderName="p" ProtocolBinding="urn:x" ForceAuthn="true" IsPassive="false"`), "", 200},
+		"ignored conditions":        {child(`<Conditions NotOnOrAfter="2001-02-03T04:05:06Z"/>`), "", 200},
+		"other query members":       {plainRequest, "&login_hint=someone", 200},
+		"wrong signature":           {plainRequest, "&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=AAAA", 200},
+		"persistent":                {policy(string(saml.PersistentNameIDFormat)), "", 200},
+		"email":                     {policy(string(saml.EmailAddressNameIDFormat)), "", 200},
+		"unspecified":               {policy(string(saml.UnspecifiedNameIDFormat)), "", 200},
+		"transient":                 {policy(string(saml.TransientNameIDFormat)), "", 200},
+		"other name format":         {policy("urn:oasis:names:tc:SAML:2.0:nameid-format:kerberos"), "", 400},
+		"unknown issuer":            {replace("urn:bakery", "urn:bakery2"), "", 400},
+		"issuer case":               {replace("urn:bakery", "urn:Bakery"), "", 400},
+		"client ID as issuer":       {replace("urn:bakery", "app-bakery"), "", 400},
+		"no issuer":                 {replace("<Issuer>urn:bakery</Issuer>", ""), "", 400},
+		"unregistered ACS":          {replace(tenantTestACS, tenantTestACS+"2"), "", 400},
+		"ACS of another app":        {replace(tenantTestACS, "https://127.0.0.1:9444/dairy/acs"), "", 400},
+		"version":                   {replace(`Version="2.0"`, `Version="1.1"`), "", 400},
+		"ID with a number":          {replace(`ID="_one"`, `ID="1one"`), "", 400},
+		"no ID":                     {replace(`ID="_one"`, ``), "", 400},
+		"no time":                   {replace(`IssueInstant="2001-02-03T04:05:06Z"`, ``), "", 400},
+		"passive":                   {attribute(`IsPassive="true"`), "", 400},
+		"subject":                   {child(`<Subject><NameID>someone</NameID></Subject>`), "", 400},
+		"authentication context":    {child(`<samlp:RequestedAuthnContext Comparison="exact"><AuthnContextClassRef>urn:x</AuthnContextClassRef></samlp:RequestedAuthnContext>`), "", 400},
+		"scoping":                   {child(`<samlp:Scoping ProxyCount="1"/>`), "", 400},
+		"response":                  {strings.ReplaceAll(plainRequest, "AuthnRequest", "Response"), "", 400},
+		"not XML":                   {"hello", "", 400},
+		"too large":                 {child("<!--" + strings.Repeat("x", maxTenantMessage) + "-->"), "", 400},
+		"too large, padding":        {plainRequest + strings.Repeat("\n", maxTenantMessage), "", 400},
+		"two relay states":          {plainRequest, "&RelayState=a&RelayState=b", 400},
+		"relay state line break":    {plainRequest, "&RelayState=a%0Ab", 400},
+		"relay state not UTF-8":     {plainRequest, "&RelayState=%ff", 400},
+		"two requests":              {plainRequest, "&SAMLRequest=AAAA", 400},
+		"empty name format":         {policy(""), "", 400},
+		"name qualifier":            {child(`<samlp:NameIDPolicy SPNameQualifier="urn:group"/>`), "", 200},
+		"empty name qualifier":      {child(`<samlp:NameIDPolicy SPNameQualifier=""/>`), "", 400},
+		"empty ACS":                 {replace(tenantTestACS, ""), "", 400},
+		"ID with a colon":           {replace(`ID="_one"`, `ID="_one:1"`), "", 400},
+		"time of another zone":      {replace(`04:05:06Z`, `04:05:06+09:00`), "", 400},
+		"time without a zone":       {replace(`04:05:06Z`, `04:05:06`), "", 400},
+		"time with a comma":         {replace(`04:05:06Z`, `04:05:06,123Z`), "", 400},
+		"no such time":              {replace(`T04:`, `T94:`), "", 400},
+		"two documents":             {plainRequest + plainRequest, "", 400},
+		"empty second document":     {plainRequest + `<AuthnRequest ID="_two" Version="2.0" IssueInstant="2026-01-02T04:05:06Z"/>`, "", 400},
+		"two kinds":                 {plainRequest + plainLogout, "", 400},
+		"text after the end":        {plainRequest + "x", "", 400},
+		"text between members":      {child("x"), "", 400},
+		"no such day":               {replace(`2001-02-03T`, `2001-02-30T`), "", 400},
+		"space after the end":       {plainRequest + "\n", "", 200},
+		"document type":             {"<!DOCTYPE x>" + plainRequest, "", 400},
+		"declaration, comment":      {`<?xml version="1.0"?><!-- x -->` + plainRequest, "", 200},
+		"two issuers":               {child("<Issuer>urn:bakery</Issuer>"), "", 400},
+		"two name rules":            {child("<samlp:NameIDPolicy/><samlp:NameIDPolicy/>"), "", 400},
+		"two IDs":                   {replace(`ID="_one"`, `ID="_one" ID="_one"`), "", 400},
+		"prefix called ID":          {replace(`ID="_one"`, `ID="_one" xmlns:ID="urn:a"`), "", 200},
+		"declared, no ID":           {replace(` ID=`, ` xmlns:ID=`), "", 400},
+		"declared, no version":      {replace(` Version=`, ` xmlns:Version=`), "", 400},
+		"declared, no time":         {replace(` IssueInstant=`, ` xmlns:IssueInstant=`), "", 400},
+		"declared passive":          {attribute(`xmlns:IsPassive="true"`), "", 200},
+		"nested issuer":             {replace(`urn:bakery`, `urn:<Issuer>urn:dairy</Issuer>bakery`), "", 400},
+		"unknown member":            {child(`<x/>`), "", 400},
+		"foreign member":            {child(`<x:Conditions xmlns:x="urn:x"/>`), "", 400},
+		"issuer not first":          {replace(`<Issuer>`, `<samlp:Extensions/><Issuer>`), "", 400},
+		"rule after conditions":     {child(`<Conditions/><samlp:NameIDPolicy/>`), "", 400},
+		"all members":               {child(`<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/><samlp:Extensions/><samlp:NameIDPolicy> </samlp:NameIDPolicy><Conditions/>`), "", 200},
+		"rule of another schema":    {child(`<NameIDPolicy Format="urn:x"/>`), "", 400},
+		"rule with text":            {child(`<samlp:NameIDPolicy>x</samlp:NameIDPolicy>`), "", 400},
+		"rule with a member":        {child(`<samlp:NameIDPolicy><x/></samlp:NameIDPolicy>`), "", 400},
+		"session of a sign-in":      {child(`<samlp:SessionIndex>a</samlp:SessionIndex>`), "", 400},
+		"other space at the end":    {plainRequest + "\u00a0", "", 400},
+		"reference at the end":      {plainRequest + "&#32;", "", 400},
+		"section at the end":        {plainRequest + "<![CDATA[ ]]>", "", 400},
+		"declaration at the end":    {plainRequest + `<?xml version="1.0"?>`, "", 400},
+		"comment at the end":        {plainRequest + "<!-- x --><?x y?>\n", "", 200},
+		"repeated in extensions":    {child(`<samlp:Extensions><x a="1" a="2"/></samlp:Extensions>`), "", 400},
+		"same name, two schemas":    {child(`<samlp:Extensions><x xmlns:b="urn:b" xmlns:c="urn:c" a="1" b:a="2" c:a="3" xml:lang="ja"/></samlp:Extensions>`), "", 200},
+		"two prefixes, one schema":  {child(`<samlp:Extensions><x xmlns:b="urn:b" xmlns:c="urn:b" b:a="2" c:a="3"/></samlp:Extensions>`), "", 400},
+		"prefix not declared":       {child(`<samlp:Extensions><q:x/></samlp:Extensions>`), "", 400},
+		"attribute not declared":    {child(`<samlp:Extensions><x q:a="1"/></samlp:Extensions>`), "", 400},
+		"year zero":                 {replace(`2001-02-03T`, `0000-02-03T`), "", 400},
+		"short true":                {attribute(`IsPassive="t"`), "", 400},
+		"short false":               {attribute(`IsPassive="f"`), "", 400},
+		"capital false":             {attribute(`IsPassive="False"`), "", 400},
+		"passive number":            {attribute(`IsPassive="1"`), "", 400},
+		"not passive number":        {attribute(`IsPassive=" 0 " ForceAuthn="1"`), "", 200},
+		"short force":               {attribute(`ForceAuthn="T"`), "", 400},
+		"short create":              {child(`<samlp:NameIDPolicy AllowCreate="f"/>`), "", 400},
+		"create":                    {child(`<samlp:NameIDPolicy AllowCreate="true"/>`), "", 200},
+		"encoding":                  {plainRequest, "&SAMLEncoding=urn%3Aoasis%3Anames%3Atc%3ASAML%3A2.0%3Abindings%3AURL-Encoding%3ADEFLATE", 200},
+		"other encoding":            {plainRequest, "&SAMLEncoding=urn%3Ax", 400},
+		"response beside it":        {plainRequest, "&SAMLResponse=x", 400},
+		"foreign ID":                {replace(`ID="_one"`, `xmlns:a="urn:a" a:ID="_one"`), "", 400},
+		"two formats":               {child(`<samlp:NameIDPolicy Format="` + string(saml.TransientNameIDFormat) + `" Format="` + string(saml.PersistentNameIDFormat) + `"/>`), "", 400},
+		"schema location":           {replace(`ID="_one"`, `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="a b" ID="_one"`), "", 200},
+		"repeated below a member":   {child("<samlp:Extensions><a/><a/></samlp:Extensions>"), "", 200},
+		"time in long form":         {replace(`04:05:06Z`, `04:05:06.1839884Z`), "", 200},
+		"logout":                    {plainLogout, "&RelayState=a", 200},
+		"logout, no time":           {logout(` IssueInstant="2001-02-03T04:05:06Z"`, ""), "", 400},
+		"logout, time, no zone":     {logout(`04:05:06Z`, `04:05:06`), "", 400},
+		"logout, time, comma":       {logout(`04:05:06Z`, `04:05:06,123Z`), "", 400},
+		"logout, two documents":     {plainLogout + plainLogout, "", 400},
+		"logout, two issuers":       {logout("<Issuer>", "<Issuer>urn:bakery</Issuer><Issuer>"), "", 400},
+		"logout, two names":         {logout("<NameID>", "<NameID>someone</NameID><NameID>"), "", 400},
+		"logout, two sessions":      {logout("</samlp:LogoutRequest>", "<samlp:SessionIndex>a</samlp:SessionIndex><samlp:SessionIndex>b</samlp:SessionIndex></samlp:LogoutRequest>"), "", 200},
+		"logout, other zone":        {logout(`04:05:06Z`, `04:05:06+09:00`), "", 400},
+		"logout, year zero":         {logout(`2001-02-03T`, `0000-02-03T`), "", 400},
+		"logout, declared, no ID":   {logout(` ID=`, ` xmlns:ID=`), "", 400},
+		"logout, two identifiers":   {logout("<NameID>", "<BaseID/><NameID>"), "", 400},
+		"logout, nested name":       {logout("someone", "<x/>someone"), "", 400},
+		"logout, name not in order": {logout("<NameID>someone</NameID>", "<samlp:SessionIndex>a</samlp:SessionIndex><NameID>someone</NameID>"), "", 400},
+		"logout, name rule":         {logout("<NameID>", "<samlp:NameIDPolicy/><NameID>"), "", 400},
+		"logout, no name":           {logout("<NameID>someone</NameID>", ""), "", 400},
+		"logout, empty name":        {logout("someone", ""), "", 400},
+		"logout, unknown issuer":    {logout("urn:bakery", "urn:other"), "", 400},
+		"logout, version":           {logout(`Version="2.0"`, `Version="1.1"`), "", 400},
+		"logout, no ID":             {logout(` ID="_two"`, ""), "", 400},
+		"logout, ID with a colon":   {logout(`ID="_two"`, `ID="_two:1"`), "", 400},
+		"logout, cut off":           {logout("</samlp:LogoutRequest>", ""), "", 400},
+		"request, cut off":          {replace("</samlp:AuthnRequest>", ""), "", 400},
+		"logout, no issuer":         {logout("<Issuer>urn:bakery</Issuer>", ""), "", 400},
+		"logout of another schema":  {logout("SAML:2.0:protocol", "SAML:1.0:protocol"), "", 400},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := x.send("GET", redirectTo(tc.document, tc.extra), "", nil)
@@ -491,6 +535,11 @@ func TestTenantNameIDs(t *testing.T) {
 	qualified := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy SPNameQualifier="urn:group"/>`, 1)
 	if got := name(qualified); got.SPNameQualifier != "urn:group" {
 		t.Fatal("qualifier", got)
+	}
+	// A namespace declaration is not a format.
+	declared := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy xmlns:Format="`+string(saml.TransientNameIDFormat)+`"/>`, 1)
+	if got := name(declared); got.Format != string(saml.PersistentNameIDFormat) {
+		t.Fatal("format", got)
 	}
 	// The value of an email address for the object ID is not documented.
 	email := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy Format="`+string(saml.EmailAddressNameIDFormat)+`"/>`, 1)
@@ -676,12 +725,84 @@ func TestTenantRefusesAChangedDefaultReply(t *testing.T) {
 	body(t, x.submit(f, x.code), 403)
 }
 
+// The binding has one compressed document and no line breaks.
+func TestTenantReadsOneCompressedMessage(t *testing.T) {
+	x := newTenantTest(t)
+	for name, document := range map[string]string{"sign-in": plainRequest, "sign-out": plainLogout} {
+		u, _ := url.Parse(redirectTo(document, ""))
+		encoded := u.Query().Get("SAMLRequest")
+		packed, _ := base64.StdEncoding.DecodeString(encoded)
+		for variant, tc := range map[string]struct {
+			value  string
+			status int
+		}{
+			"plain":      {encoded, 200},
+			"twice":      {base64.StdEncoding.EncodeToString(append(slices.Clone(packed), packed...)), 400},
+			"extra byte": {base64.StdEncoding.EncodeToString(append(slices.Clone(packed), 0)), 400},
+			"line break": {encoded + "\r\n", 400},
+			"cut off":    {base64.StdEncoding.EncodeToString(packed[:len(packed)-4]), 400},
+		} {
+			u.RawQuery = url.Values{"SAMLRequest": {tc.value}}.Encode()
+			if r := x.send("GET", u.String(), "", nil); r.StatusCode != tc.status {
+				t.Error(name, variant, r.StatusCode)
+			}
+		}
+	}
+}
+
+// A browser keeps the cookies of open forms only. Other directories on this
+// computer share the cookie jar, and their cookies stay.
+func TestTenantDropsCookies(t *testing.T) {
+	x := newTenantTest(t)
+	jar := map[string]*http.Cookie{"other": {Name: "other", Value: "x"}, "__Host-tcsim-saml-00000000-x": {Name: "__Host-tcsim-saml-00000000-x", Value: "x"}}
+	keep := func(r *http.Response) *http.Response {
+		for _, c := range r.Cookies() {
+			if c.MaxAge < 0 {
+				delete(jar, c.Name)
+			} else {
+				jar[c.Name] = c
+			}
+		}
+		return r
+	}
+	send := func(method, target, form string) *http.Response {
+		return keep(x.send(method, target, form, slices.Collect(maps.Values(jar))))
+	}
+	open := func() string {
+		flow, _ := hiddenField(body(t, send("GET", redirectTo(plainRequest, ""), ""), 200), "flow")
+		return flow
+	}
+	submit := func(flow, code string, status int) {
+		t.Helper()
+		body(t, send("POST", x.tenant.Public().SignInURL, url.Values{"flow": {flow}, "code": {code}}.Encode()), status)
+	}
+	flows := make([]string, maxTenantFlows+5)
+	for i := range flows {
+		flows[i] = open()
+	}
+	if len(jar) != maxTenantFlows+2 {
+		t.Fatal("cookies after many forms", len(jar))
+	}
+	for range maxCodeAttempts {
+		submit(flows[6], "wrong", 400)
+	}
+	submit(flows[7], x.code, 200)
+	code := x.code
+	x.broken = true
+	submit(flows[8], code, 500)
+	x.broken = false
+	if len(jar) != maxTenantFlows+2-3 || jar["other"] == nil || jar["__Host-tcsim-saml-00000000-x"] == nil {
+		t.Fatal("cookies after three forms ended", len(jar))
+	}
+	submit(flows[9], code, 200)
+}
+
 func TestTenantFlowLimits(t *testing.T) {
 	x := newTenantTest(t)
 	first := x.open(plainRequest, "")
-	x.tenant.flows[first.flow].expires = time.Now().Add(time.Minute)
 	last := first
 	for range maxTenantFlows {
+		x.tenant.flows[first.flow].expires = time.Now().Add(time.Hour)
 		last = x.open(plainRequest, "")
 	}
 	if len(x.tenant.flows) != maxTenantFlows || x.tenant.flows[first.flow] != nil {
@@ -690,12 +811,14 @@ func TestTenantFlowLimits(t *testing.T) {
 	x.tenant.flows[last.flow].expires = time.Now().Add(-time.Second)
 	body(t, x.submit(last, x.code), 400)
 
-	// Forms at the end of the run expire together. The oldest one still goes first.
-	x.tenant.until = time.Now().Add(time.Minute)
+	// The oldest form goes first, also when all of them expire together.
 	clear(x.tenant.flows)
 	forms := make([]openForm, 0, maxTenantFlows+3)
+	end := time.Now().Add(time.Minute)
 	for range cap(forms) {
-		forms = append(forms, x.open(plainRequest, ""))
+		f := x.open(plainRequest, "")
+		x.tenant.flows[f.flow].expires = end
+		forms = append(forms, f)
 	}
 	for i, f := range forms {
 		if open := x.tenant.flows[f.flow] != nil; open != (i >= 3) {
@@ -837,7 +960,8 @@ func TestLocalReplies(t *testing.T) {
 		"https://a.example=https://localhost:1", "https://a.example=https://192.0.2.1:1", "https://a.example=https://127.0.0.1:1/*", "https://*.example=https://127.0.0.1:1",
 		"https://*.*.example=https://127.0.0.1:1/*/*", "https://a*.example=https://127.0.0.1:1/*", "https://a.example/x=https://127.0.0.1:1", "https://a.example:8443=https://127.0.0.1:1",
 		"https://a.example=https://127.0.0.1:1/", "https://a.example=https://127.0.0.1:1?x", "https://localhost=https://127.0.0.1:1", "https://127.0.0.1:1=https://127.0.0.1:2",
-		"https://a.example=https://127.0.0.1:65536", "https://a.example=https://127.0.0.1:1/..", "https://a.example=https://127.0.0.1/./x"} {
+		"https://-a.example=https://127.0.0.1:1", "https://a-.example=https://127.0.0.1:1", "https://a..example=https://127.0.0.1:1",
+		"https://" + strings.Repeat("a", 64) + ".example=https://127.0.0.1:1", "https://a.example=https://127.0.0.1:65536", "https://a.example=https://127.0.0.1:1/..", "https://a.example=https://127.0.0.1/./x"} {
 		if _, err := ParseLocalReply(bad); err == nil {
 			t.Error("accepted", bad)
 		}
@@ -858,6 +982,11 @@ func TestLocalReplies(t *testing.T) {
 		for _, requested := range []string{"", registered, address} {
 			if to, ok := tenant.destination([]string{registered}, requested); !ok || to.address != address || requested != "" && to.recipient != requested {
 				t.Error(mapping, requested, to, ok)
+			}
+		}
+		for _, host := range []string{"-bakery.login.example", "bakery-.login.example"} {
+			if to, ok := tenant.destination([]string{"https://" + host + "/Acs"}, ""); ok {
+				t.Error("not a host name", mapping, to)
 			}
 		}
 		if _, ok := tenant.destination([]string{registered}, strings.ToLower(registered)); ok {

@@ -54,6 +54,17 @@ func Open(db *sql.DB) (*Directory, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	// SQLite can hold bytes next to the same text in a unique column. Both
+	// would become one key here. Foreign keys cover the references.
+	var mixed bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM entra_saml
+    WHERE typeof(object)||typeof(client)||typeof(principal)||typeof(role)<>'texttexttexttext')
+   OR EXISTS(SELECT 1 FROM entra_claims WHERE typeof(id)<>'text')`).Scan(&mixed); err != nil {
+		return nil, "", err
+	}
+	if mixed {
+		return nil, "", errors.New("stored identifiers must be text")
+	}
 	rows, err := tx.Query(`SELECT object,client,name,principal,role,mode,required,assignment,settings
    FROM entra_saml WHERE tenant=? LIMIT ?`, d.TenantID, maxApplications+1)
 	if err != nil {

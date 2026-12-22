@@ -91,6 +91,19 @@ func TestApplicationSignOnSettings(t *testing.T) {
 		"identifier escape":    `{"identifierUris":["urn:tides:%zz"]}`,
 		"short escape":         `{"identifierUris":["urn:tides:%4"]}`,
 		"redirect escape":      `{"web":{"redirectUris":["https://tides.example/acs?x=%zz"]}}`,
+		"raw bar":              `{"web":{"redirectUris":["https://tides.example/a|b"]}}`,
+		"raw angle":            `{"identifierUris":["urn:tides:<a>"]}`,
+		"raw brackets":         `{"web":{"homePageUrl":"https://tides.example/[a]"}}`,
+		"two fragments":        `{"identifierUris":["urn:tides#a#b"]}`,
+		"private character":    `{"identifierUris":["urn:tides:\ue000"]}`,
+		"identifier label":     `{"identifierUris":["https://a..b/acs"]}`,
+		"home page label":      `{"web":{"homePageUrl":"https://-tides.example/"}}`,
+		"long label":           `{"web":{"redirectUris":["https://` + strings.Repeat("a", 64) + `.example/acs"]}}`,
+		"other space":          `{"identifierUris":["urn:tides:\u00a0"]}`,
+		"home page zone":       `{"web":{"homePageUrl":"https://[fe80::1%25en0]/"}}`,
+		"wrong IPv4 address":   `{"web":{"homePageUrl":"https://1.2.3/"}}`,
+		"IPv4 in brackets":     `{"web":{"homePageUrl":"https://[127.0.0.1]/"}}`,
+		"redirect IPv6":        `{"web":{"redirectUris":["https://[::1]/acs"]}}`,
 		"empty label":          `{"web":{"redirectUris":["https://tides..example/acs"]}}`,
 		"last label":           `{"web":{"redirectUris":["https://tides.example./acs"]}}`,
 		"home page escape":     `{"web":{"homePageUrl":"https://tides.example/?x=%"}}`,
@@ -117,6 +130,10 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	// Members change on their own, also inside web and api.
 	c.call(rw, "PATCH", object, `{"identifierUris":["urn:tides:one","https://tides.example/saml"],"groupMembershipClaims":"ApplicationGroup",
 		"api":{"requestedAccessTokenVersion":2},"web":{"redirectUris":["https://tides.example/acs","https://127.0.0.1:9443/acs"],"homePageUrl":"https://tides.example/"}}`, 204)
+	web := c.call(rw, "GET", object+"?$select=web", nil, 200)["web"].(map[string]any)
+	if web["homePageUrl"] != "https://tides.example/" {
+		t.Fatal("home page", web)
+	}
 	c.call(rw, "PATCH", object, `{"displayName":"High tide","web":{"homePageUrl":null}}`, 204)
 	c.call(rw, "PATCH", object, `{"api":{}}`, 204)
 	expect(object+all, map[string]any{"displayName": "High tide", "identifierUris": []any{"urn:tides:one", "https://tides.example/saml"},
@@ -138,7 +155,8 @@ func TestApplicationSignOnSettings(t *testing.T) {
 			t.Fatal(code, message)
 		}
 	}
-	for _, body := range []string{`{"replyUrls":null}`, `{` + login + `,"logoutUrl":"https://tides.example/out"}`, `{"loginUrl":"tides"}`, `{"loginUrl":"https://tides.example:65536/"}`, `{"loginUrl":"https://tides.example/?x=%zz"}`} {
+	for _, body := range []string{`{"replyUrls":null}`, `{` + login + `,"logoutUrl":"https://tides.example/out"}`, `{"loginUrl":"tides"}`, `{"loginUrl":"https://tides.example:65536/"}`, `{"loginUrl":"https://tides.example/?x=%zz"}`,
+		`{"loginUrl":"https://tides.example/a|b"}`, `{"loginUrl":"https://-tides.example/"}`} {
 		c.call(rw, "PATCH", principal, body, 400)
 	}
 	expect(principal+addresses, map[string]any{"replyUrls": replies, "loginUrl": nil, "servicePrincipalNames": names})
@@ -229,7 +247,7 @@ func TestSignOnSettingsStorage(t *testing.T) {
 		// The next change would silently drop or rewrite these.
 		`null`, `{"tags":["x"]}`, `{"IdentifierUris":["urn:orchard"]}`, `{"requestedAccessTokenVersion":0}`, `{"identifierUris":[]}`, `{"loginUrl":"https://a.example/","loginUrl":"https://b.example/"}`,
 		`{"identifierUris":["urn:orchard","urn:orchard"]}`, `{"redirectUris":["https://潮.example/acs"]}`,
-		`{"identifierUris":["https://:9443/acs"]}`, `{"identifierUris":["urn:orchard:%zz"]}`, `{"redirectUris":["https://orchard.example/acs?x=%zz"]}`} {
+		`{"identifierUris":["https://:9443/acs"]}`, `{"identifierUris":["urn:orchard:%zz"]}`, `{"identifierUris":["urn:orchard:<a>"]}`, `{"loginUrl":"https://-orchard.example/"}`, `{"redirectUris":["https://orchard.example/acs?x=%zz"]}`} {
 		if _, err := store.Database().Exec(`UPDATE entra_saml SET settings=?`, damaged); err != nil {
 			t.Fatal(err)
 		}
@@ -263,6 +281,41 @@ func TestOpenRefusesDuplicateIdentifiers(t *testing.T) {
 		}
 	}
 	if _, err := db.Exec(`UPDATE entra_saml SET client=? WHERE object=?`, two.client, two.object); err != nil {
+		t.Fatal(err)
+	}
+	// SQLite keeps the same characters as text and as bytes next to each other.
+	for _, column := range []string{"object", "client", "principal", "role"} {
+		var before string
+		if err := db.QueryRow(`SELECT ` + column + ` FROM entra_saml WHERE rowid=2`).Scan(&before); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`UPDATE entra_saml SET ` + column + `=CAST((SELECT ` + column + ` FROM entra_saml WHERE rowid=1) AS BLOB) WHERE rowid=2`); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Open(db); err == nil {
+			t.Fatal("bytes in the column", column)
+		}
+		if _, err := db.Exec(`UPDATE entra_saml SET `+column+`=? WHERE rowid=2`, before); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, admin, err := Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = operator{t, current, admin}
+	policy := func(name string) string {
+		return c.call(admin, "POST", "/v1.0/policies/claimsMappingPolicies", map[string]any{"displayName": name, "isOrganizationDefault": false, "definition": []string{
+			`{"ClaimsMappingPolicy":{"Version":1,"IncludeBasicClaimSet":"true","ClaimsSchema":[{"Source":"user","ID":"objectid","SamlClaimType":"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"}]}}`}}, 201)["id"].(string)
+	}
+	first, second := policy("First"), policy("Second")
+	if _, err := db.Exec(`UPDATE entra_claims SET id=CAST(? AS BLOB) WHERE id=?`, first, second); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Open(db); err == nil {
+		t.Fatal("bytes as a policy ID")
+	}
+	if _, err := db.Exec(`DELETE FROM entra_claims WHERE typeof(id)='blob'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := Open(db); err != nil {
@@ -448,6 +501,11 @@ func TestClientDeletesEnterpriseApplications(t *testing.T) {
 			c.call(rw, "DELETE", "/v1.0/applications/"+a.ID, nil, 403)
 		}
 	}
+	// A registration without credentials and permissions belongs to the operator too.
+	plain := "/v1.0/applications/" + c.call(admin, "POST", "/v1.0/applications", `{"displayName":"Plain"}`, 201)["id"].(string)
+	c.call(rw, "DELETE", plain, nil, 403)
+	c.call(rw, "GET", plain, nil, 200)
+	c.call(admin, "DELETE", plain, nil, 204)
 	c.call(rw, "DELETE", path, nil, 204)
 	c.call(rw, "DELETE", path, nil, 404)
 	c.call(rw, "GET", "/v1.0/servicePrincipals/"+app.principal, nil, 404)
@@ -579,5 +637,59 @@ func TestGraphErrorCodes(t *testing.T) {
 	refuse(w, http.StatusConflict)
 	if !strings.Contains(w.Body.String(), `"code":"Conflict"`) {
 		t.Fatal(w.Body.String())
+	}
+}
+
+// Each setting is needed for a sign-in, also with an assigned user and a
+// selected certificate.
+func TestSAMLSignInNeedsEachSetting(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	for name, settings := range map[string][2]string{
+		"mode":       {`{"preferredSingleSignOnMode":"saml"}`, `{"appRoleAssignmentRequired":true}`},
+		"assignment": {`{"appRoleAssignmentRequired":true}`, `{"preferredSingleSignOnMode":"saml"}`},
+	} {
+		app := c.enterprise(admin, name)
+		path := "/v1.0/servicePrincipals/" + app.principal
+		created := c.call(admin, "POST", path+"/addTokenSigningCertificate", map[string]any{"displayName": "CN=Ferry"}, 200)
+		c.call(admin, "PATCH", path, map[string]any{"preferredTokenSigningKeyThumbprint": created["thumbprint"]}, 204)
+		c.call(admin, "POST", path+"/appRoleAssignedTo", map[string]string{"principalId": d.user, "resourceId": app.principal, "appRoleId": app.role}, 201)
+		bound, err := d.BindSAML(app.principal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for step, body := range settings {
+			c.call(admin, "PATCH", path, body, 204)
+			a, ok := d.SAMLApplication(app.client)
+			if !ok || a.Signer == nil {
+				t.Fatal("no selected certificate", name)
+			}
+			_, refused := a.Signer.Sign(rand.Reader, make([]byte, 32), crypto.SHA256)
+			if complete := step == 1; a.Assigned != complete || bound.Allows(d.TenantID, d.user) != complete || (refused == nil) != complete {
+				t.Fatal(name, "step", step, a.Assigned, refused)
+			}
+		}
+	}
+}
+
+// null removes a value. A member that is not in the request keeps it.
+func TestApplicationClearsOptionalSettings(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	path := "/v1.0/applications/" + c.enterprise(admin, "Dune").object
+	c.call(admin, "PATCH", path, `{"groupMembershipClaims":"ApplicationGroup","api":{"requestedAccessTokenVersion":2},"web":{"homePageUrl":"https://dune.example/"}}`, 204)
+	read := func() [3]any {
+		got := c.call(admin, "GET", path+"?$select=groupMembershipClaims,api,web", nil, 200)
+		return [3]any{got["groupMembershipClaims"], got["api"].(map[string]any)["requestedAccessTokenVersion"], got["web"].(map[string]any)["homePageUrl"]}
+	}
+	want := [3]any{"ApplicationGroup", 2.0, "https://dune.example/"}
+	if got := read(); got != want {
+		t.Fatal(got)
+	}
+	for i, body := range []string{`{"groupMembershipClaims":null}`, `{"api":{"requestedAccessTokenVersion":null}}`, `{"web":{"homePageUrl":null}}`} {
+		c.call(admin, "PATCH", path, body, 204)
+		if want[i] = nil; read() != want {
+			t.Fatal(body, read())
+		}
 	}
 }

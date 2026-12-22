@@ -3,6 +3,7 @@ package entragraph
 import (
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -221,7 +222,7 @@ func identifierURI(value string) bool {
 
 func webURL(value string) bool {
 	u, ok := absoluteURI(value)
-	if !ok || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil {
+	if !ok || u.Scheme != "https" && u.Scheme != "http" || !webHost(u.Hostname()) || u.User != nil {
 		return false
 	}
 	_, port, found := strings.Cut(strings.TrimPrefix(u.Host, "["+u.Hostname()+"]"), ":")
@@ -229,28 +230,33 @@ func webURL(value string) bool {
 	return !found || err == nil && number > 0
 }
 
-// Labels of ASCII letters, digits and hyphens, or an IPv4 address. Entra
-// supports neither internationalized names nor the IPv6 loopback address.
-var redirectHost = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$`)
+// A DNS name in ASCII. The last label starts with a letter, so that a wrong
+// IPv4 address is not a name.
+var dnsName = regexp.MustCompile(`^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+func webHost(host string) bool {
+	address, err := netip.ParseAddr(host)
+	return err == nil && address.Zone() == "" || dnsName.MatchString(host)
+}
 
 // Redirect URIs are exact. Plain HTTP is for this computer only, and a
-// wildcard would never match a request.
+// wildcard would never match a request. Entra does not support an IPv6 address.
 // https://learn.microsoft.com/entra/identity-platform/reply-url
 func redirectURI(value string) bool {
 	u, ok := absoluteURI(value)
-	return ok && webURL(value) && redirectHost.MatchString(u.Hostname()) && !strings.ContainsAny(value, "*#!$'(),;") &&
+	return ok && webURL(value) && !strings.ContainsAny(value, "[*#!$'(),;") &&
 		(u.Scheme == "https" || u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
 }
 
+// The characters of RFC 3986 and the international ones of RFC 3987. url.Parse
+// takes more and would only escape them in its output.
+const uriText = `(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2}|[\x{A0}-\x{D7FF}\x{F900}-\x{FDCF}\x{FDF0}-\x{FFEF}\x{10000}-\x{EFFFD}])*`
+
+var uriForm = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:(?://\[[0-9A-Fa-f:.]+\])?` + uriText + `(?:#` + uriText + `)?$`)
+
 func absoluteURI(value string) (*url.URL, bool) {
-	if !utf8.ValidString(value) || utf8.RuneCountInString(value) > maxURI || strings.ContainsFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\\' }) {
+	if utf8.RuneCountInString(value) > maxURI || !uriForm.MatchString(value) || strings.ContainsFunc(value, unicode.IsSpace) {
 		return nil, false
-	}
-	// url.Parse does not look at the escapes of a query or of a URN.
-	for _, escape := range strings.Split(value, "%")[1:] {
-		if len(escape) < 2 || strings.Trim(escape[:2], "0123456789ABCDEFabcdef") != "" {
-			return nil, false
-		}
 	}
 	u, err := url.Parse(value)
 	return u, err == nil && u.Scheme != ""

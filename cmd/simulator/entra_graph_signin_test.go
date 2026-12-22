@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"html"
 	"io"
 	"maps"
@@ -36,7 +37,6 @@ type signInRun struct {
 	token   string
 	reader  string
 	browser *http.Client
-	served  *x509.Certificate
 }
 
 type signInApp struct {
@@ -103,8 +103,14 @@ func startSignInRun(t *testing.T, args ...string) *signInRun {
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(ca)
 	jar, _ := cookiejar.New(nil)
+	pin := x.record.TLSPin
 	x.browser = &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13,
-		VerifyConnection: func(s tls.ConnectionState) error { x.served = s.PeerCertificates[0]; return nil }}}}
+		VerifyConnection: func(s tls.ConnectionState) error {
+			if served, err := browserPin(s.PeerCertificates[0].Raw); err != nil || served != pin {
+				return errors.New("the listener does not have the key of the startup record")
+			}
+			return nil
+		}}}}
 	t.Cleanup(func() { x.browser.CloseIdleConnections(); x.reg.client.CloseIdleConnections() })
 	register := func(name string, options ...string) string {
 		file := filepath.Join(parent, name+".json")
@@ -351,9 +357,6 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	dairy := x.provision("dairy", "https://dairy.login.example/acs", false)
 	local, _ := url.Parse("https://127.0.0.1:17500/dairy/acs")
 	dairy.sp.AcsURL = *local
-	if pin, err := browserPin(x.served.Raw); err != nil || pin != x.record.TLSPin {
-		t.Fatal("TLS pin", err)
-	}
 	if x.record.TenantID != x.reg.tenant || !strings.HasPrefix(x.record.SignInURL, x.reg.endpoint+"/"+x.reg.tenant+"/") {
 		t.Fatal("tenant or sign-in address in the startup record")
 	}
@@ -392,8 +395,14 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	if bakery.name == dairy.name {
 		t.Fatal("two applications share the name of the user")
 	}
+	// Many forms leave the browser with the cookies of the open ones only.
+	for range 110 {
+		x.begin(bakery, "")
+	}
+	x.complete(x.begin(dairy, strings.Repeat("milk ", 1300)+"."), x.code())
 	// Two forms at the same moment both succeed. One form succeeds once.
 	first, second = x.begin(bakery, "first"), x.begin(dairy, "second")
+	x.browser.CloseIdleConnections() // Each request opens its own connection.
 	pages := x.together(x.code(), first, second)
 	x.accept(first, pages[0])
 	x.accept(second, pages[1])
@@ -488,6 +497,47 @@ func TestDirectorySignInOptions(t *testing.T) {
 	} {
 		if err := runEntraGraph(t.Context(), append(register[:len(register):len(register)], args...), io.Discard); err == nil || !strings.Contains(err.Error(), want) {
 			t.Error(want, err)
+		}
+	}
+}
+
+// The end of the run removes the files of the run. It keeps and reports one
+// that somebody else put in their place.
+func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
+	for _, foreign := range []string{"", signInRecordFile, signInCodeFile, "endpoint"} {
+		parent, err := filepath.EvalSymlinks(localSAMLSetupTestRoot(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(parent, "run")
+		ctx, cancel := context.WithCancel(t.Context())
+		reader, output := io.Pipe()
+		done := make(chan error, 1)
+		go func() {
+			err := runEntraGraph(ctx, []string{"serve", "--directory", dir, "--saml-applications"}, output)
+			output.Close()
+			done <- err
+		}()
+		lines := bufio.NewReader(reader)
+		for range 2 {
+			if _, err := lines.ReadString('\n'); err != nil {
+				t.Fatal(err)
+			}
+		}
+		name := filepath.Join(dir, foreign)
+		if foreign != "" {
+			if err := errors.Join(os.Rename(name, filepath.Join(parent, "moved")), os.WriteFile(name, []byte("operator-owned"), 0600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cancel()
+		err = <-done
+		left, _ := os.ReadDir(dir)
+		if foreign == "" && (err != nil || len(left) != 0) {
+			t.Fatal("clean end", err, left)
+		}
+		if foreign != "" && (err == nil || len(left) != 1 || left[0].Name() != foreign) {
+			t.Fatal(foreign, err, left)
 		}
 	}
 }

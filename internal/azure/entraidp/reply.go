@@ -18,11 +18,15 @@ type LocalReply struct {
 	origin, path string
 }
 
-// A local address without a port takes the port of the request.
-const anyPort = "https://127.0.0.1"
+const (
+	// A local address without a port takes the port of the request.
+	anyPort = "https://127.0.0.1"
+	// One label of a public host name.
+	replyLabel = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
+)
 
 var (
-	replyHost   = regexp.MustCompile(`^(\*|[a-z0-9-]+)(\.(\*|[a-z0-9-]+))+$`)
+	replyHost   = regexp.MustCompile(`^(\*|` + replyLabel + `)(\.(\*|` + replyLabel + `))+$`)
 	replyTarget = regexp.MustCompile(`^(https://127\.0\.0\.1(?::[1-9][0-9]{0,4})?)((?:/[A-Za-z0-9_.~*-]+)*)$`)
 )
 
@@ -48,7 +52,7 @@ func ParseLocalReply(text string) (LocalReply, error) {
 	if _, err := exactLoopbackURL(sample+strings.ReplaceAll(target[2], "*", "label")+"/acs", true); err != nil {
 		return LocalReply{}, malformed
 	}
-	pattern := strings.ReplaceAll(regexp.QuoteMeta(host), `\*`, `([a-z0-9-]{1,63})`)
+	pattern := strings.ReplaceAll(regexp.QuoteMeta(host), `\*`, "("+replyLabel+")")
 	return LocalReply{regexp.MustCompile("^" + pattern + "$"), target[1], target[2]}, nil
 }
 

@@ -90,7 +90,10 @@ TypeOK ==
 ConfigureAuthority == last.kind \in {"identify", "release", "reply", "certificate"} => last.actor = "writer"
 AssignAuthority == last.kind = "assign" => last.actor = "assigner"
 IdentifierUnique == last.kind = "identify" => last.valid
-OpenRegistered == last.kind = "open" => last.to \in replies[last.app] /\ last.app \in selected
+OpenRegistered ==
+    last.kind = "open" =>
+        /\ last.app = holder /\ last.to \in replies[last.app] /\ last.app \in selected
+        /\ form = [app |-> last.app, to |-> last.to, from |-> code]
 SignIdentified == Signed => holder = last.app
 SignRegistered == Signed => last.to \in replies[last.app]
 SignAssigned == Signed => last.app \in assigned
