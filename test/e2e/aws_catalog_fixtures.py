@@ -219,7 +219,10 @@ def main(selected=None):
         with documents_flags() as flags:
             run_group(artifact, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
-    for group in ([p for p in own if p not in bedrock], borrowed, acm):
+    # Config snapshots the whole team, including resources that other
+    # fixtures deliberately keep until the shared restart.
+    config = [p for p in own if p.stem == 'config']
+    for group in ([p for p in own if p not in bedrock and p not in config], config, borrowed, acm):
         if group:
             run_group(group)
     if bedrock:
