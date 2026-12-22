@@ -16,6 +16,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -531,22 +532,41 @@ func TestDirectorySignInOptions(t *testing.T) {
 	}
 }
 
-// Without its first line nobody can find the directory, so it ends.
+// Without its first line nobody can find the directory, so it ends. The test
+// starts itself again as the real command, because only the standard output of a
+// process gets a signal for a closed pipe.
 func TestDirectoryEndsWithoutOutput(t *testing.T) {
-	parent, err := filepath.EvalSymlinks(localSAMLSetupTestRoot(t))
-	if err != nil {
-		t.Fatal(err)
+	const child = "SIMULATOR_TEST_CLOSED_OUTPUT"
+	if args := os.Getenv(child); args != "" {
+		os.Args = append([]string{"simulator", "entra-graph", "serve", "--directory"}, strings.Split(args, "\n")...)
+		main()
+		return
 	}
-	dir := filepath.Join(parent, "run")
-	reader, output := io.Pipe()
-	reader.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-	if err := runEntraGraph(ctx, []string{"serve", "--directory", dir, "--saml-applications"}, output); err == nil || !strings.Contains(err.Error(), "could not publish local directory address") {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatal("the directory is still there", err)
+	for _, mode := range []string{"", "\n--saml", "\n--saml-applications"} {
+		parent, err := filepath.EvalSymlinks(localSAMLSetupTestRoot(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(parent, "run")
+		reader, output, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		reader.Close()
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+		defer cancel()
+		command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestDirectoryEndsWithoutOutput$")
+		command.Env = append(os.Environ(), child+"="+dir+mode)
+		var message strings.Builder
+		command.Stdout, command.Stderr = output, &message
+		err = command.Run()
+		output.Close()
+		if command.ProcessState.ExitCode() != 1 || !strings.Contains(message.String(), "could not publish local directory address") {
+			t.Error(mode, err, message.String())
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Error(mode, "the directory is still there", err)
+		}
 	}
 }
 
@@ -575,7 +595,8 @@ func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
 		if err := publish("second"); err == nil || !strings.Contains(err.Error(), "ownership changed") {
 			t.Error(name, err)
 		}
-		if left, err := root.ReadFile(signInCodeFile); string(left) != map[bool]string{false: "other"}[name == "deleted"] {
+		left, err := root.ReadFile(signInCodeFile)
+		if name == "deleted" && !os.IsNotExist(err) || name != "deleted" && (err != nil || string(left) != "other") {
 			t.Error(name, string(left), err)
 		}
 	}
@@ -618,11 +639,15 @@ func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
 		cancel()
 		err = <-done
 		left, _ := os.ReadDir(dir)
-		if foreign == "" && (err != nil || len(left) != 0) {
-			t.Fatal("clean end", err, left)
+		if foreign == "" {
+			if _, gone := os.Stat(dir); err != nil || !os.IsNotExist(gone) {
+				t.Fatal("clean end", err, gone, left)
+			}
+			continue
 		}
-		if foreign != "" && (err == nil || len(left) != 1 || left[0].Name() != foreign) {
-			t.Fatal(foreign, err, left)
+		content, _ := os.ReadFile(name)
+		if err == nil || !strings.Contains(err.Error(), "could not remove "+foreign+" from") || len(left) != 1 || string(content) != "operator-owned" {
+			t.Fatal(foreign, err, left, string(content))
 		}
 	}
 }

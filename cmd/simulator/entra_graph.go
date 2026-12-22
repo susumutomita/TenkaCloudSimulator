@@ -10,8 +10,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entragraph"
@@ -54,6 +56,11 @@ func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
 // The optional directory has a separate trust root and operator from every
 // other listener. No app, password or app permission is created on startup.
 func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directorySignIn, output io.Writer) (result error) {
+	// A write to a closed pipe would end the process by a signal, before it
+	// removes its private files. This way the write returns an error.
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGPIPE)
+	defer signal.Stop(broken)
 	parent := filepath.Dir(dir)
 	owner, err := graphRegisterDirectory(parent)
 	if err != nil {
