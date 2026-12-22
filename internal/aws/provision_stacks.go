@@ -430,6 +430,11 @@ func (s *stackProvisioner) supplyPolicy(ctx context.Context, region, arn string)
 			return local, nil
 		}
 	}
+	account, err := s.emulator.account(ctx, region)
+	if err != nil {
+		return "", err
+	}
+	local := "arn:aws:iam::" + account + ":policy" + localPolicyPath + name
 	failed := fmt.Errorf("cannot copy %s to the AWS Emulator", arn)
 	data, status, err := s.emulator.query(ctx, region, "iam", iamForm("CreatePolicy", "Path", localPolicyPath, "PolicyName", name, "PolicyDocument", builtin.document,
 		"Description", "Local copy of "+arn))
@@ -440,21 +445,16 @@ func (s *stackProvisioner) supplyPolicy(ctx context.Context, region, arn string)
 		var created struct {
 			ARN string `xml:"CreatePolicyResult>Policy>Arn"`
 		}
-		if xml.Unmarshal(data, &created) != nil || !strings.HasSuffix(created.ARN, ":policy"+localPolicyPath+name) {
+		if xml.Unmarshal(data, &created) != nil || created.ARN != local {
 			return "", failed
 		}
-		s.local[id] = created.ARN
-		return created.ARN, nil
+		s.local[id] = local
+		return local, nil
 	}
 	if status != http.StatusConflict {
 		return "", failed
 	}
 	// An earlier process made the copy. Confirm it before using its ARN.
-	account, err := s.emulator.account(ctx, region)
-	if err != nil {
-		return "", err
-	}
-	local := "arn:aws:iam::" + account + ":policy" + localPolicyPath + name
 	document, err := s.emulator.policyDocument(ctx, region, local)
 	if err != nil {
 		return "", fmt.Errorf("cannot compare %s: %w", local, err)
@@ -476,25 +476,6 @@ func (e *localEmulator) account(ctx context.Context, region string) (string, err
 		return "", errors.New("cannot read the AWS Emulator account")
 	}
 	return identity.Account, nil
-}
-
-// policyDocument returns the version of a policy that is in effect.
-func (e *localEmulator) policyDocument(ctx context.Context, region, arn string) (string, error) {
-	var policy struct {
-		Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
-	}
-	data, status, err := e.query(ctx, region, "iam", iamForm("GetPolicy", "PolicyArn", arn))
-	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &policy) != nil {
-		return "", errors.New("policy is unavailable")
-	}
-	var version struct {
-		Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
-	}
-	data, status, err = e.query(ctx, region, "iam", iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version))
-	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &version) != nil {
-		return "", errors.New("policy version is unavailable")
-	}
-	return url.PathUnescape(version.Document)
 }
 
 // sameJSON compares two policy documents. IAM reads a list of one item like the

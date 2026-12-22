@@ -1218,6 +1218,21 @@ func TestProvisioningComparesItsCopiesOnEveryUpdate(t *testing.T) {
 	}
 }
 
+func TestProvisioningUsesOnlyThePolicyThatItMade(t *testing.T) {
+	for _, arn := range []string{"", testInsights, strings.Replace(testCopy, "000000000000", "111111111111", 1), testCopy + "2"} {
+		f := newFakeEmulator(t)
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "CreatePolicy" {
+				fmt.Fprintf(w, "<CreatePolicyResponse><CreatePolicyResult><Policy><Arn>%s</Arn></Policy></CreatePolicyResult></CreatePolicyResponse>", arn)
+			}
+			return operation == "CreatePolicy"
+		}
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(testTemplate(testRole))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot copy "+testInsights) || f.stack != nil {
+			t.Errorf("a copy with the ARN %q was used: %d %s", arn, w.Code, w.Body)
+		}
+	}
+}
+
 func TestLayerArchivesHaveTheirLimitWhenRead(t *testing.T) {
 	data, err := os.ReadFile(zipFile(t))
 	if err != nil {

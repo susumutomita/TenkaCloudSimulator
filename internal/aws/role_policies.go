@@ -226,14 +226,6 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role string
 		return nil, fmt.Errorf("the role has more than %s policies", most)
 	}
 	var documents []string
-	add := func(name, encoded string) error {
-		document, err := url.PathUnescape(encoded)
-		if err != nil {
-			return fmt.Errorf("the policy %s has no readable document", name)
-		}
-		documents = append(documents, document)
-		return nil
-	}
 	for _, name := range inline.Names.Members {
 		var policy struct {
 			Role     string `xml:"GetRolePolicyResult>RoleName" asks:"RoleName"`
@@ -243,34 +235,52 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role string
 		if err := e.ask(ctx, region, iamForm("GetRolePolicy", "RoleName", role, "PolicyName", name), &policy); err != nil {
 			return nil, err
 		}
-		if err := add(name, policy.Document); err != nil {
+		document, err := decoded(name, policy.Document)
+		if err != nil {
 			return nil, err
 		}
+		documents = append(documents, document)
 	}
 	var managed []string
 	for _, policy := range attached.Policies.Members {
 		managed = append(managed, policy.ARN)
 	}
 	for _, arn := range append(managed, boundaries...) {
-		var policy struct {
-			ARN     string `xml:"GetPolicyResult>Policy>Arn" asks:"PolicyArn"`
-			Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
-		}
-		if err := e.ask(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
+		document, err := e.policyDocument(ctx, region, arn)
+		if err != nil {
 			return nil, err
 		}
-		var version struct {
-			ID       string `xml:"GetPolicyVersionResult>PolicyVersion>VersionId" asks:"VersionId"`
-			Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
-		}
-		if err := e.ask(ctx, region, iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version), &version); err != nil {
-			return nil, err
-		}
-		if err := add(arn, version.Document); err != nil {
-			return nil, err
-		}
+		documents = append(documents, document)
 	}
 	return documents, nil
+}
+
+// policyDocument returns the version of a managed policy that is in effect.
+func (e *localEmulator) policyDocument(ctx context.Context, region, arn string) (string, error) {
+	var policy struct {
+		ARN     string `xml:"GetPolicyResult>Policy>Arn" asks:"PolicyArn"`
+		Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
+	}
+	if err := e.ask(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
+		return "", err
+	}
+	var version struct {
+		ID       string `xml:"GetPolicyVersionResult>PolicyVersion>VersionId" asks:"VersionId"`
+		Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
+	}
+	if err := e.ask(ctx, region, iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version), &version); err != nil {
+		return "", err
+	}
+	return decoded(arn, version.Document)
+}
+
+// decoded returns the text of a policy, which IAM encodes for a URL.
+func decoded(name, document string) (string, error) {
+	text, err := url.PathUnescape(document)
+	if err != nil {
+		return "", fmt.Errorf("the policy %s has no readable document", name)
+	}
+	return text, nil
 }
 
 // applicableStatements returns a policy document with the statements that can
