@@ -72,12 +72,13 @@ func TestCompatLayersNamesEachRuntimeOnce(t *testing.T) {
 
 func TestCompatLayerIsStable(t *testing.T) {
 	const web = "{ReadableStream, ReadableStreamDefaultReader, ReadableStreamDefaultController, CountQueuingStrategy, ByteLengthQueuingStrategy}"
-	load := string(nodeCompat) + "require(\"./tenka-streams.cjs\");\nrequire(\"./tenka-fetch.cjs\");\n"
-	node := map[string]string{"nodejs/tenka-compat.cjs": load, "nodejs/tenka-streams.cjs": string(nodeStreams), "nodejs/tenka-fetch.cjs": string(nodeFetch)}
-	// Code can load the module under two names.
+	load := string(nodeCompat) + "require(\"./tenka-stream.cjs\");\nrequire(\"./tenka-web-streams.cjs\");\nrequire(\"./tenka-fetch.cjs\");\n"
+	node := map[string]string{"nodejs/tenka-compat.cjs": load, "nodejs/tenka-stream.cjs": string(nodeStream), "nodejs/tenka-web-streams.cjs": string(nodeWebStreams), "nodejs/tenka-fetch.cjs": string(nodeFetch)}
+	// Code can load each module under two names.
 	for _, folder := range []string{"nodejs/node_modules/node:stream/", "nodejs/node_modules/stream/"} {
-		node[folder+"package.json"] = `{"exports":{"./web":"./web.cjs"}}`
+		node[folder+"package.json"] = `{"exports":{"./web":"./web.cjs","./consumers":"./consumers.cjs"}}`
 		node[folder+"web.cjs"] = "const " + web + " = globalThis;\nmodule.exports = " + web + ";\n"
+		node[folder+"consumers.cjs"] = "module.exports = require(\"../../tenka-stream.cjs\").consumers;\n"
 	}
 	egress := maps.Clone(node)
 	egress["nodejs/tenka-compat.cjs"] = load + "require(\"./tenka-egress.cjs\");\n"
@@ -96,7 +97,7 @@ func TestCompatLayerIsStable(t *testing.T) {
 			t.Errorf("%s: %q", name, names)
 		}
 	}
-	for name, content := range map[string][]byte{"compat": nodeCompat, "streams": nodeStreams, "fetch": nodeFetch, "egress": nodeEgress, "python": pythonCompat} {
+	for name, content := range map[string][]byte{"compat": nodeCompat, "stream": nodeStream, "web streams": nodeWebStreams, "fetch": nodeFetch, "egress": nodeEgress, "python": pythonCompat} {
 		if len(content) == 0 {
 			t.Errorf("%s: no content", name)
 		}

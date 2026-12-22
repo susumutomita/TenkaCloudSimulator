@@ -24,14 +24,15 @@ const (
 	// requests through Tenka. It takes the place of NodeLayer.
 	EgressLayer = "tenka-node-egress"
 	// NodeLayer is the layer that CompatLayers names for Node.js.
-	NodeLayer   = nodeCompatName
-	streamsFile = "nodejs/tenka-streams.cjs"
-	fetchFile   = "nodejs/tenka-fetch.cjs"
-	egressFile  = "nodejs/tenka-egress.cjs"
-	loadFetch   = "require(\"./tenka-streams.cjs\");\nrequire(\"./tenka-fetch.cjs\");\n"
-	loadEgress  = "require(\"./tenka-egress.cjs\");\n"
+	NodeLayer  = nodeCompatName
+	streamFile = "nodejs/tenka-stream.cjs"
+	webFile    = "nodejs/tenka-web-streams.cjs"
+	fetchFile  = "nodejs/tenka-fetch.cjs"
+	egressFile = "nodejs/tenka-egress.cjs"
+	loadParts  = "require(\"./tenka-stream.cjs\");\nrequire(\"./tenka-web-streams.cjs\");\nrequire(\"./tenka-fetch.cjs\");\n"
+	loadEgress = "require(\"./tenka-egress.cjs\");\n"
 
-	// The classes of the module node:stream/web that streamsFile adds. A runtime
+	// The classes of the module node:stream/web that webFile adds. A runtime
 	// that has the module does not look for the files of a layer. The emulator
 	// reads a layer with the rules of require, also for an import, and finds no
 	// names in the file then. An ES module here would only break require.
@@ -41,8 +42,11 @@ const (
 //go:embed node_compat.cjs
 var nodeCompat []byte
 
-//go:embed node_streams.cjs
-var nodeStreams []byte
+//go:embed node_stream.cjs
+var nodeStream []byte
+
+//go:embed node_web_streams.cjs
+var nodeWebStreams []byte
 
 //go:embed node_fetch.cjs
 var nodeFetch []byte
@@ -58,12 +62,16 @@ type layerFile struct {
 // nodeFiles returns the files of both Node.js layers. The first one loads the
 // others, and ends with the text of more.
 func nodeFiles(more string) []layerFile {
-	files := []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadFetch+more))}, {streamsFile, nodeStreams}, {fetchFile, nodeFetch}}
+	files := []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadParts+more))}, {streamFile, nodeStream}, {webFile, nodeWebStreams}, {fetchFile, nodeFetch}}
+	// The runtime has neither stream/web nor stream/consumers and looks for them,
+	// under both names of stream, among the packages of the layers. Node.js never
+	// does.
 	for _, name := range []string{"node:stream", "stream"} {
 		folder := "nodejs/node_modules/" + name
 		files = append(files,
-			layerFile{folder + "/package.json", []byte(`{"exports":{"./web":"./web.cjs"}}`)},
-			layerFile{folder + "/web.cjs", []byte("const " + webClasses + " = globalThis;\nmodule.exports = " + webClasses + ";\n")})
+			layerFile{folder + "/package.json", []byte(`{"exports":{"./web":"./web.cjs","./consumers":"./consumers.cjs"}}`)},
+			layerFile{folder + "/web.cjs", []byte("const " + webClasses + " = globalThis;\nmodule.exports = " + webClasses + ";\n")},
+			layerFile{folder + "/consumers.cjs", []byte("module.exports = require(\"../../tenka-stream.cjs\").consumers;\n")})
 	}
 	return files
 }
