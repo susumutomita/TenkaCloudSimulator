@@ -699,26 +699,21 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	} else if err != nil {
 		return about("UntagResource", "Target", err)
 	}
+	var template *provision.Template
 	var target stackResource
-	var answer struct {
-		Text string `xml:"GetTemplateResult>TemplateBody"`
-	}
-	if err := c.poll(ctx, func(ctx context.Context) (err error) {
-		if err := c.describe(ctx, region, "GetTemplate", request.StackId, &answer); err != nil {
+	if err := c.poll(ctx, func(ctx context.Context) error {
+		// Only a template and a resource that one attempt read whole decide.
+		read, err := c.statedTemplate(ctx, region, request.StackId)
+		if err != nil {
 			return err
 		}
-		target, err = c.listed(ctx, region, request.StackId, id)
+		found, err := c.listed(ctx, region, request.StackId, id)
+		if err == nil {
+			template, target = read, found
+		}
 		return err
 	}); err != nil {
 		return about("UntagResource", "Target", err)
-	}
-	source := []byte(answer.Text)
-	if original, ok := provision.Original(source, c.emulator.secret); ok {
-		source = original
-	}
-	template, err := provision.Parse(source, region)
-	if err != nil {
-		return provision.NewFault("UntagResource", "StackId", "the template of the stack cannot be read")
 	}
 	if !template.Untagged(id) || target.Type != provision.TargetType || target.Physical != managed.Target || strings.HasPrefix(target.Status, "DELETE_") {
 		return nil // The target ends, was replaced, or has the tags itself.
@@ -732,6 +727,25 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 		keys[i] = tag.Key
 	}
 	return c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": keys}, nil)
+}
+
+// statedTemplate reads the template of a stack as its author wrote it.
+func (c *provisionChannel) statedTemplate(ctx context.Context, region, stack string) (*provision.Template, error) {
+	var answer struct {
+		Text string `xml:"GetTemplateResult>TemplateBody"`
+	}
+	if err := c.describe(ctx, region, "GetTemplate", stack, &answer); err != nil {
+		return nil, err
+	}
+	source := []byte(answer.Text)
+	if original, ok := provision.Original(source, c.emulator.secret); ok {
+		source = original
+	}
+	template, err := provision.Parse(source, region)
+	if err != nil {
+		return nil, provision.NewFault("UntagResource", "StackId", "the template of the stack cannot be read")
+	}
+	return template, nil
 }
 
 // tagTarget gives a scalable target the tags of its template.

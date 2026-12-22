@@ -1022,6 +1022,52 @@ func TestAPartOfAResourceDoesNotEndItsTags(t *testing.T) {
 	}
 }
 
+// Each attempt can fail in another part. Only a template and a target that one
+// attempt read whole decide, although two halves could be right.
+func TestTheTagsOfATargetNeedOneWholeAttempt(t *testing.T) {
+	const target = "table/t|dynamodb:table:WriteCapacityUnits|dynamodb"
+	scale := func(tags string) string {
+		return testTemplate(`"Scale":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"MaxCapacity":2` + tags + `}}`)
+	}
+	tagged, plain := scale(`,"Tags":[{"Key":"a","Value":"1"}]`), scale("")
+	for name, test := range map[string]struct {
+		templates []string // the last one stays
+		unread    int      // attempts that cannot read the target
+		status    string
+		untagged  bool
+	}{
+		"tags, then no template":       {[]string{tagged, ""}, 1, "FAILED", false},
+		"no tags, then no template":    {[]string{plain, ""}, 1, "FAILED", false},
+		"tags, then none":              {[]string{tagged, plain}, 1, "SUCCESS", true},
+		"no template between the two":  {[]string{tagged, "", plain}, 1, "SUCCESS", true},
+		"text, then a template":        {[]string{"text", plain}, 0, "SUCCESS", true},
+		"only text":                    {[]string{"text"}, 0, "FAILED", false},
+		"a target that is always gone": {[]string{plain}, 1 << 20, "FAILED", false},
+	} {
+		s := newDeploymentStage(t)
+		s.channel.patience = 500 * time.Millisecond
+		s.resources = map[string]string{"Scale": listed(provision.TargetType, "UPDATE_COMPLETE", target), "ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
+		s.failing["DescribeStackResource"] = test.unread
+		s.instead("GetTemplate", func(w http.ResponseWriter, _ *http.Request) bool {
+			template := test.templates[0]
+			if len(test.templates) > 1 {
+				test.templates = test.templates[1:]
+			}
+			if template == "" {
+				fmt.Fprint(w, "<R/>")
+				return true
+			}
+			s.template = template
+			return false
+		})
+		got := s.send(t, map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
+			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}}}})
+		if untagged := slices.ContainsFunc(s.scaling, func(call string) bool { return strings.HasPrefix(call, "UntagResource") }); got.Status != test.status || untagged != test.untagged {
+			t.Errorf("%s: %+v %q", name, got, s.scaling)
+		}
+	}
+}
+
 // A rollback lists a resource as complete, or not at all, while the stack
 // changes it.
 func TestARollbackGetsItsAnswers(t *testing.T) {
