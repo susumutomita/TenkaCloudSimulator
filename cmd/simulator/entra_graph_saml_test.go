@@ -313,7 +313,8 @@ func TestDirectorySAMLCommand(t *testing.T) {
 		t.Fatal("rename missing")
 	}
 	call("PATCH", otherPath, writer, config, 204)
-	call("POST", path+"/appRoleAssignments", assigner, assignment, 403)
+	call("POST", path+"/appRoleAssignments", writer, assignment, 403)
+	call("POST", otherPath+"/appRoleAssignments", assigner, assignment, 400)
 	call("POST", otherPath+"/appRoleAssignedTo", assigner, assignment, 400)
 	otherAssignment := map[string]string{"principalId": info.Subject, "resourceId": otherID, "appRoleId": otherRole}
 	otherGrant := call("POST", otherPath+"/appRoleAssignedTo", assigner, otherAssignment, 201)

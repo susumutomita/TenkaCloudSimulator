@@ -25,6 +25,8 @@ type certificate struct {
 	start, end                                     time.Time
 }
 
+const clockSkew = 5 * time.Minute
+
 func (c *certificate) valid(now time.Time) bool {
 	return c != nil && !now.Before(c.start) && now.Before(c.end)
 }
@@ -58,7 +60,8 @@ func (d *Directory) issueCertificate(w http.ResponseWriter, a *application, body
 	if value, found := values["endDateTime"]; found {
 		var err error
 		end, err = time.Parse(time.RFC3339Nano, field(value))
-		if err != nil || !end.After(now) || end.After(maxEnd) {
+		// The caller computes three years from its own clock.
+		if err != nil || !end.After(now) || end.After(maxEnd.Add(clockSkew)) {
 			refuse(w, 400)
 			return
 		}

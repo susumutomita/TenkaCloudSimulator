@@ -101,14 +101,16 @@ func TestSAMLDirectoryOwnership(t *testing.T) {
 	c.consent(client, assignmentRole, 409)
 	c.call(rw, "POST", incoming, body, 403)
 	assigner := writer()
-	c.call(assigner, "POST", path+"/appRoleAssignments", body, 403)
+	c.call(rw, "POST", path+"/appRoleAssignments", body, 403)
+	c.call(assigner, "POST", "/v1.0/servicePrincipals/"+client+"/appRoleAssignments",
+		map[string]string{"principalId": client, "resourceId": c.d.GraphID, "appRoleId": readApplications}, 403)
 	for key, old := range body {
 		body[key] = id()
 		c.call(assigner, "POST", incoming, body, 400)
 		body[key] = old
 	}
 	grant := c.call(assigner, "POST", incoming, body, 201)["id"].(string)
-	c.call(assigner, "POST", incoming, body, 409)
+	c.call(assigner, "POST", incoming, body, 400)
 	c.call(rw, "DELETE", incoming+"/"+grant, nil, 403)
 	if !binding.Allows(tenant, user) || binding.Allows(tenant, id()) || binding.Allows(id(), user) {
 		t.Fatal("subject boundary")
