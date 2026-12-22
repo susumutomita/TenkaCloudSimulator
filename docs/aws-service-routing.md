@@ -228,6 +228,11 @@ resolve:
 - A copied policy is a customer managed policy under `/tenka/aws-managed/`. Its
   name starts with `tenka.`, and its ARN differs from the AWS managed one.
 - A replaced layer is a layer version with the same name in the local account.
+  The zip file has at most 50 MiB, also after Tenka replaced a native module.
+- Each request compares the copies again. A policy copy that somebody changed is
+  refused, and a changed zip file becomes a new layer version. When the emulator
+  has the original, the stack gets the original. If Tenka cannot read a version
+  that could be the copy, the request fails and nothing is published.
 - A Node.js function gets one more layer, `tenka-node-compat`, and a
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,

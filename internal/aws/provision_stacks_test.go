@@ -409,6 +409,9 @@ func (f *fakeEmulator) events(page string) string {
 	return "<StackEvents>" + out + "</StackEvents>"
 }
 
+// set changes the emulator while the worker of an earlier stack can call it.
+func (f *fakeEmulator) set(change func()) { f.mu.Lock(); defer f.mu.Unlock(); change() }
+
 func (f *fakeEmulator) called(operation string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -887,8 +890,12 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		"a throttled list":   {"GET " + versions, http.StatusTooManyRequests, ""},
 		"a forbidden list":   {"GET " + versions, http.StatusForbidden, ""},
 		"a malformed list":   {"GET " + versions, http.StatusOK, "x"},
+		// The account of the ARN is not the one of the emulator, so only the
+		// identity can tell what the refusal means.
+		"an unread account": {"GetCallerIdentity", http.StatusServiceUnavailable, ""},
 	} {
 		f := newFakeEmulator(t)
+		f.status["GET /2018-10-31/layers"] = http.StatusForbidden
 		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
 			if operation == test.operation {
 				w.WriteHeader(test.status)
@@ -896,9 +903,152 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 			}
 			return operation == test.operation
 		}
+		if test.operation == "GET /2018-10-31/layers" {
+			delete(f.status, test.operation)
+		}
 		if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), source); w.Code != http.StatusBadRequest || len(f.layers) != 0 || f.called("CreateStack") != 0 {
 			t.Errorf("%s: %d %s, published %d layers", name, w.Code, w.Body, len(f.layers))
 		}
+	}
+	// A version with the right description can be the copy, so it has to be read.
+	for name, test := range map[string]struct {
+		status    int
+		body      string
+		published bool
+	}{
+		"throttled": {http.StatusTooManyRequests, "", false}, "failed": {http.StatusServiceUnavailable, "", false}, "forbidden": {http.StatusForbidden, "", false},
+		"malformed": {http.StatusOK, "x", false}, "without a digest": {http.StatusOK, "{}", false},
+		"deleted": {http.StatusNotFound, "", true}, "other content": {http.StatusOK, `{"Content":{"CodeSha256":"b3RoZXI="}}`, true},
+	} {
+		f := newFakeEmulator(t)
+		archive := testLayer + "=" + zipFile(t)
+		operatorCall(t, provisioningRoutes(t, f, archive), source)
+		f.stack = nil
+		f.set(func() {
+			f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
+				copied := operation == "GET /2018-10-31/layers" && r.URL.Query().Get("Arn") == f.layers[0]["LayerVersionArn"]
+				if copied {
+					w.WriteHeader(test.status)
+					_, _ = io.WriteString(w, test.body)
+				}
+				return copied
+			}
+		})
+		if w := operatorCall(t, provisioningRoutes(t, f, archive), source); (w.Code == http.StatusOK) != test.published || (len(f.layers) == 2) != test.published || (f.stack != nil) != test.published {
+			t.Errorf("the copy is %s: %d %s, %d layers", name, w.Code, w.Body, len(f.layers))
+		}
+	}
+	// Two pages that name each other have no end, and the copy can be on another.
+	f = newFakeEmulator(t)
+	f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation != "GET "+versions {
+			return false
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"NextMarker": map[string]string{"": "a", "a": "b", "b": "a"}[r.URL.Query().Get("Marker")]})
+		return true
+	}
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), source); w.Code != http.StatusBadRequest || len(f.layers) != 0 || f.called("GET "+versions) != 3 {
+		t.Errorf("%d %s, %d layers after %d pages", w.Code, w.Body, len(f.layers), f.called("GET "+versions))
+	}
+	// Lambda refuses a layer of an account that it does not know. For a layer of
+	// the own account, the same answer says nothing.
+	for arn, supplied := range map[string]bool{testLayer: true, "arn:aws:lambda:us-east-1:000000000000:layer:Tools:46": false} {
+		f := newFakeEmulator(t)
+		f.status["GET /2018-10-31/layers"] = http.StatusForbidden
+		if w := operatorCall(t, provisioningRoutes(t, f, arn+"="+zipFile(t)), createStack(testTemplate(strings.Replace(testFunction, testLayer, arn, 1)))); (w.Code == http.StatusOK) != supplied || (len(f.layers) == 1) != supplied {
+			t.Errorf("%s: %d %s, %d layers", arn, w.Code, w.Body, len(f.layers))
+		}
+	}
+}
+
+// A process that runs for days sees the same changes as a new one.
+func TestProvisioningComparesItsCopiesOnEveryUpdate(t *testing.T) {
+	f := newFakeEmulator(t)
+	path := zipFile(t)
+	routes := provisioningRoutes(t, f, testLayer+"="+path)
+	source := createStack(testTemplate(testRole, testFunction))
+	used := func() []any {
+		t.Helper()
+		if w := operatorCall(t, routes, source); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		sent := f.sent()
+		return []any{object(object(sent["Role"])["Properties"])["ManagedPolicyArns"].([]any)[0], object(object(sent["Fn"])["Properties"])["Layers"].([]any)[0]}
+	}
+	replace := func(names ...string) {
+		t.Helper()
+		data, err := os.ReadFile(zipFile(t, names...))
+		if err == nil {
+			err = os.WriteFile(path, data, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const copied = "arn:aws:lambda:us-east-1:000000000000:layer:Tools:"
+	if got := used(); !reflect.DeepEqual(got, []any{testCopy, copied + "1"}) {
+		t.Fatalf("copies: %v", got)
+	}
+	replace("python/other.py")
+	if got := used(); got[1] != copied+"2" {
+		t.Errorf("the archive changed, and the stack got %v", got[1])
+	}
+	replace("python/pydantic_core/_pydantic_core.so", "python/pydantic_core-2.41.5.dist-info/METADATA")
+	if w := operatorCall(t, routes, source); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace version") {
+		t.Errorf("another pydantic_core was accepted: %d %s", w.Code, w.Body)
+	}
+	replace("python/other.py")
+	document := f.policies[testCopy]
+	f.policies[testCopy] = `{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}`
+	if w := operatorCall(t, routes, source); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "different permissions") {
+		t.Errorf("a policy with other permissions was used: %d %s", w.Code, w.Body)
+	}
+	f.policies[testCopy] = document
+	f.set(func() { f.status["GetPolicyVersion"] = http.StatusServiceUnavailable })
+	if w := operatorCall(t, routes, source); w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "different permissions") {
+		t.Errorf("a policy that nobody read was compared: %d %s", w.Code, w.Body)
+	}
+	f.set(func() { delete(f.status, "GetPolicyVersion") })
+	delete(f.policies, testCopy)
+	if got := used(); got[0] != testCopy || f.policies[testCopy] == "" {
+		t.Errorf("a deleted copy was not made again: %v", got[0])
+	}
+	// The emulator gains both originals.
+	f.policies[testInsights] = "{}"
+	f.layers = append(f.layers, map[string]string{"LayerVersionArn": testLayer})
+	if w := operatorCall(t, routes, source); w.Code != http.StatusOK || f.stack.Get("TemplateBody") != source.Get("TemplateBody") {
+		t.Errorf("the originals were still replaced: %d %s", w.Code, f.stack.Get("TemplateBody"))
+	}
+}
+
+func TestLayerArchivesHaveTheirLimitWhenRead(t *testing.T) {
+	data, err := os.ReadFile(zipFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The file grew after its size was looked up.
+	if _, err := layerArchive("layer.zip", io.MultiReader(bytes.NewReader(make([]byte, layerArchiveLimit)), bytes.NewReader(data))); err == nil || !strings.Contains(err.Error(), "exceeds 50 MiB") {
+		t.Errorf("an archive over the limit: %v", err)
+	}
+	// The module that replaces a native one is larger than this one was.
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	for _, name := range []string{"python/pydantic_core/_pydantic_core.so", "python/pydantic_core-2.50.5.dist-info/METADATA", "python/data"} {
+		file, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		if err == nil && name == "python/data" {
+			_, err = file.Write(make([]byte, layerArchiveLimit-2000))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "layer.zip")
+	if err := errors.Join(writer.Close(), os.WriteFile(path, archive.Bytes(), 0o600)); err != nil || archive.Len() > layerArchiveLimit {
+		t.Fatalf("%v, %d bytes", err, archive.Len())
+	}
+	f := newFakeEmulator(t)
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+path), createStack(testTemplate(testFunction))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "after its native module") || f.called("GET /2018-10-31/layers/Tools/versions") != 0 {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
 

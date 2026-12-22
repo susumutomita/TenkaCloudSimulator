@@ -46,7 +46,7 @@ type stackProvisioner struct {
 	channel  *provisionChannel
 
 	supplying gate
-	local     map[string]string // region and external ARN to the ARN of the local copy
+	local     map[string]string // region and ARN of a managed policy to the ARN of its copy
 }
 
 // stackChanges names the operations that can end a resource of a stack.
@@ -97,13 +97,26 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 }
 
 func readLayerArchive(path string) ([]byte, error) {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > layerArchiveLimit {
-		return nil, fmt.Errorf("layer archive %s must be a regular file of at most 50 MiB", path)
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("layer archive %s must be a regular file", path) // Opening a pipe would wait for a writer.
 	}
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("layer archive: %w", err)
+	}
+	defer file.Close()
+	return layerArchive(path, file)
+}
+
+// layerArchive applies the limit to the bytes that it reads. The file can grow
+// at any time.
+func layerArchive(path string, file io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(file, layerArchiveLimit+1))
+	if err != nil {
+		return nil, fmt.Errorf("layer archive: %w", err)
+	}
+	if len(data) > layerArchiveLimit {
+		return nil, fmt.Errorf("layer archive %s exceeds 50 MiB", path)
 	}
 	if _, err := zip.NewReader(bytes.NewReader(data), int64(len(data))); err != nil {
 		return nil, fmt.Errorf("layer archive %s is not a zip file", path)
@@ -208,38 +221,29 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 }
 
 // supply returns the local ARN for content the emulator lacks, or "" when
-// the emulator has it.
+// the emulator has it. Each call reads the present content on both sides, so a
+// long-running process decides like a new one.
 func (s *stackProvisioner) supply(ctx context.Context, region, arn string) (string, error) {
 	release, err := s.supplying.write(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer release()
-	id := region + " " + arn
-	if local := s.local[id]; local != "" {
-		// Somebody can have deleted the copy.
-		if found, err := s.found(ctx, region, local); err != nil || found {
-			return local, err
-		}
-	}
-	var local string
 	archive, err := provision.CompatLayer(arn)
 	switch {
 	case err != nil:
+		return "", err
 	case archive != nil:
-		local, err = s.publishLayer(ctx, region, arn, arn, archive)
+		return s.publishLayer(ctx, region, arn, arn, archive)
 	case strings.HasPrefix(arn, "arn:aws:iam::"):
-		local, err = s.supplyPolicy(ctx, region, arn)
-	default:
-		local, err = s.supplyLayer(ctx, region, arn)
+		return s.supplyPolicy(ctx, region, arn)
 	}
-	if err == nil {
-		s.local[id] = local
-	}
-	return local, err
+	return s.supplyLayer(ctx, region, arn)
 }
 
-// found asks the emulator for a managed policy or a layer version.
+// found asks the emulator for a managed policy or a layer version. Lambda also
+// refuses a layer of an account that it does not know. A refusal for the own
+// account says nothing about the layer.
 func (s *stackProvisioner) found(ctx context.Context, region, arn string) (bool, error) {
 	var status int
 	var err error
@@ -253,9 +257,12 @@ func (s *stackProvisioner) found(ctx context.Context, region, arn string) (bool,
 		return false, err
 	case status == http.StatusOK:
 		return true, nil
-	case status == http.StatusNotFound,
-		status/100 == 4 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests && !strings.HasPrefix(arn, "arn:aws:iam::"):
-		return false, nil // Lambda refuses a layer of an account that it does not know.
+	case status == http.StatusNotFound:
+		return false, nil
+	case (status == http.StatusBadRequest || status == http.StatusForbidden) && layerVersionARN.MatchString(arn):
+		if account, err := s.emulator.account(ctx, region); err != nil || account != strings.Split(arn, ":")[4] {
+			return false, err
+		}
 	}
 	return false, fmt.Errorf("cannot look up %s in the AWS Emulator (HTTP %d)", arn, status)
 }
@@ -279,6 +286,13 @@ func (s *stackProvisioner) supplyPolicy(ctx context.Context, region, arn string)
 	// Policy names are unique in an account whatever their path, so the copy
 	// needs a name that a team would not choose.
 	name := "tenka." + builtin.name
+	id := region + " " + arn
+	if local := s.local[id]; local != "" {
+		// Somebody can have changed or deleted the copy. The steps below find out.
+		if document, err := s.emulator.policyDocument(ctx, region, local); err == nil && sameJSON(document, builtin.document) {
+			return local, nil
+		}
+	}
 	failed := fmt.Errorf("cannot copy %s to the AWS Emulator", arn)
 	data, status, err := s.emulator.query(ctx, region, "iam", iamForm("CreatePolicy", "Path", localPolicyPath, "PolicyName", name, "PolicyDocument", builtin.document,
 		"Description", "Local copy of "+arn))
@@ -292,25 +306,39 @@ func (s *stackProvisioner) supplyPolicy(ctx context.Context, region, arn string)
 		if xml.Unmarshal(data, &created) != nil || !strings.HasSuffix(created.ARN, ":policy"+localPolicyPath+name) {
 			return "", failed
 		}
+		s.local[id] = created.ARN
 		return created.ARN, nil
 	}
 	if status != http.StatusConflict {
 		return "", failed
 	}
 	// An earlier process made the copy. Confirm it before using its ARN.
-	data, status, err = s.emulator.query(ctx, region, "sts", url.Values{"Action": {"GetCallerIdentity"}, "Version": {routeVersions["sts"]}})
+	account, err := s.emulator.account(ctx, region)
+	if err != nil {
+		return "", err
+	}
+	local := "arn:aws:iam::" + account + ":policy" + localPolicyPath + name
+	document, err := s.emulator.policyDocument(ctx, region, local)
+	if err != nil {
+		return "", fmt.Errorf("cannot compare %s: %w", local, err)
+	}
+	if !sameJSON(document, builtin.document) {
+		return "", fmt.Errorf("%s exists with different permissions. Delete it and retry", local)
+	}
+	s.local[id] = local
+	return local, nil
+}
+
+// account returns the account of this simulator in the AWS Emulator.
+func (e *localEmulator) account(ctx context.Context, region string) (string, error) {
+	data, status, err := e.query(ctx, region, "sts", url.Values{"Action": {"GetCallerIdentity"}, "Version": {routeVersions["sts"]}})
 	var identity struct {
 		Account string `xml:"GetCallerIdentityResult>Account"`
 	}
 	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &identity) != nil || !stsAccount.MatchString(identity.Account) {
 		return "", errors.New("cannot read the AWS Emulator account")
 	}
-	local := "arn:aws:iam::" + identity.Account + ":policy" + localPolicyPath + name
-	document, err := s.emulator.policyDocument(ctx, region, local)
-	if err != nil || !sameJSON(document, builtin.document) {
-		return "", fmt.Errorf("%s exists with different permissions. Delete it and retry", local)
-	}
-	return local, nil
+	return identity.Account, nil
 }
 
 // policyDocument returns the version of a policy that is in effect.
@@ -372,6 +400,9 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 	if err == nil {
 		archive, err = provision.PortablePydantic(archive)
 	}
+	if err == nil && len(archive) > layerArchiveLimit {
+		err = fmt.Errorf("the layer archive %s exceeds 50 MiB after its native module was replaced", path)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -379,11 +410,13 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 }
 
 // publishLayer returns the version of a layer that holds archive, a local copy
-// of source. It reuses a version from an earlier start.
+// of source. It reuses a version from an earlier call or start, and publishes
+// only after it has read every version that could be the same.
 func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, source string, archive []byte) (string, error) {
 	digest := sha256.Sum256(archive)
 	description := "Local copy of " + source + " sha256:" + hex.EncodeToString(digest[:8])
 	layerPath := "/2018-10-31/layers/" + name + "/versions"
+	read := map[string]bool{"": true}
 	for marker := (url.Values{}); ; {
 		data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, layerPath, marker, nil)
 		if err != nil {
@@ -406,14 +439,25 @@ func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, sourc
 			// Anyone who may publish layers can copy the description.
 			var layer struct{ Content struct{ CodeSha256 string } }
 			data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2018-10-31/layers", url.Values{"find": {"LayerVersion"}, "Arn": {version.LayerVersionArn}}, nil)
-			if err == nil && status == http.StatusOK && json.Unmarshal(data, &layer) == nil && layer.Content.CodeSha256 == base64.StdEncoding.EncodeToString(digest[:]) {
+			switch {
+			case err != nil:
+				return "", err
+			case status == http.StatusNotFound: // Deleted since the list was read.
+			case status != http.StatusOK || json.Unmarshal(data, &layer) != nil || layer.Content.CodeSha256 == "":
+				return "", fmt.Errorf("cannot read %s in the AWS Emulator (HTTP %d)", version.LayerVersionArn, status)
+			case layer.Content.CodeSha256 == base64.StdEncoding.EncodeToString(digest[:]):
 				return version.LayerVersionArn, nil
 			}
 		}
-		if versions.NextMarker == "" || versions.NextMarker == marker.Get("Marker") {
+		more := versions.NextMarker
+		if more == "" {
 			break
 		}
-		marker.Set("Marker", versions.NextMarker)
+		if read[more] {
+			return "", fmt.Errorf("the versions of the layer %s in the AWS Emulator have no last page", name)
+		}
+		read[more] = true
+		marker.Set("Marker", more)
 	}
 	body, err := json.Marshal(map[string]any{"Description": description, "Content": map[string]string{"ZipFile": base64.StdEncoding.EncodeToString(archive)}})
 	if err != nil {
