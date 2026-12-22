@@ -155,7 +155,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 				return true
 			}
 			w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-			return routes.relayResponse(w, r, resp, sig.service, prepared)
+			return routes.relayResponse(w, r, resp, sig, prepared)
 		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
@@ -172,10 +172,6 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			request.Header[name] = values
 		}
 	}
-	if sig.service == "cognito-idp" {
-		routes.emulator.pools.RLock()
-		defer routes.emulator.pools.RUnlock()
-	}
 	if sig.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
 		routes.stacks.mu.RLock()
 		defer routes.stacks.mu.RUnlock()
@@ -183,13 +179,22 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return deny()
 		}
 	}
+	if sig.service == "cognito-idp" {
+		// A stack that is created takes the lock of the stacks first, too.
+		release, err := routes.emulator.pools.read(ctx)
+		if err != nil {
+			http.Error(w, "A sign-in still changes a user pool. Retry later.", http.StatusServiceUnavailable)
+			return true
+		}
+		defer release()
+	}
 	resp, err := routes.emulator.transport.RoundTrip(request)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-	return routes.relayResponse(w, r, resp, sig.service, body)
+	return routes.relayResponse(w, r, resp, sig, body)
 }
 
 // Resource extensions are operator-only. Role calls cannot mutate the

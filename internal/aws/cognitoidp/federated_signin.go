@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/crewjam/saml"
 )
@@ -32,12 +33,18 @@ type PoolOwner interface {
 	// returns the address to which the page sends the browser.
 	SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error)
 	// Import adds the one user in a CSV file to a pool and runs no trigger. It
-	// reports false if the pool does not accept the user. No import still runs
-	// after an error.
+	// reports false if the pool does not accept the user. After an error the
+	// pool has no user of this import, unless the error is an UncertainImport.
 	Import(ctx context.Context, pool string, file []byte) (accepted bool, err error)
 	// Reserve keeps every other caller away from the user pools.
-	Reserve() (release func())
+	Reserve(ctx context.Context) (release func(), err error)
 }
+
+// UncertainImport is the failure of an import that can have added its user.
+type UncertainImport struct{ Err error }
+
+func (e UncertainImport) Error() string { return "the user import did not finish: " + e.Err.Error() }
+func (e UncertainImport) Unwrap() error { return e.Err }
 
 // OwnerFailure is an error that the owner of the user pools reported.
 type OwnerFailure struct{ Code, Message string }
@@ -65,7 +72,14 @@ type FederatedSignIn struct {
 	certificate *x509.Certificate
 	roots       func() (*x509.CertPool, error)
 
+	// A pool whose MFA requirement is still lifted is repaired in the
+	// background until this context ends.
+	repairs context.Context
+	stop    context.CancelFunc
+	repair  sync.WaitGroup
+
 	mu       sync.Mutex
+	busy     map[string]chan struct{} // users of sign-ins in progress
 	requests map[string]federatedRequest
 	sessions map[string]federatedSession
 	logouts  map[string]federatedLogout
@@ -83,16 +97,52 @@ type federatedRequest struct {
 // provider's metadata address may use; it is read for each request because an
 // identity provider can start after the simulator.
 func NewFederatedSignIn(owner PoolOwner, origin string, roots func() (*x509.CertPool, error)) (*FederatedSignIn, error) {
+	return newFederatedSignIn(owner, origin, roots, newSAMLSigner)
+}
+
+func newFederatedSignIn(owner PoolOwner, origin string, roots func() (*x509.CertPool, error), signer func() (*rsa.PrivateKey, *x509.Certificate, error)) (*FederatedSignIn, error) {
 	u, err := parseLocalHostedOrigin(origin)
 	if owner == nil || roots == nil || err != nil {
 		return nil, errors.New("a federated sign-in requires a pool owner and a numeric-loopback HTTPS origin")
 	}
-	key, certificate, err := newSAMLSigner()
+	key, certificate, err := signer()
 	if err != nil {
 		return nil, err
 	}
-	return &FederatedSignIn{owner: owner, origin: hostedOrigin(u), key: key, certificate: certificate, roots: roots,
-		requests: map[string]federatedRequest{}, sessions: map[string]federatedSession{}, logouts: map[string]federatedLogout{}}, nil
+	repairs, stop := context.WithCancel(context.Background())
+	return &FederatedSignIn{owner: owner, origin: hostedOrigin(u), key: key, certificate: certificate, roots: roots, repairs: repairs, stop: stop,
+		busy: map[string]chan struct{}{}, requests: map[string]federatedRequest{}, sessions: map[string]federatedSession{}, logouts: map[string]federatedLogout{}}, nil
+}
+
+// Close ends the repairs. Call it after the last sign-in has ended.
+func (f *FederatedSignIn) Close() {
+	f.stop()
+	f.repair.Wait()
+}
+
+// hold waits until no other sign-in works on the same user.
+func (f *FederatedSignIn) hold(ctx context.Context, user string) (release func(), err error) {
+	for {
+		f.mu.Lock()
+		other := f.busy[user]
+		if other == nil {
+			done := make(chan struct{})
+			f.busy[user] = done
+			f.mu.Unlock()
+			return func() {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				delete(f.busy, user)
+				close(done)
+			}, nil
+		}
+		f.mu.Unlock()
+		select {
+		case <-other:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // SigningCertificate returns the certificate for GetSigningCertificate.
@@ -466,8 +516,8 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	if err != nil {
 		return err
 	}
-	if denied == (triggerRefusal{}) && signsOut(provider) {
-		f.startSession(w, domain, pool.Id, pending, assertion)
+	if denied == (triggerRefusal{}) {
+		f.startSession(w, r, domain, pool.Id, pending, assertion, signsOut(provider))
 	}
 	return returnToApplication(w, "Sign-in complete", target)
 }
@@ -522,7 +572,7 @@ func poolAttributes(a *saml.Assertion, mapping map[string]string, writable []str
 		if len(found) > 1 {
 			value = flattenAttribute(found)
 		}
-		if destination == "username" || destination == "sub" || destination == "identities" || strings.Contains(strings.Join(found, ""), "\x00") || len(value) > maxPoolAttribute {
+		if destination == "username" || destination == "sub" || destination == "identities" || strings.Contains(strings.Join(found, ""), "\x00") || utf8.RuneCountInString(value) > maxPoolAttribute {
 			return nil, refuse("The provider's attribute mapping or an attribute value is not supported.")
 		}
 		result[destination] = value
@@ -536,7 +586,13 @@ func clientWrites(writable []string, name string) bool {
 	if len(writable) == 0 {
 		return !strings.HasPrefix(name, "custom:")
 	}
-	return slices.Contains(writable, strings.TrimSuffix(name, "_verified"))
+	switch name {
+	case "email_verified":
+		name = "email"
+	case "phone_number_verified":
+		name = "phone_number"
+	}
+	return slices.Contains(writable, name)
 }
 
 // flattenAttribute joins several values as Cognito documents it: form-encoded

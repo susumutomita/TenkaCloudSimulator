@@ -8,11 +8,13 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 )
@@ -106,5 +108,51 @@ func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(sdk); err != nil || len(entries) != 0 {
 		t.Fatalf("left %v, %v", entries, err)
+	}
+}
+
+// The end of the simulator ends every wait, but not a sign-in that has changed
+// a user pool.
+func TestTheSignInListenerFinishesAChange(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate, err := browserCert(key, nil, net.IPv4(127, 0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, restored := make(chan struct{}), false
+	stop := serveSignIn(l, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		time.Sleep(100 * time.Millisecond) // the restoration
+		restored = true
+	}), certificate)
+	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(leaf)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, DisableKeepAlives: true}}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if response, err := client.Get("https://" + l.Addr().String()); err == nil {
+			_ = response.Body.Close()
+		}
+	}()
+	<-started
+	if err := stop(); err != nil || !restored {
+		t.Fatalf("stopped before the restoration: %v", err)
+	}
+	<-done
+	if _, err := net.Dial("tcp4", l.Addr().String()); err == nil {
+		t.Fatal("the address is still open")
 	}
 }

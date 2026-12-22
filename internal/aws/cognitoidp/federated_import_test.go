@@ -59,7 +59,8 @@ func TestAFailedImportLeavesOnlyUsersOfOthers(t *testing.T) {
 	}{
 		"refused":                    {status: http.StatusBadRequest, removed: true},
 		"failed before the user":     {err: errors.New("down"), removed: true, status: http.StatusBadGateway},
-		"failed after the user":      {err: errors.New("down"), status: http.StatusBadGateway},
+		"failed after the user":      {err: UncertainImport{errors.New("down")}, status: http.StatusBadGateway},
+		"nothing ran":                {err: errors.New("down"), status: http.StatusBadGateway, kept: 1},
 		"created by another sign-in": {err: OwnerFailure{"UsernameExistsException", "exists"}, status: http.StatusBadGateway, kept: 1},
 	} {
 		d := openReadingDesk(t)
@@ -79,7 +80,7 @@ func TestAFailedImportLeavesOnlyUsersOfOthers(t *testing.T) {
 	ctx, leave := context.WithCancel(t.Context())
 	d.imported = func(string) (bool, error) {
 		leave()
-		return false, ctx.Err()
+		return false, UncertainImport{ctx.Err()}
 	}
 	r := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
 	if w := d.serve(r.WithContext(ctx)); w.Code != http.StatusBadGateway || len(d.users) != 0 {

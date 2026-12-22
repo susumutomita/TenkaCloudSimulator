@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"context"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/csv"
@@ -16,9 +17,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,6 +41,11 @@ const (
 // its pool requires MFA, like the page of the AWS Emulator.
 type library struct {
 	t         *testing.T
+	mu        sync.Mutex                   // a repair runs in the background
+	during    func(operation string) error // runs when an operation starts
+	asked     url.Values                   // the query of the last sign-in page
+	created   int
+	born      float64 // when every user was created
 	pool      map[string]any
 	client    poolClient
 	provider  poolProvider
@@ -67,7 +75,7 @@ func (l *library) Import(ctx context.Context, pool string, file []byte) (bool, e
 	if err != nil || len(records) != 2 || pool != libraryPool {
 		l.t.Fatalf("import into %s: %v %v", pool, records, err)
 	}
-	user := map[string]string{"sub": "sub-1"}
+	user := l.newUser()
 	for i, name := range records[0] {
 		user[name] = records[1][i]
 	}
@@ -85,12 +93,26 @@ func (l *library) Import(ctx context.Context, pool string, file []byte) (bool, e
 	return true, ctx.Err()
 }
 
-func (l *library) Reserve() func() {
-	l.reserved = true
+func (l *library) newUser() map[string]string {
+	l.created++
+	return map[string]string{"sub": fmt.Sprint("sub-", l.created)}
+}
+
+func (l *library) Reserve(ctx context.Context) (func(), error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	l.setReserved(true)
 	if l.leaves != nil {
 		l.leaves()
 	}
-	return func() { l.reserved = false }
+	return func() { l.setReserved(false) }, nil
+}
+
+func (l *library) setReserved(to bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.reserved = to
 }
 
 func (l *library) Pool(ctx context.Context, operation string, input, output any) error {
@@ -110,6 +132,13 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.during != nil {
+		if err := l.during(operation); err != nil {
+			return err
+		}
 	}
 	if err := l.broken[operation]; err != nil {
 		return err
@@ -146,7 +175,7 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		if user == nil {
 			return OwnerFailure{"UserNotFoundException", "no user"}
 		}
-		answer = map[string]any{"UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
+		answer = map[string]any{"UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username], "UserCreateDate": l.born}
 	case "AdminCreateUser":
 		if triggers, _ := l.pool["LambdaConfig"].(map[string]any); triggers["PreSignUp"] != nil {
 			l.t.Error("the owner would run the PreSignUp trigger again")
@@ -154,10 +183,12 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		if in.MessageAction != "SUPPRESS" {
 			l.t.Error("a federated user would get an invitation")
 		}
-		l.users[in.Username] = map[string]string{"sub": "sub-1"}
+		user = l.newUser()
 		for _, a := range in.UserAttributes {
-			l.users[in.Username][a.Name] = a.Value
+			user[a.Name] = a.Value
 		}
+		l.users[in.Username] = user
+		answer = map[string]any{"User": map[string]any{"Username": in.Username, "Attributes": attributeList(user)}}
 	case "AdminDeleteUser":
 		if user == nil {
 			return OwnerFailure{"UserNotFoundException", "no user"}
@@ -231,6 +262,7 @@ func (l *library) Trigger(_ context.Context, function string, event []byte) ([]b
 
 func (l *library) SignIn(_ context.Context, domain string, query, form url.Values) (*url.URL, error) {
 	name := form.Get("username")
+	l.asked = query
 	if domain != "library" || query.Has("identity_provider") || l.mfa == "ON" || form.Get("password") == "" || l.passwords[name] != form.Get("password") {
 		return nil, errors.New("the page asked again")
 	}
@@ -261,9 +293,28 @@ type readingDesk struct {
 	signIn *FederatedSignIn
 }
 
+// Every desk uses the same keys, because creating them is slow.
+var (
+	readingSigner = sync.OnceValues(func() (samlSigner, error) {
+		key, certificate, err := newSAMLSigner()
+		return samlSigner{key, certificate}, err
+	})
+	readingProvider struct {
+		once sync.Once
+		idp  hostedSignedIDP
+	}
+)
+
+type samlSigner struct {
+	key         *rsa.PrivateKey
+	certificate *x509.Certificate
+}
+
 func openReadingDesk(t *testing.T) readingDesk {
 	t.Helper()
-	idp := newHostedSignedIDP(t)
+	readingProvider.once.Do(func() { readingProvider.idp = newHostedSignedIDP(t) })
+	sign := *readingProvider.idp.sign // A test can replace the key.
+	idp := hostedSignedIDP{&sign, readingProvider.idp.meta}
 	metadata := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/broken" {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -285,10 +336,14 @@ func openReadingDesk(t *testing.T) readingDesk {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(metadata.Certificate())
-	signIn, err := NewFederatedSignIn(l, hostedFixtureOrigin, func() (*x509.CertPool, error) { return roots, nil })
+	signIn, err := newFederatedSignIn(l, hostedFixtureOrigin, func() (*x509.CertPool, error) { return roots, nil }, func() (*rsa.PrivateKey, *x509.Certificate, error) {
+		signer, err := readingSigner()
+		return signer.key, signer.certificate, err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(signIn.Close)
 	return readingDesk{l, idp, signIn}
 }
 
@@ -306,7 +361,7 @@ func visit(path string) *http.Request {
 
 func libraryQuery(changes ...string) url.Values {
 	q := url.Values{"response_type": {"code"}, "client_id": {libraryClient}, "redirect_uri": {hostedFixtureCallback}, "scope": {"openid library/read"},
-		"state": {fixtureHostedState}, "code_challenge": {hostedDigest("v")}, "code_challenge_method": {"S256"}, "identity_provider": {"OperatorDirectory"}}
+		"state": {fixtureHostedState}, "nonce": {"n-0 S6_WzA2Mj"}, "code_challenge": {hostedDigest(strings.Repeat("v", 43))}, "code_challenge_method": {"S256"}, "identity_provider": {"OperatorDirectory"}}
 	for i := 0; i < len(changes); i += 2 {
 		q.Set(changes[i], changes[i+1])
 	}
@@ -378,6 +433,12 @@ func TestFederatedSignInRecordsTheUserAndReturnsTheOwnersCode(t *testing.T) {
 	first := returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox("one@example.invalid")))
 	if first.Get("code") != "code-for-"+libraryReader {
 		t.Fatalf("no code of the owner: %v", first)
+	}
+	// The owner binds the code to the application's own request.
+	want := libraryQuery()
+	want.Del("identity_provider")
+	if !reflect.DeepEqual(d.asked, want) {
+		t.Fatalf("the owner's page received %v, not %v", d.asked, want)
 	}
 	user := d.users[libraryReader]
 	if user["email"] != "one@example.invalid" || user["identities"] != `[{"providerName":"OperatorDirectory","userId":"reader-1"}]` || user["test:group"] != libraryPool+"_OperatorDirectory" {
@@ -737,14 +798,125 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 	}
 	d := openReadingDesk(t)
 	d.forgets = map[string]bool{"AdminLinkProviderForUser": true}
-	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.passwords) != 0 {
-		t.Errorf("an owner that did not record the identity: status %d", w.Code)
+	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.passwords) != 0 || len(d.users) != 0 {
+		t.Errorf("an owner that did not record the identity: status %d, users %v", w.Code, d.users)
+	}
+	d.forgets = nil
+	if returned(t, d.answer(d.begin(libraryQuery()), nil)).Get("code") == "" {
+		t.Error("the next sign-in found an obstacle")
 	}
 	d = openReadingDesk(t)
 	d.pool["LambdaConfig"] = map[string]any{}
 	d.broken["AdminCreateUser"] = OwnerFailure{"InvalidParameterException", "email is required"}
 	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "required attributes") {
 		t.Errorf("status %d %s", w.Code, w.Body)
+	}
+}
+
+// Another program can use the owner directly while a sign-in runs.
+func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
+	failed := errors.New("no answer")
+	for name, tc := range map[string]struct {
+		during func(l *library, operation string) error
+		kept   int
+	}{
+		"replaced before the link": {func(l *library, operation string) error {
+			if operation == "AdminLinkProviderForUser" {
+				l.users[libraryReader] = map[string]string{"sub": "other"}
+				return failed
+			}
+			return nil
+		}, 1},
+		"removed before the link": {func(l *library, operation string) error {
+			if operation == "AdminLinkProviderForUser" {
+				delete(l.users, libraryReader)
+				return failed
+			}
+			return nil
+		}, 0},
+		"created without an answer": {func(l *library, operation string) error {
+			if operation == "AdminCreateUser" {
+				l.users[libraryReader], l.born = l.newUser(), float64(time.Now().Unix())
+				return failed
+			}
+			return nil
+		}, 0},
+		"created with an internal error": {func(l *library, operation string) error {
+			if operation == "AdminCreateUser" {
+				l.users[libraryReader] = l.newUser()
+				return OwnerFailure{"InternalErrorException", ""}
+			}
+			return nil
+		}, 0},
+		"an older user without an answer": {func(l *library, operation string) error {
+			if operation == "AdminCreateUser" {
+				l.users[libraryReader], l.born = l.newUser(), float64(time.Now().Add(-time.Minute).Unix())
+				return failed
+			}
+			return nil
+		}, 1},
+		"a linked user without an answer": {func(l *library, operation string) error {
+			if operation == "AdminCreateUser" {
+				l.users[libraryReader] = map[string]string{"sub": "other", "identities": "[]"}
+				return failed
+			}
+			return nil
+		}, 1},
+		"a user of somebody else": {func(l *library, operation string) error {
+			if operation == "AdminCreateUser" {
+				l.users[libraryReader] = map[string]string{"sub": "other"}
+				return OwnerFailure{"UsernameExistsException", ""}
+			}
+			return nil
+		}, 1},
+	} {
+		d := openReadingDesk(t)
+		d.pool["LambdaConfig"] = map[string]any{}
+		d.during = func(operation string) error { return tc.during(d.library, operation) }
+		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.users) != tc.kept || len(d.passwords) != 0 {
+			t.Errorf("%s: status %d, users %v", name, w.Code, d.users)
+		}
+	}
+}
+
+// Without this order, the sign-in that fails would remove the user of the one
+// that succeeded.
+func TestSignInsOfOneUserRunAfterEachOther(t *testing.T) {
+	d := openReadingDesk(t)
+	user := libraryPool + " " + libraryReader
+	release, err := d.signIn.hold(t.Context(), user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := d.begin(libraryQuery())
+	request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
+	done := make(chan *httptest.ResponseRecorder)
+	go func() { done <- d.serve(request) }()
+	select {
+	case w := <-done:
+		t.Fatalf("the second sign-in did not wait: %d", w.Code)
+	case <-time.After(50 * time.Millisecond):
+	}
+	other, err := d.signIn.hold(t.Context(), user+"2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other()
+	d.mu.Lock()
+	d.users[libraryReader] = map[string]string{"sub": "first", "identities": `[{"userId":"reader-1","providerName":"OperatorDirectory"}]`}
+	d.mu.Unlock()
+	release()
+	if returned(t, <-done).Get("code") == "" || d.imports != 0 || d.sources()[0] != "guard PreAuthentication_Authentication" || len(d.signIn.busy) != 0 {
+		t.Fatalf("%d imports, ran %v", d.imports, d.sources())
+	}
+	if release, err = d.signIn.hold(t.Context(), user); err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	if _, err := d.signIn.hold(gone, user); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a wait outlived its browser: %v", err)
 	}
 }
 
@@ -769,18 +941,36 @@ func TestFederatedSignInAlwaysRestoresMFA(t *testing.T) {
 			t.Errorf("%s: status %d, mfa %s, tags %v", name, w.Code, d.mfa, d.tags)
 		}
 	}
+	// Nobody reaches a pool whose requirement is still lifted.
+	for name, change := range map[string]func(*library){
+		"the owner refuses":            func(l *library) { l.broken["SetUserPoolMfaConfig"] = errors.New("down") },
+		"the owner forgets the change": func(l *library) { l.forgets = map[string]bool{"SetUserPoolMfaConfig": true} },
+	} {
+		d := openReadingDesk(t)
+		d.page = func(u *url.URL) *url.URL { change(d.library); return u }
+		state := func() (string, string, bool) {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			return d.mfa, d.tags[PoolMFATag], d.reserved
+		}
+		w := d.answer(d.begin(libraryQuery()), nil)
+		if mode, mark, reserved := state(); w.Code != http.StatusBadGateway || mode != "OPTIONAL" || mark == "" || !reserved {
+			t.Fatalf("%s: status %d, mfa %s, mark %q, reserved %v", name, w.Code, mode, mark, reserved)
+		}
+		d.mu.Lock()
+		d.broken, d.forgets = map[string]error{}, nil
+		d.mu.Unlock()
+		d.signIn.repair.Wait()
+		if mode, mark, reserved := state(); mode != "ON" || mark != "" || reserved {
+			t.Fatalf("%s: not repaired: mfa %s, mark %q, reserved %v", name, mode, mark, reserved)
+		}
+	}
 	d := openReadingDesk(t)
 	d.page = func(u *url.URL) *url.URL { d.broken["SetUserPoolMfaConfig"] = errors.New("down"); return u }
-	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || d.mfa != "OPTIONAL" || d.tags[PoolMFATag] == "" {
-		t.Fatalf("an unrestored pool: status %d, mfa %s, tags %v", w.Code, d.mfa, d.tags)
+	d.answer(d.begin(libraryQuery()), nil)
+	if d.signIn.Close(); d.tags[PoolMFATag] == "" || d.reserved {
+		t.Fatalf("after the end: tags %v, reserved %v", d.tags, d.reserved)
 	}
-	// An owner that accepts the change without applying it is noticed.
-	d = openReadingDesk(t)
-	d.page = func(u *url.URL) *url.URL { d.forgets = map[string]bool{"SetUserPoolMfaConfig": true}; return u }
-	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || d.tags[PoolMFATag] == "" {
-		t.Fatalf("a pool that kept its lifted requirement: status %d, tags %v", w.Code, d.tags)
-	}
-	d.forgets = nil
 	// The next process finds the mark.
 	d.broken = map[string]error{}
 	for _, mode := range []string{"OPTIONAL", "OFF"} {
@@ -794,6 +984,14 @@ func TestFederatedSignInAlwaysRestoresMFA(t *testing.T) {
 	}
 }
 
+func TestADeletedPoolNeedsNoRepair(t *testing.T) {
+	d := openReadingDesk(t)
+	d.broken["GetUserPoolMfaConfig"] = OwnerFailure{"ResourceNotFoundException", "no pool"}
+	if err := RestoreMFA(t.Context(), d.library, libraryPool, "arn"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPoolAttributesFollowsTheMapping(t *testing.T) {
 	values := func(name string, list ...string) saml.Attribute {
 		a := saml.Attribute{Name: name}
@@ -804,7 +1002,7 @@ func TestPoolAttributesFollowsTheMapping(t *testing.T) {
 	}
 	a := &saml.Assertion{AttributeStatements: []saml.AttributeStatement{{Attributes: []saml.Attribute{
 		{Name: "person", Values: []saml.AttributeValue{{NameID: &saml.NameID{Value: "reader-1"}}}},
-		values("mail", "a@example.invalid"), values("groups", "R&D ~", "b.c-d*e_f"), values("blank", ""), values("long", strings.Repeat("x", 2049)), values("nested", "x"), values("ok", "true"),
+		values("mail", "a@example.invalid"), values("groups", "R&D ~", "b.c-d*e_f"), values("blank", ""), values("long", strings.Repeat("x", 2049)), values("long text", strings.Repeat("あ", 2049)), values("text", strings.Repeat("あ", 2048)), values("nested", "x"), values("ok", "true"),
 	}}}}
 	for name, tc := range map[string]struct {
 		mapping, want map[string]string
@@ -819,6 +1017,11 @@ func TestPoolAttributesFollowsTheMapping(t *testing.T) {
 		"custom writable":       {mapping: map[string]string{"custom:team": "mail"}, writable: []string{"custom:team"}, want: map[string]string{"custom:team": "a@example.invalid"}},
 		"standard not listed":   {mapping: map[string]string{"email": "mail"}, writable: []string{"name"}, want: map[string]string{}},
 		"verified with email":   {mapping: map[string]string{"email_verified": "ok"}, writable: []string{"email"}, want: map[string]string{"email_verified": "true"}},
+		"verified with phone":   {mapping: map[string]string{"phone_number_verified": "ok"}, writable: []string{"phone_number"}, want: map[string]string{"phone_number_verified": "true"}},
+		"custom verified":       {mapping: map[string]string{"custom:status_verified": "ok"}, writable: []string{"custom:status_verified"}, want: map[string]string{"custom:status_verified": "true"}},
+		"custom not verified":   {mapping: map[string]string{"custom:status_verified": "ok"}, writable: []string{"custom:status"}, want: map[string]string{}},
+		"longest text":          {mapping: map[string]string{"name": "text"}, want: map[string]string{"name": strings.Repeat("あ", 2048)}},
+		"too long a text":       {mapping: map[string]string{"name": "long text"}, refused: true},
 		"too long":              {mapping: map[string]string{"name": "long"}, refused: true},
 		"value with elements":   {mapping: map[string]string{"name": "nested"}, refused: true},
 		"value naming a person": {mapping: map[string]string{"name": "person"}, refused: true},
@@ -976,9 +1179,73 @@ func TestFederatedLogoutLimitsWhatItKeeps(t *testing.T) {
 	for i := range federatedLimit {
 		d.signIn.logouts[fmt.Sprint(i)] = federatedLogout{until: later}
 	}
-	r := visit(path)
-	r.AddCookie(session)
-	if w := d.serve(r); w.Code != http.StatusServiceUnavailable || len(d.signIn.logouts) != federatedLimit {
+	leave := func() *httptest.ResponseRecorder {
+		r := visit(path)
+		r.AddCookie(session)
+		return d.serve(r)
+	}
+	if w := leave(); w.Code != http.StatusServiceUnavailable || len(d.signIn.logouts) != federatedLimit || len(w.Result().Cookies()) != 0 {
 		t.Errorf("status %d, %d sign-outs wait", w.Code, len(d.signIn.logouts))
+	}
+	// The browser can try again when the owner answers and a place is free.
+	d.broken["DescribeIdentityProvider"] = errors.New("down")
+	if w := leave(); w.Code != http.StatusBadGateway || len(w.Result().Cookies()) != 0 {
+		t.Errorf("status %d", w.Code)
+	}
+	delete(d.broken, "DescribeIdentityProvider")
+	clear(d.signIn.logouts)
+	if w := leave(); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), fixtureSignedSLO) {
+		t.Errorf("status %d to %s", w.Code, w.Header().Get("Location"))
+	}
+	if w := leave(); w.Header().Get("Location") != libraryHome || len(d.signIn.logouts) != 1 {
+		t.Errorf("the provider was asked twice: %s", w.Header().Get("Location"))
+	}
+}
+
+func TestASignInReplacesTheBrowsersSession(t *testing.T) {
+	later := time.Now().Add(time.Hour)
+	for name, tc := range map[string]struct {
+		prepare func(readingDesk)
+		session func(*saml.Assertion)
+		renewed bool
+	}{
+		"another session":     {func(readingDesk) {}, withSession, true},
+		"no session":          {func(readingDesk) {}, nil, false},
+		"no sign-out":         {func(d readingDesk) { d.provider.ProviderDetails["IDPSignout"] = "false" }, withSession, false},
+		"no place for others": {func(d readingDesk) { d.fill(federatedLimit, later) }, withSession, false},
+		"the last place":      {func(d readingDesk) { d.fill(federatedLimit-1, later) }, withSession, true},
+	} {
+		d := openReadingDesk(t)
+		w := d.answer(d.begin(libraryQuery()), withSession)
+		returned(t, w)
+		cookie := func(w *httptest.ResponseRecorder) (last *http.Cookie) {
+			for _, c := range w.Result().Cookies() {
+				if c.Name == federatedSessionCookie("library") {
+					last = c
+				}
+			}
+			return last
+		}
+		first := cookie(w)
+		tc.prepare(d)
+		login := d.begin(libraryQuery())
+		r := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, tc.session))
+		if !strings.HasPrefix(r.URL.Path, first.Path) {
+			t.Fatalf("the browser does not send a cookie for %s to %s", first.Path, r.URL.Path)
+		}
+		r.AddCookie(first)
+		w = d.serve(r)
+		returned(t, w)
+		second := cookie(w)
+		if _, kept := d.signIn.sessions[hostedDigest(first.Value)]; kept || second == nil || (second.MaxAge >= 0) != tc.renewed {
+			t.Errorf("%s: kept %v, cookie %v", name, kept, second)
+		}
+	}
+}
+
+// fill leaves no place for more than the given number of other sessions.
+func (d readingDesk) fill(count int, until time.Time) {
+	for i := range count {
+		d.signIn.sessions[fmt.Sprint(i)] = federatedSession{until: until}
 	}
 }

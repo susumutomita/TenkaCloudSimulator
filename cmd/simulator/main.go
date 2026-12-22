@@ -224,6 +224,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err := routes.ConfigureFederation(metadataCAs); err != nil {
 		return err
 	}
+	if err := routes.RestorePools(); err != nil {
+		return err
+	}
 	var launchWizard *catalog.LaunchWizardCatalog
 	if *launchWizardFile != "" {
 		if launchWizard, err = catalog.LoadLaunchWizardCatalog(*launchWizardFile); err != nil {
