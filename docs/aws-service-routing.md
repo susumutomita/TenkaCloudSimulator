@@ -287,7 +287,19 @@ resolve:
   Before it changes a bucket, Tenka reads the sources and refuses what it cannot
   deploy exactly. This includes sources that need one path for a file and for a
   folder, and a marker whose value has an object with more than one key, because
-  the prepared template does not keep the order of the keys.
+  the prepared template does not keep the order of the keys. It also includes a
+  key with a dot segment or with more than 1,024 bytes, and metadata whose name
+  HTTP does not allow or whose value is not printable ASCII.
+- A bucket deployment with `RetainOnDelete` set to `false` removes the files of
+  a place that it leaves only if Tenka knows that it wrote there. Its physical ID
+  names the place where its creation stored files, and no other place counts:
+  - An update from that place to another one stores the new files first and then
+    removes the old ones.
+  - If the creation failed before it stored a file, its rollback removes nothing.
+  - The rollback of an update removes nothing at the place that it leaves, even
+    if the update had stored files there.
+  - A deployment that has moved leaves its files behind when it moves again or
+    ends. Remove them yourself before you delete their bucket.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.

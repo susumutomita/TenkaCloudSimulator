@@ -600,8 +600,7 @@ func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) {
 }
 
 func (c *provisionChannel) work(ctx context.Context, region string, request customRequest) ([]byte, error) {
-	response := customResponse{Status: "SUCCESS", PhysicalResourceId: cmp.Or(request.PhysicalResourceId, request.LogicalResourceId), StackId: request.StackId, RequestId: request.RequestId, LogicalResourceId: request.LogicalResourceId}
-	kept := response
+	kept := request.success(request.PhysicalResourceId, nil)
 	// The stack must be able to learn how the work ended.
 	if envelope, err := kept.encode(); err != nil || len(request.PhysicalResourceId) > physicalLimit || len(envelope) > answerLimit-reasonLimit {
 		return kept.refuse(provision.NewFault(answers, "", "the IDs of the request are longer than CloudFormation allows"))
@@ -611,18 +610,31 @@ func (c *provisionChannel) work(ctx context.Context, region string, request cust
 	}
 	physical, data, err := c.provision(ctx, region, request)
 	if err == nil {
-		response.PhysicalResourceId, response.Data = cmp.Or(physical, kept.PhysicalResourceId), data
-		body, failed := response.encode()
-		if failed != nil || len(body) <= answerLimit {
-			return body, failed
+		var body []byte
+		if body, err = request.success(cmp.Or(physical, kept.PhysicalResourceId), data).fit(); err == nil {
+			return body, nil
 		}
-		err = provision.NewFault(answers, "Data", "the result is longer than the 4096 bytes that CloudFormation accepts")
 	}
 	// A change that failed leaves the stack with the resource it had.
 	if request.PhysicalResourceId == "" {
 		kept.PhysicalResourceId = cmp.Or(physical, kept.PhysicalResourceId)
 	}
 	return kept.refuse(err)
+}
+
+// success returns the answer for a resource. One without a physical ID gets its
+// logical ID.
+func (r customRequest) success(physical string, data map[string]any) customResponse {
+	return customResponse{Status: "SUCCESS", PhysicalResourceId: cmp.Or(physical, r.LogicalResourceId), StackId: r.StackId, RequestId: r.RequestId, LogicalResourceId: r.LogicalResourceId, Data: data}
+}
+
+// fit returns an answer that CloudFormation accepts.
+func (r customResponse) fit() ([]byte, error) {
+	body, err := r.encode()
+	if err == nil && len(body) > answerLimit {
+		err = provision.NewFault(answers, "Data", "the result is longer than the 4096 bytes that CloudFormation accepts")
+	}
+	return body, err
 }
 
 // encode writes an answer without the escapes that HTML would need.
@@ -665,6 +677,9 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return "", nil, provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
 		return "", nil, provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
+	case request.ResourceType == provision.DeploymentType && request.RequestType == "Delete" && !strings.HasPrefix(request.PhysicalResourceId, writtenPrefix):
+		// The deployment never stored a file. Its properties can be invalid.
+		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request)
 	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
@@ -687,7 +702,7 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
 		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	if _, err := c.asks(ctx, region, request); err != nil {
 		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId); err != nil {
@@ -765,9 +780,10 @@ func (c *provisionChannel) listed(ctx context.Context, region, stack, logical st
 // or leaves them complete, while it still changes them. The events of the
 // resource do not either, because the AWS Emulator records them ahead of time
 // and drops the older ones of a large stack, even while the operation runs.
-// Each event that is left names the start of its operation.
-func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest) error {
-	return c.poll(ctx, func(ctx context.Context) error {
+// Each event that is left names the start of its operation. asks returns the
+// status of the stack.
+func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest) (status string, err error) {
+	err = c.poll(ctx, func(ctx context.Context) error {
 		var stack struct {
 			Status     string   `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
 			Operations []string `xml:"DescribeStacksResult>Stacks>member>LastOperations>member>OperationId"`
@@ -795,8 +811,10 @@ func (c *provisionChannel) asks(ctx context.Context, region string, request cust
 		if !answer.Events[0].Start.Before(request.sent.Add(time.Millisecond)) {
 			return errForeign
 		}
+		status = stack.Status
 		return nil
 	})
+	return status, err
 }
 
 // describe calls CloudFormation.

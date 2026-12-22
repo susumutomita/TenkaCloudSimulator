@@ -1,7 +1,10 @@
 package aws
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -10,10 +13,12 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
@@ -25,6 +30,7 @@ const (
 	ownedBucketTag     = "aws-cdk:cr-owned"
 	cloudFrontRegion   = "us-east-1" // of every request to CloudFront
 	maxListing         = 64 << 20    // bytes of object names kept in memory
+	maxKey             = 1024        // bytes, the limit of Amazon S3
 )
 
 // deployment performs one bucket deployment with the operator's access to the
@@ -35,7 +41,10 @@ type deployment struct {
 	emulator     *localEmulator
 	region, role string
 	copying      *gate
+	forward      bool // The stack is in an update, not in the rollback of one.
 }
+
+var distributionID = regexp.MustCompile(`^[0-9A-Za-z_-]*$`)
 
 // Parts of the public text of a failure. See provision.Fault.
 const (
@@ -76,6 +85,8 @@ func parseDeployment(properties []byte) (provision.BucketDeployment, error) {
 		return d, provision.NewFault(deploys, "DestinationBucketName", "invalid bucket name")
 	case slices.ContainsFunc(d.SourceBucketNames, func(bucket string) bool { return !ValidBucket(bucket) }):
 		return d, provision.NewFault(deploys, "SourceBucketNames", "invalid bucket name")
+	case !distributionID.MatchString(d.DistributionId):
+		return d, provision.NewFault(deploys, "DistributionId", "invalid distribution ID")
 	}
 	return d, nil
 }
@@ -88,7 +99,8 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	if !lambdaName.MatchString(parsed.TenkaFunction.Name) {
 		return "", nil, about(deploys, "TenkaFunction", errForeign)
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	status, err := c.asks(ctx, region, request)
+	if err != nil {
 		return "", nil, about(deploys, "StackId", err)
 	}
 	function, err := c.stackFunction(ctx, region, request.StackId, parsed.TenkaFunction.Name)
@@ -98,34 +110,50 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	if function.Role == "" {
 		return "", nil, provision.NewFault("GetFunction", "TenkaFunction", "the function has no role or does not exist")
 	}
-	d := deployment{parsed, c.emulator, region, function.Role, &c.copying}
-	physical := request.PhysicalResourceId
-	if request.RequestType == "Create" {
-		physical = "aws.cdk.s3deployment." + request.RequestId
+	d := deployment{parsed, c.emulator, region, function.Role, &c.copying, status == "UPDATE_IN_PROGRESS"}
+	if request.RequestType != "Delete" {
+		// Only the versions of the files are still unknown.
+		answer := request.success(cmp.Or(request.PhysicalResourceId, writtenID(request.RequestId, parsed)), d.data(nil))
+		if _, err := answer.fit(); err != nil {
+			return "", nil, err
+		}
 	}
-	result, err := d.run(ctx, request)
+	physical, result, err := d.run(ctx, request)
 	if err != nil && ctx.Err() != nil {
 		err = provision.NewFault(deploys, "", "the work did not finish in time")
 	}
 	return physical, result, err
 }
 
-func (d deployment) run(ctx context.Context, request customRequest) (map[string]any, error) {
-	var versions []string
-	var err error
+// run returns the physical ID, which stays empty if a creation wrote nothing.
+func (d deployment) run(ctx context.Context, request customRequest) (physical string, result map[string]any, err error) {
+	physical = request.PhysicalResourceId
+	old, err := d.leaves(request)
+	if err != nil {
+		return physical, nil, err
+	}
 	if request.RequestType == "Delete" {
-		err = d.clear(ctx, request)
+		err = d.end(ctx, old)
 	} else {
-		versions, err = d.replace(ctx, request)
+		var versions []string
+		var wrote bool
+		versions, wrote, err = d.replace(ctx, old)
+		if wrote && request.RequestType == "Create" {
+			physical = writtenID(request.RequestId, d.BucketDeployment)
+		}
+		result = d.data(versions)
+	}
+	if err == nil && d.DistributionId != "" {
+		err = d.invalidate(ctx, request)
 	}
 	if err != nil {
-		return nil, err
+		return physical, nil, err
 	}
-	if d.DistributionId != "" {
-		if err := d.invalidate(ctx, request); err != nil {
-			return nil, err
-		}
-	}
+	return physical, result, nil
+}
+
+// data returns what Fn::GetAtt can read.
+func (d deployment) data(versions []string) map[string]any {
 	// A list makes Fn::GetAtt work even when the template asked for no keys.
 	result := map[string]any{"SourceObjectKeys": []string{}}
 	if d.OutputObjectKeys {
@@ -137,57 +165,91 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 	if d.OutputObjectVersionIds {
 		result["SourceObjectVersionIds"] = append([]string{}, versions...)
 	}
-	return result, nil
+	return result
 }
 
-// replace puts the new files in the place of the old ones. It returns the
-// versions if the template asks for them. The sources and their files can each
-// fill 512 MiB, so only one deployment at a time has them in memory.
-func (d deployment) replace(ctx context.Context, request customRequest) ([]string, error) {
+// writtenPrefix begins the physical ID of a deployment whose creation stored a
+// file. Any other deployment has its logical ID.
+const writtenPrefix = "aws.cdk.s3deployment."
+
+// writtenID also names the place of the files. CloudFormation keeps the ID when
+// this process ends. The properties of a request can name a place that a failed
+// change never reached.
+func writtenID(request string, place provision.BucketDeployment) string {
+	return writtenPrefix + request + placeSuffix(place)
+}
+
+func placeSuffix(place provision.BucketDeployment) string {
+	digest := sha256.Sum256([]byte(place.DestinationBucketName + "/" + place.Prefix()))
+	return "." + hex.EncodeToString(digest[:16])
+}
+
+// leaves returns the place whose files this request removes, or none. It needs a
+// physical ID that names the place. An update also needs a stack that goes
+// forward: in a rollback, the old properties are the ones that failed.
+func (d deployment) leaves(request customRequest) (none provision.BucketDeployment, err error) {
+	place := d.BucketDeployment
+	switch {
+	case bool(d.RetainOnDelete), request.RequestType == "Create", request.RequestType == "Update" && !d.forward:
+		return none, nil
+	case request.RequestType == "Update":
+		if place, err = provision.ParseOldDestination(request.OldResourceProperties); err != nil {
+			return none, err
+		}
+		if !ValidBucket(place.DestinationBucketName) {
+			return none, provision.NewFault(deploys, "OldResourceProperties", "invalid bucket name")
+		}
+		// The function compares the text: a slash at the end is a change.
+		if place.DestinationBucketName == d.DestinationBucketName && place.DestinationBucketKeyPrefix == d.DestinationBucketKeyPrefix {
+			return none, nil
+		}
+	}
+	if id := request.PhysicalResourceId; !strings.HasPrefix(id, writtenPrefix) || !strings.HasSuffix(id, placeSuffix(place)) {
+		return none, nil
+	}
+	return place, nil
+}
+
+// end removes the files of a deployment that ends, unless another one uses the
+// place.
+func (d deployment) end(ctx context.Context, old provision.BucketDeployment) error {
+	if old.DestinationBucketName == "" {
+		return nil
+	}
+	if owned, err := d.ownedElsewhere(ctx); err != nil || owned {
+		return err
+	}
+	return d.empty(ctx, old, nil)
+}
+
+// replace stores the new files and then removes the ones at the old place, so
+// that a failure leaves one of the two. It returns the versions if the template
+// asks for them, and whether it stored a file. The sources and their files can
+// each fill 512 MiB, so only one deployment at a time has them in memory.
+func (d deployment) replace(ctx context.Context, old provision.BucketDeployment) (versions []string, wrote bool, err error) {
 	release, err := d.copying.write(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer release()
 	files, err := d.files(ctx)
 	if err != nil {
-		return nil, err // The old files stay.
+		return nil, false, err
 	}
-	if err := d.clear(ctx, request); err != nil {
-		return nil, err
+	uploaded, wrote, err := d.upload(ctx, files)
+	if err == nil {
+		err = d.empty(ctx, old, uploaded)
 	}
-	uploaded, err := d.upload(ctx, files)
 	if err != nil || !bool(d.OutputObjectVersionIds) {
-		return nil, err
+		return nil, wrote, err
 	}
-	return d.versions(ctx, uploaded)
+	versions, err = d.versions(ctx, uploaded)
+	return versions, wrote, err
 }
 
-// clear removes the files at a destination that this deployment leaves.
-func (d deployment) clear(ctx context.Context, request customRequest) error {
-	if d.RetainOnDelete {
-		return nil
-	}
-	var old provision.BucketDeployment
-	switch request.RequestType {
-	case "Delete":
-		if owned, err := d.ownedElsewhere(ctx); err != nil || owned {
-			return err
-		}
-		old = d.BucketDeployment
-	case "Update":
-		before, err := provision.ParseOldDestination(request.OldResourceProperties)
-		if err != nil {
-			return err
-		}
-		if !ValidBucket(before.DestinationBucketName) {
-			return provision.NewFault(deploys, "OldResourceProperties", "invalid bucket name")
-		}
-		// The function compares the text: a slash at the end is a change.
-		if before.DestinationBucketName != d.DestinationBucketName || before.DestinationBucketKeyPrefix != d.DestinationBucketKeyPrefix {
-			old = before
-		}
-	}
+// empty removes the objects at old, if it is a place. The two places of an
+// update can overlap, so the files that it just uploaded stay.
+func (d deployment) empty(ctx context.Context, old provision.BucketDeployment, uploaded map[string]string) error {
 	if old.DestinationBucketName == "" {
 		return nil
 	}
@@ -195,25 +257,44 @@ func (d deployment) clear(ctx context.Context, request customRequest) error {
 	if err != nil {
 		return err
 	}
-	return d.remove(ctx, old.DestinationBucketName, objects)
+	return d.remove(ctx, old.DestinationBucketName, slices.DeleteFunc(objects, func(object provision.Object) bool {
+		name, below := strings.CutPrefix(object.Key, d.Prefix())
+		_, fresh := uploaded[name]
+		return below && fresh && old.DestinationBucketName == d.DestinationBucketName
+	}))
 }
 
-// files reads the sources and returns the files to upload. It also refuses
-// metadata that no upload can have.
+// files reads the sources and returns the files to upload. Before the first
+// change of a bucket, it refuses a key and metadata that no upload can have.
 func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
 	if _, err := d.Headers(""); err != nil {
 		return nil, err
+	}
+	if dotted(d.Prefix()) {
+		return nil, provision.NewFault(deploys, "DestinationBucketKeyPrefix", unsupportedKey)
 	}
 	sources, err := d.sources(ctx, provision.MaxDeployment)
 	if err != nil {
 		return nil, err
 	}
-	return d.Files(sources)
+	files, err := d.Files(sources)
+	if err != nil {
+		return nil, err
+	}
+	for name := range files {
+		if dotted(name) {
+			return nil, provision.NewFault(deploys, "SourceObjectKeys", unsupportedKey)
+		}
+		if len(d.Prefix()+name) > maxKey {
+			return nil, provision.NewFault(deploys, "DestinationBucketKeyPrefix", "the key of a file is longer than 1024 bytes")
+		}
+	}
+	return files, nil
 }
 
-// upload stores the files and removes what they replace. It returns the
-// version of each file.
-func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[string]string, error) {
+// upload stores the files and removes what they replace. It returns the version
+// of each file and whether the emulator stored one, even if another one failed.
+func (d deployment) upload(ctx context.Context, files map[string][]byte) (uploaded map[string]string, wrote bool, err error) {
 	names := slices.Sorted(maps.Keys(files))
 	keys, versions := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {
@@ -221,12 +302,13 @@ func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[st
 	}
 	headers, err := d.Headers("")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	actions := []provision.Word{"s3:PutObject"}
 	if _, acl := headers["X-Amz-Acl"]; acl {
 		actions = append(actions, "s3:PutObjectAcl")
 	}
+	var stored atomic.Bool
 	err = d.batches(ctx, d.DestinationBucketName, keys, actions, func(ctx context.Context, i int) error {
 		headers, err := d.Headers(names[i])
 		if err != nil {
@@ -239,29 +321,33 @@ func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[st
 		if _, status, err := readEmulator(response, err); err != nil || status != http.StatusOK {
 			return unanswered("s3:PutObject", "DestinationBucketName", status)
 		}
+		stored.Store(true)
 		return nil
 	})
+	if err == nil && bool(d.Prune) {
+		err = d.prune(ctx, files)
+	}
 	if err != nil {
-		return nil, err
+		return nil, stored.Load(), err
 	}
-	if d.Prune {
-		objects, err := d.list(ctx, d.DestinationBucketName, d.Prefix())
-		if err != nil {
-			return nil, err
-		}
-		stale, err := d.Stale(objects, files)
-		if err == nil {
-			err = d.remove(ctx, d.DestinationBucketName, stale)
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	result := make(map[string]string, len(names))
+	uploaded = make(map[string]string, len(names))
 	for i, name := range names {
-		result[name] = versions[i]
+		uploaded[name] = versions[i]
 	}
-	return result, nil
+	return uploaded, stored.Load(), nil
+}
+
+// prune removes the objects at the destination that are not among the files.
+func (d deployment) prune(ctx context.Context, files map[string][]byte) error {
+	objects, err := d.list(ctx, d.DestinationBucketName, d.Prefix())
+	if err != nil {
+		return err
+	}
+	stale, err := d.Stale(objects, files)
+	if err != nil {
+		return err
+	}
+	return d.remove(ctx, d.DestinationBucketName, stale)
 }
 
 // versions returns the version of the destination object that has the name of
@@ -608,7 +694,7 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 		return nil // Tenka never tagged this target.
 	}
 	id := strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix)
-	if err := c.asks(ctx, region, request); errors.Is(err, errForeign) {
+	if _, err := c.asks(ctx, region, request); errors.Is(err, errForeign) {
 		return nil // No stack sent this request now.
 	} else if err != nil {
 		return about("UntagResource", "Target", err)
@@ -658,7 +744,7 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 	if len(physical) > physicalLimit {
 		return "", provision.NewFault("TagResource", "Target", "the ID of the scalable target is too long to have tags")
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	if _, err := c.asks(ctx, region, request); err != nil {
 		return "", about("TagResource", "Target", err)
 	}
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target); err != nil {

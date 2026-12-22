@@ -451,7 +451,7 @@ func TestEveryAnswerFitsWithItsIDs(t *testing.T) {
 	// A result that is too long leaves the resource with the ID it had.
 	s.during("UPDATE_IN_PROGRESS")
 	long := deploymentProperties("DestinationBucketArn", strings.Repeat("a", answerLimit), "RetainOnDelete", "true")
-	if got := s.ask(t, "Update", long, long); got.Status != "FAILED" || got.PhysicalResourceId != "physical" {
+	if got := s.ask(t, "Update", long, long); got.Status != "FAILED" || got.PhysicalResourceId != createdAs(t, long) {
 		t.Errorf("%+v", got)
 	}
 }
