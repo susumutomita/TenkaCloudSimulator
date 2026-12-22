@@ -29,7 +29,13 @@ class Word(str, enum.Enum):
 
 
 class Text(str):
-    pass
+    """A text whose `str` differs from its characters, and which a result shows by its type."""
+
+    def __str__(self):
+        return f'shown {str.__str__(self)}'
+
+    def __repr__(self):
+        return f'Text({str.__repr__(self)})'
 
 
 class Record:
@@ -248,3 +254,20 @@ class Drawer:
     def serialization(self):
         options = self.options({name: (.15, [True]) for name in ('by_alias', 'exclude_none', 'exclude_defaults', 'round_trip')})
         return {**options, **{name: self.filter(2) for name in ('include', 'exclude') if self.chance(.2)}}
+
+
+def reached(schema, inside):
+    """The references that a schema follows: for the same value, or also for a value inside it."""
+    if isinstance(schema, dict):
+        if schema.get('type') == 'definition-ref':
+            return {schema['schema_ref']}
+        schema = [] if not inside and schema.get('type') in ('list', 'dict', 'tuple', 'typed-dict') else [*schema.values()]
+    return set().union(*(reached(part, inside) for part in schema)) if isinstance(schema, (list, tuple)) else set()
+
+
+def is_endless(definitions, inside=False):
+    """Whether a reference leads back to itself, which the native module often follows until its process ends."""
+    steps = {definition['ref']: reached(definition, inside) for definition in definitions}
+    for _ in steps:
+        steps = {ref: found.union(*(steps.get(other, ()) for other in found)) for ref, found in steps.items()}
+    return any(ref in found for ref, found in steps.items())
