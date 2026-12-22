@@ -5,11 +5,14 @@ import (
 	"crypto"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,6 +60,14 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	expect(object+all, unset)
 	expect(principal+addresses, map[string]any{"replyUrls": []any{}, "loginUrl": nil, "servicePrincipalNames": []any{app.client}})
 	expect("/v1.0/servicePrincipals/"+registration+"?$select=replyUrls,loginUrl", map[string]any{"replyUrls": []any{}, "loginUrl": nil})
+	for _, a := range d.apps {
+		if a.principal == registration {
+			expect("/v1.0/applications/"+a.ID+"?$select=identifierUris,groupMembershipClaims", map[string]any{"identifierUris": []any{}, "groupMembershipClaims": nil})
+		}
+	}
+	if plain := c.call(ro, "GET", "/v1.0/servicePrincipals/"+registration, nil, 200); plain["replyUrls"] != nil || plain["servicePrincipalNames"] != nil {
+		t.Fatal("a plain registration shows sign-on settings", plain)
+	}
 
 	c.call(ro, "PATCH", object, `{"identifierUris":["urn:tides:one"]}`, 403)
 	for name, body := range map[string]string{
@@ -181,9 +192,46 @@ func TestApplicationSignOnSettings(t *testing.T) {
 		c.call(rw, "PATCH", object, map[string]any{"groupMembershipClaims": claims}, 204)
 		expect(object+"?$select=groupMembershipClaims", map[string]any{"groupMembershipClaims": claims})
 	}
+	for _, version := range []any{1.0, 2.0, nil} {
+		c.call(rw, "PATCH", object, map[string]any{"api": map[string]any{"requestedAccessTokenVersion": version}}, 204)
+		expect(object+"?$select=api", map[string]any{"api": map[string]any{"requestedAccessTokenVersion": version}})
+	}
+	// A message repeats a name only if it can be a property of Graph.
+	letters := strings.Repeat("a", 64)
+	for name, shown := range map[string]bool{"tags": true, "Tags.Of": true, letters: true, letters + "a": false, "tag1": false, "9tags": false, "tag s": false, "tag<": false, "tag\u00e9": false} {
+		want := "The request has a property that this directory does not support."
+		if shown {
+			want = "Property '" + name + "' is not supported by this directory."
+		}
+		if _, message := c.failure(rw, "PATCH", object, map[string]any{name: 1}, 400); message != want {
+			t.Fatalf("%q: %q", name, message)
+		}
+	}
+	for body, name := range map[string]string{`{"api":{"requestedAccessTokenVersion":3}}`: "api.requestedAccessTokenVersion", `{"web":{"homePageUrl":"x"}}`: "web.homePageUrl", `{"web":{"redirectUris":["x"]}}`: "web.redirectUris",
+		`{"identifierUris":["x"]}`: "identifierUris", `{"groupMembershipClaims":"x"}`: "groupMembershipClaims", `{"displayName":""}`: "displayName", `{"api":1}`: "api", `{"web":1}`: "web"} {
+		if _, message := c.failure(rw, "PATCH", object, body, 400); message != "Invalid value specified for property '"+name+"' of resource." {
+			t.Fatal(body, message)
+		}
+	}
+	for body, name := range map[string]string{`{"replyUrls":["x"]}`: "replyUrls", `{"loginUrl":"x"}`: "loginUrl", `{"preferredSingleSignOnMode":"oidc"}`: "preferredSingleSignOnMode"} {
+		if _, message := c.failure(rw, "PATCH", principal, body, 400); message != "Invalid value specified for property '"+name+"' of resource." {
+			t.Fatal(body, message)
+		}
+	}
+	for body, name := range map[string]string{`{"api":{"x":1}}`: "api.x", `{"web":{"x":1}}`: "web.x"} {
+		if _, message := c.failure(rw, "PATCH", object, body, 400); message != "Property '"+name+"' is not supported by this directory." {
+			t.Fatal(body, message)
+		}
+	}
 
 	// An identifier names one application.
 	other := c.enterprise(rw, "Moon phases")
+	const second = "https://tides.example/saml"
+	if found, ok := d.SAMLApplicationByIdentifier(second); !ok || found.AppID != app.client {
+		t.Fatal("the second identifier does not name the application", found)
+	}
+	c.call(rw, "PATCH", "/v1.0/applications/"+other.object, `{"identifierUris":["urn:moon:one","`+second+`"]}`, 400)
+	expect("/v1.0/applications/"+other.object+"?$select=identifierUris", map[string]any{"identifierUris": []any{}})
 	if _, message := c.failure(rw, "PATCH", "/v1.0/applications/"+other.object, `{"identifierUris":["urn:tides:one"]}`, 400); !strings.Contains(message, "already exists") {
 		t.Fatal(message)
 	}
@@ -198,6 +246,18 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	}
 	for _, query := range []string{object + "?$select=replyUrls", principal + "?$select=identifierUris", object + "?$select=keyCredentials", object + "?$select=appRoleAssignmentRequired"} {
 		c.call(ro, "GET", query, nil, 400)
+	}
+}
+
+// RFC 3987 lists these ranges of characters. A space, a private character, a
+// tag and a character that Unicode never assigns are not in them.
+func TestInternationalCharacters(t *testing.T) {
+	for r, permitted := range map[rune]bool{0x9F: false, 0xA0: false, 0xA1: true, 0xD7FB: true, 0xD7FF: true, 0xE000: false, 0xF8FF: false, 0xF900: true, 0xFDCF: true, 0xFDD0: false, 0xFDEF: false, 0xFDF0: true,
+		0xFFEF: true, 0xFFF0: false, 0xFFFD: false, 0x10000: true, 0x1FFFD: true, 0x1FFFE: false, 0x1FFFF: false, 0x20000: true, 0xDFFFD: true, 0xDFFFE: false, 0xE0000: false, 0xE0FFF: false, 0xE1000: true,
+		0xEFFFD: true, 0xEFFFE: false, 0xF0000: false, 0x10FFFD: false} {
+		if identifierURI("urn:"+string(r)) != permitted {
+			t.Errorf("%U: want %v", r, permitted)
+		}
 	}
 }
 
@@ -229,6 +289,7 @@ func TestSignOnAddresses(t *testing.T) {
 
 		"api://a@b@c/v1": none, "api://a@b/v1": none, "api://%FF.example/v1": none, "api://%41.example/v1": none, "api://a:1:2/v1": none, "api://a:b/v1": none, "api://[::1]a/v1": none, "api://[::1/v1": none, "api://[127.0.0.1]/v1": none, "api://[1::2::3]/": none,
 		"api://": none, "urn:": none, "urn": none, "//tides.example/": none, "1a:b": none, "urn:a b": none, "urn:a%4": none, "urn:a#b#c": none, "urn:[a]": none, `urn:a\b`: none, "urn:a\"b": none,
+		"https://tides.example/a~b": redirect, "http://a..b/": none, "http://tides.example:0/": none,
 		"https://a@tides.example/": none, "https://:1/": none, "https:///acs": none, "https:acs": none, "https://tides.example:/": none, "https://tides.example:0/": none, "https://a.123/acs": none,
 		"https://b.\u212a.example/": none, "https://a.example/\U0001FFFE": none, "https://a.example/\U000AFFFF": none, "https://a.example/\U000E0001": none, "https://a.example/\U000E0100": none, "https://a.example/\U000F0000": none,
 		"https://a.example/\ue000": none, "https://a.example/\ufdd0": none, "https://a.example/\ufff0": none, "https://a.example/\u0085": none, "https://a.example/\u0081": none, "https://a.example/\u2028": none, "https://a.example/\u200e": none, "https://a.example/\u202e": none,
@@ -310,6 +371,7 @@ func TestSignOnSettingsStorage(t *testing.T) {
 	read := func() []map[string]any {
 		return []map[string]any{c.call(c.admin, "GET", object, nil, 200), c.call(c.admin, "GET", "/v1.0/servicePrincipals/"+app.principal, nil, 200)}
 	}
+	c.call(c.admin, "PATCH", object, `{"api":{"requestedAccessTokenVersion":2}}`, 204)
 	want := read()
 	if want[1]["loginUrl"] != "https://orchard.example/in" || want[0]["groupMembershipClaims"] != "None" {
 		t.Fatal("settings", want)
@@ -321,7 +383,7 @@ func TestSignOnSettingsStorage(t *testing.T) {
 	if found, ok := c.d.SAMLApplicationByIdentifier("urn:orchard"); !ok || found.AppID != app.client {
 		t.Fatal("identifier lost")
 	}
-	for _, damaged := range []string{`[]`, `{"requestedAccessTokenVersion":3}`, `{"identifierUris":["orchard"]}`, `{"redirectUris":["http://orchard.example/"]}`,
+	for _, damaged := range []string{`[]`, `{"requestedAccessTokenVersion":3}`, `{"requestedAccessTokenVersion":-1}`, `{"identifierUris":["orchard"]}`, `{"redirectUris":["http://orchard.example/"]}`,
 		`{"groupMembershipClaims":"Everyone"}`, `{"homePageUrl":"orchard"}`, `{"loginUrl":"orchard"}`,
 		// The next change would silently drop or rewrite these.
 		`null`, `{"tags":["x"]}`, `{"IdentifierUris":["urn:orchard"]}`, `{"requestedAccessTokenVersion":0}`, `{"identifierUris":[]}`, `{"loginUrl":"https://a.example/","loginUrl":"https://b.example/"}`,
@@ -438,11 +500,13 @@ func TestOpenRefusesDuplicateIdentifiers(t *testing.T) {
 	if again, _, err := Open(db); err != nil || again.apps[one.object].policy != first {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`UPDATE entra_saml SET settings='{"identifierUris":["urn:same"]}'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := Open(db); err == nil {
-		t.Fatal("one identifier for two applications")
+	for settings, valid := range map[string]bool{`'{"identifierUris":["urn:same"]}'`: false, `'{"identifierUris":["urn:'||rowid||'","urn:same"]}'`: false, `'{"identifierUris":["urn:'||rowid||'","urn:same:'||rowid||'"]}'`: true} {
+		if _, err := db.Exec(`UPDATE entra_saml SET settings=` + settings); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Open(db); (err == nil) != valid {
+			t.Fatal("identifiers of two applications", settings, err)
+		}
 	}
 }
 
@@ -480,6 +544,9 @@ func TestUserAssignmentBothWays(t *testing.T) {
 			extra := body()
 			extra["note"] = "x"
 			c.call(assigner, "POST", path+collection, extra, 400)
+			c.call(assigner, "POST", path+collection+"/"+id(), body(), 403)
+			c.call(assigner, "POST", path+"/memberOf", body(), 403)
+			c.call(assigner, "PUT", path+collection, body(), 403)
 			if rows := c.call(assigner, "GET", user+"/appRoleAssignments", nil, 200)["value"].([]any); len(rows) != 0 {
 				t.Fatal("refused assignment appeared")
 			}
@@ -559,6 +626,7 @@ func TestTenantReads(t *testing.T) {
 			c.call(after, "GET", path, nil, 200)
 		}
 	}
+	sp, all := client(organizationRead, UserReadAll, AppRoleAssignmentReadWriteAll)
 	organization, users, assigner := tokens[organizationRead], tokens[UserReadAll], tokens[AppRoleAssignmentReadWriteAll]
 	for _, tc := range []struct {
 		token, path string
@@ -569,7 +637,7 @@ func TestTenantReads(t *testing.T) {
 		{organization, "/v1.0/organization?$select=verifiedDomains,verifiedDomains", 400},
 		{organization, "/v1.0/organization?$select=technicalNotificationMails", 400},
 		{organization, "/v1.0/organization?$filter=id", 400}, {organization, domains + "&$select=id", 400}, {organization, domains + "&$top=1", 400},
-		{admin, user, 404}, {users, "/v1.0/users/" + id(), 404},
+		{admin, user, 404}, {users, "/v1.0/users/" + id(), 404}, {users, "/v1.0/users/" + d.TenantID, 404}, {all, "/v1.0/organization/" + d.user, 404},
 		{users, user + "/memberOf", 404}, {users, user + "?$select=id,userType", 200}, {users, user + "?$select=passwordProfile", 400},
 		{assigner, user + "/appRoleAssignments?$top=1", 400}, {assigner, "/v1.0/users/" + id() + "/appRoleAssignments", 404},
 	} {
@@ -594,13 +662,31 @@ func TestTenantReads(t *testing.T) {
 	if !reflect.DeepEqual(got, []any{map[string]any{"verifiedDomains": []any{map[string]any{"capabilities": "Email", "isDefault": true, "isInitial": true, "name": domain, "type": "Managed"}}}}) {
 		t.Fatal("verified domains", got)
 	}
-	sp, all := client(organizationRead, UserReadAll, AppRoleAssignmentReadWriteAll)
-	seen := map[any]bool{}
-	for _, g := range c.call(all, "GET", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", nil, 200)["value"].([]any) {
-		seen[g.(map[string]any)["appRoleId"]] = true
+	if got := c.call(organization, "GET", "/v1.0/organization/"+d.TenantID+"?$select=id,displayName", nil, 200); !reflect.DeepEqual(got, map[string]any{"id": d.TenantID, "displayName": "Synthetic directory"}) {
+		t.Fatal("organization", got)
 	}
-	if len(seen) != 4 || !seen[organizationRead] {
-		t.Fatal("permission readback", seen)
+	seen, ids := map[any]bool{}, map[any]bool{}
+	for _, item := range c.call(all, "GET", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", nil, 200)["value"].([]any) {
+		g := item.(map[string]any)
+		seen[g["appRoleId"]], ids[g["id"]] = true, true
+		if g["resourceId"] != d.GraphID || g["principalId"] != sp {
+			t.Fatal("permission", g)
+		}
+	}
+	if len(seen) != 4 || !seen[organizationRead] || len(ids) != 4 || ids[nil] {
+		t.Fatal("permission readback", seen, ids)
+	}
+	// The assignments of the user are in the order of their IDs.
+	for i := range 8 {
+		app := c.enterprise(admin, fmt.Sprint("Shelf ", i))
+		c.call(admin, "POST", "/v1.0/servicePrincipals/"+app.principal+"/appRoleAssignedTo", map[string]string{"principalId": d.user, "resourceId": app.principal, "appRoleId": app.role}, 201)
+	}
+	var order []string
+	for _, item := range c.call(assigner, "GET", user+"/appRoleAssignments", nil, 200)["value"].([]any) {
+		order = append(order, item.(map[string]any)["id"].(string))
+	}
+	if len(order) != 8 || !slices.IsSorted(order) {
+		t.Fatal("order of the assignments", order)
 	}
 }
 
@@ -614,6 +700,10 @@ func TestClientDeletesEnterpriseApplications(t *testing.T) {
 	path := "/v1.0/applications/" + app.object
 	c.call(ro, "DELETE", path, nil, 403)
 	c.call(rw, "DELETE", path+"?$select=id", nil, 400)
+	for method, status := range map[string]int{"POST": 404, "PUT": 400} {
+		c.call(rw, method, path, nil, 403)
+		c.call(admin, method, path, nil, status)
+	}
 	for _, a := range d.apps {
 		if a.TemplateID == "" {
 			c.call(rw, "DELETE", "/v1.0/applications/"+a.ID, nil, 403)
@@ -639,8 +729,52 @@ func TestClientDeletesEnterpriseApplications(t *testing.T) {
 	} {
 		trusted := c.enterprise(rw, name)
 		trust(trusted)
+		c.call(admin, "DELETE", "/v1.0/applications/"+trusted.object, `{}`, 400)
 		c.call(rw, "DELETE", "/v1.0/applications/"+trusted.object, nil, 403)
 		c.call(admin, "DELETE", "/v1.0/applications/"+trusted.object, nil, 204)
+	}
+}
+
+// The first permission of an application is one for applications. It marks the
+// application as trusted, so no other permission can come before it.
+func TestFirstPermissionIsForApplications(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	_, writer := c.newClient(writeApplications)
+	for _, role := range []string{OrganizationReadAll, UserReadAll, AppRoleAssignmentReadWriteAll, PolicyReadAll, PolicyReadWriteApplicationConfiguration} {
+		app := c.enterprise(admin, "Orchard")
+		c.consent(app.principal, role, 409)
+		c.consent(app.principal, readApplications, 201)
+		for _, wrong := range []map[string]string{{"principalId": id()}, {"principalId": d.user}, {"resourceId": app.principal}, {"appRoleId": id()}} {
+			body := map[string]string{"principalId": app.principal, "resourceId": d.GraphID, "appRoleId": role}
+			maps.Copy(body, wrong)
+			c.call(admin, "POST", "/v1.0/servicePrincipals/"+app.principal+"/appRoleAssignments", body, 400)
+		}
+		c.consent(app.principal, role, 201)
+		c.consent(app.principal, role, 409)
+		c.call(writer(), "DELETE", "/v1.0/applications/"+app.object, nil, 403)
+	}
+}
+
+// A binding of a deleted application, another tenant or another user is empty.
+func TestSAMLAccessEndsWithTheApplication(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	app := c.enterprise(admin, "Ferry")
+	path := "/v1.0/servicePrincipals/" + app.principal
+	created := c.call(admin, "POST", path+"/addTokenSigningCertificate", map[string]any{"displayName": "CN=Ferry"}, 200)
+	c.call(admin, "PATCH", path, map[string]any{"preferredTokenSigningKeyThumbprint": created["thumbprint"], "preferredSingleSignOnMode": "saml", "appRoleAssignmentRequired": true}, 204)
+	c.call(admin, "POST", path+"/appRoleAssignedTo", map[string]string{"principalId": d.user, "resourceId": app.principal, "appRoleId": app.role}, 201)
+	bound, err := d.BindSAML(app.principal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := bound.SigningCertificate(); err != nil || !bound.Allows(d.TenantID, d.user) || bound.Allows(d.user, d.user) || bound.Allows(d.TenantID, d.TenantID) {
+		t.Fatal("access", err)
+	}
+	c.call(admin, "DELETE", "/v1.0/applications/"+app.object, nil, 204)
+	if _, _, err := bound.SigningCertificate(); err == nil || bound.Allows(d.TenantID, d.user) {
+		t.Fatal("a deleted application still signs in")
 	}
 }
 
@@ -811,10 +945,26 @@ func TestGraphErrorCodes(t *testing.T) {
 			t.Fatalf("%d is %s, want %s", tc.status, code, tc.code)
 		}
 	}
-	w := httptest.NewRecorder()
-	refuse(w, http.StatusConflict)
-	if !strings.Contains(w.Body.String(), `"code":"Conflict"`) {
-		t.Fatal(w.Body.String())
+	for status, code := range map[int]string{http.StatusConflict: "Conflict", http.StatusTooManyRequests: "TooManyRequests", http.StatusServiceUnavailable: "ServiceUnavailable"} {
+		w := httptest.NewRecorder()
+		refuse(w, status)
+		if w.Code != status || !strings.Contains(w.Body.String(), `"code":"`+code+`"`) || !strings.Contains(w.Body.String(), `"message":"Directory request refused."`) {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	c.call(admin, "DELETE", "/v1.0/servicePrincipals/"+id(), nil, 400)
+	for target, status := range map[string]int{"/v1.0/applications": 200, "/v1.0/applications?": 400, "https://graph.example/v1.0/applications": 400,
+		"/v1.0/applications?$select=id" + strings.Repeat("&", 2048-len("$select=id")): 200, "/v1.0/applications?$select=id" + strings.Repeat("&", 2049-len("$select=id")): 400} {
+		for headers := range 2 {
+			r := httptest.NewRequest("GET", target, nil)
+			for range headers + 1 {
+				r.Header.Add("Authorization", "Bearer "+ro)
+			}
+			w := httptest.NewRecorder()
+			if d.ServeHTTP(w, r); w.Code != status && headers == 0 || w.Code != 400 && headers == 1 {
+				t.Fatal(len(target), headers, w.Code, w.Body)
+			}
+		}
 	}
 }
 
