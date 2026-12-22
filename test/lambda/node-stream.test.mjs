@@ -206,5 +206,10 @@ test("tells an error of a sink that nobody listens to", async () => {
     stream.Readable.from(["a"]).pipe(sink);
     await new Promise(resolve => setTimeout(resolve, 5));
   }
-  assert.deepEqual(failures, ["sink true", "sink false"]);
+  // Code can also emit such an error itself.
+  const sink = new stream.Writable({write() {}});
+  new stream.Readable({read() {}}).pipe(sink);
+  sink.emit("error", new Error("own"));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([failures, sink.destroyed], [["sink true", "sink false", "own"], true]);
 });

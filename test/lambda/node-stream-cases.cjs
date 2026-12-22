@@ -189,7 +189,7 @@ const cases = load => {
     },
     "a request of another kind": async () => {
       const result = [];
-      for (const kind of ["complete", "abort", "late"]) {
+      for (const kind of ["complete", "abort", "late", "asked"]) {
         const list = [], request = new events.EventEmitter(), inner = new events.EventEmitter();
         Object.assign(request, {writable: true, setHeader() {}, abort() { list.push("abort"); request.emit("abort"); }, write(chunk) { list.push(String(chunk)); return true; }, end() { list.push("end"); }});
         if (kind !== "late") request.req = inner;
@@ -199,6 +199,7 @@ const cases = load => {
           request.emit("request");
           inner.emit("finish");
         } else if (kind === "abort") stream.pipeline(new Readable({read() { this.destroy(fails("source")); }}), request, error => list.push(["over", show(error)]));
+        else if (kind === "asked") inner.emit("finish");
         else request.emit("complete");
         await wait();
         result.push([kind, list]);
