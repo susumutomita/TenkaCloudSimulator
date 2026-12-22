@@ -2,7 +2,7 @@
 
 Usage: python test/lambda/test_pydantic_core.py, with the packages in requirements.txt installed.
 It runs every case once with each module in its own process. Results, errors and warnings must be equal.
-RANDOM_SEED=<text> draws other cases, and RANDOM_SCALE=<number> that many times as many.
+RANDOM_SEED=<integer> draws other cases, and RANDOM_SCALE=<number> that many times as many.
 """
 
 import collections
@@ -65,7 +65,20 @@ def check_side(pure_dir):
 
 def stable(text):
     text = re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)  # how C code names a type
-    return re.sub(r'( at |\.\.\.(?:(?:a?t)? )?)(0?x)?[0-9a-f]+(?=>|\.\.\.)', r'\1?', text)  # the address of an object, or the rest of it
+    for address in ADDRESSES:
+        text = address.sub(r'\1?', text)
+    return text
+
+
+# The address in the representation of an object, `<... at 0x...>`, or what an error message kept of it after it
+# cut the middle out. Other text stays as it is.
+INSIDE = r"<(?:[^<>']|<[\w.]*>)*"  # the start of such a representation, with names such as <lambda> in it
+ADDRESSES = [re.compile(part) for part in (
+    rf'({INSIDE} at )0x[0-9a-f]+(?=>|\.\.\.)',
+    r'( at )0x[0-9a-f]{8,}(?=>)',  # the start of the representation is cut
+    rf'({INSIDE}\.\.\.(?:(?:a?t)? )?)(?:0?x)?[0-9a-f]+(?=>)',
+    r'(\.\.\.(?:(?:a?t)? )?)(?:(?:0?x)[0-9a-f]{6,}|[0-9a-f]{8,})(?=>)',
+)]
 
 
 def around(*texts):
@@ -99,8 +112,18 @@ def group_of(key):
 
 
 def is_refusal(key, result):
-    """Whether the pure module refused a drawn case. Only drawn cases may be refused here."""
-    return bool(group_of(key)) and result is not None and result[:2] == ['raised', 'NotImplementedError']
+    """Whether the pure module refused a drawn case by the name of something that the case has. Only drawn cases
+    may be refused here."""
+    from pydantic_drawn import REFUSALS
+
+    if not group_of(key) or result is None or result[:2] != ['raised', 'NotImplementedError']:
+        return False
+    case = key.partition('|')[2]
+    for named, held in REFUSALS:
+        match = re.match(f'pure pydantic_core does not implement {named}', result[2])
+        if match and re.search(held.format(*map(re.escape, match.groups())) if match.groups() else held, case):
+            return True
+    return False
 
 
 def too_many(keys, refusals):
@@ -172,6 +195,12 @@ def check_comparison():
     refused('option', refuse, 'the option b')
     assert [text == 'ok' for text in results.values()] == [False, True, False, False, False], results
     assert stable("'0x12' <a at 0x12> <...f2> <b at 0x1...>") == "'0x12' <a at ?> <...?> <b at ?...>" and stable('0x12') != stable('0x34')
+    assert stable('cat at a>') != stable('cat at b>') and stable('x...a>') != stable('x...b>')
+    assert stable('<function f.<locals>.<lambda> at 0x1a>') == '<function f.<locals>.<lambda> at ?>'
+    key = "00001 drawn urls | 0 'http://xn--a.b'"
+    assert is_refusal(key, ['raised', 'NotImplementedError', "pure pydantic_core does not implement the internationalized host name 'a' in a URL"])
+    for message in ('', 'pure pydantic_core does not implement serialize_as_any', "pure pydantic_core does not implement config setting 'strict'=1"):
+        assert not is_refusal(key, ['raised', 'NotImplementedError', message]), message
 
 
 class Color(enum.Enum):

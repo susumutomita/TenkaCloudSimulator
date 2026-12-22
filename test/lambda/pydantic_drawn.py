@@ -768,7 +768,7 @@ def errors(rng):
         return repr(error), error.errors(**flags), text, error.title, error.error_count(), repr(copied)
 
     named = [{**line, 'type': custom if isinstance(line['type'], PydanticCustomError) else line['type']} for line in lines]
-    return f'{title} {named} {mode} {hide} {flags} {indent}', shown
+    return f'title {title!r} {named} {mode} {hide} {flags} {indent}', shown
 
 
 # patterns
@@ -807,3 +807,26 @@ GROUPS = {
     'patterns': (patterns, 150, .35), 'written values': (pydantic_written.written_values, 1500, .05), 'serializers': (pydantic_written.serializers, 2000, .05),
     'wrong serializers': (pydantic_written.wrong_serializers, 1000, .06),
 }
+
+# What a refusal of a drawn case may name, and a pattern that the text of such a case holds, where {0} stands for
+# what the refusal quotes: a refusal of something
+# that a case does not have compares nothing, and hides what the case is about.
+REFUSALS = [
+    (r"config setting '(\w+)'=", '{0}'),
+    (r'the alias ', 'alias|discriminator'),
+    (r'the function schema ', 'function'),
+    (r'the pattern (.*?)(?: at position \d+| on the text .*)?$', '{0}'),
+    (r'the internationalized host name ', r'(?i)xn--|[^\x00-\x7f]|\\x[c-f]|%'),
+    (r'the URL scheme ', '://|:'),
+    (r'IPv6 addresses in URLs', r'\['),
+    (r'the text of a ValidationError with the title ', 'title'),
+    (r'variadic_item_index=', 'variadic_item_index'),
+    (r'python-mode serialization of iterators', 'holds an iterator|iter\\(|Source'),
+    (r'serialize_as_any', 'serialize_as_any'),
+    (r'polymorphic_serialization', 'polymorphic_serialization'),
+    (r'allow_partial=', 'allow_partial'),
+    (r"serialization of schema type '(\w+)'", '{0}'),
+    (r"validation of schema type '(\w+)'", '{0}'),
+    (r'a chain without steps', 'chain'),
+    (r"\['(\w+)'", '{0}'),  # options that a schema type does not take
+]
