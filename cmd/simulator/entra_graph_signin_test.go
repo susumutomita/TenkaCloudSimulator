@@ -53,7 +53,7 @@ func startSignInRun(t *testing.T, args ...string) *signInRun {
 	if err != nil || os.Chmod(parent, 0700) != nil {
 		t.Fatal("private parent")
 	}
-	dir := filepath.Join(parent, "directory")
+	dir := filepath.Join(parent, "Verzeichnis für Anmeldung")
 	ctx, cancel := context.WithCancel(t.Context())
 	reader, output := io.Pipe()
 	done := make(chan error, 1)
@@ -508,7 +508,7 @@ func TestDirectorySignInOptions(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{}, {"run", "--directory", dir}, {"serve"}, {"serve", "--directory", dir, "more"}, {"serve", "--directory", dir, "--unknown"},
-		{"serve", "--directory", "directory"}, {"serve", "--directory", dir + "/"},
+		{"serve", "--directory", "directory"}, {"serve", "--directory", dir + "/"}, {"serve", "--directory", dir + "\xff", "--saml-applications"},
 	} {
 		if err := runEntraGraph(t.Context(), args, io.Discard); err == nil || !strings.Contains(err.Error(), "entra-graph --help") {
 			t.Error(args, err)
@@ -672,7 +672,7 @@ func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
 }
 
 // The end of the run removes the files of the run and its directory. It keeps
-// and reports what somebody else put in their place.
+// and reports a file with other contents and another directory.
 func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
 	const directory = "."
 	for _, foreign := range []string{"", signInRecordFile, signInCodeFile, "endpoint", "rewritten endpoint", directory} {

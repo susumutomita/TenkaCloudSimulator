@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entragraph"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
@@ -43,7 +44,9 @@ func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
 	})
 	dir := flags.String("directory", "", "new private directory")
 	if len(args) == 0 || args[0] != "serve" || flags.Parse(args[1:]) != nil || flags.NArg() != 0 || !filepath.IsAbs(*dir) || filepath.Clean(*dir) != *dir ||
-		*saml && *applications || len(replies) > 0 && !*applications {
+		*saml && *applications || len(replies) > 0 && !*applications ||
+		// The startup record is JSON, which cannot hold every path.
+		*applications && !utf8.ValidString(*dir) {
 		return errors.New("use entra-graph --help for the disposable directory options")
 	}
 	var signIn *directorySignIn

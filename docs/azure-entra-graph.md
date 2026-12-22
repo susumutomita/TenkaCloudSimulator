@@ -342,7 +342,8 @@ pid=$!
 
 SAML and Graph share one listener. The command prints two lines when it is
 ready: the address, and one JSON record. The same record is in `saml.json` in
-the private directory.
+the private directory. The record holds a path, so with `--saml-applications`
+the path of the directory must be valid UTF-8.
 
 | Member | Meaning |
 | --- | --- |
