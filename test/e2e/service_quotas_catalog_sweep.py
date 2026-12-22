@@ -1,12 +1,7 @@
 """Read-only oracle for the dedicated quota view inside the full catalog sweep."""
 import re
-import sqlite3
+from catalog_read_state import read_state
 from playwright.sync_api import expect
-
-
-def database_frame(database):
-    with sqlite3.connect(database) as connection:
-        return tuple(connection.iterdump())
 
 
 def check_service_quotas_catalog_view(page, team, descriptor, database):
@@ -14,7 +9,8 @@ def check_service_quotas_catalog_view(page, team, descriptor, database):
     assert [resource['kind'] for resource in descriptor['resources']] == ['quota']
     expected = {'ListServices', 'ListAWSDefaultServiceQuotas', 'ListServiceQuotas',
                 'GetAWSDefaultServiceQuota', 'GetServiceQuota'}
-    before = database_frame(database)
+    source = 'servicequotas.amazonaws.com'
+    before = read_state(database, source_name=source)
     requests, responses, native_reads = [], [], {}
 
     def observe_request(request):
@@ -68,7 +64,9 @@ def check_service_quotas_catalog_view(page, team, descriptor, database):
         expect(page.get_by_role('button', name='Refresh history', exact=True)).to_be_enabled()
         assert requests[-1][1] == {**key, 'MaxResults': 1, 'QuotaRequestedAtLevel': 'ACCOUNT'}
         assert [operation for operation, _, _ in requests] == [operation for operation, _, _ in requests if operation in expected | {'ListRequestedServiceQuotaChangeHistoryByQuota'}]
-        assert len(requests) == 6 and database_frame(database) == before
+        assert len(requests) == 6
+        read_state(database, since=before, source_name=source, expected_region=region,
+                   operations=frozenset(expected | {'ListRequestedServiceQuotaChangeHistoryByQuota'}))
         # The dedicated view must preserve the same complete, descriptive picker.
         page.get_by_role('button', name=re.compile('^Catalog service')).click()
         expect(page.get_by_role('option', name=label, exact=True)).to_have_count(1)
