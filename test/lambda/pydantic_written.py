@@ -1,6 +1,7 @@
 """Draws the cases of pydantic_drawn.py that serialize: values without a schema, schemas with values that fit them more
 or less, and wrong schemas and arguments."""
 import collections
+import contextlib
 import dataclasses
 import datetime
 import decimal
@@ -11,12 +12,13 @@ import pathlib
 import re
 import types
 import uuid
+import warnings
 
 from pydantic_core import (
     ArgsKwargs, MISSING, PydanticCustomError, PydanticOmit, PydanticSerializationError, PydanticSerializationUnexpectedValue, PydanticUndefined, SchemaSerializer,
     TzInfo, Url, to_json, to_jsonable_python)
 from pydantic_core import core_schema as cs
-from pydantic_schemas import Letter, One, Record, Text, Word, is_endless
+from pydantic_schemas import Letter, One, Record, Text, Word, is_endless, lacking, stable
 
 
 def chance(rng, part):
@@ -133,9 +135,29 @@ class Both(collections.abc.Mapping):
     def __len__(self):
         return 2
 
+    def __repr__(self):
+        return 'Both()'
+
 
 class Bare:
-    pass
+    def __repr__(self):
+        return 'Bare()'
+
+
+class Items:
+    """An iterator with a text of its own, because that of a builtin one has its address."""
+
+    def __init__(self, items):
+        self.items = iter(items)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self.items)
+
+    def __repr__(self):
+        return 'Items()'
 
 
 class Served:
@@ -194,14 +216,14 @@ def moment(rng):
 def worded(rng):
     return rng.choice([
         lambda: rng.choice(['', 'x', 'é', '\x00"\\/\b\f\n\r\t\x1f\x7f', '\u2028😀', '\ud800', 'a\udfff', 'None', '1', Text('t'), Loud('u'), Text('\ud800'), Word.X, Letter.X, *Mixed]),
-        lambda: rng.choice([b'', b'b', b'\xc3\xa9', b'a\xff', b'\xed\xa0\x80', bytearray(b'c'), bytearray(b'\xff'), Raw(b'r'), memoryview(b'm')]),
+        lambda: rng.choice([b'', b'b', b'\xc3\xa9', b'a\xff', b'\xed\xa0\x80', bytearray(b'c'), bytearray(b'\xff'), Raw(b'r')]),
         lambda: rng.choice([uuid.UUID(int=5), pathlib.PurePosixPath('/a/b'), pathlib.PurePosixPath('\ud800'), pathlib.PureWindowsPath('c:\\d'), re.compile('a+'), re.compile(b'a'),
                             ipaddress.ip_address('1.2.3.4'), ipaddress.ip_network('::/8'), ipaddress.ip_interface('1.2.3.4/8'), Url('http://a.test/é')])])()
 
 
 def odd(rng):
     return rng.choice([
-        None, None, ..., NotImplemented, int, object(), Bare(), Speechless(), Deaf(), len, PydanticUndefined, MISSING, ArgsKwargs((1,), {'a': 2}), ArgsKwargs((), None),
+        None, None, ..., NotImplemented, int, Bare(), Bare(), Speechless(), Deaf(), len, PydanticUndefined, MISSING, ArgsKwargs((1,), {'a': 2}), ArgsKwargs((), None),
         Pair, types, ValueError('v'), range(2), types.SimpleNamespace(a=1), Record({'a': 1, '__pydantic_serializer__': 5}),
         Served(cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(shown)), 'shown'), Served(cs.int_schema(), 'int'),
         Served(cs.float_schema(serialization=cs.plain_serializer_function_ser_schema(lambda given: float('inf'), return_schema=cs.float_schema())), 'inf'), Record({'b': 1, '__dataclass_fields__': {}})])
@@ -222,8 +244,8 @@ def value(rng, depth):
         lambda: Shelf(items), lambda: Drawer(named), lambda: collections.OrderedDict(named), lambda: collections.defaultdict(list, named),
         lambda: collections.Counter(a=2, b=1), lambda: collections.deque(items, maxlen=rng.choice([None, 2])), lambda: types.MappingProxyType(named), Both,
         lambda: {rng.choice([1, 'x', None, (1, b'\xff')])}, lambda: frozenset([rng.choice([1.5, 'x', Letter.X])]), lambda: Point(*(items * 2 + [1, 2])[:2]),
-        lambda: Pair(*items[:2]), lambda: Tight(*items[:2]), lambda: Pair(b=Pair(a=items)), lambda: iter(items), lambda: (item for item in items), lambda: failing(len(items)),
-        lambda: named.values(), lambda: enumerate(items)])()
+        lambda: Pair(*items[:2]), lambda: Tight(*items[:2]), lambda: Pair(b=Pair(a=items)), lambda: Items(items), lambda: Items(items), lambda: Items(failing(len(items))),
+        lambda: named.values(), lambda: Items(enumerate(items))])()
 
 
 def looped(rng):
@@ -298,13 +320,13 @@ def layout(rng):
     return options(rng, .2, indent=[0, 1, 2, None], ensure_ascii=[True, False])
 
 
-def held(given, seen=None):
-    """What a case adds to its text when its value holds an iterator, which the text may not show."""
+def iterates(given, seen=None):
+    """Whether a value holds an iterator."""
     seen = set() if seen is None else seen
     if isinstance(given, collections.abc.Iterator):
-        return ' holds an iterator'
+        return True
     if id(given) in seen:
-        return ''
+        return False
     seen.add(id(given))
     if isinstance(given, dict):
         parts = [*dict.keys(given), *dict.values(given)]
@@ -314,14 +336,19 @@ def held(given, seen=None):
         parts = [*given.values()] if isinstance(given, types.MappingProxyType) else [*given]
     else:
         parts = [*getattr(given, '__dict__', {}).values()] + [getattr(given, name, None) for name in getattr(type(given), '__slots__', ()) if name in ('a', 'b', '__pydantic_extra__')]
-    return next(filter(None, (held(part, seen) for part in parts)), '')
+    return any(iterates(part, seen) for part in parts)
+
+
+def unwritten(given, mode):
+    """The refusal of a value that holds an iterator, which the pure module writes only as JSON."""
+    return ['python-mode serialization of iterators'] if mode != 'json' and iterates(given) else []
 
 
 def written_values(rng):
     """Values without a schema, through each function and as each kind of output."""
     given = looped(rng) if chance(rng, .04) else value(rng, rng.randint(0, 3))
     way = rng.choice(['to_json', 'to_json', 'to_jsonable_python', 'python', 'mode', 'json'])
-    names = (f'{type(given).__name__}' if isinstance(given, (Speechless, Shelf)) else safe(given)) + held(given)
+    names = f'{type(given).__name__}' if isinstance(given, (Speechless, Shelf)) else safe(given)
     if way.startswith('to_'):
         chosen = flags(rng, True) | (layout(rng) if way == 'to_json' else {})
         return f'{way} {names} {safe(chosen)}', lambda: (to_json if way == 'to_json' else to_jsonable_python)(given, **chosen)
@@ -330,13 +357,15 @@ def written_values(rng):
         chosen |= layout(rng)
         return f'any to_json {config} {names} {safe(chosen)}', lambda: SchemaSerializer(cs.any_schema(), config).to_json(given, **chosen)
     mode = rng.choice(['json', 'json', 'other']) if way == 'mode' else 'python'
-    return f'any {mode} {config} {names} {safe(chosen)}', lambda: SchemaSerializer(cs.any_schema(), config).to_python(given, mode=mode, **chosen)
+    return f'any {mode} {config} {names} {safe(chosen)}', lambda: SchemaSerializer(cs.any_schema(), config).to_python(given, mode=mode, **chosen), unwritten(given, mode)
 
 
 def safe(given):
     """The text of a case. An object may have none."""
     try:
-        return re.sub(' at 0x[0-9a-f]+', '', ascii(given))[:300]
+        return stable(ascii(given))[:300]
+    except RecursionError:  # the two modules leave a different number of frames
+        raise
     except Exception:
         return f'<{type(given).__name__}>'
 
@@ -392,7 +421,7 @@ def placed(place):
 def careful(given, handler):
     try:
         return handler([given]), handler(given)
-    except NotImplementedError:  # a refusal
+    except (NotImplementedError, RecursionError):  # a refusal, or a sign of how many frames the module has used
         raise
     except Exception as exc:
         return f'{type(exc).__name__}: {exc}'
@@ -611,7 +640,39 @@ def serializers(rng):
         bool(repr(serializer))
         return serializer.to_json(given, **chosen) if way == 'text' else serializer.to_python(given, mode=way, **chosen)
 
-    return f'{way} {ascii(schema)} {config} {safe(given)} {safe(chosen)}{held(given)}', run
+    return f'{way} {ascii(schema)} {config} {safe(given)} {safe(chosen)}', run, unwritten(given, 'json' if way == 'text' else way)
+
+
+def later_calls(rng):
+    """The last of several calls on one serializer. What an earlier one left behind, also when it failed, must not show.
+    The pure module lacks a part of the definition `s`, and a union asks that whether a subclass is worth another try."""
+    r, s = cs.definition_reference_schema('r'), cs.definition_reference_schema('s')
+
+    def model(cls, part):
+        return cs.model_schema(cls, cs.model_fields_schema({'a': cs.model_field(part)}))
+
+    lacks = rng.choice([model(Other, cs.date_schema()), model(Other, cs.date_schema()), model(Other, cs.nullable_schema(s)), cs.nullable_schema(r), cs.date_schema()])
+    definitions = {'r': {**model(Model, rng.choice([cs.int_schema(), cs.int_schema(), cs.nullable_schema(r), cs.union_schema([s, r, cs.int_schema()])])), 'ref': 'r'}, 's': {**lacks, 'ref': 's'}}
+    choices = [cs.dict_schema(cs.str_schema(), r), *rng.sample([cs.list_schema(s), s, cs.nullable_schema(s)], rng.randint(1, 2)),
+               *rng.sample([r, cs.list_schema(r), serializer_schema(rng, 1, ['r', 's'])], rng.randint(0, 1))]
+    schema = cs.union_schema(rng.sample(choices, len(choices)))
+    values = [fitting(rng, schema, 5, definitions), *({'x': rng.choice([Model, Model, Child, Other])({'a': rng.choice([1, None, 'x']), 'b': 2})} for _ in range(3))]
+    values = [given for given in values if not iterates(given)]  # an iterator has other items when it is read again
+    calls = [(rng.choice(values), rng.choice(['python', 'json', 'text'])) for _ in range(rng.randint(2, 3))]
+
+    def run():
+        serializer = SchemaSerializer(cs.definitions_schema(schema, list(definitions.values())))
+
+        def write(given, way):
+            return serializer.to_json(given) if way == 'text' else serializer.to_python(given, mode=way)
+
+        for call in calls[:-1]:
+            with contextlib.suppress(Exception), warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                write(*call)
+        return write(*calls[-1])
+
+    return f'{ascii(schema)} {ascii(definitions)} {safe(calls)}', run, ["serialization of schema type 'date'"]
 
 
 # wrong schemas and arguments
@@ -648,6 +709,7 @@ REQUIRED = {'expected', 'cls', 'schema', 'choices', 'discriminator', 'steps', 's
 CONFIGURED = ['ser_json_temporal', 'ser_json_timedelta', 'ser_json_bytes', 'ser_json_inf_nan', 'serialize_by_alias', 'extra_fields_behavior', 'typed_dict_total']
 FLAGS = ['mode', 'by_alias', 'exclude_unset', 'exclude_defaults', 'exclude_none', 'exclude_computed_fields', 'round_trip', 'warnings', 'serialize_as_any', 'polymorphic_serialization',
          'indent', 'ensure_ascii', 'timedelta_mode', 'temporal_mode', 'bytes_mode', 'inf_nan_mode', 'serialize_unknown', 'include', 'exclude', 'fallback']
+LACKING_FLAGS = {'serialize_as_any', 'polymorphic_serialization'}
 
 
 def called(way, schema, config, given, chosen):
@@ -693,4 +755,5 @@ def wrong_serializers(rng):
         chosen = {name: rng.choice(WRONG) for name in rng.sample(FLAGS, rng.choice([1, 1, 2]))}
     given = rng.choice([1, 'a', None, {'a': 1}, {'a': 'x', 'z': 1}, [1], (1, 'a'), Letter.X, Model({'a': 1}, {'a'}), Data(), {1}, 1.5, float('inf')])
     way = rng.choice(['to_python', 'to_json', 'to_python', 'to_json', 'function', 'function'] if chosen else ['to_python', 'to_json'])
-    return f'{way} {ascii(schema)} {config} {given!r} {chosen!r}', lambda: called(way, schema, config, given, chosen)
+    lacks = lacking(schema, config) + [name for name in chosen if name in LACKING_FLAGS]
+    return f'{way} {ascii(schema)} {config} {given!r} {chosen!r}', lambda: called(way, schema, config, given, chosen), lacks

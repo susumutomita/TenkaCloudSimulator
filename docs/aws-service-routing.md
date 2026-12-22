@@ -275,19 +275,22 @@ resolve:
   module. It covers the validation and serialization that pydantic models and
   Powertools for AWS event handlers use, and raises `NotImplementedError` with
   the name of the option for the rest, such as a URL with an internationalized
-  host name or an iterator in the output of `model_dump`. As the native module,
-  it keeps the schema and the configuration that a validator or a serializer was
-  made with, even if the caller changes its dicts later. Three things differ
-  from the native module: a wrong schema raises its `SchemaError` when it is
-  first used, `repr` of a validator or a serializer shows only its name, and a
-  nested model follows its schema even if its class got another validator or
-  serializer later. The tests compare it with the native module for the schemas
-  and values that pydantic's models, `TypeAdapter` and Powertools make. More
-  differences can remain for code that calls `pydantic_core` itself, and for
-  values whose class changes a special method such as `__str__` or `__index__`.
-  It replaces version 2.50.5 only. A stack
-  whose layer has another version is refused. A function that carries
-  `pydantic_core` in its own code stays as it is.
+  host name or an iterator in the output of `model_dump`. It is written in
+  Python and needs frames of the stack, so a value or a schema that nests deeper
+  than the interpreter allows gets this error too, even where the native module
+  has an answer. As the native module, it keeps the schema and the configuration
+  that a validator or a serializer was made with, even if the caller changes its
+  dicts later. Only a validator function that reads `info.config` sees the dict
+  of the caller as it is now. Three things differ from the native module: a
+  wrong schema raises its `SchemaError` when it is first used, `repr` of a
+  validator or a serializer shows only its name, and a nested model follows its
+  schema even if its class got another validator or serializer later. The tests
+  compare it with the native module for the schemas and values that pydantic's
+  models, `TypeAdapter` and Powertools make. More differences can remain for
+  code that calls `pydantic_core` itself, and for values whose class changes a
+  special method such as `__str__` or `__index__`. It replaces version 2.50.5
+  only. A stack whose layer has another version is refused. A function that
+  carries `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
   of type `Custom::TenkaUserPoolMfa`. If an update removes the MFA properties,
   the extra resource stays with its last mode, so the pool keeps its MFA policy
