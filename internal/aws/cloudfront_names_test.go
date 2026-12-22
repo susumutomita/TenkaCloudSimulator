@@ -117,6 +117,47 @@ func TestADistributionAnswersUnderItsName(t *testing.T) {
 	}
 }
 
+// The AWS Emulator accepts only same-origin and none, or neither header.
+func TestADistributionServesViewersFromOtherSites(t *testing.T) {
+	emulator, _ := distributionServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, strings.Join(r.Header.Values("Sec-Fetch-Site"), ",")+" "+strings.Join(r.Header.Values("Origin"), ","))
+	})
+	const own, other = "https://" + pierName, "https://other.example.test"
+	for name, test := range map[string]struct {
+		sites, origins []string
+		want           string
+	}{
+		"a link on another site":                  {[]string{"cross-site"}, nil, "none "},
+		"a link on another host of the site":      {[]string{"same-site"}, nil, "none "},
+		"a script of another site":                {[]string{"cross-site"}, []string{other}, "none " + other},
+		"a form of the distribution":              {[]string{"same-origin"}, []string{own}, "same-origin " + own},
+		"an address that somebody typed":          {[]string{"none"}, nil, "none "},
+		"a client without the header":             {nil, nil, " "},
+		"its own page, without the header":        {nil, []string{own}, "same-origin " + own},
+		"another page, without the header":        {nil, []string{other}, "none " + other},
+		"a page with the same name, without TLS":  {nil, []string{"http://" + pierName}, "none http://" + pierName},
+		"a page without an origin":                {nil, []string{"null"}, "none null"},
+		"two origins":                             {nil, []string{own, other}, "none " + own + "," + other},
+		"an unknown word":                         {[]string{"harbor"}, nil, "none "},
+		"an empty header":                         {[]string{""}, nil, "none "},
+		"another site before the word that is ok": {[]string{"cross-site", "none"}, nil, "none "},
+	} {
+		r := httptest.NewRequest("GET", "/berths", nil)
+		r.Host = pierName
+		if test.sites != nil {
+			r.Header["Sec-Fetch-Site"] = test.sites
+		}
+		if test.origins != nil {
+			r.Header["Origin"] = test.origins
+		}
+		w := httptest.NewRecorder()
+		emulator.site("PIER1").ServeHTTP(w, r)
+		if w.Code != http.StatusOK || w.Body.String() != test.want {
+			t.Errorf("%s: %d %q", name, w.Code, w.Body)
+		}
+	}
+}
+
 func TestAnswersOfCloudFrontHaveTheNameOfTheDistribution(t *testing.T) {
 	const config = `<DistributionConfig><Origins><Items><Origin><Id>files</Id><DomainName>127.0.0.1:9000</DomainName></Origin></Items></Origins></DistributionConfig>`
 	const address = `<DomainName>127.0.0.1:43210</DomainName>`

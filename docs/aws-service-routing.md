@@ -811,6 +811,10 @@ origin. The names replace the listeners above.
 - The request goes to the distribution with its method, body, cookies and `Host`
   header. Cookies, redirects and streamed answers come back unchanged. The behaviors,
   functions and origin access of the distribution are the emulator's.
+- The emulator refuses viewers that come from another site, which CloudFront does
+  not. For these, Tenka changes `Sec-Fetch-Site` to `none`, or to `same-origin` if
+  `Origin` is the distribution. An application at the origin therefore cannot use
+  `Sec-Fetch-Site` to refuse other sites. `Origin` reaches it unchanged.
 - A [build in a container](aws-codebuild.md#optional-container-builds) reaches the names too. Tenka looks for new
   distributions once a second and adds them to `/etc/hosts` of the container. Its
   CA bundle has the certificate.
