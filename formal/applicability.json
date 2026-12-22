@@ -1,162 +1,47 @@
 {
   "version": 1,
-  "base_sha": "4a7e4ab970e5da5a74161498c2d0e88945c6f8fc",
+  "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "fb67b6738d70817efd72aa2e05aa95f969452a9eb74425c69796de6143defe03",
-      "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-service-routing.md",
-      "sha256": "e6f6d1181ee4de94a511f6bcddbb45e6b786fab31f4c601a4b373740946d0336",
-      "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "69003d88978208e961d327bf930d59fb2ef145476dbb8a4621b8c8668df3db14",
-      "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/cloudformation.go",
-      "sha256": "08c6cfcf5e4d24a163a30d108bacc17924e066a4c5381d22cce1b0a9cc341db3",
+      "path": "internal/aws/catalog/forecast_import.go",
+      "sha256": "d1f455bc38371067f51475d91b75fba9673525be93c3301209f28a833ab61833",
       "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
+      "reason": "Rounds each product so that stored statistics do not depend on the processor. State, transitions and authorization are unchanged.",
       "models": [
         {
-          "id": "IAMBuiltinPinTransaction",
+          "id": "ForecastDatasetImports",
           "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
+            "RefusedFrame",
+            "FailedKeepsData",
+            "AuthorizedImport",
+            "JobLimit",
+            "UniqueNames",
+            "JobsHaveDatasets",
+            "GroupComposition",
+            "RegionIsolation"
           ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
+          "limits": "The finite model checks that refused imports change nothing, failed imports keep the dataset's data, every stored job was authorized including iam:PassRole and tagging, the job limit, unique job names per dataset, that a dataset with jobs is never deleted, the one-dataset-per-type and same-domain composition of a dataset group, and Region isolation. CSV parsing, field statistics, the S3 and IAM bridge, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/forecast_import_test.go and internal/aws/forecast_s3_test.go and the SDK script; the model does not prove the Go implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/iam_cfn_pinned_inline_test.go",
-      "sha256": "f5f00209adc6133205e500664443ef4854b5fa428313f1b3918f4115c5c05e48",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/iam_cloudformation.go",
-      "sha256": "3070d2501d8a0e006498c3d17a07ae11992044ac42f0ea33a79d176130e7305e",
+      "path": "internal/aws/catalog/macie_boundaries_test.go",
+      "sha256": "145b3b1f3a8de15558be7042cb4b79a5f778a6dac959130a99eb6f28e0bf58ab",
       "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
+      "reason": "Accepts both orders in which a cancelled request can stop. The outcome it requires, no stored state, is unchanged.",
       "models": [
         {
-          "id": "IAMBuiltinPinTransaction",
+          "id": "MacieClassificationJob",
           "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
+            "FindingsHaveJobs",
+            "OnlyDetected",
+            "RefusedWriteFrame",
+            "CompleteAtCreation",
+            "TokenRunsOnce",
+            "RetentionOnRead",
+            "PruneOnlyExpired"
           ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/routed_pool_mfa.go",
-      "sha256": "d1a1de40db2136aec764fd1910e1116989795341bcc4c27841b8bf68a6c1f009",
-      "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
-      "models": [
-        {
-          "id": "RoutedPoolMFA",
-          "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
-          ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/routed_pool_mfa_test.go",
-      "sha256": "079194074630f336ca56e31168b6476f44290143fe167f415896986e7c8f50eb",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/routed_pool_retry_test.go",
-      "sha256": "286c2aaecc4e768b53c4a4d3494bb40d3c519bd0b02e82a79ccdc39bb8ccd4ff",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/routed_stacks.go",
-      "sha256": "578f65b5d2e521ef4e0ed8e95e0b9af78d93855a9f10ddc2dc474d70de94ee66",
-      "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
-      "models": [
-        {
-          "id": "RoutedPoolMFA",
-          "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
-          ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
-        },
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "ReadyPhysicalBindings",
-            "NoCrossAdoption"
-          ],
-          "limits": "The model constrains ownership. It does not model in-memory create token retention or encode the specific retry protocol."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/server.go",
-      "sha256": "598bad45b318f200afaef8e5865e7160ee65ff1f905be665b63b42ff28674126",
-      "disposition": "modeled",
-      "reason": "Passes the existing service selection to the stack store so attachment operations honor the selected IAM owner.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "SelectedOnce",
-            "AuthorizedSource"
-          ],
-          "limits": "The model captures provider selection. Constructor plumbing and the stack store guard are checked in Go."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     }
