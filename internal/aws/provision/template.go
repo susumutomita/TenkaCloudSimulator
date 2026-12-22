@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -562,7 +562,7 @@ func computed(value map[string]any) bool {
 
 // Custom returns the resources that need work through Tenka's custom resource
 // topic: pools that ask only for software tokens, scalable targets with tags,
-// function URLs and bucket deployments.
+// function URLs, logging configurations of web ACLs and bucket deployments.
 func (t *Template) Custom(selected []string) ([]string, error) {
 	ids, err := t.softwareTokenPools(selected)
 	if err != nil {
@@ -584,6 +584,11 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 			}
 			if properties["TargetFunctionArn"] == nil || properties["AuthType"] == nil {
 				return errors.New("a function URL needs TargetFunctionArn and AuthType")
+			}
+			ids = append(ids, id)
+		case kind == loggingType:
+			if err := checkLogging(properties); err != nil {
+				return err
 			}
 			ids = append(ids, id)
 		case kind == deploymentType:
@@ -778,9 +783,12 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			suffix, added = TagsSuffix, map[string]any{"Type": TagsType, "Properties": map[string]any{
 				"ServiceToken": topic, "Target": map[string]any{"Ref": id}, "Tags": tags,
 			}}
-		case urlType:
-			resource["Type"], properties["ServiceToken"] = FunctionURLType, topic
-			properties[sealProperty] = RequestSeal(key, stack, FunctionURLType, id)
+		case urlType, loggingType:
+			kind := FunctionURLType
+			if resource["Type"] == loggingType {
+				kind = WebACLLoggingType
+			}
+			resource["Type"], properties["ServiceToken"], properties[sealProperty] = kind, topic, RequestSeal(key, stack, kind, id)
 			continue
 		case deploymentType:
 			// The function keeps its role, which limits what Tenka may do. The

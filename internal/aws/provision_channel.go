@@ -599,6 +599,8 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return c.deployBucket(ctx, region, request)
 	case request.ResourceType == provision.FunctionURLType:
 		return c.functionURL(ctx, region, request)
+	case request.ResourceType == provision.WebACLLoggingType:
+		return c.webACLLogging(ctx, region, request)
 	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
 		return "", nil, provision.NewFault(answers, "ResourceType", "unknown resource type")
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":

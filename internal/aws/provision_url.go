@@ -236,10 +236,21 @@ func (c *provisionChannel) deleteFunctionURL(ctx context.Context, region string,
 }
 
 // createdURL returns the ARN of the URL that a stack created for a resource
-// since its caller's last change began, or nothing. A rollback is an operation
-// of its own and follows that change.
-func (c *provisionChannel) createdURL(ctx context.Context, region string, request customRequest) (arn string, err error) {
-	change, complete := "", false
+// since its caller's last change began, or nothing.
+func (c *provisionChannel) createdURL(ctx context.Context, region string, request customRequest) (string, error) {
+	arn, complete, err := c.createdARN(ctx, region, request)
+	if err != nil || complete || arn != "" {
+		return arn, err
+	}
+	return c.recentURL(ctx, region, request)
+}
+
+// createdARN returns the physical ID that a stack got for a resource since its
+// caller's last change began, or nothing. It is not complete if the emulator
+// has dropped events of the change. A rollback is an operation of its own and
+// follows that change.
+func (c *provisionChannel) createdARN(ctx context.Context, region string, request customRequest) (arn string, complete bool, err error) {
+	change := ""
 	err = c.poll(ctx, func(ctx context.Context) error {
 		return c.events(ctx, region, request.StackId, "", func(event stackEvent) bool {
 			if strings.HasSuffix(event.Kind, "ROLLBACK") || event.Kind == "CREATE_CHANGESET" {
@@ -257,10 +268,7 @@ func (c *provisionChannel) createdURL(ctx context.Context, region string, reques
 			return !complete && arn == ""
 		})
 	})
-	if err != nil || complete || arn != "" {
-		return arn, err
-	}
-	return c.recentURL(ctx, region, request)
+	return arn, complete, err
 }
 
 // recentURL does the same if the emulator has dropped events of the change. A
@@ -298,6 +306,12 @@ func (c *provisionChannel) recentURL(ctx context.Context, region string, request
 
 // unusedURL refuses a function URL that another resource of the stack has.
 func (c *provisionChannel) unusedURL(ctx context.Context, region string, request customRequest, arn string) error {
+	return c.unused(ctx, region, request, arn, provision.NewFault(readsURL, urlTarget, "the function URL belongs to another resource of the stack"))
+}
+
+// unused returns taken if another resource of the stack with the type of this
+// one has the physical ID arn.
+func (c *provisionChannel) unused(ctx context.Context, region string, request customRequest, arn string, taken error) error {
 	var stack struct {
 		Resources []stackResource `xml:"DescribeStackResourcesResult>StackResources>member"`
 	}
@@ -305,9 +319,9 @@ func (c *provisionChannel) unusedURL(ctx context.Context, region string, request
 		return provision.NewFault("DescribeStackResources", "StackId", "the resources of the stack cannot be read")
 	}
 	if slices.ContainsFunc(stack.Resources, func(resource stackResource) bool {
-		return resource.Type == provision.FunctionURLType && resource.Physical == arn && resource.Logical != request.LogicalResourceId
+		return resource.Type == request.ResourceType && resource.Physical == arn && resource.Logical != request.LogicalResourceId
 	}) {
-		return provision.NewFault(readsURL, urlTarget, "the function URL belongs to another resource of the stack")
+		return taken
 	}
 	return nil
 }

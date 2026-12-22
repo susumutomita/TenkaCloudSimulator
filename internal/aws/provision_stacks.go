@@ -377,7 +377,13 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	if err != nil {
 		return nil, err
 	}
-	if !adapted && !replaced && !connected && len(custom) == 0 && len(replacements) == 0 {
+	dropped, err := template.DropRuleVersions(s.types, func(version provision.RuleVersion) (bool, error) {
+		return s.lacksRuleVersion(ctx, region, version)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !adapted && !replaced && !connected && !dropped && len(custom) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""
