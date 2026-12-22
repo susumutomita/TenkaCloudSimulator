@@ -331,6 +331,8 @@ func TestTenantRequestRules(t *testing.T) {
 		"rule with text":            {child(`<samlp:NameIDPolicy>x</samlp:NameIDPolicy>`), "", 400},
 		"rule with a member":        {child(`<samlp:NameIDPolicy><x/></samlp:NameIDPolicy>`), "", 400},
 		"session of a sign-in":      {child(`<samlp:SessionIndex>a</samlp:SessionIndex>`), "", 400},
+		"byte-order mark":           {"\ufeff" + `<?xml version="1.0" encoding="utf-8"?>` + plainRequest, "", 200},
+		"two byte-order marks":      {"\ufeff\ufeff" + plainRequest, "", 400},
 		"other space at the end":    {plainRequest + "\u00a0", "", 400},
 		"reference at the end":      {plainRequest + "&#32;", "", 400},
 		"section at the end":        {plainRequest + "<![CDATA[ ]]>", "", 400},

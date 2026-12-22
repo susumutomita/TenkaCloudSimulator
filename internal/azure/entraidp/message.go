@@ -79,6 +79,7 @@ func (e *element) child(name string) *element {
 // readDocument reads one whole XML document. It is as strict as encoding/xml
 // and adds what that package leaves to its caller.
 func readDocument(document []byte) (*element, bool) {
+	document = bytes.TrimPrefix(document, []byte("\ufeff")) // encoding/xml does not know the mark.
 	decoder := xml.NewDecoder(bytes.NewReader(document))
 	outside := &element{}
 	open := []*element{outside}
