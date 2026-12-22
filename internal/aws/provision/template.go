@@ -20,7 +20,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -29,6 +29,9 @@ const (
 	providerType   = "AWS::Cognito::UserPoolIdentityProvider"
 	targetType     = "AWS::ApplicationAutoScaling::ScalableTarget"
 	deploymentType = "Custom::CDKBucketDeployment"
+	// The emulator writes this resource itself after Tenka adapts its text.
+	bucketPolicyType = "AWS::S3::BucketPolicy"
+	originIdentity   = "AWS::CloudFront::CloudFrontOriginAccessIdentity"
 
 	// MFAType is the resource that applies a software token policy to a pool.
 	MFAType = "Custom::TenkaUserPoolMfa"
@@ -318,6 +321,8 @@ func (t *Template) constant(value any) (string, bool) {
 //   - Booleans and numbers in an identity provider's details become text, which
 //     is what Cognito stores.
 //   - Node.js functions load nodeLayer, the ARN of a published NodeCompat.
+//   - A bucket policy names a CloudFront origin access identity by its ARN. The
+//     emulator denies its canonical user when the policy also has a Deny.
 func (t *Template) Adapt(selected []string, nodeLayer string) bool {
 	changed := false
 	var text func(value any) any
@@ -347,10 +352,45 @@ func (t *Template) Adapt(selected []string, nodeLayer string) bool {
 			if nodeRuntime(properties) {
 				changed = loadCompat(properties, nodeLayer) || changed
 			}
+		case bucketPolicyType:
+			statements := fields(properties["PolicyDocument"])["Statement"]
+			if one := fields(statements); one != nil {
+				statements = []any{one}
+			}
+			list, _ := statements.([]any)
+			for _, statement := range list {
+				changed = t.nameIdentity(fields(fields(statement)["Principal"])) || changed
+			}
 		}
 		return nil
 	})
 	return changed
+}
+
+// nameIdentity replaces the canonical user of an origin access identity in the
+// same template. AWS treats both forms as the same principal.
+func (t *Template) nameIdentity(principal map[string]any) bool {
+	id, attribute := attributeOf(principal["CanonicalUser"])
+	if len(principal) != 1 || attribute != "S3CanonicalUserId" || fields(t.resources[id])["Type"] != originIdentity {
+		return false
+	}
+	delete(principal, "CanonicalUser")
+	principal["AWS"] = map[string]any{"Fn::Join": []any{"", []any{"arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity ", map[string]any{"Ref": id}}}}
+	return true
+}
+
+// attributeOf returns the two parts of a Fn::GetAtt call.
+func attributeOf(value any) (id, attribute string) {
+	call := fields(value)["Fn::GetAtt"]
+	if text, ok := call.(string); ok {
+		id, attribute, _ = strings.Cut(text, ".")
+		return id, attribute
+	}
+	if parts, _ := call.([]any); len(parts) == 2 {
+		id, _ = parts[0].(string)
+		attribute, _ = parts[1].(string)
+	}
+	return id, attribute
 }
 
 // computed reports a call of a template function.
@@ -390,17 +430,8 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 // deploymentFunction returns the logical ID of the function that a bucket
 // deployment calls.
 func (t *Template) deploymentFunction(properties map[string]any) string {
-	call := fields(properties["ServiceToken"])["Fn::GetAtt"]
-	if text, ok := call.(string); ok {
-		id, attribute, _ := strings.Cut(text, ".")
-		call = []any{id, attribute}
-	}
-	parts, _ := call.([]any)
-	if len(parts) != 2 || parts[1] != "Arn" {
-		return ""
-	}
-	id, _ := parts[0].(string)
-	if fields(t.resources[id])["Type"] != functionType {
+	id, attribute := attributeOf(properties["ServiceToken"])
+	if attribute != "Arn" || fields(t.resources[id])["Type"] != functionType {
 		return ""
 	}
 	return id

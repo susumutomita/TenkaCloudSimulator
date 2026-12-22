@@ -106,9 +106,9 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
 - The five CodeBuild project operations move together. No other operation can
   leave its service.
 - The owner of CloudFormation creates the resources in its stacks. The policy
-  can give four types to Tenka while the AWS Emulator owns the stack. See
-  [Fill gaps in emulator stacks](#fill-gaps-in-emulator-stacks). Any other
-  split of `provision` fails at startup.
+  can give the types in [Fill gaps in emulator
+  stacks](#fill-gaps-in-emulator-stacks) to Tenka while the AWS Emulator owns
+  the stack. Any other split of `provision` fails at startup.
 - The file is read once. A failed request stays with its owner. The file
   cannot be combined with `--aws-route`.
 
@@ -126,6 +126,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
 | `AWS::ApplicationAutoScaling::ScalableTarget` | The tags of the target |
+| `AWS::S3::BucketPolicy` | The ARN of a CloudFront origin access identity in place of its canonical user, which the emulator refuses next to a `Deny` |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
 
 ```cedar
@@ -166,10 +167,13 @@ resolve:
   files, removes old ones and invalidates the distribution as the function of
   AWS CDK does. The function must be in the same stack. Before each step, Tenka
   asks the emulator's IAM whether the function's role allows it. This check
-  covers the policies of the role, not those of the bucket or a key.
+  covers the policies of the role. It does not read the policy of a bucket or
+  a key, so a `Deny` there has no effect on the copy.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
+Whoever may publish to that topic can repeat such a request while the stack is
+changing, within the same limits.
 After you change the owner of a type, the next update of a stack uses the new
 owner. This includes a bucket deployment that already exists.
 

@@ -109,6 +109,27 @@ func TestDeploymentFiles(t *testing.T) {
 	}
 }
 
+func TestReplacedMarkersAreBounded(t *testing.T) {
+	markers := map[string]string{"m": "1234", "n": ""}
+	if content, err := replaceMarkers([]byte("mnm"), markers, 9); err != nil || string(content) != "12341234" {
+		t.Errorf("%q %v", content, err)
+	}
+	if _, err := replaceMarkers([]byte("mnm"), markers, 8); err == nil {
+		t.Error("the text grew beyond the limit")
+	}
+	d := deploymentOf(t, "")
+	if _, err := d.files([][]byte{site(t, "a", "123", "b", "45")}, 5); err != nil {
+		t.Error(err)
+	}
+	if _, err := d.files([][]byte{site(t, "a", "123", "b", "45")}, 4); err == nil {
+		t.Error("the files together exceed the limit")
+	}
+	d = deploymentOf(t, `,"SourceMarkers":[{"":"x"}]`)
+	if _, err := d.Files([][]byte{site(t, "a", "m")}); err == nil {
+		t.Error("accepted an empty marker")
+	}
+}
+
 func TestReadEntryIsBounded(t *testing.T) {
 	archive := site(t, "a", "12345")
 	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))

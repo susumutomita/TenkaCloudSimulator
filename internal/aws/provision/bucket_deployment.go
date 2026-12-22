@@ -17,8 +17,11 @@ import (
 	"unicode/utf8"
 )
 
-// maxDeployment bounds the files of one deployment, which stay in memory.
-const maxDeployment = 512 << 20
+// MaxDeployment bounds the sources and the files of one deployment, which stay
+// in memory.
+const MaxDeployment = 512 << 20
+
+var errTooLarge = errors.New("the deployment is too large")
 
 // BucketDeployment holds the properties of CDK's BucketDeployment construct.
 // Its results follow the function that aws-cdk-lib ships for the construct,
@@ -91,7 +94,11 @@ func (d BucketDeployment) Prefix() string {
 // Files returns the files to upload by their name below the prefix. sources
 // holds one object for each source.
 func (d BucketDeployment) Files(sources [][]byte) (map[string][]byte, error) {
-	files, total := map[string][]byte{}, int64(0)
+	return d.files(sources, MaxDeployment)
+}
+
+func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]byte, error) {
+	files := map[string][]byte{}
 	for i, source := range sources {
 		if !d.Extract {
 			files[path.Base(d.SourceObjectKeys[i])] = source
@@ -113,14 +120,14 @@ func (d BucketDeployment) Files(sources [][]byte) (map[string][]byte, error) {
 			if !utf8.ValidString(name) {
 				return nil, fmt.Errorf("%s has a file name that is not UTF-8", d.SourceObjectKeys[i])
 			}
-			content, err := readEntry(file, maxDeployment-total)
+			content, err := readEntry(file, budget)
+			if err == nil {
+				content, err = replaceMarkers(content, markers, budget)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("%s in %s: %w", name, d.SourceObjectKeys[i], err)
 			}
-			total += int64(len(content))
-			for _, marker := range slices.Sorted(maps.Keys(markers)) {
-				content = bytes.ReplaceAll(content, []byte(marker), []byte(markers[marker]))
-			}
+			budget -= int64(len(content))
 			files[name] = content
 		}
 	}
@@ -130,6 +137,17 @@ func (d BucketDeployment) Files(sources [][]byte) (map[string][]byte, error) {
 	}
 	maps.DeleteFunc(files, func(name string, _ []byte) bool { return !selected(name) })
 	return files, nil
+}
+
+func replaceMarkers(content []byte, markers map[string]string, limit int64) ([]byte, error) {
+	for _, marker := range slices.Sorted(maps.Keys(markers)) {
+		growth := int64(bytes.Count(content, []byte(marker))) * int64(len(markers[marker])-len(marker))
+		if int64(len(content))+growth > limit {
+			return nil, errTooLarge
+		}
+		content = bytes.ReplaceAll(content, []byte(marker), []byte(markers[marker]))
+	}
+	return content, nil
 }
 
 // entryName drops the parts of a name that would leave the target directory.
@@ -146,7 +164,7 @@ func readEntry(file *zip.File, limit int64) ([]byte, error) {
 	defer open.Close()
 	content, err := io.ReadAll(io.LimitReader(open, limit+1))
 	if err == nil && int64(len(content)) > limit {
-		err = errors.New("the deployment is too large")
+		err = errTooLarge
 	}
 	return content, err
 }
@@ -163,6 +181,9 @@ func (d BucketDeployment) markers(source int) (map[string]string, error) {
 	result := map[string]string{}
 	for marker, value := range d.SourceMarkers[source] {
 		text, err := config.encode(marker, value)
+		if marker == "" {
+			err = errors.New("a marker is empty")
+		}
 		if err != nil {
 			return nil, err
 		}

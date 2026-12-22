@@ -281,3 +281,43 @@ func TestCustomResourcesOfTargetsAndDeployments(t *testing.T) {
 		}
 	}
 }
+
+func TestAdaptNamesOriginAccessIdentities(t *testing.T) {
+	const identity = `"Oai":{"Type":"AWS::CloudFront::CloudFrontOriginAccessIdentity"},"Other":{"Type":"AWS::S3::Bucket"}`
+	policy := func(statements string) string {
+		return `{"Resources":{` + identity + `,"P":{"Type":"AWS::S3::BucketPolicy","Properties":{"PolicyDocument":{"Statement":` + statements + `}}}}}`
+	}
+	user := func(value string) string { return `{"Principal":{"CanonicalUser":` + value + `}}` }
+	arn := map[string]any{"Principal": map[string]any{"AWS": map[string]any{"Fn::Join": []any{"", []any{"arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity ", map[string]any{"Ref": "Oai"}}}}}}
+	deny := map[string]any{"Principal": map[string]any{"AWS": "*"}}
+	for statements, want := range map[string]any{
+		`[{"Principal":{"AWS":"*"}},` + user(`{"Fn::GetAtt":["Oai","S3CanonicalUserId"]}`) + `]`: []any{deny, arn},
+		user(`{"Fn::GetAtt":"Oai.S3CanonicalUserId"}`):                                           arn,
+		`[` + user(`"79a5"`) + `]`:                                                               nil,
+		`[` + user(`{"Fn::GetAtt":["Other","S3CanonicalUserId"]}`) + `]`:                         nil,
+		`[` + user(`{"Fn::GetAtt":["Oai","Id"]}`) + `]`:                                          nil,
+		`[` + user(`{"Fn::GetAtt":["Oai"]}`) + `]`:                                               nil,
+		`[{"Principal":{"AWS":"a","CanonicalUser":{"Fn::GetAtt":["Oai","S3CanonicalUserId"]}}}]`: nil,
+		`[{"Principal":"*"},"text"]`:                                                             nil,
+		`"text"`:                                                                                 nil,
+	} {
+		template := parse(t, policy(statements))
+		if changed := template.Adapt(Types, ""); changed != (want != nil) {
+			t.Errorf("%s: changed %v", statements, changed)
+		}
+		if want == nil {
+			continue
+		}
+		rendered, err := template.Render(Types, nil, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := at(decoded(t, rendered), "Resources", "P", "Properties", "PolicyDocument", "Statement"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v", statements, got)
+		}
+	}
+	template := parse(t, policy(user(`{"Fn::GetAtt":["Oai","S3CanonicalUserId"]}`)))
+	if template.Adapt([]string{roleType}, "") {
+		t.Error("changed a type of the emulator")
+	}
+}

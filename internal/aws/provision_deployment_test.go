@@ -33,6 +33,7 @@ type deploymentStage struct {
 	granted []string                     // "<action> <resource pattern>"
 	role    string                       // the function's configuration
 	batches []int
+	paths   []string // escaped paths of the uploads
 	started []string // paths of the invalidations
 	pending int      // reads until an invalidation completes
 	scaling []string // calls of Application Auto Scaling
@@ -123,6 +124,7 @@ func (s *deploymentStage) serveObject(w http.ResponseWriter, r *http.Request, bu
 	case r.Method == http.MethodPut:
 		objects[key] = string(body)
 		s.headers[r.URL.Path] = r.Header
+		s.paths = append(s.paths, r.RequestURI)
 		w.Header().Set("X-Amz-Version-Id", "v-"+path.Base(key))
 	case r.Method == http.MethodDelete:
 		delete(objects, key)
@@ -206,6 +208,9 @@ func TestBucketDeploymentCopiesTheFiles(t *testing.T) {
 	if !maps.Equal(s.buckets["dst"], want) {
 		t.Errorf("objects %q", s.buckets["dst"])
 	}
+	if !slices.Contains(s.paths, "/dst/web/assets/a%20b%2B%40.js") {
+		t.Errorf("paths %q", s.paths)
+	}
 	headers := s.headers["/dst/web/assets/a b+@.js"]
 	if headers.Get("Content-Type") != "text/javascript" || headers.Get("Cache-Control") != "no-cache" || headers.Get("X-Amz-Meta-Team") != "web" || !strings.Contains(headers.Get("Authorization"), "cache-control;content-type;") {
 		t.Errorf("headers %v", headers)
@@ -226,8 +231,14 @@ func TestBucketDeploymentCopiesTheFiles(t *testing.T) {
 	if got = s.ask(t, "Update", deploymentProperties("DistributionId", nil, "Prune", "false"), nil); got.Status != "SUCCESS" || len(s.started) != 2 {
 		t.Errorf("without a distribution: %+v %q", got, s.started)
 	}
+	s.granted = append(s.granted, "s3:PutObjectAcl arn:aws:s3:::dst/*")
+	if got = s.ask(t, "Update", deploymentProperties("SystemMetadata", map[string]string{"acl": "private"}, "Prune", "false"), nil); got.Status != "SUCCESS" || s.headers["/dst/web/index.html"].Get("X-Amz-Acl") != "private" {
+		t.Errorf("access control: %+v", got)
+	}
 	// The same destination is not emptied first.
-	s.granted = slices.DeleteFunc(s.granted, func(grant string) bool { return strings.HasPrefix(grant, "s3:DeleteObject") })
+	s.granted = slices.DeleteFunc(s.granted, func(grant string) bool {
+		return strings.HasPrefix(grant, "s3:DeleteObject") || strings.HasPrefix(grant, "s3:ListBucket")
+	})
 	if got = s.ask(t, "Update", deploymentProperties("Prune", "false", "RetainOnDelete", "false"), deploymentProperties()); got.Status != "SUCCESS" {
 		t.Errorf("%+v", got)
 	}
@@ -298,6 +309,9 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 		"listing fails":      {func(s *deploymentStage) { s.status["GET /dst/"] = 500 }, nil, "cannot list s3://dst/web/"},
 		"delete fails":       {func(s *deploymentStage) { s.status["DELETE /dst/web/old.txt"] = 500 }, nil, "cannot delete s3://dst/web/old.txt"},
 		"invalidation fails": {func(s *deploymentStage) { s.status["POST /2020-05-31/distribution/E1/invalidation"] = 500 }, nil, "cannot invalidate"},
+		"key as a path":      {nil, []any{"SourceObjectKeys", []string{"../dst/other.txt"}}, "unsupported object key"},
+		"prefix as a path":   {nil, []any{"DestinationBucketKeyPrefix", "web/./x"}, "unsupported object key"},
+		"access control":     {nil, []any{"SystemMetadata", map[string]string{"acl": "public-read"}}, "is not allowed to perform s3:PutObjectAcl"},
 		"bucket as a path":   {func(s *deploymentStage) { s.granted = append(s.granted, "s3:GetObject arn:aws:s3:::*") }, []any{"SourceBucketNames", []string{"src/../dst"}}, "invalid bucket name"},
 	} {
 		s := newDeploymentStage(t)
@@ -386,9 +400,14 @@ func TestScalableTargetTags(t *testing.T) {
 			t.Errorf("%s: %+v %q", name, got, s.scaling)
 		}
 		s.scaling = nil
+		asking := s.resources["ScaleTenkaTags"]
 		s.resources["ScaleTenkaTags"] = listed(provision.TagsType, "CREATE_COMPLETE", "")
 		if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
 			t.Errorf("%s: an idle stack changed tags: %+v", name, got)
+		}
+		s.resources["ScaleTenkaTags"], s.resources["Scale"] = asking, listed("AWS::SNS::Topic", "CREATE_COMPLETE", test.target)
+		if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
+			t.Errorf("%s: another type of resource was tagged: %+v", name, got)
 		}
 		request["RequestType"], request["PhysicalResourceId"] = "Delete", "p"
 		if got := s.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != "p" || s.scaling != nil {

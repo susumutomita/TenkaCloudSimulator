@@ -21,7 +21,6 @@ import (
 
 const (
 	deploymentDeadline = 5 * time.Minute
-	deploymentSource   = 256 << 20 // the largest source object
 	deploymentUploads  = 8
 	simulatedResources = 50 // ARNs in one policy simulation
 	ownedBucketTag     = "aws-cdk:cr-owned"
@@ -134,21 +133,21 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 // upload stores the files and removes what they replace. It returns the
 // version of each file.
 func (d deployment) upload(ctx context.Context) (map[string]string, error) {
-	sources := make([][]byte, len(d.SourceObjectKeys))
+	sources, budget := make([][]byte, len(d.SourceObjectKeys)), int64(provision.MaxDeployment)
 	for i, key := range d.SourceObjectKeys {
 		bucket := d.SourceBucketNames[i]
 		if err := d.allowed(ctx, "s3:GetObject", objectARN(bucket, key)); err != nil {
 			return nil, err
 		}
 		response, err := d.s3(ctx, http.MethodGet, bucket, key, nil, http.Header{}, nil)
-		data, status, err := readEmulatorObject(response, err, deploymentSource)
+		data, status, err := readEmulatorObject(response, err, budget)
 		if err != nil {
 			return nil, err
 		}
 		if status != http.StatusOK {
 			return nil, fmt.Errorf("cannot read s3://%s/%s (HTTP %d)", bucket, key, status)
 		}
-		sources[i] = data
+		sources[i], budget = data, budget-int64(len(data))
 	}
 	files, err := d.Files(sources)
 	if err != nil {
@@ -161,6 +160,13 @@ func (d deployment) upload(ctx context.Context) (map[string]string, error) {
 	}
 	if err := d.allowed(ctx, "s3:PutObject", targets...); err != nil {
 		return nil, err
+	}
+	if headers, err := d.Headers(""); err != nil {
+		return nil, err
+	} else if headers.Get("X-Amz-Acl") != "" {
+		if err := d.allowed(ctx, "s3:PutObjectAcl", targets...); err != nil {
+			return nil, err
+		}
 	}
 	versions := make([]string, len(names))
 	err = parallel(ctx, len(names), func(ctx context.Context, i int) error {
@@ -322,6 +328,12 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 // allowed asks the emulator's IAM whether the function's role may perform
 // action on every resource. A resource without an answer is refused.
 func (d deployment) allowed(ctx context.Context, action string, resources ...string) error {
+	for _, resource := range resources {
+		// A server that resolves dot segments could reach another bucket.
+		if slices.ContainsFunc(strings.Split(resource, "/"), func(part string) bool { return part == "." || part == ".." }) {
+			return fmt.Errorf("unsupported object key in %s", resource)
+		}
+	}
 	for batch := range slices.Chunk(resources, simulatedResources) {
 		form := iamForm("SimulatePrincipalPolicy", "PolicySourceArn", d.role, "ActionNames.member.1", action)
 		for i, resource := range batch {

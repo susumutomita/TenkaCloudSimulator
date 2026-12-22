@@ -58,6 +58,8 @@ type fakeEmulator struct {
 	polls     int
 	resources map[string]string
 	unlisted  int            // how many times the pool is not listed yet
+	batches   []any          // sizes that ReceiveMessage asked for
+	hidden    []any          // seconds that a request in progress stays hidden
 	status    map[string]int // operation to a forced failure
 
 	// more answers the operations of one test before the shared ones.
@@ -127,12 +129,15 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<R><GetCallerIdentityResult><Account>000000000000</Account></GetCallerIdentityResult></R>")
 	case "CreateTopic":
 		fmt.Fprintf(w, "<R><CreateTopicResult><TopicArn>%s</TopicArn></CreateTopicResult></R>", testTopic)
-	case "Subscribe", "DeleteMessage", "ChangeMessageVisibility":
+	case "Subscribe", "DeleteMessage":
+	case "ChangeMessageVisibility":
+		f.hidden = append(f.hidden, input["VisibilityTimeout"])
 	case "CreateQueue":
 		answer(map[string]string{"QueueUrl": "queue"})
 	case "ListQueues":
 		answer(map[string][]string{"QueueUrls": {"queue"}})
 	case "ReceiveMessage":
+		f.batches = append(f.batches, input["MaxNumberOfMessages"])
 		var batch []map[string]string
 		for _, message := range f.messages {
 			batch = append(batch, map[string]string{"Body": message, "ReceiptHandle": "h"})
@@ -163,7 +168,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		arn := fmt.Sprintf("arn:aws:lambda:us-east-1:000000000000:layer:%s:%d", strings.Split(r.URL.Path, "/")[3], len(f.layers)+1)
 		archive, _ := base64.StdEncoding.DecodeString(object(input["Content"])["ZipFile"].(string))
 		digest := sha256.Sum256(archive)
-		f.layers = append(f.layers, map[string]string{"LayerVersionArn": arn, "Description": input["Description"].(string), "sha256": base64.StdEncoding.EncodeToString(digest[:])})
+		f.layers = append(f.layers, map[string]string{"LayerVersionArn": arn, "Description": input["Description"].(string), "sha256": base64.StdEncoding.EncodeToString(digest[:]), "archive": string(archive)})
 		w.WriteHeader(http.StatusCreated)
 		answer(map[string]string{"LayerVersionArn": arn})
 	case "PUT /answer":
@@ -217,14 +222,19 @@ func (f *fakeEmulator) sent() map[string]any {
 	return object(template["Resources"])
 }
 
-func zipFile(t *testing.T) string {
+func zipFile(t *testing.T, names ...string) string {
 	t.Helper()
+	if names == nil {
+		names = []string{"python/tool.py"}
+	}
 	var data bytes.Buffer
 	archive := zip.NewWriter(&data)
-	if file, err := archive.Create("python/tool.py"); err != nil {
-		t.Fatal(err)
-	} else if _, err = file.Write([]byte("pass")); err != nil {
-		t.Fatal(err)
+	for _, name := range names {
+		if file, err := archive.Create(name); err != nil {
+			t.Fatal(err)
+		} else if _, err = file.Write([]byte("pass")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
@@ -268,6 +278,22 @@ func operatorCall(t *testing.T, routes *ServiceRoutes, form url.Values) *httptes
 
 func createStack(template string) url.Values {
 	return url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateBody": {template}}
+}
+
+func TestProvisioningPublishesLayersTheEmulatorCanRun(t *testing.T) {
+	f := newFakeEmulator(t)
+	native := zipFile(t, "python/pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so")
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+native), createStack(testTemplate(testFunction))); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	archive := f.layers[0]["archive"]
+	published, err := zip.NewReader(strings.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(published.File) != 1 || published.File[0].Name != "python/pydantic_core/_pydantic_core.py" {
+		t.Errorf("the layer keeps its native module: %v", published.File[0].Name)
+	}
 }
 
 func TestProvisioningSuppliesWhatTheEmulatorLacks(t *testing.T) {
@@ -576,6 +602,13 @@ func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
 	if f.called("PUT /answer") != 1 {
 		t.Errorf("answers: %v", f.calls)
 	}
+	// A request that takes minutes keeps no other one waiting out its own time,
+	// and no second reader receives it meanwhile.
+	f.mu.Lock()
+	if f.batches[0] != 1.0 || !reflect.DeepEqual(f.hidden, []any{deploymentDeadline.Seconds()}) {
+		t.Errorf("batches of %v, hidden for %v", f.batches[0], f.hidden)
+	}
+	f.mu.Unlock()
 	polls := func() int { f.mu.Lock(); defer f.mu.Unlock(); return f.polls }
 	stopped := polls()
 	if time.Sleep(100 * time.Millisecond); polls() != stopped {
