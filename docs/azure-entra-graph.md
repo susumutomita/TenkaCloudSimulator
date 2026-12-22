@@ -39,15 +39,17 @@ The private directory contains the base URL in `endpoint`, `ca.pem`, the
 two local object identifiers, and an operator token. Use the same base URL
 for `/{tenant-id}/oauth2/v2.0/token` and `/v1.0/applications`. The Graph
 scope string is an identifier only. No client can promote itself to operator.
+
 The API supports fetching one application and listing applications with
 one equality filter on `displayName` or `appId` and a `$select` list.
+Token lifetime is ten minutes. The directory holds at most 64 applications
+and 256 active grants. Its lifetime is bounded to eight hours.
+
 A refusal by a Graph operation has the JSON form of Graph, with an `error.code`
 such as `Request_BadRequest`, `Authorization_RequestDenied` or
 `Request_ResourceNotFound`. The token endpoint has the OAuth form instead, where
 `error` is a string. A request that the listener itself refuses, for example
 because of its `Host`, gets a 403 without JSON.
-Token lifetime is ten minutes. The directory holds at most 64 applications
-and 256 active grants. Its lifetime is bounded to eight hours.
 
 Separate Graph and SAML processes do not share state. Registration
 alone establishes no browser session. Groups, group membership, B2B
@@ -141,7 +143,9 @@ permission granted to this principal. The assignment ID matches the one
 returned at creation. This operation accepts no query options. As in Graph,
 it does not show the users assigned to the application, because the principal
 of their assignments is the user. Read those at `appRoleAssignedTo` or at
-`GET /v1.0/users/{id}/appRoleAssignments`. Deleting the application
+`GET /v1.0/users/{id}/appRoleAssignments`.
+
+Deleting the application
 removes its principal and assignment from this disposable directory.
 A client with `Application.ReadWrite.All` can delete an application from the
 template, unless the operator gave it a password or a Graph permission. The
@@ -521,11 +525,14 @@ uses version 1, `IncludeBasicClaimSet` set to the string `true` and
 one to three unique targets from the user source. Supported pairs are
 `objectid` to the SAML subject (`nameidentifier`), and `userprincipalname`
 to `emailaddress` or `name` in the XML SOAP 2005/05 claim namespace.
+Literal values, roles, transformations and organization-wide defaults are
+rejected. No policy grants sign-in access.
+
 The generated UPN equals the synthetic email. With `--saml`, the persistent
 subject already uses the object ID, and mapping the name changes the default
 display name to the generated UPN. With `--saml-applications`, the name is the
 UPN from the start, and mapping the subject
-[changes it](#how-a-request-is-decided) to the object ID. Literal values, roles, transformations and
-organization-wide defaults are rejected. No policy grants sign-in access.
+[changes it](#how-a-request-is-decided) to the object ID.
+
 The embedded SQLite directory reloads definitions and bindings with the
 application. Each new owner still needs fresh credentials and a signing key.
