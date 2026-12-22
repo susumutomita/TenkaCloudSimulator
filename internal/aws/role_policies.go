@@ -134,7 +134,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	for _, key := range keys {
 		known := strings.ToLower(key)
 		if _, stated := entries[known]; !stated && !absent(known, action) {
-			return nil, fmt.Errorf("the policies of %s depend on %s, which TenkaCloud Simulator cannot determine", principal.arn, key)
+			return nil, fmt.Errorf("the policies of %s depend on %s, which %w", principal.arn, key, errUndetermined)
 		}
 	}
 	return entries, nil

@@ -25,7 +25,6 @@ const (
 	snsVersion    = "2010-03-31"
 	channelCall   = 20 * time.Second // for one call to the queue or one answer
 	answerLimit   = 4096             // CloudFormation's limit for an answer
-	reasonLimit   = 1024
 	sqsMedia      = "application/x-amz-json-1.0"
 	cognitoMedia  = "application/x-amz-json-1.1"
 )
@@ -76,7 +75,7 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 	}
 	data, status, err := readEmulator(e.invoke(ctx, region, service, http.MethodPost, "/", media, routeTargets[service]+operation, body))
 	if err != nil {
-		return err
+		return publicly(unanswered(provision.Word(operation), "", 0), err)
 	}
 	if status != http.StatusOK {
 		var failure struct {
@@ -90,7 +89,7 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 	if output == nil {
 		return nil
 	}
-	return json.Unmarshal(data, output)
+	return publicly(unanswered(provision.Word(operation), "", status), json.Unmarshal(data, output))
 }
 
 // emulatorFailure is an error that the AWS Emulator reported for one call.
@@ -98,15 +97,17 @@ type emulatorFailure struct{ operation, code, message string }
 
 var failureCode = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9.]{0,99}$`)
 
-// Error leaves the message out. It answers a call of the operator, but whoever
+// Unwrap leaves the message out. It answers a call of the operator, but whoever
 // may read the events of a stack can read the reason of a failure.
-func (e emulatorFailure) Error() string {
-	code := e.code
-	if !failureCode.MatchString(code) {
+func (e emulatorFailure) Unwrap() error {
+	code := provision.Word(e.code)
+	if !failureCode.MatchString(e.code) {
 		code = "unknown error"
 	}
-	return e.operation + " failed: " + code
+	return provision.NewFault(provision.Word(e.operation), "", code)
 }
+
+func (e emulatorFailure) Error() string { return e.Unwrap().Error() }
 
 // resume restarts the worker for a region that already has a queue. An
 // emulator without one has no custom resources of this channel.
@@ -356,14 +357,14 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 		response.PhysicalResourceId = physical
 	}
 	if err != nil {
-		response.fail(err.Error())
+		response.fail(err)
 	}
 	if response.PhysicalResourceId == "" {
 		response.PhysicalResourceId = request.LogicalResourceId
 	}
 	body, err = json.Marshal(response)
 	if err == nil && len(body) > answerLimit {
-		response.fail("the result is longer than the 4096 bytes that CloudFormation accepts")
+		response.fail(provision.NewFault(answers, "Data", "the result is longer than the 4096 bytes that CloudFormation accepts"))
 		body, err = json.Marshal(response)
 	}
 	if err != nil {
@@ -377,11 +378,15 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 	return body, nil
 }
 
-func (r *customResponse) fail(reason string) {
-	if len(reason) > reasonLimit {
-		reason = strings.ToValidUTF8(reason[:reasonLimit], "")
-	}
-	r.Status, r.Reason, r.Data = "FAILED", "TenkaCloud Simulator: "+reason, nil
+// answers names the work of the channel in the text of a failure.
+const answers = "CustomResource"
+
+// fail shows only a provision.Fault. Any other error can hold a value of the
+// request or a text of another service.
+func (r *customResponse) fail(err error) {
+	fault := provision.NewFault(answers, "", "an unexpected error")
+	errors.As(err, &fault)
+	r.Status, r.Reason, r.Data = "FAILED", "TenkaCloud Simulator: "+fault.Error(), nil
 }
 
 func (c *provisionChannel) forget(message []byte) {
@@ -394,15 +399,15 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS", "Delete": "DELETE_IN_PROGRESS"}[request.RequestType]
 	switch {
 	case status == "":
-		return "", nil, fmt.Errorf("unknown request type %s", request.RequestType)
+		return "", nil, provision.NewFault(answers, "RequestType", "unknown request type")
 	case request.RequestType != "Create" && request.PhysicalResourceId == "":
-		return "", nil, fmt.Errorf("a request of type %s needs a physical resource ID", request.RequestType)
+		return "", nil, provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
-		return "", nil, errors.New("the request does not come from a template that Tenka prepared for this stack")
+		return "", nil, provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request, status)
 	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
-		return "", nil, fmt.Errorf("unknown resource type %s", request.ResourceType)
+		return "", nil, provision.NewFault(answers, "ResourceType", "unknown resource type")
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
 		return request.PhysicalResourceId, nil, c.untagTarget(ctx, region, request)
 	case request.RequestType == "Delete":
@@ -419,10 +424,10 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 func (c *provisionChannel) poolMFA(ctx context.Context, region string, request customRequest, status string) (string, error) {
 	var policy struct{ UserPoolId, MfaConfiguration string }
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
-		return "", errors.New("invalid MFA policy")
+		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
 	if !c.asks(ctx, region, request, status) || !c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId) {
-		return "", errors.New("the user pool does not belong to a stack that is changing it")
+		return "", provision.NewFault("SetUserPoolMfaConfig", "UserPoolId", "the user pool does not belong to a stack that is changing it")
 	}
 	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration)
 }
@@ -549,7 +554,7 @@ var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)
 
 func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string) (string, error) {
 	if !userPoolID.MatchString(pool) || !strings.HasPrefix(pool, region+"_") || mode != "ON" && mode != "OPTIONAL" && mode != "OFF" {
-		return "", errors.New("invalid MFA policy")
+		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
 	physical := pool + "|mfa"
 	input := map[string]any{"UserPoolId": pool, "MfaConfiguration": mode}
@@ -575,7 +580,7 @@ func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode 
 		return physical, err
 	}
 	if applied.MfaConfiguration != mode || applied.SoftwareTokenMfaConfiguration.Enabled != (mode != "OFF") {
-		return physical, errors.New("the user pool did not keep its MFA policy")
+		return physical, provision.NewFault("GetUserPoolMfaConfig", "MfaConfiguration", "the user pool did not keep its MFA policy")
 	}
 	return physical, nil
 }

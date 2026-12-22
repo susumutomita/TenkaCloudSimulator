@@ -67,16 +67,17 @@ func TestParseBucketDeployment(t *testing.T) {
 	if d := deploymentOf(t, `,"DistributionPaths":["/a"]`); !slices.Equal(d.DistributionPaths, []string{"/a"}) {
 		t.Errorf("paths %q", d.DistributionPaths)
 	}
-	for name, properties := range map[string]string{
-		"no JSON":        `[`,
-		"no bucket":      `{"SourceBucketNames":["a"],"SourceObjectKeys":["b"]}`,
-		"no source":      `{"DestinationBucketName":"d"}`,
-		"missing key":    `{"SourceBucketNames":["a","b"],"SourceObjectKeys":["b"],"DestinationBucketName":"d"}`,
-		"excess markers": `{` + deploymentBase + `,"SourceMarkers":[{},{}]}`,
-		"not a boolean":  `{` + deploymentBase + `,"Prune":"maybe"}`,
+	for properties, want := range map[string]string{
+		`[`: "ResourceProperties: not an object",
+		`{"SourceBucketNames":["a"],"SourceObjectKeys":["b"]}`:                                 "DestinationBucketName: missing",
+		`{"DestinationBucketName":"d"}`:                                                        "SourceBucketNames: missing",
+		`{"SourceBucketNames":["a","b"],"SourceObjectKeys":["b"],"DestinationBucketName":"d"}`: "SourceObjectKeys: each source needs one bucket and one key",
+		`{` + deploymentBase + `,"SourceMarkers":[{},{}]}`:                                     "SourceMarkers: more markers than sources",
+		`{` + deploymentBase + `,"Prune":"maybe"}`:                                             "Prune: the value has the wrong type",
+		`{` + deploymentBase + `,"SourceMarkersConfig":[{"jsonEscape":"maybe"}]}`:              "SourceMarkersConfig: the value has the wrong type",
 	} {
-		if _, err := ParseBucketDeployment([]byte(properties)); err == nil {
-			t.Errorf("%s: accepted", name)
+		if _, err := ParseBucketDeployment([]byte(properties)); err == nil || err.Error() != "BucketDeployment failed: "+want {
+			t.Errorf("%s: %v", properties, err)
 		}
 	}
 }
@@ -313,7 +314,7 @@ func TestDeploymentHeaders(t *testing.T) {
 		t.Errorf("one of two spellings was chosen: %v", headers)
 	}
 	d.SystemMetadata = map[string]string{"grants": "all"}
-	if _, err := d.Headers("index.html"); err == nil || !strings.Contains(err.Error(), "grants") {
+	if _, err := d.Headers("index.html"); err == nil || err.Error() != "BucketDeployment failed: SystemMetadata: unsupported key" {
 		t.Errorf("unsupported metadata: %v", err)
 	}
 }

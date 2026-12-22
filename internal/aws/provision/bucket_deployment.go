@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"path"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -24,7 +25,10 @@ import (
 // in memory.
 const MaxDeployment = 512 << 20
 
-var errTooLarge = errors.New("the deployment is too large")
+// deploys names the work in the text of a failure.
+const deploys = "BucketDeployment"
+
+var errTooLarge = NewFault(deploys, "SourceObjectKeys", "the files exceed 512 MiB")
 
 // BucketDeployment holds the properties of CDK's BucketDeployment construct.
 // Its results follow the function that aws-cdk-lib ships for the construct,
@@ -65,7 +69,7 @@ func (f *flag) UnmarshalJSON(data []byte) error {
 	case "false":
 		*f = false
 	default:
-		return fmt.Errorf("%s is not a boolean", data)
+		return errors.New("not a boolean")
 	}
 	return nil
 }
@@ -73,14 +77,35 @@ func (f *flag) UnmarshalJSON(data []byte) error {
 // ParseBucketDeployment reads the properties of a custom resource request.
 func ParseBucketDeployment(properties []byte) (BucketDeployment, error) {
 	d := BucketDeployment{Extract: true, RetainOnDelete: true, Prune: true, OutputObjectKeys: true, WaitForDistributionInvalidation: true}
-	// A number can have more digits than a float64 keeps.
-	decoder := json.NewDecoder(bytes.NewReader(properties))
-	decoder.UseNumber()
-	if err := decoder.Decode(&d); err != nil {
-		return d, fmt.Errorf("invalid bucket deployment: %w", err)
+	var stated map[string]json.RawMessage
+	if json.Unmarshal(properties, &stated) != nil {
+		return d, NewFault(deploys, "ResourceProperties", "not an object")
 	}
-	if d.DestinationBucketName == "" || len(d.SourceBucketNames) == 0 || len(d.SourceBucketNames) != len(d.SourceObjectKeys) || len(d.SourceMarkers) > len(d.SourceBucketNames) {
-		return d, errors.New("invalid bucket deployment: it needs a destination, and one bucket and key for each source")
+	// Each property is read by itself, so that a failure can name it. The names
+	// come from the type, not from the request.
+	fields := reflect.ValueOf(&d).Elem()
+	for i := range fields.NumField() {
+		name := fields.Type().Field(i).Name
+		value, ok := stated[name]
+		if !ok {
+			continue
+		}
+		// A number can have more digits than a float64 keeps.
+		decoder := json.NewDecoder(bytes.NewReader(value))
+		decoder.UseNumber()
+		if decoder.Decode(fields.Field(i).Addr().Interface()) != nil {
+			return d, NewFault(deploys, Word(name), "the value has the wrong type")
+		}
+	}
+	switch sources := len(d.SourceBucketNames); {
+	case d.DestinationBucketName == "":
+		return d, NewFault(deploys, "DestinationBucketName", "missing")
+	case sources == 0:
+		return d, NewFault(deploys, "SourceBucketNames", "missing")
+	case sources != len(d.SourceObjectKeys):
+		return d, NewFault(deploys, "SourceObjectKeys", "each source needs one bucket and one key")
+	case len(d.SourceMarkers) > sources:
+		return d, NewFault(deploys, "SourceMarkers", "more markers than sources")
 	}
 	d.DestinationBucketKeyPrefix = strings.TrimPrefix(d.DestinationBucketKeyPrefix, "/")
 	if len(d.DistributionPaths) == 0 {
@@ -112,7 +137,7 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 		}
 		reader, err := zip.NewReader(bytes.NewReader(source), int64(len(source)))
 		if err != nil {
-			return nil, fmt.Errorf("%s is not a zip file", d.SourceObjectKeys[i])
+			return nil, NewFault(deploys, "SourceObjectKeys", "a source is not a zip file")
 		}
 		markers, err := d.markers(i)
 		if err != nil {
@@ -124,14 +149,14 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 				continue
 			}
 			if !utf8.ValidString(name) {
-				return nil, fmt.Errorf("%s has a file name that is not UTF-8", d.SourceObjectKeys[i])
+				return nil, NewFault(deploys, "SourceObjectKeys", "a file name in a source is not UTF-8")
 			}
 			content, err := readEntry(file, budget)
 			if err == nil {
 				content, err = replaceMarkers(content, markers, budget)
 			}
 			if err != nil {
-				return nil, fmt.Errorf("%s in %s: %w", name, d.SourceObjectKeys[i], err)
+				return nil, err
 			}
 			budget -= int64(len(content))
 			files[name] = content
@@ -175,7 +200,7 @@ func replaceMarkers(content []byte, markers map[string]string, limit int64) ([]b
 	for marker := range markers {
 		// The value of another marker can complete this one.
 		if others := len(found) > 1 || found[marker] == 0; others && strings.Count(replaced(marker), marker) != found[marker] {
-			return nil, fmt.Errorf("the value of a marker completes the marker %s", marker)
+			return nil, NewFault(deploys, "SourceMarkers", "the value of a marker completes another marker")
 		}
 	}
 	return []byte(replaced("")), nil
@@ -189,15 +214,17 @@ func entryName(name string) string {
 
 func readEntry(file *zip.File, limit int64) ([]byte, error) {
 	open, err := file.Open()
-	if err != nil {
-		return nil, err
+	if err == nil {
+		defer open.Close()
+		var content []byte
+		if content, err = io.ReadAll(io.LimitReader(open, limit+1)); err == nil {
+			if int64(len(content)) > limit {
+				return nil, errTooLarge
+			}
+			return content, nil
+		}
 	}
-	defer open.Close()
-	content, err := io.ReadAll(io.LimitReader(open, limit+1))
-	if err == nil && int64(len(content)) > limit {
-		err = errTooLarge
-	}
-	return content, err
+	return nil, NewFault(deploys, "SourceObjectKeys", "a file in a source cannot be read")
 }
 
 // markers returns the text for each marker of one source.
@@ -213,7 +240,7 @@ func (d BucketDeployment) markers(source int) (map[string]string, error) {
 	for marker, value := range d.SourceMarkers[source] {
 		text, err := config.encode(marker, value)
 		if marker == "" {
-			err = errors.New("a marker is empty")
+			err = NewFault(deploys, "SourceMarkers", "a marker is empty")
 		}
 		if err != nil {
 			return nil, err
@@ -223,14 +250,14 @@ func (d BucketDeployment) markers(source int) (map[string]string, error) {
 	// See replaceMarkers. The function also reads one line at a time.
 	for marker := range result {
 		if strings.Contains(marker, "\n") {
-			return nil, fmt.Errorf("the marker %q has a line break", marker)
+			return nil, NewFault(deploys, "SourceMarkers", "a marker has a line break")
 		}
 		for other, text := range result {
 			if marker != other && (strings.Contains(other, marker) || strings.Contains(text, marker)) {
-				return nil, fmt.Errorf("the marker %s is a part of the marker %s or of its value", marker, other)
+				return nil, NewFault(deploys, "SourceMarkers", "a marker is a part of another marker or of its value")
 			}
 			if len(result) > 1 && overlap(marker, other) {
-				return nil, fmt.Errorf("the marker %s can begin inside the marker %s", other, marker)
+				return nil, NewFault(deploys, "SourceMarkers", "a marker can begin inside a marker")
 			}
 		}
 	}
@@ -271,9 +298,9 @@ func (c markersConfig) encode(marker string, value any) (string, error) {
 	case encoding == "UNQUOTED_JSON_VALUE":
 		return quoted[1 : len(quoted)-1], nil
 	case encoding != "LITERAL" && encoding != "YAML_STRING":
-		return "", fmt.Errorf("unknown marker encoding: %s", encoding)
+		return "", NewFault(deploys, "SourceMarkersConfig", "unknown marker encoding")
 	case !isText:
-		return "", fmt.Errorf("marker %s needs text for the encoding %s", marker, encoding)
+		return "", NewFault(deploys, "SourceMarkers", "the encoding of a marker needs a text")
 	case encoding == "YAML_STRING" && (!plainYAML.MatchString(text) || slices.Contains(reservedYAML, strings.ToLower(text))):
 		return quoted, nil
 	}
@@ -333,7 +360,7 @@ func pythonNumber(number json.Number) (string, error) {
 	}
 	value, err := number.Float64()
 	if err != nil {
-		return "", fmt.Errorf("unsupported number %s", text)
+		return "", NewFault(deploys, "SourceMarkers", "a number is too large")
 	}
 	if size := math.Abs(value); size != 0 && (size < 1e-4 || size >= 1e16) {
 		return strconv.FormatFloat(value, 'e', -1, 64), nil
@@ -348,11 +375,11 @@ func pythonNumber(number json.Number) (string, error) {
 // filter applies Exclude, then Include, as `aws s3 sync` does: the last
 // pattern that matches decides.
 func (d BucketDeployment) filter() (func(name string) bool, error) {
-	exclude, err := globs(d.Exclude)
+	exclude, err := globs("Exclude", d.Exclude)
 	if err != nil {
 		return nil, err
 	}
-	include, err := globs(d.Include)
+	include, err := globs("Include", d.Include)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +391,7 @@ func (d BucketDeployment) filter() (func(name string) bool, error) {
 
 // globs translates the patterns of Python's fnmatch. A star also matches a
 // slash.
-func globs(patterns []string) ([]*regexp.Regexp, error) {
+func globs(field Word, patterns []string) ([]*regexp.Regexp, error) {
 	var result []*regexp.Regexp
 	for _, pattern := range patterns {
 		var expression strings.Builder
@@ -397,7 +424,7 @@ func globs(patterns []string) ([]*regexp.Regexp, error) {
 		}
 		compiled, err := regexp.Compile(`(?s)\A` + expression.String() + `\z`)
 		if err != nil {
-			return nil, fmt.Errorf("unsupported pattern %q", pattern)
+			return nil, NewFault(deploys, field, "unsupported pattern")
 		}
 		result = append(result, compiled)
 	}
@@ -436,11 +463,11 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 	for key, value := range d.SystemMetadata {
 		header := systemHeaders[strings.ToLower(key)]
 		if header == "" {
-			return nil, fmt.Errorf("unsupported system metadata %s", key)
+			return nil, NewFault(deploys, "SystemMetadata", "unsupported key")
 		}
 		// Two spellings of one key would leave its value to the order of the map.
 		if seen[header] {
-			return nil, fmt.Errorf("repeated system metadata %s", key)
+			return nil, NewFault(deploys, "SystemMetadata", "repeated key")
 		}
 		seen[header] = true
 		headers.Set(header, value)
@@ -448,7 +475,7 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 	for key, value := range d.UserMetadata {
 		header := http.CanonicalHeaderKey("X-Amz-Meta-" + key)
 		if seen[header] {
-			return nil, fmt.Errorf("repeated user metadata %s", key)
+			return nil, NewFault(deploys, "UserMetadata", "repeated key")
 		}
 		seen[header] = true
 		headers.Set(header, value)

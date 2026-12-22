@@ -266,6 +266,9 @@ The emulator sends the requests for these three to the topic and queue named
 Their policies let only CloudFormation send a request and only the local
 operator read one. Tenka also refuses a request without the seal that it wrote
 into the template of the stack.
+Everybody who may read the events of a stack can read why a request failed. The
+reason names the operation, the property and the kind of error, but no value of
+the template and no message of the emulator.
 Tenka sets an MFA policy and the tags of a target with the permissions of the
 local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of
