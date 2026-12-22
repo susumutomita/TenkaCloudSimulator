@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "b7d36f80f9ae5ec4cc4a0d3d199a0e6e460408d5",
+  "base_sha": "2c130c595e3142145997b58e37b03f30921b571b",
   "changes": [
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
