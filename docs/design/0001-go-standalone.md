@@ -384,7 +384,28 @@ Cognito の ID トークンにメールを載せるのは、属性マッピン�
 別アプリを検証する場合は、単一の固定 HTTPS ループバック callback を明示登録する。
 この構成では内蔵アプリを起動せず、外部アプリへの接続や検証の代行もしない。
 
-[`entra-graph`](../azure-entra-graph.md) は専用 CA と有効期限のある管理権限を持つ合成ディレクトリを提供する。起動直後は空の状態とする。登録操作は管理 API、クライアント資格情報によるトークン取得、アプリの照会を順に行う。SAML ログインと権限を共有しない。
+[`entra-graph`](../azure-entra-graph.md) は専用 CA と有効期限のある管理権限を持つ合成ディレクトリを提供する。起動直後は空の状態とする。登録操作は管理 API、クライアント資格情報によるトークン取得、アプリの照会を順に行う。単独の Graph コマンドと SAML コマンドは独立したディレクトリを使う。
+`entra-graph serve --saml` を明示した場合、同じプロセス内で運営者が指定したサービスプリンシパルに対し、対話型の IdP を一つ起動する。Graph と IdP は個別の HTTPS リスナーと CA を持つ。署名鍵はディレクトリ側に保持し、IdP は対象リソースに限定した署名機能を使う。SP の公開鍵と応答先は運営者が別途登録する。どちらかの起動や稼働が失敗した場合、両方を停止する。
+同じディレクトリの合成ユーザーを検索するには、クライアントに `User.Read.All` を明示的に付与する。
+`GET /v1.0/users` は発行時にこの権限を持つ有効なアプリトークンを検査する。
+Graph と SAML は同じテナント ID とオブジェクト ID からメールアドレスを生成する。
+検索によってアプリの利用権限や SAML セッションは作成されない。
+運営者は `create-saml-application` と `assign-saml-user` を別々に明示する。両コマンドはディレクトリのテナント ID を照合し、既存の管理用 HTTPS API を呼び出す。利用者へのアプリロール割り当ては Graph クライアントの権限を変更しない。
+`rename-saml-application` は登録時のテナント ID、アプリのオブジェクト ID、appId、サービスプリンシパル ID を照合する。
+非ギャラリーアプリの `PATCH /v1.0/applications/{id}` で変更できるのは表示名だけとし、運営者または `Application.ReadWrite.All` を持つクライアントに限定する。
+CLI は更新前後に同名の別アプリを検出した場合に失敗する。表示名は認可判定や署名鍵の選択には使わない。
+サービスプリンシパルとその Graph 権限の照会は、登録時と同じディレクトリ内のオブジェクト ID と割り当て ID を参照する。アプリの削除時には両方を破棄する。
+管理者が `Application.ReadWrite.All` を明示的に割り当てたクライアントは、非ギャラリーのテンプレートからアプリとサービスプリンシパルを一括作成できる。`Application.Read.All` は照会専用とする。資格情報の発行と Graph 権限の付与は管理者に限定する。
+
+ユーザー割り当てを操作するクライアントには、登録時に対象の `--tenant-id` と
+`--assignment-permission AppRoleAssignment.ReadWrite.All` を明示する。
+登録コマンドは新しいトークンで対象と権限の組を読み戻してから結果を保存する。
+合成 SAML のクレームマッピングは Graph が定義と関連を保持する。
+IdP はサインイン時に割り当てを確認し、許可したマッピングだけを合成ユーザーに適用して署名する。
+ポリシー権限はアプリの変更権限、ユーザー割り当て権限と独立している。
+組み込み用の `entragraph.Open` は SQLite に合成ユーザー、非ギャラリーアプリ、サービスプリンシパル、SAML 設定、割り当てを保持する。再オープンで所有世代を更新し、以前のトークン、資格情報、署名鍵は引き継がない。アプリの設定には `Application.ReadWrite.All` が必要で、利用者の割り当てには別途 `AppRoleAssignment.ReadWrite.All` と読み取り権限を要求する。管理者が `BindSAML` で選択したサービスプリンシパルについて、IdP は使い捨てコード検証後、署名直前に同じディレクトリで利用者の割り当てを再確認する。SP の署名証明書と ACS は従来どおり別途、明示的に登録する。
+
+ディレクトリと結び付けた IdP は、同じサービスプリンシパルで発行・選択した証明書をメタデータと RSA-SHA256 署名に使う。拇印は照合用の識別子である。秘密鍵はプロセス内に限定し、Graph は公開証明書と属性だけを返す。証明書の未選択、期限切れ、切り替え後の旧鍵、所有世代の変更時には署名を拒否する。SQLite の再オープン後は再発行、選択、信頼先の再登録を行う。
 
 既存のサービスプロバイダーに対しては [`entra-saml`](../azure-entra-local-saml.md#run-with-an-existing-service-provider) が合成 Entra IdP だけを起動する。呼び出し元はエンティティ ID、数値ループバックの HTTPS 応答先、公開署名証明書を明示する。サービスプロバイダー側でメタデータを登録し、鍵と利用者の割り当てを管理する。既存の署名検証、一回限りのコード、実行ごとの CA と終了時の削除を共用する。
 
@@ -465,6 +486,10 @@ EC2 管理のセキュリティグループも、[`CreateTags` / `DeleteTags`](.
 
 
 [VPC コンソールの個別ページ](../ec2-vpc-console.md)は、リージョン付きの VPC・サブネット・ルートテーブル・インターネットゲートウェイ・ネットワーク ACL・セキュリティグループの閲覧経路を提供する。ページの表示と操作は対応する API の通知、認証とセッション範囲、同じリージョンの再照会に基づく。リンクは API の認可を増やさない。応答を待つ間は画面内の移動を止め、ブラウザー履歴で離脱した場合は現在の画面用の照会を破棄する。既存の VPC からも個別設定を閲覧できる。実通信・インスタンスの配置要件は変えない。
+
+CloudFormation の「スタックを作成」はテンプレート、詳細、オプション、確認の 4 ステップで進む。YAML / JSON の入力またはファイル選択後、同じリージョンと演習 ID で ValidateTemplate を呼ぶ。本文を変更すると、検証結果、パラメーター、IAM の承認を破棄する。空欄は省略し、明示的に承認した場合のみ要求された capability を CreateStack に送る。返却されたスタック ID を確認して履歴を開く。VPC とサブネットの例は標準起動で利用できる。更新と変更セットは未対応。
+
+EC2 の「インスタンスを起動」は名前、AMI、固定のインスタンスタイプとネットワーク設定、概要を同じページに表示する。EC2 から同一リージョンの VPC 作成画面に移動できる。インスタンス作成が可能な管理者のみに、起動設定の先頭の AMI ID を instanceStackImageId として返し、フォームの初期値にする。実行時に VM プロバイダーが設定済み ID と照合する。
 
 [EC2 コンソールのテンプレートプレビュー](../ec2-read-discovery.md#instance-launch-preview-is-not-a-launch)は、現在の演習 ID とリージョンで既存の `ValidateTemplate` のみに接続する。パラメータ名と IAM の確認項目を返すが、既定値の内容やリソースは表示・保存しない。AMI の有無、起動権限、ゲストの実行可否は検証せず、インスタンスは起動しない。
 
@@ -679,6 +704,8 @@ The optional browser embedding build reuses the same console source but writes a
 
 [ブラウザー用の接続先](../aws-service-routing.md#isolated-browser-endpoints) は使い捨てのローカル環境で明示的に有効にする。エミュレーターが管理するリソース名に限ってループバックに対応付ける。システムの DNS と信頼ストアを変更しない。API Gateway の REST API と HTTP API は、両方の一覧で ID が一意で、既定のエンドポイントが有効な場合だけ登録する。
 
+ブラウザー経由の認可コード交換では登録済みの配信元とリダイレクト先のオリジンを照合する。コードと PKCE の検証は接続先の Cognito が担当する。転送処理は正常な交換で受け取ったトークンのダイジェストに配信元、ディストリビューション、ドメイン、ユーザープールと期限を結び付ける。API Gateway への認証付き GET と JSON POST はこの照合を通った場合だけ転送する。トークンの検証とテナントごとのアクセス判定は引き続き転送先の責務とする。
+
 Amazon Location Service のジオフェンス、デバイス位置、トラッカーとコレクションの関連付けは、コレクションまたはトラッカーの行に外部キーで結び付いた専用テーブルに保存し、親の削除と同時に消える。ポリゴンと円は公式ドキュメントの規則（閉じたリング、外周は反時計回りで内側は時計回り、交差や接触の禁止、頂点 1,000 以下、半径 100 km 以下）で検証し、包含判定は経度緯度平面と球面距離によるシミュレーター独自の規則と明記する。位置の受信から 30 日の保持、デバイスが最後にいたジオフェンスの 30 日保持、TimeBased・DistanceBased・AccuracyBased の位置フィルタリングは、バックグラウンド処理を持たず読み取り時にエンジンの時計で判定する。ENTER と EXIT のイベントは、シミュレーターの EventBridge がデフォルトのイベントバスを扱わないため配信せず、公式のイベント形式でリージョンごとに最新 1,000 件を保持し、チーム運用者だけが一覧できる。地図、場所検索、経路は地図データがないため 501 を返す。[仕様と制限](../aws-location.md)
 
 Amazon Forecast のデータセットインポートジョブは、ジョブをデータセットの子としてカタログ行に保存し、リクエストのトランザクションの中でローカル S3 の CSV オブジェクトを 1 つ読み込む。読み込みは、呼び出し元の iam:PassRole を確認したうえで、forecast.amazonaws.com を信頼し s3:GetObject を許可するローカル IAM ロールとして行う。各行をスキーマの属性順に検証し、成功すれば ACTIVE とフィールド統計を記録し、データやロールの問題は CREATE_FAILED とメッセージだけを残してデータセットを変えない。データセットグループは同じドメインの各タイプ 1 つずつ最大 3 データセットを持つ。予測子と予測は R の forecast パッケージやニューラルネットなどサービスのアルゴリズムが必要で、シミュレーターでは模倣しないため 501 を返す。公開モデルの Arn パターンは IAM ロール ARN に一致しないため、ロールとフィルター値だけパターンを置き換える。[仕様と制限](../aws-forecast.md)
@@ -714,5 +741,9 @@ customer-managed policy state. Role attachment, version retrieval, pagination
 and native CloudFormation role creation use the same catalog. Unknown AWS ARNs
 are not accepted on trust. Existing attachment and role-incarnation checks apply
 to both namespaces. Native CloudFormation's limit of one pinned attachment is
-unchanged. A policy pin grants only the documented API actions; it does not add
-a runtime layer or execute the Lambda Insights extension.
+unchanged. A service role with a catalog attachment uses native IAM even
+when it also declares inline policies. The stack checks both write permissions
+and records the role generation in the same transaction. With delegated IAM,
+native creation, replay and deletion of these attachments fail before writing.
+Delegated CloudFormation retains its own resource operations. The policy
+does not install a runtime layer or execute the Lambda Insights extension.

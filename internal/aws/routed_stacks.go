@@ -3,6 +3,7 @@ package aws
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"net/url"
@@ -23,6 +24,7 @@ type routedStacks struct {
 }
 
 type routedPlan struct {
+	createRequest                  *[sha256.Size]byte
 	delegates                      map[string]delegatedResource
 	poolMFA                        map[string]string
 	aclSpecs                       []routedStackLeaf
@@ -149,7 +151,7 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 		if hasWAF && (!rs.waf && !rs.edge || len(pools) != 0) {
 			return reject("Incompatible resource providers.")
 		}
-		direct := action == "CreateStack" && len(pools) > 0 && change == "" && !fields.Has("ClientRequestToken") &&
+		direct := action == "CreateStack" && len(pools) > 0 && change == "" &&
 			!fields.Has("DisableRollback") && !fields.Has("OnFailure") && !fields.Has("EnableTerminationProtection")
 		create := action == "CreateChangeSet" && change != "" && fields.Get("ChangeSetType") == "CREATE"
 		if (!direct && !create) || len(rs.plans) >= 128 || stack == "" ||
@@ -162,6 +164,14 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			return reject("Invalid delegated resources.")
 		}
 		p = &routedPlan{region: region, name: stack, change: change, template: template, poolMFA: pools, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string)}
+		if direct && fields.Has("ClientRequestToken") {
+			if !poolCreateToken.MatchString(fields.Get("ClientRequestToken")) || !p.newPoolStack(ctx, e) {
+				return reject("Cannot confirm a new tokenized pool stack.")
+			}
+			// Include the original MFA settings before the provider translation.
+			digest := sha256.Sum256([]byte(fields.Encode()))
+			p.createRequest = &digest
+		}
 		fields.Set("TemplateBody", rest)
 	} else {
 		// Only the backend-assigned ARNs can authorize subsequent lifecycle
@@ -176,6 +186,13 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			return reject("Filtered or paged composite reads are unsupported.")
 		}
 		switch action {
+		case "CreateStack":
+			if p.createRequest == nil || sha256.Sum256([]byte(fields.Encode())) != *p.createRequest || !p.verifyPoolRetry(ctx, e) {
+				return reject("Cannot verify the original pool stack creation.")
+			}
+			w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
+			cfnResponse(w, action, "<StackId>"+xmlText(p.id)+"</StackId>")
+			return true
 		case "ExecuteChangeSet", "DeleteChangeSet", "DescribeChangeSet":
 			if p.changeID == "" || change == "" || (action != "DescribeChangeSet" && p.created != "") || fields.Get("DisableRollback") == "true" {
 				return reject("This change set cannot be modified.")

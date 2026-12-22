@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "2f5f3fb18152507f5be47f39568d39e14294655c",
+  "base_sha": "56029d192221755ec0e01dcbc8aec0acaef74d64",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "6c356d1b0b6e758063a743288db244796f5c83b57d7f636f9aa67acb4d7657c6",
+      "sha256": "930cd15870d6e74a7fde0065a5914d65c0b4e7d899cb49ba90126638e16b84a5",
       "disposition": "documentation",
       "reason": "Document Amazon MQ configuration and broker console support.",
       "models": []
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "cd7e236966c7a3e37e2b760a97bcbfd37fc9276d702fd73a4b39d3f45734b41e",
+      "sha256": "a9b1c467960a045c307da1deaf76b1c2a24455c684be5676ed20071da47a8087",
       "disposition": "documentation",
       "reason": "Document Amazon MQ configuration and broker console support.",
       "models": []
@@ -71,7 +71,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "d4377a2c6959883f932d520a4ba79ddb134743ec7fceae65eaa73e346f0a9c4d",
+      "sha256": "9be4839364571b6fea04beac951d0b491639bee2ea0455ca7337884c72cb1dce",
       "disposition": "modeled",
       "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
       "models": [
@@ -102,7 +102,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "dff31d7ac35a5cd33cc198ad357871d3ed7b567a5a45d04775511d661538fb5c",
+      "sha256": "b8fa1ca6c1e26d77315b7db5ec800969b0c633e3a947bcc41251c3c68d96c20a",
       "disposition": "modeled",
       "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
       "models": [
@@ -126,7 +126,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "26e0d47fd35e6abcdab7225a53aebf43700ff68514de08470b6aecbe9ae38002",
+      "sha256": "44a47c7a7f415b8cc3d70d72e680c6e38dac90036ec96dbc0f5e7efa2d7bb448",
       "disposition": "modeled",
       "reason": "Expose existing MQ configuration operations alongside broker controls using the shared catalog UI.",
       "models": [

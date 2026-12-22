@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -15,30 +16,61 @@ import (
 )
 
 const (
-	readApplications = "9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30"
-	graphScope       = "https://graph.microsoft.com/.default"
-	tokenLifetime    = 10 * time.Minute
+	readApplications  = "9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30"
+	writeApplications = "1bfefb4e-e0b5-418b-a88f-73c46d2cc8e9"
+	graphScope        = "https://graph.microsoft.com/.default"
+	tokenLifetime     = 10 * time.Minute
 )
 
+// ApplicationRoleID resolves the explicit permission requested by the operator.
+// There is no default permission.
+func ApplicationRoleID(permission string) (string, bool) {
+	switch permission {
+	case "Application.Read.All":
+		return readApplications, true
+	case "Application.ReadWrite.All":
+		return writeApplications, true
+	default:
+		return "", false
+	}
+}
+
+func supportedRole(id string) bool {
+	return id == readApplications || id == writeApplications
+}
+
 type application struct {
-	ID        string `json:"id"`
-	AppID     string `json:"appId"`
-	Name      string `json:"displayName"`
-	principal string
-	read      bool
-	secret    [32]byte
+	ID         string            `json:"id"`
+	AppID      string            `json:"appId"`
+	Name       string            `json:"displayName"`
+	TemplateID string            `json:"applicationTemplateId,omitempty"`
+	Roles      []applicationRole `json:"appRoles,omitempty"`
+	signOn
+	assignmentGrant, userGrant            string
+	policyGrant, policyPermission, policy string
+	principal                             string
+	permission                            string
+	assignmentID                          string
+	secret                                [32]byte
 }
 
 type grant struct {
-	client  string
-	expires time.Time
+	policy        string
+	assign, users bool
+	client        string
+	permission    string
+	expires       time.Time
 }
 
 // Directory is scoped to one TLS listener. No Azure, ARM or AWS credentials are used.
 type Directory struct {
 	TenantID, GraphID string
+	user              string
+	db                *sql.DB
+	generation        string
 	admin             [32]byte
 	mu                sync.Mutex
+	policies          map[string]*mappingPolicy
 	apps              map[string]*application
 	grants            map[[32]byte]grant
 	now               func() time.Time
@@ -60,7 +92,7 @@ func credential() (string, [32]byte) {
 
 func New() (*Directory, string) {
 	raw, digest := credential()
-	return &Directory{TenantID: id(), GraphID: id(), admin: digest, apps: map[string]*application{}, grants: map[[32]byte]grant{}, now: time.Now}, raw
+	return &Directory{user: id(), TenantID: id(), GraphID: id(), admin: digest, policies: make(map[string]*mappingPolicy), apps: map[string]*application{}, grants: map[[32]byte]grant{}, now: time.Now}, raw
 }
 
 func (d *Directory) byClient(client string) *application {
@@ -73,7 +105,7 @@ func (d *Directory) byClient(client string) *application {
 }
 
 // A directory role must be granted to a service principal before a client
-// can obtain a Graph reader token. An application never acquires admin rights.
+// can obtain a scoped Graph token. An application never acquires admin rights.
 func (d *Directory) issue(w http.ResponseWriter, data []byte) {
 	fields, err := url.ParseQuery(string(data))
 	if err != nil || len(fields) != 4 || fields.Get("grant_type") != "client_credentials" || fields.Get("scope") != graphScope || fields.Get("client_id") == "" || fields.Get("client_secret") == "" {
@@ -88,7 +120,8 @@ func (d *Directory) issue(w http.ResponseWriter, data []byte) {
 	}
 	app := d.byClient(fields.Get("client_id"))
 	secret := sha256.Sum256([]byte(fields.Get("client_secret")))
-	if app == nil || app.principal == "" || !app.read || subtle.ConstantTimeCompare(secret[:], app.secret[:]) != 1 {
+	if app == nil || app.principal == "" || app.assignmentID == "" || !supportedRole(app.permission) ||
+		subtle.ConstantTimeCompare(secret[:], app.secret[:]) != 1 {
 		respond(w, 401, map[string]string{"error": "invalid_client"})
 		return
 	}
@@ -103,7 +136,7 @@ func (d *Directory) issue(w http.ResponseWriter, data []byte) {
 		return
 	}
 	token, hash := credential()
-	d.grants[hash] = grant{app.ID, now.Add(tokenLifetime)}
+	d.grants[hash] = grant{users: app.userGrant != "", policy: app.policyPermission, assign: app.assignmentGrant != "", client: app.ID, permission: app.permission, expires: now.Add(tokenLifetime)}
 	respond(w, 200, map[string]any{"token_type": "Bearer", "expires_in": int(tokenLifetime.Seconds()), "access_token": token})
 }
 

@@ -48,16 +48,31 @@ func runEntraSAML(parent context.Context, args []string, output io.Writer) (resu
 		return err
 	}
 	defer func() { result = errors.Join(result, cleanup()) }()
+	if !*deferred {
+		sp := entraidp.ServiceProvider{EntityID: *entity, ACS: *acs, SigningCertificateDER: der}
+		return serveEntraSAML(parent, root, output, sp, nil)
+	}
+	registrations, err := openLocalSAMLSetupPrivateDir(filepath.Dir(*dir))
+	if err != nil {
+		return err
+	}
+	defer registrations.Close()
+	return serveEntraSAML(parent, root, output, entraidp.ServiceProvider{}, &samlEnrollment{root: registrations, file: filepath.Base(*dir) + ".sp.json"})
+}
+
+type samlEnrollment struct {
+	root      *os.Root
+	file      string
+	access    entraidp.DirectoryAccess
+	principal string
+}
+
+// Both entry points use the same pinned SP enrollment and private code publisher.
+func serveEntraSAML(parent context.Context, root *os.Root, output io.Writer, sp entraidp.ServiceProvider, registration *samlEnrollment) (result error) {
 	lifetime := 10 * time.Minute
-	var registrations *os.Root
-	if *deferred {
+	if registration != nil {
 		lifetime = entraidp.InteractiveLifetime
-		registrations, err = openLocalSAMLSetupPrivateDir(filepath.Dir(*dir))
-		if err != nil {
-			return err
-		}
-		defer registrations.Close()
-		if _, err := registrations.Lstat(filepath.Base(*dir) + ".sp.json"); !errors.Is(err, os.ErrNotExist) {
+		if _, err := registration.root.Lstat(registration.file); !errors.Is(err, os.ErrNotExist) {
 			return errors.New("registration file must be new")
 		}
 	}
@@ -72,11 +87,12 @@ func runEntraSAML(parent context.Context, args []string, output io.Writer) (resu
 	var idp *entraidp.Fixture
 	var enroll func(entraidp.ServiceProvider) error
 	var code string
-	if *deferred {
+	if registration != nil && registration.access != nil {
+		idp, enroll, err = entraidp.PrepareDirectoryInteractive(socket.origin(), localSAMLCodePublisher(root), registration.access)
+	} else if registration != nil {
 		idp, enroll, err = entraidp.PrepareInteractive(socket.origin(), localSAMLCodePublisher(root))
 	} else {
-		idp, code, err = entraidp.New(entraidp.Config{Origin: socket.origin(), IncludeName: true,
-			ServiceProvider: entraidp.ServiceProvider{EntityID: *entity, ACS: *acs, SigningCertificateDER: der}})
+		idp, code, err = entraidp.New(entraidp.Config{Origin: socket.origin(), IncludeName: true, ServiceProvider: sp})
 	}
 	if err != nil {
 		return err
@@ -89,7 +105,7 @@ func runEntraSAML(parent context.Context, args []string, output io.Writer) (resu
 	if err = localSAMLSetupWrite(root, "local-ca.pem", ca); err != nil {
 		return err
 	}
-	if !*deferred {
+	if registration == nil {
 		if err = localSAMLSetupWrite(root, "login-code", []byte(code+"\n")); err != nil {
 			return err
 		}
@@ -103,7 +119,11 @@ func runEntraSAML(parent context.Context, args []string, output io.Writer) (resu
 		"entraMetadataUrl": public.MetadataURL, "signInUrl": public.SSOURL,
 		"subject": public.ObjectID, "email": public.Email(),
 	}
-	if *deferred {
+	if registration != nil {
+		if registration.access != nil {
+			record["tenantId"] = public.TenantID
+			record["principalId"] = registration.principal
+		}
 		record["tlsPin"], err = browserPin(leaves[0].Certificate[0])
 		if err != nil {
 			return err
@@ -112,8 +132,8 @@ func runEntraSAML(parent context.Context, args []string, output io.Writer) (resu
 	if err = json.NewEncoder(output).Encode(record); err != nil {
 		return errors.New("could not publish local identity provider addresses")
 	}
-	if *deferred {
-		if err := awaitSP(ctx, registrations, filepath.Base(*dir)+".sp.json", socket, enroll); err != nil {
+	if registration != nil {
+		if err := awaitSP(ctx, registration.root, registration.file, socket, enroll); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}

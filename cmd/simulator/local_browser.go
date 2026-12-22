@@ -5,11 +5,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -44,15 +42,6 @@ func browserCert(key *ecdsa.PrivateKey, names []string) (tls.Certificate, error)
 	leaf := &x509.Certificate{SerialNumber: n, Subject: pkix.Name{CommonName: "TenkaCloud isolated local services"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(8 * time.Hour), DNSNames: names, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
 	der, err := x509.CreateCertificate(rand.Reader, leaf, leaf, &key.PublicKey, key)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, err
-}
-
-func browserPin(der []byte) (string, error) {
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		return "", err
-	}
-	digest := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
-	return base64.StdEncoding.EncodeToString(digest[:]), nil
 }
 
 func writeBrowserFile(dir, name string, data []byte) error {

@@ -3,7 +3,9 @@ import {parseEC2Document} from './ec2-response.mjs';
 const cfnNamespace = 'http://cloudformation.amazonaws.com/doc/2010-05-15/';
 const capabilitiesPath = '/_simulator/v1/capabilities';
 const regionNames = new Set(['us-east-1', 'us-west-2', 'eu-west-1', 'ap-northeast-1']);
-const instanceType = 't3.micro';
+export const instanceType = 't3.micro';
+export const vpcCidr = '10.91.0.0/16';
+export const subnetCidr = '10.91.1.0/24';
 const responseByteLimit = 8 * 1024 * 1024;
 const outputID = {
   InstanceId: /^i-[0-9a-f]{17}$/, VpcId: /^vpc-[0-9a-f]{17}$/,
@@ -31,8 +33,8 @@ export function instanceStackParameters(form) {
   const ref = logical => ({Ref: logical});
   const resource = (Type, Properties) => ({Type, Properties});
   const resources = {
-    Vpc: resource('AWS::EC2::VPC', {CidrBlock: '10.91.0.0/16'}),
-    Subnet: resource('AWS::EC2::Subnet', {VpcId: ref('Vpc'), CidrBlock: '10.91.1.0/24'}),
+    Vpc: resource('AWS::EC2::VPC', {CidrBlock: vpcCidr}),
+    Subnet: resource('AWS::EC2::Subnet', {VpcId: ref('Vpc'), CidrBlock: subnetCidr}),
     Group: resource('AWS::EC2::SecurityGroup', {VpcId: ref('Vpc'), GroupDescription: 'Private instance stack; no ingress'}),
     Role: resource('AWS::IAM::Role', {AssumeRolePolicyDocument: {Version: '2012-10-17',
       Statement: [{Effect: 'Allow', Principal: {Service: 'ec2.amazonaws.com'}, Action: 'sts:AssumeRole'}]}}),
@@ -72,7 +74,7 @@ function result(doc, action) {
   return one(root, action + 'Result');
 }
 const stackPrefix = (region, stackName) => 'arn:aws:cloudformation:' + region + ':000000000000:stack/' + stackName + '/';
-function parseStackReceipt(doc, region, stackName) {
+export function parseStackReceipt(doc, region, stackName) {
   const stackId = value(result(doc, 'CreateStack'), 'StackId'), prefix = stackPrefix(region, stackName);
   if (!stackId.startsWith(prefix) || !/^[0-9a-f]{32}$/.test(stackId.slice(prefix.length))) invalid();
   return stackId;

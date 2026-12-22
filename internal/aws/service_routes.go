@@ -19,17 +19,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/browserroute"
 )
 
 // A service has one owner unless an explicit, provider-defined operation
 // group is delegated. Wildcards select services only, never operation groups.
 type ServiceRoutes struct {
-	external map[string]bool
-	emulator *localEmulator
-	stacks   *routedStacks
-	roles    *emulatorRoleGrants
-	viewers  bool
-	browser  bool
+	browserReceipts browserroute.Receipts
+	external        map[string]bool
+	emulator        *localEmulator
+	stacks          *routedStacks
+	roles           *emulatorRoleGrants
+	viewers         bool
+	browser         bool
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
