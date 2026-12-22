@@ -2,6 +2,7 @@ package aws
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -10,7 +11,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,13 +46,12 @@ type buildBridge struct {
 
 	mu         sync.Mutex
 	activities map[string]string // region to an activity with a worker
-	accepted   map[string]bool   // execution and event ID of each task with a build
 	builder    string
 }
 
 func newBuildBridge(emulator *localEmulator, builds functionServer) *buildBridge {
 	ctx, stop := context.WithCancel(context.Background())
-	return &buildBridge{emulator: emulator, builds: builds, ctx: ctx, stop: stop, tasks: make(chan struct{}, buildTasks), poll: time.Second, alive: buildTaskAlive, activities: map[string]string{}, accepted: map[string]bool{}}
+	return &buildBridge{emulator: emulator, builds: builds, ctx: ctx, stop: stop, tasks: make(chan struct{}, buildTasks), poll: time.Second, alive: buildTaskAlive, activities: map[string]string{}}
 }
 
 func (b *buildBridge) close() {
@@ -144,8 +143,13 @@ func (b *buildBridge) pause(d time.Duration) bool {
 	}
 }
 
-// activityTask is one task that a worker received.
-type activityTask struct{ TaskToken, Input string }
+// activityTask is one task that a worker received. Each poll has a random
+// worker name, which Step Functions writes to the history of the task's
+// execution.
+type activityTask struct {
+	TaskToken, Input string
+	worker           string
+}
 
 func (b *buildBridge) serve(region, activity string) {
 	for {
@@ -154,10 +158,10 @@ func (b *buildBridge) serve(region, activity string) {
 			return
 		case b.tasks <- struct{}{}:
 		}
-		var task activityTask
+		task := activityTask{worker: buildActivity + "-" + rand.Text()}
 		// Step Functions holds the call for up to a minute until there is a task.
 		call, cancel := context.WithTimeout(b.ctx, 90*time.Second)
-		err := b.states(call, region, "GetActivityTask", map[string]string{"activityArn": activity, "workerName": "tenkacloud-simulator"}, &task)
+		err := b.states(call, region, "GetActivityTask", map[string]string{"activityArn": activity, "workerName": task.worker}, &task)
 		cancel()
 		if err != nil || task.TaskToken == "" {
 			<-b.tasks
@@ -170,7 +174,7 @@ func (b *buildBridge) serve(region, activity string) {
 			defer func() { <-b.tasks }()
 			ctx, cancel := context.WithTimeout(b.ctx, buildTaskTime)
 			defer cancel()
-			b.run(ctx, region, activity, task)
+			b.run(ctx, region, task)
 		})
 	}
 }
@@ -181,8 +185,8 @@ type taskResult struct{ output, code, cause string }
 // run answers one task. When the simulator stops, the task gets no answer and
 // no heartbeat, so it fails and the state machine decides with Retry and Catch
 // whether to build again.
-func (b *buildBridge) run(ctx context.Context, region, activity string, task activityTask) {
-	result, err := b.build(ctx, region, activity, task)
+func (b *buildBridge) run(ctx context.Context, region string, task activityTask) {
+	result, err := b.build(ctx, region, task)
 	if b.ctx.Err() != nil {
 		return
 	}
@@ -216,7 +220,7 @@ func taskEnded(err error) bool {
 }
 
 // build starts the build of one task and waits for it if the task does.
-func (b *buildBridge) build(ctx context.Context, region, activity string, task activityTask) (taskResult, error) {
+func (b *buildBridge) build(ctx context.Context, region string, task activityTask) (taskResult, error) {
 	var request provision.BuildRequest
 	var input any
 	if json.Unmarshal([]byte(task.Input), &request) != nil || json.Unmarshal(request.Input, &input) != nil {
@@ -226,7 +230,7 @@ func (b *buildBridge) build(ctx context.Context, region, activity string, task a
 	if !ok {
 		return taskResult{}, errors.New("the task's parameters are not an object")
 	}
-	role, err := b.role(ctx, region, activity, request.Execution, task.Input)
+	role, err := b.role(ctx, region, request.Execution, task.worker)
 	if err != nil {
 		return taskResult{}, err
 	}
@@ -304,62 +308,36 @@ func buildProject(region, role, name string) (string, error) {
 }
 
 // role returns the role of the execution that a task names. Any state machine
-// can use the activity and write any input, so the history of the execution
-// must show that it waits for a task with this input. Each task in a history
-// counts once, so a copy of its input cannot repeat the build.
-func (b *buildBridge) role(ctx context.Context, region, activity, execution, input string) (string, error) {
+// can use the activity and name another execution, so the history of the
+// execution must show the worker that received this task.
+func (b *buildBridge) role(ctx context.Context, region, execution, worker string) (string, error) {
 	var machine struct{ RoleArn string }
 	if err := b.states(ctx, region, "DescribeStateMachineForExecution", map[string]string{"executionArn": execution}, &machine); err != nil || !emulatorRoleARN.MatchString(machine.RoleArn) {
 		return "", errors.New("cannot read the role of the state machine")
 	}
-	ended, next := map[int64]bool{}, ""
-	for {
-		query := map[string]any{"executionArn": execution, "reverseOrder": true, "maxResults": 1000, "includeExecutionData": true}
+	for next := ""; ; {
+		query := map[string]any{"executionArn": execution, "reverseOrder": true, "maxResults": 1000}
 		if next != "" {
 			query["nextToken"] = next
 		}
 		var history struct {
 			NextToken string
 			Events    []struct {
-				ID, PreviousEventID           int64
-				Type                          string
-				ActivityScheduledEventDetails struct{ Resource, Input string }
+				ActivityStartedEventDetails struct{ WorkerName string }
 			}
 		}
 		if err := b.states(ctx, region, "GetExecutionHistory", query, &history); err != nil {
 			return "", errors.New("cannot read the history of the execution")
 		}
 		for _, event := range history.Events {
-			details := event.ActivityScheduledEventDetails
-			switch event.Type {
-			case "ExecutionSucceeded", "ExecutionFailed", "ExecutionTimedOut", "ExecutionAborted":
-				return "", errors.New("the execution has ended")
-			case "ActivitySucceeded", "ActivityFailed", "ActivityTimedOut", "TaskStateAborted":
-				ended[event.PreviousEventID] = true
-			case "ActivityStarted":
-				ended[event.PreviousEventID] = ended[event.ID]
-			case "ActivityScheduled":
-				if details.Resource == activity && details.Input == input && !ended[event.ID] && b.accept(execution, event.ID) {
-					return machine.RoleArn, nil
-				}
+			if event.ActivityStartedEventDetails.WorkerName == worker {
+				return machine.RoleArn, nil
 			}
 		}
 		if next = history.NextToken; next == "" {
-			return "", errors.New("the execution does not wait for this task")
+			return "", errors.New("the task does not belong to the execution that it names")
 		}
 	}
-}
-
-// accept reports the first use of a task in the history of an execution.
-func (b *buildBridge) accept(execution string, event int64) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	key := execution + "#" + strconv.FormatInt(event, 10)
-	if b.accepted[key] {
-		return false
-	}
-	b.accepted[key] = true
-	return true
 }
 
 // call returns the build in the answer of one CodeBuild operation, or how the

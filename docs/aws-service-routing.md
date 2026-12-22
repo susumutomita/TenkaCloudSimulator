@@ -208,8 +208,8 @@ in `$.Build`, or `States.TaskFailed` with the build as its cause. `Catch`,
 `Retry`, `ResultPath` and `TimeoutSeconds` work as in any task.
 
 - The state machine's role needs `codebuild:StartBuild` for the project. Tenka
-  asks the emulator's IAM. It reads the role from the execution, and checks in
-  the execution's history that it waits for this build.
+  asks the emulator's IAM. It reads the role from the execution that the task
+  names, after the history of that execution confirms that the task is its own.
 - When an execution stops or a task times out, Tenka stops the build within
   about 20 seconds if the role allows `codebuild:StopBuild`.
 - When the simulator stops during a build, the task fails with
