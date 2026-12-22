@@ -190,9 +190,10 @@ valid Cedar.
 - An AWS namespace or type that the simulator does not know has 1 to 64 ASCII
   letters or digits in each part after `AWS::`.
 - The file is a regular file with at most 65,536 bytes of UTF-8 text. Comments
-  start with `//`. Lines end with LF or CRLF. Block comments are refused. So are
-  characters that an editor can hide or show as a line break, also in comments
-  and names. The joiner inside some emoji is one of them.
+  start with `//`. Lines end with LF or CRLF. Block comments are refused. Every
+  character must be graphic in the sense of Unicode, also in comments and names.
+  This leaves out control and format characters, such as U+2028 or the joiner
+  inside some emoji. An editor can hide those or show them as a line break.
 
 ## Fill gaps in emulator stacks
 
@@ -758,7 +759,7 @@ the pool:
 
 `GetSigningCertificate` returns the certificate that signs the requests. It
 changes with every start. The provider's `MetadataURL` must use HTTPS on
-`127.0.0.1`.
+`127.0.0.1`. It can have a query, such as `?appid=<application ID>`.
 
 A browser that opens `/oauth2/authorize` with `identity_provider`, or
 `/logout`, moves to this listener. Without `identity_provider` it reaches the

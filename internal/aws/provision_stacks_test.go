@@ -57,17 +57,75 @@ type fakeEmulator struct {
 	ignored   bool // accept an MFA policy without keeping it
 	polls     int
 	resources map[string]string
-	unlisted  int            // how many times the pool is not listed yet
-	batches   []any          // sizes that ReceiveMessage asked for
-	hidden    []any          // seconds that a request in progress stays hidden
-	status    map[string]int // operation to a forced failure
+	roles     map[string]fakeRole // name to role
+	unlisted  int                 // how many times the pool is not listed yet
+	batches   []any               // sizes that ReceiveMessage asked for
+	hidden    []any               // seconds that a request in progress stays hidden
+	status    map[string]int      // operation to a forced failure
 
 	// more answers the operations of one test before the shared ones.
 	more func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool
 }
 
+type fakeRole struct {
+	arn, id, boundary string
+	tags              map[string]string
+	keys              []string // condition keys of its policies
+	allowed           func(action, resource string, stated map[string]string) bool
+}
+
+// answerRole answers what IAM knows about roles. The document of a policy is
+// a list of condition keys.
+func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form url.Values) {
+	name := form.Get("RoleName")
+	if arn := form.Get("PolicySourceArn"); arn != "" {
+		name = arn[strings.LastIndex(arn, "/")+1:]
+	}
+	role, ok := f.roles[name]
+	if !ok && operation != "GetContextKeysForCustomPolicy" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	list := func(keys []string) (members string) {
+		for _, key := range keys {
+			members += "<member>" + xmlText(key) + "</member>"
+		}
+		return "<ContextKeyNames>" + members + "</ContextKeyNames>"
+	}
+	fmt.Fprintf(w, "<%sResponse><%[1]sResult>", operation)
+	switch operation {
+	case "GetRole":
+		fmt.Fprintf(w, "<Role><Arn>%s</Arn><RoleId>%s</RoleId><PermissionsBoundary><PermissionsBoundaryArn>%s</PermissionsBoundaryArn></PermissionsBoundary><Tags>", role.arn, role.id, role.boundary)
+		for key, value := range role.tags {
+			fmt.Fprintf(w, "<member><Key>%s</Key><Value>%s</Value></member>", key, value)
+		}
+		fmt.Fprint(w, "</Tags></Role>")
+	case "GetContextKeysForPrincipalPolicy":
+		fmt.Fprint(w, list(role.keys))
+	case "GetContextKeysForCustomPolicy":
+		fmt.Fprint(w, list(strings.Fields(form.Get("PolicyInputList.member.1"))))
+	case "SimulatePrincipalPolicy":
+		stated := map[string]string{}
+		for i := 1; form.Has(fmt.Sprintf("ContextEntries.member.%d.ContextKeyName", i)); i++ {
+			entry := fmt.Sprintf("ContextEntries.member.%d.", i)
+			stated[form.Get(entry+"ContextKeyName")] = form.Get(entry+"ContextKeyType") + " " + form.Get(entry+"ContextKeyValues.member.1")
+		}
+		action := form.Get("ActionNames.member.1")
+		fmt.Fprintf(w, "<EvaluationResults><member><EvalActionName>%s</EvalActionName><ResourceSpecificResults>", action)
+		for i := 1; form.Has(fmt.Sprintf("ResourceArns.member.%d", i)); i++ {
+			resource, decision := form.Get(fmt.Sprintf("ResourceArns.member.%d", i)), "implicitDeny"
+			if role.allowed(action, resource, stated) {
+				decision = "allowed"
+			}
+			fmt.Fprintf(w, "<member><EvalResourceName>%s</EvalResourceName><EvalResourceDecision>%s</EvalResourceDecision></member>", xmlText(resource), decision)
+		}
+		fmt.Fprint(w, "</ResourceSpecificResults></member></EvaluationResults>")
+	}
+	fmt.Fprintf(w, "</%sResult></%[1]sResponse>", operation)
+}
+
 func newFakeEmulator(t *testing.T) *fakeEmulator {
-	f := &fakeEmulator{t: t, policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}}
+	f := &fakeEmulator{t: t, policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, roles: map[string]fakeRole{}}
 	f.server = httptest.NewTLSServer(f)
 	t.Cleanup(f.server.Close)
 	return f
@@ -101,16 +159,18 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(body, &input)
 	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
 	switch operation {
+	case "GetRole", "GetContextKeysForPrincipalPolicy", "GetContextKeysForCustomPolicy", "SimulatePrincipalPolicy":
+		f.answerRole(w, operation, form)
 	case "GetPolicy":
 		if f.policies[form.Get("PolicyArn")] == "" {
 			w.WriteHeader(http.StatusNotFound)
 		}
-		fmt.Fprint(w, "<R><GetPolicyResult><Policy><DefaultVersionId>v2</DefaultVersionId></Policy></GetPolicyResult></R>")
+		fmt.Fprint(w, "<GetPolicyResponse><GetPolicyResult><Policy><DefaultVersionId>v2</DefaultVersionId></Policy></GetPolicyResult></GetPolicyResponse>")
 	case "GetPolicyVersion":
 		if form.Get("VersionId") != "v2" {
 			w.WriteHeader(http.StatusNotFound)
 		}
-		fmt.Fprintf(w, "<R><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></R>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
+		fmt.Fprintf(w, "<GetPolicyVersionResponse><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></GetPolicyVersionResponse>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
 	case "DescribeStackResource":
 		if f.unlisted--; f.unlisted >= 0 || form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" || f.resources[form.Get("LogicalResourceId")] == "" {
 			w.WriteHeader(http.StatusBadRequest)

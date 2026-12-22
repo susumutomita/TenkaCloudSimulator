@@ -291,7 +291,7 @@ func signsOut(p poolProvider) bool {
 }
 
 func (f *FederatedSignIn) fetchMetadata(ctx context.Context, location string) (string, error) {
-	u, err := localFederationURL(location, false)
+	u, err := localFederationURL(location, true) // Entra ID names the application in the query
 	if err != nil || u.Scheme != "https" {
 		return "", refuse("The identity provider's MetadataURL must be an HTTPS address of 127.0.0.1.")
 	}
