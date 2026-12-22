@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "99d7d255e9bcd72d9878dc8ecc9615a9ee85b06cf8b0fa3aeffbdad1b1fbb847",
+      "sha256": "0b24fc7d60271faf367e90f55bee117fec8c4e627085d9bf497f44e991196b71",
       "disposition": "formal-infrastructure",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -68,7 +68,7 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
@@ -94,14 +94,14 @@
     },
     {
       "path": "docs/aws-delegation.cedar",
-      "sha256": "08601cded6bca7ddc9c925a9ae628800f910ecd8eb0e696f789056c1a4d2beae",
+      "sha256": "831c93de5978bf17d8959efb73ce93e01889b611513354cf22e9c42bafd6b990",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "f3f30d5386da759a13f73964d164e7891873d71a69ee1e3cf4e20dd03bb8472e",
+      "sha256": "3481f1515387f4cfa4fb9b0eefbaf6ba1acedcd66f9f26635237cf63dfcf2fd0",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -173,7 +173,7 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
@@ -197,13 +197,13 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "3654770f13d0d458a8d1ef9901881d052ffad8d1cb40a6f773cf7674c3488c16",
+      "sha256": "ab4dcf6e9230f647e58a4917496797defc8983bbfaef1ce106bc49f63c78edbc",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission and stack preparation models.",
       "models": []
@@ -293,7 +293,7 @@
     },
     {
       "path": "internal/aws/delegation/policy.go",
-      "sha256": "837ce7d8d0f2c344ef6fee9fa7c02994180d8618ef1be540a992b36427a05d2c",
+      "sha256": "9876d39d38c448ee4fd63a50bfc6ef666782e79ed1718e95308e728ad385c6ca",
       "disposition": "modeled",
       "reason": "Accepts a policy only when every decision has exactly one owner and every name is known.",
       "models": [
@@ -313,7 +313,7 @@
     },
     {
       "path": "internal/aws/delegation/policy_test.go",
-      "sha256": "d886356f48e86b2c2770133113e7ecb8229e051efaf77578df11a47d7fdd9cc3",
+      "sha256": "cfe9fb2f8bce7eab6d82f071aeac59cbc6dbe89b7f9a8770902cd1a6ab1171ba",
       "disposition": "modeled",
       "reason": "Exercises owner selection and refusals.",
       "models": [
@@ -372,6 +372,78 @@
       ]
     },
     {
+      "path": "internal/aws/provision/bucket_deployment.go",
+      "sha256": "d52f9ab48f59e72e6ca4ba25ebb4a8bdeeebfd1bf4a91eed73384b0cca369f9b",
+      "disposition": "modeled",
+      "reason": "Computes the files, headers and removals of one bucket deployment without network access.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/bucket_deployment_test.go",
+      "sha256": "c2bea86e086020756a16fe7f1b4576060147d7f0ed34feedfddb62f1e1aaf86a",
+      "disposition": "modeled",
+      "reason": "Exercises extraction, markers, filters, removal and metadata.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/content_types.txt",
+      "sha256": "299e1ba5deb22c924ef49e5c255831010595da7bf9b13009d511a8c4c10a7362",
+      "disposition": "modeled",
+      "reason": "Lists the media types that the AWS CLI stores for a file extension.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/provision/node.go",
       "sha256": "dbbb1da4c87debbb0563e3ba2a0b0a5b32c1d0d925d834ed9dc16ecc837618da",
       "disposition": "modeled",
@@ -391,7 +463,7 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
@@ -415,7 +487,7 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
@@ -439,13 +511,85 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/pydantic_core.py",
+      "sha256": "c64c85d309ff653adae0645b176b04c55ed5a0f9312103fa79f7b940fd68cbbb",
+      "disposition": "modeled",
+      "reason": "Implements the pydantic_core module that the emulator's Lambda loads in place of the native one.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python.go",
+      "sha256": "2b81e4adc481f2721de944bd9b310dcb18160a3c8cd37698acdcb8a725906c12",
+      "disposition": "modeled",
+      "reason": "Replaces the native pydantic_core module in a supplied layer archive.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python_test.go",
+      "sha256": "728214453d0e632e09fed2a36e1e9ab4a9f4ac3a6c0864db3aa71eb86a48f378",
+      "disposition": "modeled",
+      "reason": "Exercises the archive rewrite and archives that stay unchanged.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
     {
       "path": "internal/aws/provision/template.go",
-      "sha256": "c313e818af4c4efe5d2b9a89249dbb8c04287b5668bb641d369e191249bb03a0",
+      "sha256": "4f2d39cb2f04f060a47e941b155d488fe02b40cf7ba35a7cd5572e653566504c",
       "disposition": "modeled",
       "reason": "Reads a template and changes only the references the emulator cannot resolve.",
       "models": [
@@ -463,13 +607,13 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
     {
       "path": "internal/aws/provision/template_test.go",
-      "sha256": "4a3180fa39a35d0708ee4cebbc0c29ae02062f2fd44f566f86a2f1d35d615253",
+      "sha256": "48de07c2e06b4f532b36f3fae59ac3a20b821cb662cb5f0968366b9e270c06db",
       "disposition": "modeled",
       "reason": "Exercises template parsing, selection and restoration.",
       "models": [
@@ -487,13 +631,13 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "a4c7f46bb79e0d4cf1e9e225bf066eead676b9cf5c2cdba86fae9475d8b4958b",
+      "sha256": "28dcfbfaa52dbb328ee83b2ba403f63ac10a3984c9dbf09b63d0e3e652251b66",
       "disposition": "modeled",
       "reason": "Answers custom resource requests from the pinned emulator after confirming the change.",
       "models": [
@@ -511,13 +655,61 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_deployment.go",
+      "sha256": "c8b9e7888b7ac7ee251c6d964a33fac7d6dc3d4ed5c8633d558c48245c6bec1b",
+      "disposition": "modeled",
+      "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_deployment_test.go",
+      "sha256": "90f3f9c46dd68bb30ea597d0151f325db431d535cd15234ae44de7e026abaeac",
+      "disposition": "modeled",
+      "reason": "Exercises deployments, refusals and tags against a fake emulator.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "b21454218be263d2597927d561ad0d6416273c1edc8f67534af7fdcbfb2851ae",
+      "sha256": "ca64ccd81db97b0da0c61114b79dab1ca489757668877754638514b5e54471a3",
       "disposition": "modeled",
       "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
       "models": [
@@ -535,13 +727,13 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "bf3c93b2e6a712889ecc1f6d39e5be3c6b1a2533602e521d4c411b8261b50664",
+      "sha256": "2e937880089b2831f20d86759defba257f650043d5ebbe13fae864ef4283c057",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -559,7 +751,7 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
@@ -600,13 +792,13 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "b8108860b61646f3173c1231a70b14e37ef49666cea46dad91521e8d59aec540",
+      "sha256": "4c36c7965ffe21c7d910ea4498065d2f3e30eae7233ec0102a5946bcfd5bf562",
       "disposition": "modeled",
       "reason": "Prepares operator stack requests before they are sent and restores the original template on readback.",
       "models": [
@@ -624,7 +816,7 @@
             "AnsweredBeforeAck",
             "OwnPoolOnly"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
@@ -637,7 +829,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "da88ce063625e695d8452fe543331df49536bc7cd80ff52599f36e85535da8f1",
+      "sha256": "9bc4c65ecaa7851a1bb97c2571ce538a24661028d6ca89393f9c1545903559f1",
       "disposition": "formal-infrastructure",
       "reason": "Requires both models, their invariants and their negative controls.",
       "models": []
@@ -654,6 +846,20 @@
       "sha256": "adc507ee6b705f4ac96be31d54399adf456e69588bcec0a7e64d957665c49e31",
       "disposition": "test-support",
       "reason": "Compares the added Node.js APIs with the originals.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/requirements.txt",
+      "sha256": "f3c16b0b9d000792a135917a95d09911fa99213db7775252ae0f0afadebb029e",
+      "disposition": "test-support",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/test_pydantic_core.py",
+      "sha256": "b9dd66ee9047c9d9d34f686fecaa752e4c5a1b48954c51ae1bd562c704fd5614",
+      "disposition": "test-support",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
