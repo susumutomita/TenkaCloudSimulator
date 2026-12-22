@@ -3,16 +3,17 @@ package provision
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 )
 
-var builds = BuildQueue{URL: "https://127.0.0.1:9328/000000000000/tenka-builds", ARN: "arn:aws:sqs:us-east-1:000000000000:tenka-builds"}
+const builds = "arn:aws:states:us-east-1:000000000000:activity:tenka-builds"
 
-func openBuilds() (BuildQueue, error) { return builds, nil }
+func openBuilds() (string, error) { return builds, nil }
 
-func noQueue() (BuildQueue, error) { return BuildQueue{}, errors.New("no queue is needed") }
+func noActivity() (string, error) { return "", errors.New("no activity is needed") }
 
 // quoted returns text as a JSON string.
 func quoted(text string) string {
@@ -34,9 +35,9 @@ func flow(definition string) string {
 // built is the definition after CloudFormation fills in the project's name.
 func built(project string) map[string]any {
 	return map[string]any{"StartAt": "Build", "States": map[string]any{
-		"Build": map[string]any{"Type": "Task", "Resource": "arn:aws:states:::sqs:sendMessage.waitForTaskToken", "TimeoutSeconds": 900., "ResultPath": "$.built", "Next": "Done",
-			"Parameters": map[string]any{"QueueUrl": builds.URL, "MessageBody": map[string]any{"TaskToken.$": "$$.Task.Token", "Role.$": "$$.Execution.RoleArn", "Wait": true,
-				"Input": map[string]any{"ProjectName": project, "EnvironmentVariablesOverride": []any{map[string]any{"Name": "NOTE", "Value.$": "$.note"}}}}}},
+		"Build": map[string]any{"Type": "Task", "Resource": builds, "TimeoutSeconds": 900., "HeartbeatSeconds": 60., "ResultPath": "$.built", "Next": "Done",
+			"Parameters": map[string]any{"Execution.$": "$$.Execution.Id", "Wait": true,
+				"Input": map[string]any{"ProjectName": project, "EnvironmentVariablesOverride": []any{map[string]any{"Name": "NOTE", "Value.$": "$.note"}}}}},
 		"Done": map[string]any{"Type": "Succeed"},
 	}}
 }
@@ -71,7 +72,7 @@ func filled(t *testing.T, value any, values map[string]string) string {
 	return ""
 }
 
-func TestABuildTaskBecomesAMessageThatWaits(t *testing.T) {
+func TestABuildTaskBecomesAnActivity(t *testing.T) {
 	values := map[string]string{"Project": "archive", "AWS::Partition": "aws"}
 	join := func(parts ...string) string { return `{"Fn::Join":["",[` + strings.Join(parts, ",") + `]]}` }
 	for name, definition := range map[string]string{
@@ -99,11 +100,21 @@ func TestABuildTaskBecomesAMessageThatWaits(t *testing.T) {
 		if !reflect.DeepEqual(got, any(built("archive"))) {
 			t.Errorf("%s: %v", name, got)
 		}
-		policies := at(decoded(t, rendered), "Resources", "Role", "Properties", "Policies")
-		want := []any{map[string]any{"PolicyName": BuildPolicy, "PolicyDocument": map[string]any{"Version": "2012-10-17", "Statement": []any{
-			map[string]any{"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": builds.ARN}}}}}
-		if !reflect.DeepEqual(policies, any(want)) {
-			t.Errorf("%s: %v", name, policies)
+	}
+}
+
+func TestABuildTasksTimeLimitsStayValid(t *testing.T) {
+	for limits, want := range map[string]string{
+		`"TimeoutSeconds":61`: `60 61 <nil>`, `"TimeoutSeconds":60`: `<nil> 60 <nil>`, `"TimeoutSeconds":5,"HeartbeatSeconds":3`: `<nil> 5 <nil>`,
+		`"TimeoutSecondsPath":"$.limit","HeartbeatSecondsPath":"$.beat"`: `60 <nil> <nil>`, `"HeartbeatSeconds":1000`: `60 <nil> <nil>`,
+	} {
+		template := parse(t, flow(`"Definition":{"States":{"B":{"Type":"Task","Resource":"arn:aws:states:::codebuild:startBuild.sync",`+limits+`}}}`))
+		if changed, err := template.AdaptStateMachines(Types, openBuilds); !changed || err != nil {
+			t.Fatal(changed, err)
+		}
+		state := fields(at(template.resources["Flow"], "Properties", "Definition", "States", "B"))
+		if got := fmt.Sprintf("%v %v %v", state["HeartbeatSeconds"], state["TimeoutSeconds"], state["HeartbeatSecondsPath"]); got != want {
+			t.Errorf("%s: %s", limits, got)
 		}
 	}
 }
@@ -133,24 +144,12 @@ func TestBuildTasksInsideBranchesAndIterators(t *testing.T) {
 	}{
 		"branch": {at(branches[0], "States", "B"), true}, "processor": {at(machine, "States", "M", "ItemProcessor", "States", "B"), false}, "iterator": {at(machine, "States", "I", "Iterator", "States", "B"), true},
 	} {
-		if at(tc.state, "Resource") != sendAndWait || at(tc.state, "Parameters", "MessageBody", "Wait") != tc.wait || at(tc.state, "Parameters", "MessageBody", "Input") == nil {
+		if at(tc.state, "Resource") != builds || at(tc.state, "Parameters", "Wait") != tc.wait || at(tc.state, "Parameters", "Input") == nil {
 			t.Errorf("%s: %v", name, tc.state)
 		}
 	}
 	if at(branches[1], "States", "B", "Resource") != "arn:aws:states:::codebuild:stopBuild" || at(machine, "States", "Data", "Result", "States", "B", "Resource") != start {
 		t.Error("another task or constant data changed")
-	}
-}
-
-func TestTwoMachinesShareTheirRolesPolicy(t *testing.T) {
-	machine := `{"Type":"AWS::StepFunctions::StateMachine","Properties":{"RoleArn":{"Fn::GetAtt":"Role.Arn"},"DefinitionString":` + quoted(taskHead+"aws"+taskTail+"archive"+taskEnd) + `}}`
-	template := parse(t, `{"Resources":{"A":`+machine+`,"B":`+machine+`,"Role":{"Type":"AWS::IAM::Role","Properties":{"Policies":[{"PolicyName":"own"}]}}}}`)
-	if changed, err := template.AdaptStateMachines(Types, openBuilds); err != nil || !changed {
-		t.Fatal(changed, err)
-	}
-	policies := at(template.resources["Role"], "Properties", "Policies").([]any)
-	if len(policies) != 2 || at(policies[0], "PolicyName") != "own" || at(policies[1], "PolicyName") != BuildPolicy {
-		t.Error(policies)
 	}
 }
 
@@ -167,7 +166,7 @@ func TestDefinitionsTheOwnerCanRunStayAsTheyAre(t *testing.T) {
 		"the owner's own type":   {flow(`"DefinitionString":` + quoted(taskHead+"aws"+taskTail+"archive"+taskEnd)), []string{roleType}},
 	} {
 		template := parse(t, tc.source)
-		if changed, err := template.AdaptStateMachines(tc.selected, noQueue); changed || err != nil {
+		if changed, err := template.AdaptStateMachines(tc.selected, noActivity); changed || err != nil {
 			t.Errorf("%s: %v %v", name, changed, err)
 		}
 		if want := parse(t, tc.source).resources; !reflect.DeepEqual(template.resources, want) {
@@ -180,7 +179,7 @@ func TestOnlyStateMachinesAndRolesChange(t *testing.T) {
 	source := `{"Resources":{"Other":{"Type":"AWS::Lambda::Function","Properties":{"RoleArn":"r","DefinitionString":` + quoted(taskHead+"aws"+taskTail+"archive"+taskEnd) + `,
 		"AssumeRolePolicyDocument":{"Statement":[{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"}}]}}}}}`
 	template := parse(t, source)
-	if changed, err := template.AdaptStateMachines(Types, noQueue); changed || err != nil {
+	if changed, err := template.AdaptStateMachines(Types, noActivity); changed || err != nil {
 		t.Error("a function's definition:", changed, err)
 	}
 	if changed, err := template.TrustBuilder(Types, func() (string, error) { return "", errors.New("no identity is needed") }); changed || err != nil {
@@ -201,9 +200,9 @@ func TestADefinitionKeepsItsValues(t *testing.T) {
 	}
 	got := filled(t, at(template.resources["Flow"], "Properties", "DefinitionString"), map[string]string{"First": "one", "Second": "two"})
 	machine := decoded(t, []byte(got))
-	input := at(machine, "States", "Build", "Parameters", "MessageBody", "Input")
+	input := at(machine, "States", "Build", "Parameters", "Input")
 	for name, got := range map[string][2]any{
-		"the task": {at(machine, "States", "Build", "Resource"), sendAndWait}, "both values": {at(input, "ProjectName"), "one-two"},
+		"the task": {at(machine, "States", "Build", "Resource"), builds}, "both values": {at(input, "ProjectName"), "one-two"},
 		"a path in the parameters": {at(input, "Next", "Result", "value.$"), "$.a[?(@.b=='c')]"},
 		"a parameter named States": {at(input, "Next", "States", "B", "InputPath"), "$.a[?(@.b==c)]"},
 		"a parameter named Task":   {at(input, "Next", "Task", "Resource"), "arn:aws:states:::codebuild:startBuild"},
@@ -241,7 +240,7 @@ func TestFiltersQuoteTheirText(t *testing.T) {
 		"Pass":{"Type":"Pass","InputPath":"` + filter + `","Parameters":{"v.$":"` + filter + `","text":"` + filter + `","InputPath":"` + filter + `"},"Result":{"v.$":"` + filter + `"},"Next":"Parameters"},
 		"Parameters":{"Type":"Choice","Choices":[{"And":[{"Variable":"` + filter + `","StringEqualsPath":"` + filter + `"}],"Next":"Pass"}]}}}`
 	template := parse(t, flow(`"DefinitionString":`+quoted(source)))
-	if changed, err := template.AdaptStateMachines(Types, noQueue); err != nil || !changed {
+	if changed, err := template.AdaptStateMachines(Types, noActivity); err != nil || !changed {
 		t.Fatal(changed, err)
 	}
 	machine := decoded(t, []byte(at(template.resources["Flow"], "Properties", "DefinitionString").(string)))
@@ -254,28 +253,17 @@ func TestFiltersQuoteTheirText(t *testing.T) {
 			t.Errorf("%s: %v", name, got[0])
 		}
 	}
-	if at(template.resources["Role"], "Properties", "Policies") != nil {
-		t.Error("a machine without builds got access to the queue")
-	}
 }
 
 func TestBuildTasksThatCannotBeConnected(t *testing.T) {
 	task := `"DefinitionString":` + quoted(taskHead+"aws"+taskTail+"archive"+taskEnd)
-	machine := func(role string) string {
-		return `"Flow":{"Type":"AWS::StepFunctions::StateMachine","Properties":{"RoleArn":` + role + `,` + task + `}}`
-	}
 	for name, tc := range map[string]struct {
 		source, words string
-		open          func() (BuildQueue, error)
+		open          func() (string, error)
 	}{
 		"a number from a parameter": {flow(`"DefinitionString":` + quoted(strings.Replace(taskHead+"aws"+taskTail+"archive"+taskEnd, "900", "${Limit}", 1))), "inside a JSON string", openBuilds},
 		"JSONata":                   {flow(`"DefinitionString":` + quoted(`{"States":{"B":{"Type":"Task","Resource":"arn:aws:states:::codebuild:startBuild","Arguments":{}}}}`)), "JSONata", openBuilds},
-		"a role elsewhere":          {`{"Resources":{` + machine(`"arn:aws:iam::000000000000:role/shared"`) + `}}`, "same stack", openBuilds},
-		"another attribute":         {`{"Resources":{` + flowRole + `,` + machine(`{"Fn::GetAtt":["Role","RoleId"]}`) + `}}`, "same stack", openBuilds},
-		"another resource":          {`{"Resources":{"Role":{"Type":"AWS::SNS::Topic","Properties":{}},` + machine(`{"Fn::GetAtt":["Role","Arn"]}`) + `}}`, "same stack", openBuilds},
-		"a role without properties": {`{"Resources":{"Role":{"Type":"AWS::IAM::Role"},` + machine(`{"Fn::GetAtt":["Role","Arn"]}`) + `}}`, "must be a list", openBuilds},
-		"conditional policies":      {`{"Resources":{"Role":{"Type":"AWS::IAM::Role","Properties":{"Policies":{"Fn::If":["A",[],[]]}}},` + machine(`{"Fn::GetAtt":["Role","Arn"]}`) + `}}`, "must be a list", openBuilds},
-		"no queue":                  {flow(task), "no queue", noQueue},
+		"no activity":               {flow(task), "no activity", noActivity},
 	} {
 		if changed, err := parse(t, tc.source).AdaptStateMachines(Types, tc.open); changed || err == nil || !strings.Contains(err.Error(), tc.words) || !strings.Contains(err.Error(), "Flow") {
 			t.Errorf("%s: %v %v", name, changed, err)

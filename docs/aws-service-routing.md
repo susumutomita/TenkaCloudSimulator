@@ -200,28 +200,30 @@ owner. This includes a bucket deployment that already exists.
 ### Builds that a state machine starts
 
 Give `AWS::StepFunctions::StateMachine` and the service `codebuild` to Tenka. A
-task that starts a build then sends its parameters to the queue `tenka-builds`
-in the emulator and waits. Tenka starts the build and answers the task with the
-same result as Step Functions: the build in `$.Build`, or `States.TaskFailed`
-with the build as its cause. `Catch`, `Retry`, `ResultPath` and `TimeoutSeconds`
-work as in any task.
+task that starts a build then becomes the
+[activity](https://docs.aws.amazon.com/step-functions/latest/dg/concepts-activities.html)
+`tenka-builds` in the emulator. Tenka is the worker of that activity. It starts
+the build and answers the task with the same result as Step Functions: the build
+in `$.Build`, or `States.TaskFailed` with the build as its cause. `Catch`,
+`Retry`, `ResultPath` and `TimeoutSeconds` work as in any task.
 
 - The state machine's role needs `codebuild:StartBuild` for the project. Tenka
-  asks the emulator's IAM, and compares the sender of the message with the role.
-  The role must be in the same stack, because Tenka adds an inline policy,
-  `tenka-builds`, that lets it send to the queue.
+  asks the emulator's IAM. It reads the role from the execution, and checks in
+  the execution's history that it waits for this build.
 - When an execution stops or a task times out, Tenka stops the build within
   about 20 seconds if the role allows `codebuild:StopBuild`.
-- When the simulator stops during a build, the task fails after the next start.
-  Tenka does not run the build again, because a repeated build could repeat its
-  effects. Use `Retry` if yours can run twice.
+- When the simulator stops during a build, the task fails with
+  `States.HeartbeatTimeout` after 60 seconds. Tenka does not run the build
+  again, because a repeated build could repeat its effects. Use `Retry` if yours
+  can run twice.
 - The definition must be in the template, as `DefinitionString` or `Definition`.
   Tenka does not read `DefinitionS3Location`, and it cannot start a build from a
   task that uses JSONata. Each value that CloudFormation fills in must be inside
   a JSON string.
 - A role that trusts `codebuild.amazonaws.com` also trusts this simulator's own
   user in the emulator, so that Tenka can run a build with the role.
-- `DescribeStateMachine` returns the changed definition.
+- `DescribeStateMachine` returns the changed definition, and the history shows an
+  activity in place of the CodeBuild task.
 
 In a filter such as `$.items[?(@.Name==first)]`, Step Functions accepts text
 without quotes. The emulator does not, so Tenka adds them.

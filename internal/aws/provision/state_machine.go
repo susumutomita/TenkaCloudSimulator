@@ -13,40 +13,36 @@ import (
 )
 
 // The AWS Emulator runs a state machine but cannot start a CodeBuild build from
-// one. Tenka runs the builds, so a task that starts one becomes a message to
-// Tenka that waits for the task's token.
+// one. Tenka runs the builds, so a task that starts one becomes an activity,
+// the kind of task that a worker outside of Step Functions performs.
 
 const (
 	stateMachineType = "AWS::StepFunctions::StateMachine"
 
 	buildTask    = ":states:::codebuild:startBuild"
 	buildAndWait = buildTask + ".sync"
-	sendAndWait  = "arn:aws:states:::sqs:sendMessage.waitForTaskToken"
 
-	// BuildPolicy is the inline policy that lets a state machine's role send
-	// its builds to Tenka.
-	BuildPolicy = "tenka-builds"
+	// BuildHeartbeat is the number of seconds without a sign of Tenka after
+	// which a task fails.
+	BuildHeartbeat = 60
 	// builderService is the principal that a build's role trusts.
 	builderService = "codebuild.amazonaws.com"
 )
 
-// BuildQueue receives the builds that state machines start.
-type BuildQueue struct{ URL, ARN string }
-
-// BuildRequest is the message of one task. Input holds the task's parameters.
+// BuildRequest is the input of an activity. Input holds the parameters of the
+// task that starts the build.
 type BuildRequest struct {
-	TaskToken, Role string
-	Wait            bool
-	Input           json.RawMessage
+	Execution string
+	Wait      bool
+	Input     json.RawMessage
 }
 
 // AdaptStateMachines changes the definitions that the AWS Emulator cannot run,
 // and reports any change:
-//   - A task that starts a build sends its parameters to the queue that open
-//     returns.
+//   - A task that starts a build becomes the activity that open returns.
 //   - A JSONPath filter quotes the text it compares with. Step Functions accepts
 //     it without quotes.
-func (t *Template) AdaptStateMachines(selected []string, open func() (BuildQueue, error)) (bool, error) {
+func (t *Template) AdaptStateMachines(selected []string, open func() (string, error)) (bool, error) {
 	changed := false
 	err := t.each(selected, func(_, kind string, _, properties map[string]any) error {
 		if kind != stateMachineType {
@@ -61,39 +57,10 @@ func (t *Template) AdaptStateMachines(selected []string, open func() (BuildQueue
 		if flow.err != nil || !flow.changed {
 			return flow.err
 		}
-		if flow.queue.ARN != "" {
-			if err := t.allowBuildQueue(properties["RoleArn"], flow.queue.ARN); err != nil {
-				return err
-			}
-		}
 		changed = true
 		return write(machine)
 	})
 	return changed, err
-}
-
-// allowBuildQueue lets the role of a state machine send messages to queue. The
-// queue's own policy is not enough for the AWS Emulator.
-func (t *Template) allowBuildQueue(role any, queue string) error {
-	id, attribute := attributeOf(role)
-	resource := fields(t.resources[id])
-	if attribute != "Arn" || resource["Type"] != roleType {
-		return errors.New("the role of a state machine that starts builds must be in the same stack")
-	}
-	properties := fields(resource["Properties"])
-	policies, ok := properties["Policies"].([]any)
-	if properties == nil || !ok && properties["Policies"] != nil {
-		return fmt.Errorf("the policies of the role %s must be a list", id)
-	}
-	for _, policy := range policies {
-		if fields(policy)["PolicyName"] == BuildPolicy {
-			return nil // another state machine has the same role
-		}
-	}
-	properties["Policies"] = append(policies, map[string]any{"PolicyName": BuildPolicy, "PolicyDocument": map[string]any{
-		"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": queue}},
-	}})
-	return nil
 }
 
 // TrustBuilder lets the identity that builder returns assume each role that
@@ -222,8 +189,7 @@ func (t *Template) definitionText(value any) (string, func(string) any) {
 // workflow changes one definition.
 type workflow struct {
 	template *Template
-	open     func() (BuildQueue, error)
-	queue    BuildQueue
+	open     func() (string, error)
 	changed  bool
 	err      error
 }
@@ -279,7 +245,7 @@ func (w *workflow) startBuild(state map[string]any) {
 		w.err = errors.New("tenka cannot start a build from a task that uses JSONata. Use JSONPath for the task")
 		return
 	}
-	queue, err := w.open()
+	activity, err := w.open()
 	if err != nil {
 		w.err = err
 		return
@@ -288,11 +254,14 @@ func (w *workflow) startBuild(state map[string]any) {
 	if input == nil {
 		input = map[string]any{}
 	}
-	state["Resource"] = sendAndWait
-	state["Parameters"] = map[string]any{"QueueUrl": queue.URL, "MessageBody": map[string]any{
-		"TaskToken.$": "$$.Task.Token", "Role.$": "$$.Execution.RoleArn", "Wait": wait, "Input": input,
-	}}
-	w.queue, w.changed = queue, true
+	state["Resource"] = activity
+	state["Parameters"] = map[string]any{"Execution.$": "$$.Execution.Id", "Wait": wait, "Input": input}
+	delete(state, "HeartbeatSecondsPath")
+	state["HeartbeatSeconds"] = BuildHeartbeat
+	if limit, err := strconv.Atoi(fmt.Sprint(state["TimeoutSeconds"])); err == nil && limit <= BuildHeartbeat {
+		delete(state, "HeartbeatSeconds") // it must be shorter than the timeout
+	}
+	w.changed = true
 }
 
 var (

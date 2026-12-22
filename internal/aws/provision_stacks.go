@@ -228,9 +228,9 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 // connectBuilds prepares what Tenka needs to run the builds of a stack: tasks
 // of state machines, and roles that this simulator assumes for a build.
 func (s *stackProvisioner) connectBuilds(ctx context.Context, region string, template *provision.Template) (bool, error) {
-	changed, err := template.AdaptStateMachines(s.types, func() (provision.BuildQueue, error) {
+	changed, err := template.AdaptStateMachines(s.types, func() (string, error) {
 		if s.builds == nil {
-			return provision.BuildQueue{}, errors.New("a state machine can start a build only when tenka serves codebuild")
+			return "", errors.New("a state machine can start a build only when tenka serves codebuild")
 		}
 		return s.builds.open(ctx, region)
 	})

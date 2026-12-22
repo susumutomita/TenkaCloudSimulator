@@ -230,7 +230,7 @@ Amazon Comprehend Medical は、5種類の非同期分析ジョブ（EntitiesDet
 
 AWS の各サービスをどちらのエミュレーターが担当するかは、起動時に `--aws-delegation-policy` で渡す Cedar ポリシーでも指定できる。起動時に全サービス、個別に経路を選べる操作、CloudFormation のリソースの種類を評価し、担当がちょうど1つに決まらない場合はリスナーを開かずに終了する。未知のサービス名や、どの要求にも当てはまらない文がある場合も同じである。任意の経路は、許可を書くまで閉じたままにする。リソースの種類の名前は一覧と照合せず、評価結果の表示で確かめる。評価結果は既存の `--aws-route` と同じ経路表に変換するため、要求ごとの認証と転送の処理は変わらない。`--aws-route` とは併用できない。[仕様](../aws-service-routing.md#name-the-owners-in-a-policy-file)
 
-`AWS::StepFunctions::StateMachine` を Tenka に割り当てると、ステートマシンから始まる CodeBuild のビルドを Tenka が実行する。該当する Task は、SQS のメッセージを送ってタスクトークンを待つ形に置き換える。Tenka はメッセージの送信者とロールの権限を確認してからビルドを 1 回だけ始め、終わりをタスクトークンで返す。実行履歴とタスクトークンは AWS Emulator が持つ。
+`AWS::StepFunctions::StateMachine` を Tenka に割り当てると、ステートマシンから始まる CodeBuild のビルドを Tenka が実行する。該当する Task は、Step Functions のアクティビティに置き換える。Tenka はそのワーカーとして、実行の履歴とロールの権限を確認してからビルドを 1 回だけ始め、結果を返す。実行の状態と履歴は AWS Emulator が持つ。
 
 [CloudFormation のリソース委譲](../aws-service-routing.md#cloudformation-resource-providers) は使い捨ての環境で明示的に有効にする。変更セットの ARN とスタックの ARN を照合する。委譲先が作成した物理リソースに対してログ設定を登録し、読み戻してから完了を返す。CloudFront 用の Web ACL を Tenka が管理する構成では、ルールとログ設定を同じ所有者に置く。管理 API の検証範囲にリクエストの遮断は含まない。 一覧取得では対象リージョンの委譲スタックがすべて確定し、1 回の応答で各 ARN と名前が一意に一致した場合に限り、それぞれの出力を対応するスタックに加える。
 

@@ -20,19 +20,19 @@ import (
 )
 
 const (
-	buildQueueName  = "tenka-builds"
-	buildTaskTime   = 9 * time.Hour // a build has at most 8 hours
-	buildTaskHidden = 2 * time.Minute
-	buildTaskAlive  = 20 * time.Second
-	buildTasks      = 64
-	taskCauseLimit  = 32768 // characters that Step Functions accepts as a cause
-	stepFunctions   = "AWSStepFunctions."
-	taskFailed      = "States.TaskFailed"
+	buildActivity  = "tenka-builds"
+	buildTaskTime  = 9 * time.Hour // a build has at most 8 hours
+	buildTaskAlive = provision.BuildHeartbeat / 3 * time.Second
+	buildTasks     = 64
+	taskCauseLimit = 32768 // characters that Step Functions accepts as a cause
+	stepFunctions  = "AWSStepFunctions."
+	taskFailed     = "States.TaskFailed"
 )
 
 // buildBridge runs the builds that state machines in the AWS Emulator start.
-// provision.AdaptStateMachines turned their tasks into messages that wait for a
-// token. The bridge starts one build for each message and answers the token.
+// provision.AdaptStateMachines turned their tasks into an activity. The bridge
+// is its worker: it takes one task after another, starts a build for each and
+// answers the token of the task.
 type buildBridge struct {
 	emulator *localEmulator
 	builds   functionServer
@@ -43,14 +43,14 @@ type buildBridge struct {
 	poll     time.Duration // between two looks at a running build
 	alive    time.Duration // between two heartbeats of a waiting task
 
-	mu      sync.Mutex
-	queues  map[string]provision.BuildQueue // region to a queue with a worker
-	builder string
+	mu         sync.Mutex
+	activities map[string]string // region to an activity with a worker
+	builder    string
 }
 
 func newBuildBridge(emulator *localEmulator, builds functionServer) *buildBridge {
 	ctx, stop := context.WithCancel(context.Background())
-	return &buildBridge{emulator: emulator, builds: builds, ctx: ctx, stop: stop, tasks: make(chan struct{}, buildTasks), poll: time.Second, alive: buildTaskAlive, queues: map[string]provision.BuildQueue{}}
+	return &buildBridge{emulator: emulator, builds: builds, ctx: ctx, stop: stop, tasks: make(chan struct{}, buildTasks), poll: time.Second, alive: buildTaskAlive, activities: map[string]string{}}
 }
 
 func (b *buildBridge) close() {
@@ -61,12 +61,8 @@ func (b *buildBridge) close() {
 	b.workers.Wait()
 }
 
-func (b *buildBridge) sqs(ctx context.Context, region, operation string, input, output any) error {
-	return b.emulator.jsonCall(ctx, region, "sqs", sqsMedia, operation, input, output)
-}
-
-func (b *buildBridge) states(ctx context.Context, region, operation string, input map[string]string) error {
-	return b.emulator.jsonCall(ctx, region, "states", sqsMedia, stepFunctions+operation, input, nil)
+func (b *buildBridge) states(ctx context.Context, region, operation string, input, output any) error {
+	return b.emulator.jsonCall(ctx, region, "states", sqsMedia, stepFunctions+operation, input, output)
 }
 
 // identity returns the ARN that the AWS Emulator gives to this simulator.
@@ -87,36 +83,29 @@ func (b *buildBridge) identity(ctx context.Context, region string) (string, erro
 	return b.builder, nil
 }
 
-// open creates or finds the queue of a region and starts its worker.
-func (b *buildBridge) open(ctx context.Context, region string) (provision.BuildQueue, error) {
+// open creates or finds the activity of a region and starts its worker.
+func (b *buildBridge) open(ctx context.Context, region string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if queue, ok := b.queues[region]; ok {
-		return queue, nil
+	if activity := b.activities[region]; activity != "" {
+		return activity, nil
 	}
-	failed := errors.New("cannot prepare the queue for builds in the AWS Emulator")
-	var created struct{ QueueUrl string }
-	if err := b.sqs(ctx, region, "CreateQueue", map[string]string{"QueueName": buildQueueName}, &created); err != nil || created.QueueUrl == "" {
-		return provision.BuildQueue{}, failed
+	var created struct{ ActivityArn string }
+	if err := b.states(ctx, region, "CreateActivity", map[string]string{"name": buildActivity}, &created); err != nil || !strings.HasSuffix(created.ActivityArn, ":activity:"+buildActivity) {
+		return "", errors.New("cannot prepare the activity for builds in the AWS Emulator")
 	}
-	var answer struct{ Attributes struct{ QueueArn string } }
-	if err := b.sqs(ctx, region, "GetQueueAttributes", map[string]any{"QueueUrl": created.QueueUrl, "AttributeNames": []string{"QueueArn"}}, &answer); err != nil || !strings.HasSuffix(answer.Attributes.QueueArn, ":"+buildQueueName) {
-		return provision.BuildQueue{}, failed
-	}
-	queue := provision.BuildQueue{URL: created.QueueUrl, ARN: answer.Attributes.QueueArn}
-	b.queues[region] = queue
-	b.workers.Go(func() { b.serve(region, queue.URL) })
-	return queue, nil
+	b.activities[region] = created.ActivityArn
+	b.workers.Go(func() { b.serve(region, created.ActivityArn) })
+	return created.ActivityArn, nil
 }
 
-// resume serves the state machines of earlier stacks. Their regions have a
-// queue. The AWS Emulator can start after this simulator.
+// resume serves the state machines of earlier stacks. Their regions have an
+// activity. The AWS Emulator can start after this simulator.
 func (b *buildBridge) resume() {
 	for _, region := range Regions {
 		for {
-			var found struct{ QueueUrls []string }
-			err := b.sqs(b.ctx, region, "ListQueues", map[string]string{"QueueNamePrefix": buildQueueName}, &found)
-			if err == nil && len(found.QueueUrls) != 0 {
+			found, err := b.used(region)
+			if found {
 				_, err = b.open(b.ctx, region)
 			}
 			if err == nil {
@@ -129,6 +118,20 @@ func (b *buildBridge) resume() {
 	}
 }
 
+// used reports that a region has an activity for builds.
+func (b *buildBridge) used(region string) (bool, error) {
+	identity, err := b.identity(b.ctx, region)
+	if err != nil {
+		return false, err
+	}
+	activity := "arn:aws:states:" + region + ":" + strings.Split(identity, ":")[4] + ":activity:" + buildActivity
+	err = b.states(b.ctx, region, "DescribeActivity", map[string]string{"activityArn": activity}, nil)
+	if failure := (emulatorFailure{}); errors.As(err, &failure) && failure.code == "ActivityDoesNotExist" {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // pause returns false when the simulator stops.
 func (b *buildBridge) pause(d time.Duration) bool {
 	select {
@@ -139,24 +142,22 @@ func (b *buildBridge) pause(d time.Duration) bool {
 	}
 }
 
-type buildMessage struct {
-	Body, ReceiptHandle string
-	Attributes          struct{ SenderId, ApproximateReceiveCount string }
-}
+// activityTask is one task that a worker received.
+type activityTask struct{ TaskToken, Input string }
 
-func (b *buildBridge) serve(region, queue string) {
+func (b *buildBridge) serve(region, activity string) {
 	for {
 		select {
 		case <-b.ctx.Done():
 			return
 		case b.tasks <- struct{}{}:
 		}
-		var batch struct{ Messages []buildMessage }
-		call, cancel := context.WithTimeout(b.ctx, 20*time.Second)
-		err := b.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 1, "WaitTimeSeconds": 5,
-			"VisibilityTimeout": int(buildTaskHidden / time.Second), "MessageSystemAttributeNames": []string{"SenderId", "ApproximateReceiveCount"}}, &batch)
+		var task activityTask
+		// Step Functions holds the call for up to a minute until there is a task.
+		call, cancel := context.WithTimeout(b.ctx, 90*time.Second)
+		err := b.states(call, region, "GetActivityTask", map[string]string{"activityArn": activity, "workerName": "tenkacloud-simulator"}, &task)
 		cancel()
-		if err != nil || len(batch.Messages) == 0 {
+		if err != nil || task.TaskToken == "" {
 			<-b.tasks
 			if err != nil {
 				b.pause(time.Second)
@@ -167,7 +168,7 @@ func (b *buildBridge) serve(region, queue string) {
 			defer func() { <-b.tasks }()
 			ctx, cancel := context.WithTimeout(b.ctx, buildTaskTime)
 			defer cancel()
-			b.run(ctx, region, queue, batch.Messages[0])
+			b.run(ctx, region, activity, task)
 		})
 	}
 }
@@ -175,15 +176,11 @@ func (b *buildBridge) serve(region, queue string) {
 // taskResult is what a task's token receives.
 type taskResult struct{ output, code, cause string }
 
-// run answers one task. While the simulator stops, the message stays in the
-// queue and the next process answers it.
-func (b *buildBridge) run(ctx context.Context, region, queue string, message buildMessage) {
-	var task provision.BuildRequest
-	if json.Unmarshal([]byte(message.Body), &task) != nil || task.TaskToken == "" {
-		b.discard(region, queue, message)
-		return
-	}
-	result, err := b.build(ctx, region, queue, message, task)
+// run answers one task. When the simulator stops, the task gets no answer and
+// no heartbeat, so it fails and the state machine decides with Retry and Catch
+// whether to build again.
+func (b *buildBridge) run(ctx context.Context, region, activity string, task activityTask) {
+	result, err := b.build(ctx, region, activity, task)
 	if b.ctx.Err() != nil {
 		return
 	}
@@ -191,13 +188,6 @@ func (b *buildBridge) run(ctx context.Context, region, queue string, message bui
 		result = taskResult{code: taskFailed, cause: "TenkaCloud Simulator: " + err.Error()}
 	}
 	b.answer(region, task.TaskToken, result)
-	b.discard(region, queue, message)
-}
-
-func (b *buildBridge) discard(region, queue string, message buildMessage) {
-	ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)
-	defer cancel()
-	_ = b.sqs(ctx, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
 }
 
 // answer repeats the call, because a task without an answer would wait until the
@@ -209,7 +199,7 @@ func (b *buildBridge) answer(region, token string, result taskResult) {
 	}
 	for range 60 {
 		ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)
-		err := b.states(ctx, region, operation, input)
+		err := b.states(ctx, region, operation, input, nil)
 		cancel()
 		if err == nil || taskEnded(err) || !b.pause(time.Second) {
 			return
@@ -224,53 +214,53 @@ func taskEnded(err error) bool {
 }
 
 // build starts the build of one task and waits for it if the task does.
-func (b *buildBridge) build(ctx context.Context, region, queue string, message buildMessage, task provision.BuildRequest) (taskResult, error) {
-	if message.Attributes.ApproximateReceiveCount != "1" {
-		// The build ended with the process that started it. A second build could
-		// repeat its effects, so the state machine decides with Retry and Catch.
-		return taskResult{}, errors.New("the simulator stopped while the task's build ran")
-	}
+func (b *buildBridge) build(ctx context.Context, region, activity string, task activityTask) (taskResult, error) {
+	var request provision.BuildRequest
 	var input any
-	if json.Unmarshal(task.Input, &input) != nil {
+	if json.Unmarshal([]byte(task.Input), &request) != nil || json.Unmarshal(request.Input, &input) != nil {
 		return taskResult{}, errors.New("the task has no parameters")
 	}
 	parameters, ok := renamed(input, unicode.ToLower).(map[string]any)
 	if !ok {
 		return taskResult{}, errors.New("the task's parameters are not an object")
 	}
+	role, err := b.role(ctx, region, activity, request.Execution, task.Input)
+	if err != nil {
+		return taskResult{}, err
+	}
 	name, _ := parameters["projectName"].(string)
-	project, err := b.project(ctx, region, message.Attributes.SenderId, task.Role, name)
+	project, err := buildProject(region, role, name)
 	if err != nil {
 		return taskResult{}, err
 	}
 	permitted := func(operation string) (bool, error) {
-		return b.emulator.allowed(ctx, task.Role, "codebuild:"+operation, project)
+		return b.emulator.allowed(ctx, role, "codebuild:"+operation, project)
 	}
 	allowed, err := permitted("StartBuild")
 	if err != nil {
 		return taskResult{}, err
 	}
 	if !allowed {
-		return taskResult{code: "CodeBuild.AccessDeniedException", cause: "The role " + task.Role + " is not authorized to perform: codebuild:StartBuild on resource: " + project}, nil
+		return taskResult{code: "CodeBuild.AccessDeniedException", cause: "The role " + role + " is not authorized to perform: codebuild:StartBuild on resource: " + project}, nil
 	}
 	parameters["projectName"] = name[strings.LastIndexByte(name, '/')+1:]
-	started, refused := b.call(ctx, region, task.Role, "StartBuild", parameters)
+	started, refused := b.call(ctx, region, role, "StartBuild", parameters)
 	if refused != nil {
 		return *refused, nil
 	}
-	if !task.Wait {
+	if !request.Wait {
 		return taskResult{output: buildOutput(started)}, nil
 	}
 	id, _ := started["id"].(string)
-	return b.await(ctx, region, queue, message, task, id, permitted)
+	return b.await(ctx, region, role, task.TaskToken, id, permitted)
 }
 
 // await returns the result of a build that has ended. Until then it keeps the
-// message hidden, and stops the build when the execution no longer needs it.
-func (b *buildBridge) await(ctx context.Context, region, queue string, message buildMessage, task provision.BuildRequest, id string, permitted func(string) (bool, error)) (taskResult, error) {
+// task alive, and stops the build when the execution no longer needs it.
+func (b *buildBridge) await(ctx context.Context, region, role, token, id string, permitted func(string) (bool, error)) (taskResult, error) {
 	beat := time.Now()
 	for b.pause(b.poll) {
-		build, refused := b.call(ctx, region, task.Role, "BatchGetBuilds", map[string]any{"ids": []string{id}})
+		build, refused := b.call(ctx, region, role, "BatchGetBuilds", map[string]any{"ids": []string{id}})
 		if refused != nil {
 			return *refused, nil
 		}
@@ -284,10 +274,9 @@ func (b *buildBridge) await(ctx context.Context, region, queue string, message b
 			continue
 		}
 		beat = time.Now()
-		_ = b.sqs(ctx, region, "ChangeMessageVisibility", map[string]any{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle, "VisibilityTimeout": int(buildTaskHidden / time.Second)}, nil)
-		if taskEnded(b.states(ctx, region, "SendTaskHeartbeat", map[string]string{"taskToken": task.TaskToken})) {
+		if taskEnded(b.states(ctx, region, "SendTaskHeartbeat", map[string]string{"taskToken": token}, nil)) {
 			if allowed, _ := permitted("StopBuild"); allowed {
-				b.call(ctx, region, task.Role, "StopBuild", map[string]any{"id": id})
+				b.call(ctx, region, role, "StopBuild", map[string]any{"id": id})
 			}
 			return taskResult{}, errors.New("the execution no longer waits for the build")
 		}
@@ -300,24 +289,8 @@ var (
 	buildProjectARN  = regexp.MustCompile(`^arn:aws:codebuild:([a-z0-9-]+):([0-9]{12}):project/([A-Za-z0-9][A-Za-z0-9_-]{1,149})$`)
 )
 
-// project returns the ARN of the task's project after it checks who sent the
-// message. SQS records the ID of the sender's role, and IAM never uses an ID
-// again, so a message cannot claim another role.
-func (b *buildBridge) project(ctx context.Context, region, sender, role, name string) (string, error) {
-	if !emulatorRoleARN.MatchString(role) {
-		return "", errors.New("the message names no role")
-	}
-	data, status, err := b.emulator.query(ctx, region, "iam", iamForm("GetRole", "RoleName", role[strings.LastIndexByte(role, '/')+1:]))
-	var answer struct {
-		ID  string `xml:"GetRoleResult>Role>RoleId"`
-		ARN string `xml:"GetRoleResult>Role>Arn"`
-	}
-	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
-		return "", errors.New("cannot read the role of the state machine")
-	}
-	if id, _, _ := strings.Cut(sender, ":"); answer.ARN != role || answer.ID == "" || answer.ID != id {
-		return "", errors.New("the message does not come from the role that it names")
-	}
+// buildProject returns the ARN of a project that the task may name.
+func buildProject(region, role, name string) (string, error) {
 	account := strings.Split(role, ":")[4]
 	if match := buildProjectARN.FindStringSubmatch(name); match != nil && match[1] == region && match[2] == account {
 		return name, nil
@@ -326,6 +299,50 @@ func (b *buildBridge) project(ctx context.Context, region, sender, role, name st
 		return "", errors.New("the task needs the name of a CodeBuild project in this account and Region")
 	}
 	return "arn:aws:codebuild:" + region + ":" + account + ":project/" + name, nil
+}
+
+// role returns the role of the execution that a task names. Any state machine
+// can use the activity and write any input, so the history of the execution
+// must show that it waits for a task with this input.
+func (b *buildBridge) role(ctx context.Context, region, activity, execution, input string) (string, error) {
+	var machine struct{ RoleArn string }
+	if err := b.states(ctx, region, "DescribeStateMachineForExecution", map[string]string{"executionArn": execution}, &machine); err != nil || !emulatorRoleARN.MatchString(machine.RoleArn) {
+		return "", errors.New("cannot read the role of the state machine")
+	}
+	ended, next := map[int64]bool{}, ""
+	for {
+		query := map[string]any{"executionArn": execution, "reverseOrder": true, "maxResults": 1000, "includeExecutionData": true}
+		if next != "" {
+			query["nextToken"] = next
+		}
+		var history struct {
+			NextToken string
+			Events    []struct {
+				ID, PreviousEventID           int64
+				Type                          string
+				ActivityScheduledEventDetails struct{ Resource, Input string }
+			}
+		}
+		if err := b.states(ctx, region, "GetExecutionHistory", query, &history); err != nil {
+			return "", errors.New("cannot read the history of the execution")
+		}
+		for _, event := range history.Events {
+			details := event.ActivityScheduledEventDetails
+			switch event.Type {
+			case "ActivitySucceeded", "ActivityFailed", "ActivityTimedOut":
+				ended[event.PreviousEventID] = true
+			case "ActivityStarted":
+				ended[event.PreviousEventID] = ended[event.ID]
+			case "ActivityScheduled":
+				if details.Resource == activity && details.Input == input && !ended[event.ID] {
+					return machine.RoleArn, nil
+				}
+			}
+		}
+		if next = history.NextToken; next == "" {
+			return "", errors.New("the execution does not wait for this task")
+		}
+	}
 }
 
 // call returns the build in the answer of one CodeBuild operation, or how the

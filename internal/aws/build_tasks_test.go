@@ -17,47 +17,81 @@ import (
 )
 
 const (
-	flowRole   = "arn:aws:iam::000000000000:role/team/flow"
-	flowRoleID = "AROAFLOW0001"
-	flowBuild  = "archive:11111111-2222-3333-4444-555555555555"
+	flowRole      = "arn:aws:iam::000000000000:role/team/flow"
+	flowExecution = "arn:aws:states:us-east-1:000000000000:execution:flow:one"
+	flowActivity  = "arn:aws:states:us-east-1:000000000000:activity:tenka-builds"
+	flowBuild     = "archive:11111111-2222-3333-4444-555555555555"
+	operatorARN   = "arn:aws:iam::000000000000:user/emulator"
 )
 
-// taskEmulator holds the queue, the role and the task tokens of one test.
+// taskEmulator holds the task and the execution of one test.
 type taskEmulator struct {
 	*fakeEmulator
 	denied  map[string]bool // CodeBuild operations that the role lacks
-	message map[string]any
-	ended   bool // the execution no longer waits
+	task    string          // the input of the waiting task
+	role    string
+	pages   []string // the history of the execution, newest first
+	regions []string // with an activity
+	ended   bool     // the execution no longer waits
 	beats   int
 	broken  int // answers that the emulator loses
 	sent    []map[string]string
 }
 
-func newTaskEmulator(t *testing.T, sender, count string, task provision.BuildRequest) *taskEmulator {
-	body, err := json.Marshal(task)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &taskEmulator{fakeEmulator: newFakeEmulator(t), denied: map[string]bool{}}
-	f.message = map[string]any{"Body": string(body), "ReceiptHandle": "receipt", "Attributes": map[string]string{"SenderId": sender, "ApproximateReceiveCount": count}}
+// scheduled is the history of an execution that waits for a task.
+func scheduled(activity, input string) string {
+	return fmt.Sprintf(`{"events":[{"id":4,"previousEventId":3,"type":"ActivityStarted"},{"id":3,"previousEventId":2,"type":"ActivityScheduled","activityScheduledEventDetails":{"resource":%q,"input":%s}},{"id":2,"type":"TaskStateEntered"}]}`, activity, quotedJSON(input))
+}
+
+func quotedJSON(text string) string {
+	data, _ := json.Marshal(text)
+	return string(data)
+}
+
+func newTaskEmulator(t *testing.T, task string) *taskEmulator {
+	f := &taskEmulator{fakeEmulator: newFakeEmulator(t), denied: map[string]bool{}, task: task, role: flowRole, pages: []string{scheduled(flowActivity, task)}}
 	f.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
-		var input map[string]string
+		var input map[string]any
 		_ = json.Unmarshal(body, &input)
+		refuse := func(code string) {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, `{"__type":"com.amazonaws.states#%s","message":"refused"}`, code)
+		}
 		switch operation {
-		case "ReceiveMessage":
-			if f.message == nil {
-				return false
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"Messages": []any{f.message}})
-			f.message = nil
-		case "GetQueueAttributes":
-			fmt.Fprint(w, `{"Attributes":{"QueueArn":"arn:aws:sqs:us-east-1:000000000000:tenka-builds"}}`)
-		case "GetRole":
-			if form.Get("RoleName") != "flow" {
-				w.WriteHeader(http.StatusNotFound)
+		case "GetCallerIdentity":
+			fmt.Fprintf(w, "<R><GetCallerIdentityResult><Account>000000000000</Account><Arn>%s</Arn></GetCallerIdentityResult></R>", operatorARN)
+		case "CreateActivity":
+			_ = json.NewEncoder(w).Encode(map[string]any{"activityArn": strings.Replace(flowActivity, "tenka-builds", input["name"].(string), 1)})
+		case "DescribeActivity":
+			region := strings.Split(r.Header.Get("Authorization"), "/")[2]
+			if input["activityArn"] != strings.Replace(flowActivity, "us-east-1", region, 1) || !slices.Contains(f.regions, region) {
+				refuse("ActivityDoesNotExist")
 				return true
 			}
-			fmt.Fprintf(w, "<R><GetRoleResult><Role><RoleId>%s</RoleId><Arn>%s</Arn></Role></GetRoleResult></R>", flowRoleID, flowRole)
+			fmt.Fprint(w, `{}`)
+		case "GetActivityTask":
+			if f.task == "" || input["activityArn"] != flowActivity || input["workerName"] == nil {
+				fmt.Fprint(w, `{"taskToken":null,"input":null}`)
+				return true
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"taskToken": "token", "input": f.task})
+			f.task = ""
+		case "DescribeStateMachineForExecution":
+			if input["executionArn"] != flowExecution {
+				refuse("ExecutionDoesNotExist")
+				return true
+			}
+			fmt.Fprintf(w, `{"roleArn":%q}`, f.role)
+		case "GetExecutionHistory":
+			page := 0
+			if token, _ := input["nextToken"].(string); token != "" {
+				page = len(token)
+			}
+			if input["executionArn"] != flowExecution || input["reverseOrder"] != true || page >= len(f.pages) {
+				refuse("InvalidToken")
+				return true
+			}
+			fmt.Fprint(w, f.pages[page])
 		case "SimulatePrincipalPolicy":
 			action, decision := form.Get("ActionNames.member.1"), "allowed"
 			if form.Get("PolicySourceArn") != flowRole || form.Get("ResourceArns.member.1") != "arn:aws:codebuild:us-east-1:000000000000:project/archive" || f.denied[action] {
@@ -66,16 +100,21 @@ func newTaskEmulator(t *testing.T, sender, count string, task provision.BuildReq
 			fmt.Fprintf(w, "<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults><member><EvalActionName>%s</EvalActionName><EvalDecision>%s</EvalDecision></member></EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>", action, decision)
 		case "SendTaskHeartbeat":
 			if f.beats++; f.ended {
-				w.WriteHeader(http.StatusBadRequest)
-				fmt.Fprint(w, `{"__type":"com.amazonaws.states#TaskTimedOut","message":"gone"}`)
+				refuse("TaskTimedOut")
 			}
 		case "SendTaskSuccess", "SendTaskFailure":
 			if f.broken--; f.broken >= 0 {
 				w.WriteHeader(http.StatusInternalServerError)
 				return true
 			}
-			input["operation"] = operation
-			f.sent = append(f.sent, input)
+			answer := map[string]string{"operation": operation}
+			for name, value := range input {
+				answer[name], _ = value.(string)
+			}
+			f.sent = append(f.sent, answer)
+			if f.ended {
+				refuse("TaskTimedOut")
+			}
 		default:
 			return false
 		}
@@ -128,15 +167,19 @@ func (b *taskBuilds) called() []string {
 const finishedBuild = `{"Build":{"Arn":"arn","BuildComplete":true,"BuildStatus":"%s","EndTime":1700000009000,"ExportedEnvironmentVariables":[{"Name":"startTime","Value":"early"}],` +
 	`"Id":"` + flowBuild + `","Phases":[{"PhaseType":"BUILD","StartTime":1700000001500}],"ProjectName":"archive","StartTime":1700000000250}}`
 
-// bridgeTo starts a bridge that serves the queue of f.
-func bridgeTo(t *testing.T, f *taskEmulator, builds functionServer) *buildBridge {
+// bridgeTo starts a bridge that works for the activity of f.
+func bridgeTo(t *testing.T, f *taskEmulator, builds functionServer, alive time.Duration) *buildBridge {
 	t.Helper()
 	b := newBuildBridge(&localEmulator{host: f.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: f.server.Client().Transport.(*http.Transport).Clone()}, builds)
-	b.poll, b.alive = 2*time.Millisecond, time.Hour
+	b.poll, b.alive = 2*time.Millisecond, alive
 	t.Cleanup(b.close)
-	queue, err := b.open(t.Context(), "us-east-1")
-	if err != nil || queue != (provision.BuildQueue{URL: "queue", ARN: "arn:aws:sqs:us-east-1:000000000000:tenka-builds"}) {
-		t.Fatal(queue, err)
+	for range 2 {
+		if activity, err := b.open(t.Context(), "us-east-1"); err != nil || activity != flowActivity {
+			t.Fatal(activity, err)
+		}
+	}
+	if f.called("CreateActivity") != 1 {
+		t.Error("the bridge does not keep its activity")
 	}
 	return b
 }
@@ -150,8 +193,9 @@ func eventually(t *testing.T, what string, done func() bool) {
 	}
 }
 
-func buildTask(wait bool, input string) provision.BuildRequest {
-	return provision.BuildRequest{TaskToken: "token", Role: flowRole, Wait: wait, Input: json.RawMessage(input)}
+func buildTask(wait bool, input string) string {
+	data, _ := json.Marshal(provision.BuildRequest{Execution: flowExecution, Wait: wait, Input: json.RawMessage(input)})
+	return string(data)
 }
 
 func TestATaskReceivesTheEndOfItsBuild(t *testing.T) {
@@ -169,11 +213,11 @@ func TestATaskReceivesTheEndOfItsBuild(t *testing.T) {
 		"a stopped build":     {true, parameters, "STOPPED", []string{"StartBuild", "BatchGetBuilds", "BatchGetBuilds"}, "", fmt.Sprintf(finishedBuild, "STOPPED")},
 		"a task that goes on": {false, strings.Replace(parameters, `"archive"`, `"arn:aws:codebuild:us-east-1:000000000000:project/archive"`, 1), "", []string{"StartBuild"}, `{"Build":{"Arn":"arn","BuildComplete":false,"BuildStatus":"IN_PROGRESS","Id":"` + flowBuild + `","StartTime":1700000000250}}`, ""},
 	} {
-		f := newTaskEmulator(t, flowRoleID+":session", "1", buildTask(tc.wait, tc.parameters))
+		f := newTaskEmulator(t, buildTask(tc.wait, tc.parameters))
 		f.broken = 1 // the first answer is lost
 		builds := &taskBuilds{looks: 1, status: tc.status}
-		b := bridgeTo(t, f, builds)
-		eventually(t, name, func() bool { return f.called("DeleteMessage") == 1 })
+		b := bridgeTo(t, f, builds, time.Hour)
+		eventually(t, name, func() bool { return len(f.answered()) == 1 })
 		want := map[string]string{"operation": "SendTaskSuccess", "taskToken": "token", "output": tc.output}
 		if tc.cause != "" {
 			want = map[string]string{"operation": "SendTaskFailure", "taskToken": "token", "error": "States.TaskFailed", "cause": tc.cause}
@@ -193,47 +237,63 @@ func TestATaskReceivesTheEndOfItsBuild(t *testing.T) {
 
 func TestATaskWithoutTheRightToBuildFails(t *testing.T) {
 	const input = `{"ProjectName":"archive"}`
-	other := buildTask(true, input)
-	other.Role = "arn:aws:iam::000000000000:role/other"
-	unnamed := buildTask(true, input)
-	unnamed.Role = "flow"
+	task := buildTask(true, input)
+	event := func(kind string) string {
+		return strings.Replace(scheduled(flowActivity, task), `{"events":[`, `{"events":[{"id":5,"previousEventId":4,"type":"`+kind+`"},`, 1)
+	}
 	for name, tc := range map[string]struct {
-		sender, count string
-		task          provision.BuildRequest
-		denied        string
-		code, cause   string
+		task, denied, role string
+		pages              []string
+		code, cause        string
 	}{
-		"no permission":        {flowRoleID + ":s", "1", buildTask(true, input), "codebuild:StartBuild", "CodeBuild.AccessDeniedException", "not authorized to perform: codebuild:StartBuild on resource: arn:aws:codebuild:us-east-1:000000000000:project/archive"},
-		"another sender":       {"AROAOTHER0001:s", "1", buildTask(true, input), "", taskFailed, "does not come from the role"},
-		"no sender":            {"", "1", buildTask(true, input), "", taskFailed, "does not come from the role"},
-		"an unknown role":      {flowRoleID + ":s", "1", other, "", taskFailed, "cannot read the role"},
-		"no role":              {flowRoleID + ":s", "1", unnamed, "", taskFailed, "names no role"},
-		"a second delivery":    {flowRoleID + ":s", "2", buildTask(true, input), "", taskFailed, "the simulator stopped"},
-		"no project":           {flowRoleID + ":s", "1", buildTask(true, `{}`), "", taskFailed, "needs the name"},
-		"a project elsewhere":  {flowRoleID + ":s", "1", buildTask(true, `{"ProjectName":"arn:aws:codebuild:us-east-1:111111111111:project/archive"}`), "", taskFailed, "needs the name"},
-		"another Region":       {flowRoleID + ":s", "1", buildTask(true, `{"ProjectName":"arn:aws:codebuild:eu-west-1:000000000000:project/archive"}`), "", taskFailed, "needs the name"},
-		"a list of parameters": {flowRoleID + ":s", "1", buildTask(true, `[]`), "", taskFailed, "not an object"},
+		"no permission":         {task: task, denied: "codebuild:StartBuild", code: "CodeBuild.AccessDeniedException", cause: "The role " + flowRole + " is not authorized to perform: codebuild:StartBuild on resource: arn:aws:codebuild:us-east-1:000000000000:project/archive"},
+		"another execution":     {task: strings.Replace(task, ":one", ":two", 1), cause: "cannot read the role"},
+		"no role":               {task: task, role: "flow", cause: "cannot read the role"},
+		"an input of its own":   {task: task, pages: []string{scheduled(flowActivity, buildTask(true, `{"ProjectName":"other"}`))}, cause: "does not wait for this task"},
+		"another activity":      {task: task, pages: []string{scheduled(flowActivity+"2", task)}, cause: "does not wait for this task"},
+		"a task that succeeded": {task: task, pages: []string{event("ActivitySucceeded")}, cause: "does not wait for this task"},
+		"a task that failed":    {task: task, pages: []string{event("ActivityFailed")}, cause: "does not wait for this task"},
+		"a task that timed out": {task: task, pages: []string{event("ActivityTimedOut")}, cause: "does not wait for this task"},
+		"no history":            {task: task, pages: []string{`{"nextToken":"xxxx","events":[]}`}, cause: "cannot read the history"},
+		"no project":            {task: buildTask(true, `{}`), cause: "needs the name"},
+		"a project elsewhere":   {task: buildTask(true, `{"ProjectName":"arn:aws:codebuild:us-east-1:111111111111:project/archive"}`), cause: "needs the name"},
+		"another Region":        {task: buildTask(true, `{"ProjectName":"arn:aws:codebuild:eu-west-1:000000000000:project/archive"}`), cause: "needs the name"},
+		"a list of parameters":  {task: buildTask(true, `[]`), cause: "not an object"},
+		"no parameters":         {task: `{"Execution":"` + flowExecution + `"}`, cause: "has no parameters"},
+		"text":                  {task: `text`, cause: "has no parameters"},
 	} {
-		f := newTaskEmulator(t, tc.sender, tc.count, tc.task)
+		f := newTaskEmulator(t, tc.task)
 		f.denied[tc.denied] = true
+		if tc.pages != nil {
+			f.pages = tc.pages
+		}
+		if tc.role != "" {
+			f.role = tc.role
+		}
+		if tc.code == "" {
+			tc.code = taskFailed
+		}
 		builds := &taskBuilds{}
-		b := bridgeTo(t, f, builds)
-		eventually(t, name, func() bool { return f.called("DeleteMessage") == 1 })
+		b := bridgeTo(t, f, builds, time.Hour)
+		eventually(t, name, func() bool { return len(f.answered()) == 1 })
 		got := f.answered()
-		if len(got) != 1 || got[0]["operation"] != "SendTaskFailure" || got[0]["error"] != tc.code || !strings.Contains(got[0]["cause"], tc.cause) || len(builds.called()) != 0 {
+		if got[0]["operation"] != "SendTaskFailure" || got[0]["error"] != tc.code || !strings.Contains(got[0]["cause"], tc.cause) || len(builds.called()) != 0 {
 			t.Errorf("%s: %v %v", name, got, builds.called())
 		}
 		b.close()
 	}
 }
 
-func TestAMessageWithoutATokenIsDropped(t *testing.T) {
-	f := newTaskEmulator(t, flowRoleID+":s", "1", provision.BuildRequest{Role: flowRole, Input: json.RawMessage(`{"ProjectName":"archive"}`)})
+func TestATaskIsFoundInALongHistory(t *testing.T) {
+	f := newTaskEmulator(t, buildTask(false, `{"ProjectName":"archive"}`))
+	// A Map state ran the same task before. That one has ended.
+	f.pages = []string{`{"nextToken":"x","events":[{"id":9,"previousEventId":8,"type":"ActivitySucceeded"},{"id":7,"previousEventId":6,"type":"ActivityStarted"}]}`,
+		`{"events":[{"id":8,"previousEventId":3,"type":"ActivityStarted"},` + strings.TrimPrefix(strings.ReplaceAll(f.pages[0], `"id":3`, `"id":6`), `{"events":[{"id":4,"previousEventId":3,"type":"ActivityStarted"},`)}
 	builds := &taskBuilds{}
-	bridgeTo(t, f, builds)
-	eventually(t, "the message leaves the queue", func() bool { return f.called("DeleteMessage") == 1 })
-	if len(f.answered()) != 0 || len(builds.called()) != 0 {
-		t.Error(f.answered(), builds.called())
+	bridgeTo(t, f, builds, time.Hour)
+	eventually(t, "the answer", func() bool { return len(f.answered()) == 1 })
+	if got := f.answered()[0]; got["operation"] != "SendTaskSuccess" {
+		t.Error(got)
 	}
 }
 
@@ -243,8 +303,8 @@ func TestATaskReceivesTheErrorOfCodeBuild(t *testing.T) {
 		`{"__type":"AccountLimitExceededException","message":"none"}`:                     "CodeBuild.AccountLimitExceededException",
 		`{"message":"none"}`: "CodeBuild.CodeBuildException",
 	} {
-		f := newTaskEmulator(t, flowRoleID+":s", "1", buildTask(true, `{"ProjectName":"archive"}`))
-		b := bridgeTo(t, f, &taskBuilds{refusal: refusal})
+		f := newTaskEmulator(t, buildTask(true, `{"ProjectName":"archive"}`))
+		b := bridgeTo(t, f, &taskBuilds{refusal: refusal}, time.Hour)
 		eventually(t, code, func() bool { return len(f.answered()) == 1 })
 		if got := f.answered()[0]; got["error"] != code || got["cause"] != "none" {
 			t.Errorf("%s: %v", refusal, got)
@@ -258,56 +318,81 @@ func TestABuildEndsWithItsExecution(t *testing.T) {
 		denied string
 		stops  bool
 	}{"the role may stop it": {"", true}, "the role may not": {"codebuild:StopBuild", false}} {
-		f := newTaskEmulator(t, flowRoleID+":s", "1", buildTask(true, `{"ProjectName":"archive"}`))
+		f := newTaskEmulator(t, buildTask(true, `{"ProjectName":"archive"}`))
 		f.denied[tc.denied] = true
 		builds := &taskBuilds{looks: 1 << 30}
-		b := newBuildBridge(&localEmulator{host: f.server.Listener.Addr().String(), key: "k", secret: "s", transport: f.server.Client().Transport.(*http.Transport).Clone()}, builds)
-		b.poll, b.alive = time.Millisecond, 5*time.Millisecond
-		if _, err := b.open(t.Context(), "us-east-1"); err != nil {
-			t.Fatal(err)
-		}
+		b := bridgeTo(t, f, builds, 5*time.Millisecond)
 		eventually(t, "heartbeats", func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.beats > 2 })
 		f.mu.Lock()
-		if f.ended = true; slices.Contains(builds.called(), "StopBuild") || len(f.hidden) < 2 || f.hidden[0] != 120. {
-			t.Errorf("%s: %v %v", name, builds.called(), f.hidden)
+		if f.ended = true; slices.Contains(builds.called(), "StopBuild") {
+			t.Errorf("%s: %v", name, builds.called())
 		}
 		f.mu.Unlock()
-		eventually(t, "the end", func() bool { return f.called("DeleteMessage") == 1 })
+		eventually(t, "the end", func() bool { return len(f.answered()) == 1 && len(b.tasks) == 1 })
 		if got := slices.Contains(builds.called(), "StopBuild"); got != tc.stops {
 			t.Errorf("%s: stopped %v", name, got)
+		}
+		if len(f.answered()) != 1 {
+			t.Errorf("%s: an execution that ended gets %d answers", name, len(f.answered()))
 		}
 		b.close()
 	}
 }
 
-func TestAStoppedSimulatorLeavesTheTaskToTheNext(t *testing.T) {
-	f := newTaskEmulator(t, flowRoleID+":s", "1", buildTask(true, `{"ProjectName":"archive"}`))
+func TestAWaitingTaskIsNotAskedForTooOften(t *testing.T) {
+	f := newTaskEmulator(t, buildTask(true, `{"ProjectName":"archive"}`))
 	builds := &taskBuilds{looks: 1 << 30}
-	b := bridgeTo(t, f, builds)
+	b := bridgeTo(t, f, builds, 100*time.Millisecond)
+	eventually(t, "looks at the build", func() bool { return len(builds.called()) > 60 })
+	b.close()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.beats == 0 || f.beats > len(builds.called())/10 {
+		t.Error(f.beats, len(builds.called()))
+	}
+}
+
+func TestAStoppedSimulatorLeavesTheTaskToItsHeartbeat(t *testing.T) {
+	f := newTaskEmulator(t, buildTask(true, `{"ProjectName":"archive"}`))
+	builds := &taskBuilds{looks: 1 << 30}
+	b := bridgeTo(t, f, builds, time.Hour)
 	eventually(t, "the build runs", func() bool { return len(builds.called()) > 2 })
 	b.close()
-	if len(f.answered()) != 0 || f.called("DeleteMessage") != 0 {
+	if len(f.answered()) != 0 {
 		t.Error("a build that nobody watches got an answer", f.answered())
 	}
 }
 
-func TestTheBridgeResumesWhereAQueueExists(t *testing.T) {
-	f := newTaskEmulator(t, flowRoleID+":s", "1", buildTask(false, `{"ProjectName":"archive"}`))
-	builds := &taskBuilds{}
-	b := newBuildBridge(&localEmulator{host: f.server.Listener.Addr().String(), key: "k", secret: "s", transport: f.server.Client().Transport.(*http.Transport).Clone()}, builds)
+func TestTheBridgeResumesWhereAnActivityExists(t *testing.T) {
+	f := newTaskEmulator(t, buildTask(false, `{"ProjectName":"archive"}`))
+	f.regions = []string{"us-east-1"}
+	b := newBuildBridge(&localEmulator{host: f.server.Listener.Addr().String(), key: "k", secret: "s", transport: f.server.Client().Transport.(*http.Transport).Clone()}, &taskBuilds{})
 	t.Cleanup(b.close)
-	shared := f.more
+	b.resume()
+	eventually(t, "the task of an earlier stack", func() bool { return len(f.answered()) == 1 })
+	if len(b.activities) != 1 || f.called("DescribeActivity") != len(Regions) || f.called("GetCallerIdentity") != 1 {
+		t.Error(b.activities, f.called("DescribeActivity"), f.called("GetCallerIdentity"))
+	}
+}
+
+func TestTheBridgeWaitsForTheEmulator(t *testing.T) {
+	f := newTaskEmulator(t, "")
+	f.regions = []string{"us-east-1"}
+	shared, down := f.more, 2
 	f.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
-		if operation == "ListQueues" && !strings.Contains(r.Header.Get("Authorization"), "/us-east-1/") {
-			fmt.Fprint(w, `{}`)
-			return true
+		if operation == "DescribeActivity" {
+			if down--; down >= 0 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return true
+			}
 		}
 		return shared(w, r, operation, form, body)
 	}
+	b := newBuildBridge(&localEmulator{host: f.server.Listener.Addr().String(), key: "k", secret: "s", transport: f.server.Client().Transport.(*http.Transport).Clone()}, &taskBuilds{})
+	t.Cleanup(b.close)
 	b.resume()
-	eventually(t, "the task of an earlier stack", func() bool { return len(f.answered()) == 1 })
-	if len(b.queues) != 1 || f.called("ListQueues") != len(Regions) {
-		t.Error(b.queues, f.called("ListQueues"))
+	if len(b.activities) != 1 || f.called("DescribeActivity") != len(Regions)+2 {
+		t.Error(b.activities, f.called("DescribeActivity"))
 	}
 }
 
@@ -327,21 +412,7 @@ func TestStacksConnectTheirBuildsToTenka(t *testing.T) {
 	const template = `{"Resources":{
 		"Role":{"Type":"AWS::IAM::Role","Properties":{"AssumeRolePolicyDocument":{"Statement":[{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"},"Action":"sts:AssumeRole"}]}}},
 		"Flow":{"Type":"AWS::StepFunctions::StateMachine","Properties":{"RoleArn":{"Fn::GetAtt":["Role","Arn"]},"Definition":{"StartAt":"B","States":{"B":{"Type":"Task","End":true,"Resource":"arn:aws:states:::codebuild:startBuild.sync","Parameters":{"ProjectName":"archive"}}}}}}}}`
-	const operator = "arn:aws:iam::000000000000:user/emulator"
-	f := newTaskEmulator(t, "", "1", provision.BuildRequest{})
-	f.message = nil
-	shared := f.more
-	f.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
-		if operation == "GetCallerIdentity" {
-			fmt.Fprintf(w, "<R><GetCallerIdentityResult><Account>000000000000</Account><Arn>%s</Arn></GetCallerIdentityResult></R>", operator)
-			return true
-		}
-		if operation == "ListQueues" {
-			fmt.Fprint(w, `{}`)
-			return true
-		}
-		return shared(w, r, operation, form, body)
-	}
+	f := newTaskEmulator(t, "")
 	routes := provisioningRoutes(t, f.fakeEmulator)
 	if w := operatorCall(t, routes, createStack(template)); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "tenka serves codebuild") {
 		t.Error("a build task without a builder:", w.Code, w.Body)
@@ -356,11 +427,11 @@ func TestStacksConnectTheirBuildsToTenka(t *testing.T) {
 	role, flow := object(object(f.sentTemplate()["Role"])["Properties"]), object(object(f.sentTemplate()["Flow"])["Properties"])
 	statements, _ := object(role["AssumeRolePolicyDocument"])["Statement"].([]any)
 	task := object(object(object(flow["Definition"])["States"])["B"])
-	if len(statements) != 2 || object(object(statements[1])["Principal"])["AWS"] != operator || object(task["Parameters"])["QueueUrl"] != "queue" || role["Policies"] == nil {
+	if len(statements) != 2 || object(object(statements[1])["Principal"])["AWS"] != operatorARN || task["Resource"] != flowActivity {
 		t.Error(role, task)
 	}
-	if f.called("CreateQueue") != 1 || f.called("GetCallerIdentity") != 1 {
-		t.Error("the queue or the identity was not kept")
+	if f.called("CreateActivity") != 1 || f.called("GetCallerIdentity") != 1 {
+		t.Error("the activity or the identity was not kept")
 	}
 }
 
