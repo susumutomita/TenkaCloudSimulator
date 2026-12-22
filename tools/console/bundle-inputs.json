@@ -12251,7 +12251,7 @@
       "format": "esm"
     },
     "src/emulator-resources.jsx": {
-      "bytes": 6370,
+      "bytes": 6711,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -55416,7 +55416,7 @@
           "bytesInOutput": 6749
         },
         "src/emulator-resources.jsx": {
-          "bytesInOutput": 4706
+          "bytesInOutput": 5065
         },
         "node_modules/@cloudscape-design/components/pagination/index.js": {
           "bytesInOutput": 470
@@ -58317,7 +58317,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5031470
+      "bytes": 5031829
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

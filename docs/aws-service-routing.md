@@ -206,7 +206,8 @@ operator's console lists what the emulator stores:
 The lists are read-only and show at most 500 resources. A list that the
 emulator does not answer shows an error, not an empty table. When the policy
 gives the service to Tenka, the same page shows Tenka's own view again. If only
-the CodeBuild projects are delegated, their list appears above Tenka's view.
+the CodeBuild projects are delegated, their list appears above Tenka's view,
+which does not show them.
 
 Only the operator sees these lists. A participant, or an operator who selected
 an exercise identity, does not, because the emulator answers with its own

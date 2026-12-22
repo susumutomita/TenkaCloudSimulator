@@ -48,6 +48,8 @@ export default function EmulatorResources({view, label, region, request, onCatal
   const title = label + ' · ' + t(...view.title), tag = locale === 'ja' ? 'ja-JP' : 'en-US';
   const columns = view.columns.map(column => ({
     id: column, header: t(...EMULATOR_COLUMNS[column]), sortingField: column, isRowHeader: column === 'name',
+    // A narrow screen scrolls the table. It does not break a status in the middle.
+    minWidth: column === 'status' ? 240 : 160,
     cell: item => column === 'status' && item.status
       ? <StatusIndicator type={statusKind(item.status)}>{item.status}</StatusIndicator>
       : resourceText(column, item[column], tag),
@@ -60,8 +62,8 @@ export default function EmulatorResources({view, label, region, request, onCatal
     header={<SpaceBetween size="s">
       <Header variant="h1" counter={state.busy || state.error ? undefined : '(' + state.items.length + (state.truncated ? '+' : '') + ')'}
         description={(view.partial
-          ? t('The AWS Emulator owns these resources. The simulator owns the rest of the service, which is shown below.',
-            'この一覧のリソースは AWS Emulator が担当しています。サービスの残りはシミュレーターが担当し、下に表示しています。')
+          ? t('The AWS Emulator owns these resources. The page below belongs to the simulator and does not show them.',
+            'この一覧のリソースは AWS Emulator が担当しています。下の画面はシミュレーターのもので、この一覧のリソースを表示しません。')
           : t('The AWS Emulator owns this service.', 'このサービスは AWS Emulator が担当しています。')) + t(
           ' This list is read-only. Use the AWS CLI or an SDK to change resources.', '一覧は読み取り専用です。リソースの変更には AWS CLI か SDK を使ってください。')}
         actions={<SpaceBetween direction="horizontal" size="xs">
@@ -76,7 +78,9 @@ export default function EmulatorResources({view, label, region, request, onCatal
       ariaLabels={{nextPageLabel: t('Next page', '次のページ'), previousPageLabel: t('Previous page', '前のページ'), pageLabel: n => t('Page ', 'ページ ') + n}}/>}
     empty={state.error
       ? <Alert type="error" header={t('Could not read the AWS Emulator', 'AWS Emulator から読み込めませんでした')}
-        action={<Button onClick={load}>{t('Try again', '再試行')}</Button>}>{state.error}</Alert>
+        action={<Button onClick={load}>{t('Try again', '再試行')}</Button>}>
+        <Box>{t('Check that the AWS Emulator is running, then try again.', 'AWS Emulator が動作していることを確認してから、再試行してください。')}</Box>
+        <Box>{state.error}</Box></Alert>
       : <Box textAlign="center" color="inherit" margin={{vertical: 'l'}}>{words
         ? t('No matching resources.', '一致するリソースはありません。')
         : t('The AWS Emulator has no resources of this kind in ' + region + '.', 'AWS Emulator の ' + region + ' に、この種類のリソースはありません。')}</Box>}/>;

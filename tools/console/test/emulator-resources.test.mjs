@@ -105,9 +105,9 @@ test('the page names its owner and offers no change', () => {
   assert.match(page, /Lambda · Functions/);
   assert.match(page, /The AWS Emulator owns this service/);
   assert.match(page, /Loading resources/);
-  assert.doesNotMatch(page, /Create|Delete|has no resources|the rest of the service/);
+  assert.doesNotMatch(page, /Create|Delete|has no resources|page below/);
   const part = render(emulatorList(delegated, operator, 'catalog', 'codebuild'), 'CodeBuild');
   assert.match(part, /CodeBuild · Build projects/);
-  assert.match(part, /The simulator owns the rest of the service, which is shown below/);
+  assert.match(part, /The page below belongs to the simulator and does not show them/);
   assert.doesNotMatch(part, /owns this service/);
 });
