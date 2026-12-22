@@ -1,6 +1,7 @@
 package cognitoidp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -71,5 +72,17 @@ func TestAFailedImportLeavesOnlyUsersOfOthers(t *testing.T) {
 		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != tc.status || len(d.users) != tc.kept || len(d.passwords) != 0 {
 			t.Errorf("%s: status %d, users %v", name, w.Code, d.users)
 		}
+	}
+	// The browser leaves while the import runs.
+	d := openReadingDesk(t)
+	login := d.begin(libraryQuery())
+	ctx, leave := context.WithCancel(t.Context())
+	d.imported = func(string) (bool, error) {
+		leave()
+		return false, ctx.Err()
+	}
+	r := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
+	if w := d.serve(r.WithContext(ctx)); w.Code != http.StatusBadGateway || len(d.users) != 0 {
+		t.Errorf("status %d, users %v", w.Code, d.users)
 	}
 }
