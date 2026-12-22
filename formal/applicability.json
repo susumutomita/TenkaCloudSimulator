@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "21622bfc51cf57e8856441afd28974e44795511f59f2572b4e24d54324ebc88a",
+      "sha256": "94bf6acd7e2248610f2884c46852993d27421b972f489d27f74885682ad464b5",
       "disposition": "test-support",
       "reason": "Validate dedicated views, operation-only descriptors and generic resource forms against a real sandboxed browser. Keep the exact total of resource kinds and fail on unexpected view shapes.",
       "models": []

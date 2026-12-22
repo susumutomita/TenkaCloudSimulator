@@ -28,6 +28,29 @@ REPORTS = Path(os.environ.get('SIMULATOR_REPORTS', 'reports')).resolve()
 SHOTS = os.environ.get('CATALOG_SHOTS')
 
 
+def select_fms_policy_tab(page, team, tab, descriptor):
+    """FMS needs the organization's default administrator for ListPolicies."""
+    fms = team.client('fms')
+    orgs = team.client('organizations')
+    refused('InvalidOperationException', fms.list_policies)
+    account = orgs.create_organization()['Organization']['MasterAccountId']
+    try:
+        assert account == descriptor['account']
+        fms.associate_admin_account(AdminAccount=account)
+        try:
+            admin = fms.get_admin_account()
+            assert admin['RoleStatus'] == 'READY' and admin['AdminAccount'] == account
+            target = descriptor['targetPrefix'] + '.ListPolicies'
+            with page.expect_response(lambda r: r.request.headers.get('x-amz-target') == target) as policies:
+                tab.click()
+            assert policies.value.status == 200 and policies.value.json()['PolicyList'] == []
+        finally:
+            fms.disassociate_admin_account()
+    finally:
+        orgs.delete_organization()
+    refused('InvalidOperationException', fms.list_policies)
+
+
 def check_account_view(page, team, descriptor):
     """The account profile has a primary contact tab inside the account resource."""
     assert [r['kind'] for r in descriptor['resources']] == ['account', 'alternateContact']
@@ -933,7 +956,10 @@ def run():
                             expect(page.get_by_role('button', name='Import custom lens', exact=True)).to_be_disabled()
                             swept += 1
                             continue
-                        tab.click()
+                        if (described['model'], kind['kind']) == ('fms', 'policy'):
+                            select_fms_policy_tab(page, team, tab, described)
+                        else:
+                            tab.click()
                         expect(tab).to_have_attribute('aria-selected', 'true')
                         heading = page.get_by_role('heading', level=2).filter(has_text=re.compile(
                             '^' + re.escape(tab.inner_text().strip()) + r'\s*\(\d+\+?\)$'))
