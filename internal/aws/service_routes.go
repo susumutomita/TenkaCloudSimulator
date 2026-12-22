@@ -592,7 +592,6 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		// A preparation or a composite stack can take longer than the server
 		// gives an answer.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
-		routes.expectRequests(s.region, body)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), relayDeadline)
 	defer cancel()
@@ -600,6 +599,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	if s.service == "cloudformation" && routes.stacks != nil {
+		routes.expectRequests(s.region, body)
 		if routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
 			return true
 		}
@@ -633,6 +633,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			cfnError(w, err)
 			return true
 		}
+		routes.expectRequests(s.region, body)
 		renewed, stop := context.WithTimeout(r.Context(), relayDeadline)
 		defer stop()
 		ctx = renewed
@@ -661,7 +662,7 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 // expectRequests starts reading the provisioning queue of a region if a call
 // to CloudFormation can end a resource of a stack there. It does not wait for
 // the answer to the call: the answer can get lost, and the stack still waits
-// for its resource.
+// for its resource. A call that Tenka refuses changes no stack.
 func (routes *ServiceRoutes) expectRequests(region string, body []byte) {
 	if routes.channel == nil {
 		return

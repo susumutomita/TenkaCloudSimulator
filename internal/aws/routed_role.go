@@ -163,9 +163,6 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return deny()
 		}
 	}
-	if sig.service == "cloudformation" {
-		routes.expectRequests(sig.region, body)
-	}
 	if prepares {
 		// Every request that the role's key signs ends with the grant.
 		granted, expire := context.WithDeadline(r.Context(), end)
@@ -177,6 +174,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			cfnError(w, err)
 			return true
 		}
+		routes.expectRequests(sig.region, body)
 		if !bytes.Equal(prepared, body) {
 			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
 			if err != nil {

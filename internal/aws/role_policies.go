@@ -237,9 +237,6 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 		if err := e.iam(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
 			return nil, err
 		}
-		if policy.Version == "" {
-			return nil, fmt.Errorf("the policy %s has no version", arn)
-		}
 		var version struct {
 			Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
 		}
