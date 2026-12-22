@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -41,7 +42,7 @@ func (e *localEmulator) refusal(ctx context.Context, region string, principal ro
 	if len(resources) == 0 {
 		return "", nil // Without a request, no condition matters.
 	}
-	entries, err := e.requestContext(ctx, region, principal, action)
+	entries, err := e.requestContext(ctx, region, principal, action, resources)
 	if err != nil {
 		return "", err
 	}
@@ -59,25 +60,29 @@ func (e *localEmulator) refusal(ctx context.Context, region string, principal ro
 			form.Set(member+".ContextKeyValues.member.1", entry.value)
 		}
 		var answer struct {
-			Results []struct {
-				Action    string `xml:"EvalActionName"`
-				Resources []struct {
+			Results *list[struct {
+				Action    string `xml:"EvalActionName" asks:"ActionNames.member.1"`
+				Resources *list[struct {
 					Name     string `xml:"EvalResourceName"`
 					Decision string `xml:"EvalResourceDecision"`
-				} `xml:"ResourceSpecificResults>member"`
-			} `xml:"SimulatePrincipalPolicyResult>EvaluationResults>member"`
+				}] `xml:"ResourceSpecificResults"`
+			}] `xml:"SimulatePrincipalPolicyResult>EvaluationResults"`
 		}
-		if err := e.iam(ctx, region, form, &answer); err != nil {
+		if err := e.ask(ctx, region, form, &answer); err != nil {
 			return "", fmt.Errorf("cannot check the permissions of %s: %w", principal.arn, err)
 		}
-		granted := map[string]bool{}
-		for _, result := range answer.Results {
-			for _, resource := range result.Resources {
-				granted[resource.Name] = result.Action == action && resource.Decision == "allowed"
+		decisions := map[string]string{}
+		for _, result := range answer.Results.Members {
+			for _, resource := range result.Resources.Members {
+				decisions[resource.Name] = resource.Decision
 			}
 		}
 		for _, resource := range batch {
-			if !granted[resource] {
+			switch decisions[resource] {
+			case "allowed":
+			case "":
+				return "", fmt.Errorf("the AWS Emulator did not decide whether %s may use %s", principal.arn, resource)
+			default:
 				return resource, nil
 			}
 		}
@@ -87,25 +92,34 @@ func (e *localEmulator) refusal(ctx context.Context, region string, principal ro
 
 // requestContext returns the condition keys of a direct HTTPS request, in lower
 // case because IAM ignores their case.
-func (e *localEmulator) requestContext(ctx context.Context, region string, principal rolePrincipal, action string) (map[string]contextEntry, error) {
+func (e *localEmulator) requestContext(ctx context.Context, region string, principal rolePrincipal, action string, resources []string) (map[string]contextEntry, error) {
 	if !emulatorRoleARN.MatchString(principal.arn) {
 		return nil, fmt.Errorf("%q is not a role", principal.arn)
 	}
 	var role struct {
-		ARN      string                        `xml:"GetRoleResult>Role>Arn"`
-		ID       string                        `xml:"GetRoleResult>Role>RoleId"`
-		Boundary string                        `xml:"GetRoleResult>Role>PermissionsBoundary>PermissionsBoundaryArn"`
-		Tags     []struct{ Key, Value string } `xml:"GetRoleResult>Role>Tags>member"`
+		ARN        string `xml:"GetRoleResult>Role>Arn"`
+		ID         string `xml:"GetRoleResult>Role>RoleId"`
+		Boundaries []struct {
+			ARN string `xml:"PermissionsBoundaryArn"`
+		} `xml:"GetRoleResult>Role>PermissionsBoundary"`
+		Tags *list[struct {
+			Key   string
+			Value *string
+		}] `xml:"GetRoleResult>Role>Tags"`
 	}
 	name := principal.arn[strings.LastIndex(principal.arn, "/")+1:]
-	if err := e.iam(ctx, region, iamForm("GetRole", "RoleName", name), &role); err != nil {
+	if err := e.ask(ctx, region, iamForm("GetRole", "RoleName", name), &role); err != nil {
 		return nil, fmt.Errorf("cannot read the role %s: %w", principal.arn, err)
 	}
 	// A new role can have the name of a deleted one.
-	if role.ARN != principal.arn || role.ID == "" || principal.id != "" && role.ID != principal.id {
+	if role.ARN != principal.arn || principal.id != "" && role.ID != principal.id {
 		return nil, fmt.Errorf("the role %s is not the role of this session", principal.arn)
 	}
-	keys, err := e.policyKeys(ctx, region, name, role.Boundary, action)
+	var boundaries []string
+	for _, boundary := range role.Boundaries {
+		boundaries = append(boundaries, boundary.ARN)
+	}
+	keys, err := e.policyKeys(ctx, region, name, boundaries, action, resources)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the condition keys of %s: %w", principal.arn, err)
 	}
@@ -128,8 +142,8 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	if principal.session != "" {
 		entries["aws:userid"] = contextEntry{"string", role.ID + ":" + principal.session}
 	}
-	for _, tag := range role.Tags {
-		entries[principalTag+strings.ToLower(tag.Key)] = contextEntry{"string", tag.Value}
+	for _, tag := range role.Tags.Members {
+		entries[principalTag+strings.ToLower(tag.Key)] = contextEntry{"string", *tag.Value}
 	}
 	for _, key := range keys {
 		// A policy variable can state a default after its key.
@@ -158,16 +172,17 @@ func absent(key, action string) bool {
 }
 
 // policyKeys returns the condition keys of the statements that can apply to
-// action. The conditions of all others have no part in its decision.
-func (e *localEmulator) policyKeys(ctx context.Context, region, role, boundary, action string) ([]string, error) {
-	documents, err := e.policyDocuments(ctx, region, role, boundary)
+// action on one of the resources. The conditions of all others have no part in
+// the decision.
+func (e *localEmulator) policyKeys(ctx context.Context, region, role string, boundaries []string, action string, resources []string) ([]string, error) {
+	documents, err := e.policyDocuments(ctx, region, role, boundaries)
 	if err != nil {
 		return nil, err
 	}
 	form := iamForm("GetContextKeysForCustomPolicy")
 	asked := 0
 	for _, document := range documents {
-		statements, err := applicableStatements(document, action)
+		statements, err := applicableStatements(document, action, resources)
 		if err != nil {
 			return nil, err
 		}
@@ -180,30 +195,34 @@ func (e *localEmulator) policyKeys(ctx context.Context, region, role, boundary, 
 		return nil, nil
 	}
 	var used struct {
-		Keys []string `xml:"GetContextKeysForCustomPolicyResult>ContextKeyNames>member"`
+		Keys *list[string] `xml:"GetContextKeysForCustomPolicyResult>ContextKeyNames"`
 	}
-	err = e.iam(ctx, region, form, &used)
-	return used.Keys, err
+	if err := e.ask(ctx, region, form, &used); err != nil {
+		return nil, err
+	}
+	return used.Keys.Members, nil
 }
 
 // policyDocuments reads every policy that decides what a role may do.
-func (e *localEmulator) policyDocuments(ctx context.Context, region, role, boundary string) ([]string, error) {
+func (e *localEmulator) policyDocuments(ctx context.Context, region, role string, boundaries []string) ([]string, error) {
 	const most = "1000"
 	var inline struct {
-		Names []string `xml:"ListRolePoliciesResult>PolicyNames>member"`
-		More  bool     `xml:"ListRolePoliciesResult>IsTruncated"`
+		Names *list[string] `xml:"ListRolePoliciesResult>PolicyNames"`
+		More  string        `xml:"ListRolePoliciesResult>IsTruncated"`
 	}
-	if err := e.iam(ctx, region, iamForm("ListRolePolicies", "RoleName", role, "MaxItems", most), &inline); err != nil {
+	if err := e.ask(ctx, region, iamForm("ListRolePolicies", "RoleName", role, "MaxItems", most), &inline); err != nil {
 		return nil, err
 	}
 	var attached struct {
-		ARNs []string `xml:"ListAttachedRolePoliciesResult>AttachedPolicies>member>PolicyArn"`
-		More bool     `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
+		Policies *list[struct {
+			ARN string `xml:"PolicyArn"`
+		}] `xml:"ListAttachedRolePoliciesResult>AttachedPolicies"`
+		More string `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
 	}
-	if err := e.iam(ctx, region, iamForm("ListAttachedRolePolicies", "RoleName", role, "MaxItems", most), &attached); err != nil {
+	if err := e.ask(ctx, region, iamForm("ListAttachedRolePolicies", "RoleName", role, "MaxItems", most), &attached); err != nil {
 		return nil, err
 	}
-	if inline.More || attached.More {
+	if inline.More != "false" || attached.More != "false" {
 		return nil, fmt.Errorf("the role has more than %s policies", most)
 	}
 	var documents []string
@@ -215,32 +234,36 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 		documents = append(documents, document)
 		return nil
 	}
-	for _, name := range inline.Names {
+	for _, name := range inline.Names.Members {
 		var policy struct {
+			Role     string `xml:"GetRolePolicyResult>RoleName" asks:"RoleName"`
+			Name     string `xml:"GetRolePolicyResult>PolicyName" asks:"PolicyName"`
 			Document string `xml:"GetRolePolicyResult>PolicyDocument"`
 		}
-		if err := e.iam(ctx, region, iamForm("GetRolePolicy", "RoleName", role, "PolicyName", name), &policy); err != nil {
+		if err := e.ask(ctx, region, iamForm("GetRolePolicy", "RoleName", role, "PolicyName", name), &policy); err != nil {
 			return nil, err
 		}
 		if err := add(name, policy.Document); err != nil {
 			return nil, err
 		}
 	}
-	managed := attached.ARNs
-	if boundary != "" {
-		managed = append(managed, boundary)
+	var managed []string
+	for _, policy := range attached.Policies.Members {
+		managed = append(managed, policy.ARN)
 	}
-	for _, arn := range managed {
+	for _, arn := range append(managed, boundaries...) {
 		var policy struct {
+			ARN     string `xml:"GetPolicyResult>Policy>Arn" asks:"PolicyArn"`
 			Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
 		}
-		if err := e.iam(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
+		if err := e.ask(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
 			return nil, err
 		}
 		var version struct {
+			ID       string `xml:"GetPolicyVersionResult>PolicyVersion>VersionId" asks:"VersionId"`
 			Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
 		}
-		if err := e.iam(ctx, region, iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version), &version); err != nil {
+		if err := e.ask(ctx, region, iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version), &version); err != nil {
 			return nil, err
 		}
 		if err := add(arn, version.Document); err != nil {
@@ -251,8 +274,8 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 }
 
 // applicableStatements returns a policy document with the statements that can
-// apply to action, or nothing if there are none.
-func applicableStatements(document, action string) (string, error) {
+// apply to action on one of the resources, or nothing if there are none.
+func applicableStatements(document, action string, resources []string) (string, error) {
 	var policy struct {
 		Version   string `json:",omitempty"`
 		Statement json.RawMessage
@@ -265,11 +288,13 @@ func applicableStatements(document, action string) (string, error) {
 		statements = []json.RawMessage{policy.Statement} // One statement needs no list.
 	}
 	for _, statement := range statements {
-		var names struct{ Action, NotAction core.StringList }
+		var names struct{ Action, NotAction, Resource, NotResource core.StringList }
 		if err := json.Unmarshal(statement, &names); err != nil {
 			return "", fmt.Errorf("cannot read a policy statement: %w", err)
 		}
-		if len(names.Action) > 0 && !namesAction(names.Action, action) || namesAction(names.NotAction, action) {
+		// Only IAM knows what a policy variable stands for.
+		variable := slices.ContainsFunc(slices.Concat(names.Resource, names.NotResource), func(pattern string) bool { return strings.Contains(pattern, "${") })
+		if !applies("(?i)", names.Action, names.NotAction, action) || !variable && !applies("(?s)", names.Resource, names.NotResource, resources...) {
 			continue
 		}
 		kept = append(kept, statement)
@@ -285,12 +310,71 @@ func applicableStatements(document, action string) (string, error) {
 	return string(result), err
 }
 
-// namesAction compares as IAM does: without regard to case, and with * and ?.
-func namesAction(patterns []string, action string) bool {
-	return slices.ContainsFunc(patterns, func(pattern string) bool {
-		expression := strings.NewReplacer(`\*`, ".*", `\?`, ".").Replace(regexp.QuoteMeta(pattern))
-		return regexp.MustCompile("(?i)^" + expression + "$").MatchString(action)
+// applies reports whether a statement for only some names, or for all except
+// some, covers one of names. It compares as IAM does, with * and ?. Flags are
+// those of a regular expression: IAM ignores the case of an action, but not of
+// a resource, whose name can have line breaks.
+func applies(flags string, only, except []string, names ...string) bool {
+	covers := func(patterns []string, name string) bool {
+		return slices.ContainsFunc(patterns, func(pattern string) bool {
+			expression := strings.NewReplacer(`\*`, ".*", `\?`, ".").Replace(regexp.QuoteMeta(pattern))
+			return regexp.MustCompile(flags + "^" + expression + "$").MatchString(name)
+		})
+	}
+	return slices.ContainsFunc(names, func(name string) bool {
+		return (len(only) == 0 || covers(only, name)) && !covers(except, name)
 	})
+}
+
+// list is a list in an answer. The emulator also sends one without members.
+type list[T any] struct {
+	Members []T         `xml:"member"`
+	Others  []noElement `xml:",any"`
+}
+
+// noElement refuses whatever a list has besides its members.
+type noElement struct{}
+
+func (noElement) UnmarshalXML(_ *xml.Decoder, start xml.StartElement) error {
+	return fmt.Errorf("a list has the element %s", start.Name.Local)
+}
+
+// ask reads an answer that is complete and about what form asks for. A part
+// that is missing could be a policy, so nothing is taken for an empty list or a
+// default.
+func (e *localEmulator) ask(ctx context.Context, region string, form url.Values, answer any) error {
+	err := e.iam(ctx, region, form, answer)
+	if err == nil && !complete(reflect.ValueOf(answer).Elem(), form) {
+		err = fmt.Errorf("the AWS Emulator did not answer %s completely", form.Get("Action"))
+	}
+	return err
+}
+
+// complete reports whether an answer has all fields of its struct. A string
+// needs text, and what a pointer names can be empty but must be there. A slice
+// holds any number of complete items. The tag asks names the parameter whose
+// value the answer has to repeat.
+func complete(value reflect.Value, form url.Values) bool {
+	switch value.Kind() {
+	case reflect.String:
+		return value.String() != ""
+	case reflect.Pointer:
+		return !value.IsNil() && (value.Elem().Kind() == reflect.String || complete(value.Elem(), form))
+	case reflect.Slice:
+		for i := range value.Len() {
+			if !complete(value.Index(i), form) {
+				return false
+			}
+		}
+	case reflect.Struct:
+		for i := range value.NumField() {
+			parameter := value.Type().Field(i).Tag.Get("asks")
+			if !complete(value.Field(i), form) || parameter != "" && value.Field(i).String() != form.Get(parameter) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // iam reads one answer. The answer must be the one to the operation and must

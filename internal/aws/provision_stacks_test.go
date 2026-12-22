@@ -126,13 +126,17 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 	fmt.Fprintf(w, "<%sResponse><%[1]sResult>", operation)
 	switch operation {
 	case "GetRole":
-		fmt.Fprintf(w, "<Role><Arn>%s</Arn><RoleId>%s</RoleId><PermissionsBoundary><PermissionsBoundaryArn>%s</PermissionsBoundaryArn></PermissionsBoundary><Tags>", role.arn, role.id, role.boundary)
+		fmt.Fprintf(w, "<Role><Arn>%s</Arn><RoleId>%s</RoleId>", role.arn, role.id)
+		if role.boundary != "" {
+			fmt.Fprintf(w, "<PermissionsBoundary><PermissionsBoundaryArn>%s</PermissionsBoundaryArn></PermissionsBoundary>", role.boundary)
+		}
+		fmt.Fprint(w, "<Tags>")
 		for key, value := range role.tags {
 			fmt.Fprintf(w, "<member><Key>%s</Key><Value>%s</Value></member>", key, value)
 		}
 		fmt.Fprint(w, "</Tags></Role>")
 	case "ListRolePolicies":
-		fmt.Fprint(w, "<PolicyNames><member>keys</member></PolicyNames>")
+		fmt.Fprint(w, "<PolicyNames><member>keys</member></PolicyNames><IsTruncated>false</IsTruncated>")
 	case "GetRolePolicy":
 		if form.Get("PolicyName") != "keys" {
 			f.t.Errorf("asked for the policy %q", form.Get("PolicyName"))
@@ -141,13 +145,13 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 		if document == "" {
 			document = askingFor("*", role.keys...)
 		}
-		fmt.Fprintf(w, "<PolicyDocument>%s</PolicyDocument>", url.PathEscape(document))
+		fmt.Fprintf(w, "<RoleName>%s</RoleName><PolicyName>keys</PolicyName><PolicyDocument>%s</PolicyDocument>", name, url.PathEscape(document))
 	case "ListAttachedRolePolicies":
 		fmt.Fprint(w, "<AttachedPolicies>")
 		for _, arn := range role.attached {
 			fmt.Fprintf(w, "<member><PolicyArn>%s</PolicyArn></member>", arn)
 		}
-		fmt.Fprint(w, "</AttachedPolicies>")
+		fmt.Fprint(w, "</AttachedPolicies><IsTruncated>false</IsTruncated>")
 	case "GetContextKeysForCustomPolicy":
 		if !form.Has("PolicyInputList.member.1") {
 			f.t.Error("asked for the keys of no policy")
