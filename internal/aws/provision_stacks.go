@@ -231,9 +231,12 @@ func (e *localEmulator) presentTemplate(ctx context.Context, region string, ques
 	}
 	whole := status == http.StatusOK && xml.Unmarshal(data, &answer) == nil
 	if whole {
-		// Tenka wrote no template that is only unusual.
+		// Tenka wrote no template that is only unusual. It writes JSON, so a text
+		// that ends inside of JSON can be a part of one of its templates.
 		_, err := provision.Parse([]byte(answer.Text), region)
-		whole = err == nil || errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported)
+		end := json.NewDecoder(strings.NewReader(answer.Text)).Decode(new(json.RawMessage))
+		unusual := errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported)
+		whole = err == nil || unusual && end != io.EOF && end != io.ErrUnexpectedEOF
 	}
 	if !whole {
 		return nil, fmt.Errorf("cannot read the present template of the stack %s (HTTP %d)", question.Get("StackName"), status)

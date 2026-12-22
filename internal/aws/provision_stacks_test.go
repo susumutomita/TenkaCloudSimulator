@@ -1452,7 +1452,7 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 	// A stack that Tenka never prepared goes to the emulator as before. That
 	// includes a template in a form that Tenka never writes.
 	for _, types := range [][]string{provision.Types, nil} {
-		for _, present := range []string{pool(""), `{"Resources":{},"Resources":{}}`, "Resources:\n  T: &topic\n    Type: AWS::SNS::Topic\n"} {
+		for _, present := range []string{pool(""), `{"Resources":{},"Resources":{}}`, "Resources:\n  T: &topic\n    Type: AWS::SNS::Topic\n", "%YAML 1.2\n---\nResources: {}\n", "{\"Resources\": {}, # a comment\n  \"Description\": \"\\/\"}"} {
 			f.template = present
 			if w := send(typedRoutes(t, f, types), updateStack(pool(`"UserPoolName":"b"`))); w.Code != http.StatusOK || f.stack.Get("TemplateBody") != pool(`"UserPoolName":"b"`) {
 				t.Errorf("%s: %d %s", present, w.Code, w.Body)
