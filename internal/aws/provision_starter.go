@@ -15,9 +15,6 @@ const (
 	trailSlack = 2 * time.Second
 	// trailDelay is how much later a busy emulator can record a call.
 	trailDelay = 30 * time.Second
-	// trailSettle is how long a call can stay unrecorded after its operation
-	// began, when an earlier call can be mistaken for it.
-	trailSettle = 5 * time.Second
 )
 
 // stackCalls are the calls that start an operation of a stack.
@@ -35,9 +32,8 @@ type stackCall struct {
 // the last status that the stack had in it.
 type stackOperation struct {
 	id          string
-	start, end  time.Time
+	start       time.Time
 	first, last string
-	crowded     bool // Another one of this kind ended just before it.
 }
 
 func (o stackOperation) deletes() bool { return o.first == "DELETE_IN_PROGRESS" }
@@ -46,126 +42,156 @@ func (o stackOperation) deletes() bool { return o.first == "DELETE_IN_PROGRESS" 
 // The emulator's own records decide, so it also holds for a call that did not
 // pass this simulator and for a template of an earlier caller. CloudTrail in
 // the emulator names the operator for every call, but keeps the right key.
-func (c *provisionChannel) starter(ctx context.Context, region, stack string) (string, error) {
-	operation, ok := c.running(ctx, region, stack)
-	var keys []string
-	begun := time.Now()
-	if !ok || !c.poll(ctx, func() bool {
-		found, exact, ok := c.starters(ctx, region, stack, operation)
-		keys = found
-		return ok && len(keys) != 0 && (exact || !operation.crowded || time.Since(begun) >= c.settle)
-	}) || len(keys) != 1 {
-		return "", errors.New("cannot find out who changes the stack")
+func (c *provisionChannel) starter(ctx context.Context, region, stack string) (key string, err error) {
+	unknown := errors.New("cannot find out who changes the stack")
+	operation, before, err := c.running(ctx, region, stack)
+	if err != nil {
+		return "", unknown
 	}
-	return keys[0], nil
+	err = c.poll(ctx, func(ctx context.Context) error {
+		if key = c.caller(ctx, region, stack, operation, before); key == "" {
+			return unknown
+		}
+		return nil
+	})
+	return key, err
 }
 
-// running returns the newest operation of a stack that a call started.
-// CloudFormation itself starts a rollback while the operation before it has
-// not ended. That rollback belongs to the caller of the operation.
-func (c *provisionChannel) running(ctx context.Context, region, stack string) (stackOperation, bool) {
+// running returns the newest operation of a stack that a call started, and the
+// earlier ones whose calls can be mistaken for that call.
+func (c *provisionChannel) running(ctx context.Context, region, stack string) (operation stackOperation, before []stackOperation, err error) {
 	var found []stackOperation // the newest one first
-	for token := ""; ; {
-		var page struct {
-			Events []struct {
-				Operation string    `xml:"OperationId"`
-				Time      time.Time `xml:"Timestamp"`
-				Resource  string    `xml:"PhysicalResourceId"`
-				Status    string    `xml:"ResourceStatus"`
-			} `xml:"DescribeStackEventsResult>StackEvents>member"`
-			Next string `xml:"DescribeStackEventsResult>NextToken"`
+	complete := false
+	err = c.events(ctx, region, stack, func(event stackEvent) bool {
+		at := slices.IndexFunc(found, func(operation stackOperation) bool { return operation.id == event.Operation })
+		if at < 0 {
+			at, found = len(found), append(found, stackOperation{id: event.Operation})
 		}
-		if !c.describe(ctx, region, "DescribeStackEvents", stack, &page, "NextToken", token) {
-			return stackOperation{}, false
+		found[at].start = event.Time
+		if event.Physical != stack {
+			return true
 		}
-		for _, event := range page.Events {
-			at := slices.IndexFunc(found, func(operation stackOperation) bool { return operation.id == event.Operation })
-			if at < 0 {
-				at, found = len(found), append(found, stackOperation{id: event.Operation, end: event.Time})
-			}
-			operation := &found[at]
-			operation.start = event.Time
-			if event.Resource != stack {
-				continue
-			}
-			if operation.first = event.Status; operation.last == "" {
-				operation.last = event.Status
-			}
-			if at == 0 {
-				continue
-			}
-			if !strings.HasSuffix(found[0].first, "ROLLBACK_IN_PROGRESS") || !strings.HasSuffix(operation.last, "_IN_PROGRESS") {
-				found[0].crowded = operation.last != "REVIEW_IN_PROGRESS" && strings.HasPrefix(operation.last, "DELETE_") == found[0].deletes() && found[0].start.Sub(operation.end) < trailSlack
-				return found[0], found[0].id != ""
-			}
-			found = found[at:]
+		if found[at].first = event.Status; found[at].last == "" {
+			found[at].last = event.Status
 		}
-		if page.Next == "" || page.Next == token {
-			if len(found) != 1 || found[0].id == "" {
-				return stackOperation{}, false
-			}
-			return found[0], true
-		}
-		token = page.Next
+		operation, before, complete = called(found)
+		return !complete
+	})
+	if err != nil {
+		return stackOperation{}, nil, err
 	}
+	if !complete {
+		// These are all events. A stack without one has no operation.
+		if operation, before, _ = called(found); operation.id == "" || slices.ContainsFunc(found, func(o stackOperation) bool { return o.last == "" }) {
+			return stackOperation{}, nil, errUnread
+		}
+	}
+	return operation, before, nil
 }
 
-// starters returns the access keys of the calls that can have started an
-// operation. CloudTrail relates most calls to their operation. If it relates
-// none, a call counts that names the stack and came at the time of the start.
-// Such a result is not exact.
-func (c *provisionChannel) starters(ctx context.Context, region, stack string, operation stackOperation) (keys []string, exact, ok bool) {
-	input := map[string]any{"StartTime": operation.start.Add(-trailSlack).Unix(), "EndTime": operation.start.Add(trailDelay).Unix(),
+// called returns the newest operation that a call started, and the ones of the
+// same kind before it, as long as the record of each call can come after the
+// start of the next one. It is complete if older events change nothing.
+func called(found []stackOperation) (operation stackOperation, before []stackOperation, complete bool) {
+	var next stackOperation
+	for i, one := range found {
+		if one.last == "" {
+			return operation, before, false
+		}
+		// CloudFormation itself starts a rollback while the operation before it
+		// has not ended. That rollback belongs to the caller of the operation.
+		if i+1 < len(found) && strings.HasSuffix(one.first, "ROLLBACK_IN_PROGRESS") && strings.HasSuffix(found[i+1].last, "_IN_PROGRESS") {
+			continue
+		}
+		if operation.id == "" {
+			operation, next = one, one
+			continue
+		}
+		if one.start.Before(next.start.Add(-trailSlack - trailDelay)) {
+			return operation, before, true
+		}
+		if one.deletes() == operation.deletes() && one.first != "REVIEW_IN_PROGRESS" {
+			before, next = append(before, one), one
+		}
+	}
+	return operation, before, false
+}
+
+// caller returns the access key of the call that started an operation, or
+// nothing if the records do not tell. CloudTrail relates most calls to their
+// operation. The others name only the stack. Such a call counts when every
+// operation that it can belong to has its call, and all of them have one key.
+func (c *provisionChannel) caller(ctx context.Context, region, stack string, operation stackOperation, before []stackOperation) string {
+	since, related, key := operation.start, 0, ""
+	if len(before) != 0 {
+		since = before[len(before)-1].start
+	}
+	input := map[string]any{"StartTime": since.Add(-trailSlack).Unix(), "EndTime": operation.start.Add(trailDelay).Unix(),
 		"LookupAttributes": []any{map[string]string{"AttributeKey": "EventSource", "AttributeValue": "cloudformation.amazonaws.com"}}}
+	several := false
 	for {
 		var page struct {
 			Events    []struct{ CloudTrailEvent string }
 			NextToken string
 		}
-		if err := c.emulator.jsonCall(ctx, region, "cloudtrail", cognitoMedia, lookupEvents, input, &page); err != nil {
-			return nil, false, false
+		if c.emulator.jsonCall(ctx, region, "cloudtrail", cognitoMedia, lookupEvents, input, &page) != nil {
+			return ""
 		}
 		for _, event := range page.Events {
 			var call stackCall
 			if json.Unmarshal([]byte(event.CloudTrailEvent), &call) != nil {
-				return nil, false, false
+				return ""
 			}
 			if call.ErrorCode != "" || !slices.Contains(stackCalls, call.EventName) {
 				continue
 			}
-			key := call.UserIdentity.AccessKeyId
 			if id := call.ResponseElements.OperationId; id == operation.id {
-				return []string{key}, true, true
-			} else if id != "" || (call.EventName == "DeleteStack") != operation.deletes() {
+				return call.UserIdentity.AccessKeyId
+			} else if id != "" {
+				if slices.ContainsFunc(before, func(o stackOperation) bool { return o.id == id }) {
+					related++
+				}
 				continue
 			}
-			named, ok := c.names(ctx, region, stack, call)
-			if !ok {
-				return nil, false, false
+			if (call.EventName == "DeleteStack") != operation.deletes() {
+				continue
 			}
-			if named && !slices.Contains(keys, key) {
-				keys = append(keys, key)
+			named, err := c.names(ctx, region, stack, call)
+			if err != nil {
+				return ""
+			}
+			if named {
+				related++
+				several = several || key != "" && key != call.UserIdentity.AccessKeyId
+				key = call.UserIdentity.AccessKeyId
 			}
 		}
-		if page.NextToken == "" || page.NextToken == input["NextToken"] {
-			return keys, false, true
+		if page.NextToken == "" {
+			break
+		}
+		if page.NextToken == input["NextToken"] {
+			return "" // The pages have no end.
 		}
 		input["NextToken"] = page.NextToken
 	}
+	if several || related <= len(before) {
+		return ""
+	}
+	return key
 }
 
 // names reports whether a call names a stack. The ARN of a change set does not
 // show its stack.
-func (c *provisionChannel) names(ctx context.Context, region, stack string, call stackCall) (named, ok bool) {
+func (c *provisionChannel) names(ctx context.Context, region, stack string, call stackCall) (bool, error) {
 	name := call.RequestParameters.StackName
 	if name == "" && strings.HasPrefix(call.RequestParameters.ChangeSetName, "arn:") {
 		var set struct {
 			Stack string `xml:"DescribeChangeSetResult>StackId"`
 		}
-		if !c.describe(ctx, region, "DescribeChangeSet", "", &set, "ChangeSetName", call.RequestParameters.ChangeSetName) {
-			return false, false
+		if err := c.describe(ctx, region, "DescribeChangeSet", "", &set, "ChangeSetName", call.RequestParameters.ChangeSetName); err != nil {
+			return false, err
 		}
 		name = set.Stack
 	}
-	return name == stack || name == strings.Split(stack, "/")[1], true
+	return name == stack || name == strings.Split(stack, "/")[1], nil
 }

@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -235,5 +236,79 @@ func TestAnAnswerBelongsToItsOperation(t *testing.T) {
 	}
 	if refused, err := emulator.refusal(t.Context(), "us-east-1", principal, "s3:GetObject", "arn:aws:s3:::b/a"); err != nil || refused == "" {
 		t.Error("the answer for another action:", refused, err)
+	}
+}
+
+// An empty list of policies or keys counts only if the answer is complete.
+func TestAnEmptyListNeedsItsResult(t *testing.T) {
+	const extra = "arn:aws:iam::000000000000:policy/extra"
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	f.roles["reports"] = fakeRole{arn: reportsRole, id: "AROAREPORTS00001", keys: []string{"aws:PrincipalArn"}, attached: []string{extra}, allowed: func(string, string, map[string]string) bool { return true }}
+	f.policies[extra] = askingFor("*", "aws:PrincipalArn")
+	for operation, empty := range map[string]string{
+		"ListRolePolicies":              "<PolicyNames></PolicyNames><IsTruncated>false</IsTruncated>",
+		"ListAttachedRolePolicies":      "<AttachedPolicies></AttachedPolicies><IsTruncated>false</IsTruncated>",
+		"GetContextKeysForCustomPolicy": "<ContextKeyNames></ContextKeyNames>",
+		"GetRolePolicy":                 "",
+		"GetPolicy":                     "",
+		"GetPolicyVersion":              "",
+	} {
+		result := func(name, inner string) string {
+			return "<" + operation + "Response><" + name + ">" + inner + "</" + name + "></" + operation + "Response>"
+		}
+		for body, complete := range map[string]bool{
+			"<" + operation + "Response/>":            false,
+			result("ResponseMetadata", ""):            false,
+			result("Other"+operation+"Result", empty): false,
+			result(operation+"Result", empty):         empty != "",
+		} {
+			f.more = func(w http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
+				if asked == operation {
+					_, _ = io.WriteString(w, body)
+				}
+				return asked == operation
+			}
+			if refused, err := emulator.refusal(t.Context(), "us-east-1", rolePrincipal{arn: reportsRole}, "books:List", "*"); (err == nil) != complete || refused != "" {
+				t.Errorf("%s: %q %v", body, refused, err)
+			}
+		}
+	}
+}
+
+// These are the keys that the AWS Emulator finds in each form of a condition.
+func TestEveryFormOfAConditionNamesItsKey(t *testing.T) {
+	const extra, limits = "arn:aws:iam::000000000000:policy/extra", "arn:aws:iam::000000000000:policy/limits"
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	for rest, key := range map[string]string{
+		`"Resource":"*","Condition":{"ForAllValues:StringNotLike":{"books:Shelves":"s*"}}`:                        "books:Shelves",
+		`"Resource":"*","Condition":{"StringEqualsIfExists":{"aws:PrincipalOrgID":"o-1"}}`:                        "aws:PrincipalOrgID",
+		`"Resource":"arn:aws:books:::${aws:SourceVpc}/*"`:                                                         "aws:SourceVpc",
+		`"NotResource":"arn:aws:books:::${aws:SourceVpc, 'none'}/*"`:                                              "aws:SourceVpc, 'none'",
+		`"Resource":"*","Condition":{"ArnLike":{"aws:PrincipalArn":"arn:aws:iam::*:role/${aws:SourceIdentity}"}}`: "aws:SourceIdentity",
+		`"Resource":"*","Condition":{"StringNotEquals":{"aws:PrincipalTag/team":"${aws:username, 'none'}"}}`:      "",
+	} {
+		for action, applies := range map[string]bool{"books:List": key != "", "films:Update": false} {
+			document := `{"Version":"2012-10-17","Statement":{"Effect":"Deny","Action":"` + action + `",` + rest + `}}`
+			for place, role := range map[string]fakeRole{"inline": {inline: document}, "attached": {attached: []string{extra}}, "boundary": {boundary: limits}} {
+				role.arn, role.id = reportsRole, "AROAREPORTS00001"
+				simulated := 0
+				role.allowed = func(string, string, map[string]string) bool { simulated++; return true }
+				f.roles["reports"], f.policies[extra], f.policies[limits] = role, document, document
+				f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+					if operation != "GetContextKeysForCustomPolicy" || !strings.Contains(form.Get("PolicyInputList.member.1")+form.Get("PolicyInputList.member.2"), action) {
+						return false
+					}
+					found := "<member>" + xmlText(cmp.Or(key, "aws:username, 'none'")) + "</member><member>aws:PrincipalArn</member>"
+					_, _ = io.WriteString(w, "<GetContextKeysForCustomPolicyResponse><GetContextKeysForCustomPolicyResult><ContextKeyNames>"+found+"</ContextKeyNames></GetContextKeysForCustomPolicyResult></GetContextKeysForCustomPolicyResponse>")
+					return true
+				}
+				refused, err := emulator.refusal(t.Context(), "us-east-1", rolePrincipal{arn: reportsRole}, "books:List", "*")
+				if applies != (err != nil && strings.Contains(err.Error(), "depend on "+key)) || !applies && err != nil || refused != "" || (simulated == 0) != applies {
+					t.Errorf("%s policy for %s with %s: %q %v, simulated %d times", place, action, rest, refused, err, simulated)
+				}
+			}
+		}
 	}
 }

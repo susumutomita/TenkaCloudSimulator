@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -174,10 +175,17 @@ func (s *deploymentStage) send(t *testing.T, request map[string]any) customRespo
 	}
 	defer s.channel.forget(message)
 	s.answers = nil
-	if err := s.channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil || len(s.answers) != 1 {
+	if err := s.channel.answer(t.Context(), "us-east-1", time.Now(), message); err != nil || len(s.answers) != 1 {
 		t.Fatalf("%v %v", err, s.answers)
 	}
 	return s.answers[0]
+}
+
+// forget makes the channel take the same message as a new request.
+func (c *provisionChannel) forget(message []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.requests, sha256.Sum256(message))
 }
 
 func listed(kind, status, physical string) string {
@@ -273,7 +281,7 @@ func TestADeploymentThatTakesTooLongFailsTheStack(t *testing.T) {
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
 	message := fmt.Sprintf(`{"RequestType":"Delete","ResponseURL":"https://%s/answer","StackId":%q,"ResourceType":%q,"PhysicalResourceId":"p"}`, s.server.Listener.Addr(), testStack, provision.TagsType)
-	if err := s.channel.answer(stopped, "us-east-1", testTopic, []byte(message)); err == nil || len(s.answers) != 0 {
+	if err := s.channel.answer(stopped, "us-east-1", time.Now(), []byte(message)); err == nil || len(s.answers) != 0 {
 		t.Errorf("%v %v", err, s.answers)
 	}
 }
@@ -480,6 +488,7 @@ func TestScalableTargetTags(t *testing.T) {
 			t.Errorf("%s: another type of resource was tagged: %+v", name, got)
 		}
 		request["RequestType"], request["PhysicalResourceId"] = "Delete", "p"
+		s.resources["ScaleTenkaTags"] = listed(provision.TagsType, "DELETE_IN_PROGRESS", "p")
 		s.status["GetTemplate"] = 500
 		if got := s.send(t, request); (got.Status == "SUCCESS") != untagged(test.properties) || got.PhysicalResourceId != "p" || s.scaling != nil {
 			t.Errorf("%s: delete: %+v", name, got)
@@ -499,8 +508,8 @@ func TestScalableTargetTags(t *testing.T) {
 
 // untagged reports properties that never gave a target a tag.
 func untagged(properties map[string]any) bool {
-	tags, _ := properties["Tags"].([]any)
-	return len(tags) == 0
+	tags, valid := properties["Tags"].([]any)
+	return valid && len(tags) == 0
 }
 
 // A template that drops its Tags loses the resource that applied them.
@@ -549,7 +558,7 @@ func TestARollbackGetsItsAnswers(t *testing.T) {
 	if got := update.send(t, request); got.Status != "FAILED" || update.called("SetUserPoolMfaConfig") != 0 {
 		t.Errorf("a rollback without an update of the policy: %+v", got)
 	}
-	update.earlier = "<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>" + listed(provision.MFAType, "UPDATE_IN_PROGRESS", pool+"|mfa") + "</member>"
+	update.earlier = "<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>" + listed(provision.MFAType, "UPDATE_IN_PROGRESS", pool+"|mfa") + runningEvent + "</member>"
 	if got := update.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != pool+"|mfa" || update.called("SetUserPoolMfaConfig") != 1 {
 		t.Errorf("update rollback: %+v", got)
 	}
@@ -567,33 +576,33 @@ func TestARollbackGetsItsAnswers(t *testing.T) {
 	}
 }
 
-// The queue delivers a message again when the first answer was lost.
-func TestARepeatedRequestRunsItsWorkOnce(t *testing.T) {
+func TestAnAnswerIsSentUntilTheEmulatorTakesIt(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.during("CREATE_IN_PROGRESS")
-	message, err := json.Marshal(sealed(map[string]any{"RequestType": "Create", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "Deploy",
-		"ResourceType": provision.DeploymentType, "ResourceProperties": deploymentProperties()}))
-	if err != nil {
-		t.Fatal(err)
-	}
+	message := []byte(s.deployment(t, "r1", deploymentProperties("DistributionId", nil)))
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusRequestTimeout, http.StatusBadGateway} {
 		s.status["PUT /answer"] = status
-		if err := s.channel.answer(t.Context(), "us-east-1", testTopic, message); err == nil {
-			t.Errorf("HTTP %d ended the request", status)
+		ctx, stop := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		before := s.called("PUT /answer")
+		if err := s.channel.answer(ctx, "us-east-1", time.Now(), message); err == nil || s.called("PUT /answer") < before+2 {
+			t.Errorf("HTTP %d ended the request: %v", status, err)
 		}
+		stop()
 	}
 	for _, status := range []int{http.StatusOK, http.StatusForbidden} {
 		s.status["PUT /answer"] = status
-		if err := s.channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil {
+		if err := s.channel.answer(t.Context(), "us-east-1", time.Now(), message); err != nil {
 			t.Errorf("HTTP %d: %v", status, err)
 		}
 	}
-	if len(s.started) != 1 || len(s.paths) != 2 {
-		t.Errorf("the work ran again: %q %q", s.started, s.paths)
+	if len(s.paths) != 2 {
+		t.Errorf("the work ran again: %q", s.paths)
 	}
-	s.channel.forget(message)
-	if err := s.channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil || len(s.started) != 2 {
-		t.Errorf("a new request got an old answer: %v %q", err, s.started)
+	// Nobody waits for the answer to an old request.
+	s.status["PUT /answer"] = http.StatusBadGateway
+	before := s.called("PUT /answer")
+	if err := s.channel.answer(t.Context(), "us-east-1", time.Now().Add(-2*time.Hour), []byte(s.deployment(t, "old", deploymentProperties()))); err != nil || s.called("PUT /answer") != before+1 {
+		t.Errorf("an old request: %v after %d attempts", err, s.called("PUT /answer")-before)
 	}
 }
 

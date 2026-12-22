@@ -112,3 +112,54 @@ func TestRoutedRoleCompositeReads(t *testing.T) {
 		}
 	}
 }
+
+// A caller who cannot sign for the role learns nothing about composite stacks
+// and waits for none of them.
+func TestASignatureIsCheckedBeforeCompositeStacks(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	routes.stacks = &routedStacks{plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
+	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
+	routes.stacks.mu.Lock() // A stack is changing.
+	defer routes.stacks.mu.Unlock()
+	answered := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		routes.ForwardEmulatorRole(w, roleRequest(signer{key, "another secret", token}, url.Values{"Action": {"DescribeStacks"}, "StackName": {"stackA"}}, time.Now()))
+		answered <- w.Code
+	}()
+	select {
+	case code := <-answered:
+		if code != http.StatusForbidden || len(f.calls) != 0 {
+			t.Errorf("HTTP %d, calls %v", code, f.calls)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a wrong signature waited for a composite stack")
+	}
+}
+
+func TestAnExpiredGrantSignsNothing(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	for name, form := range map[string]url.Values{
+		"a slow template":    {"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/app/t.json"}},
+		"a slow preparation": {"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateBody": {testTemplate(testPool)}},
+	} {
+		f := newFakeEmulator(t)
+		f.secrets[key] = secret
+		f.objects["/templates/app/t.json"] = testTemplate(testPool)
+		routes := provisioningRoutes(t, f)
+		end := time.Now().Add(300 * time.Millisecond)
+		f.more = func(_ http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "GET /templates/app/t.json" || operation == "Subscribe" {
+				time.Sleep(time.Until(end.Add(50 * time.Millisecond)))
+			}
+			return false
+		}
+		grantRole(t, routes, signer{key, secret, token}, end)
+		w := httptest.NewRecorder()
+		if !routes.ForwardEmulatorRole(w, roleRequest(signer{key, secret, token}, form, time.Now())) || w.Code == http.StatusOK || f.called("CreateStack") != 0 {
+			t.Errorf("%s: HTTP %d %s, calls %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+}

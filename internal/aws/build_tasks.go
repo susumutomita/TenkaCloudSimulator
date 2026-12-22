@@ -4,11 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"math"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -73,15 +71,9 @@ func (b *buildBridge) identity(ctx context.Context, region string) (string, erro
 	if b.builder != "" {
 		return b.builder, nil
 	}
-	data, status, err := b.emulator.query(ctx, region, "sts", url.Values{"Action": {"GetCallerIdentity"}, "Version": {routeVersions["sts"]}})
-	var identity struct {
-		ARN string `xml:"GetCallerIdentityResult>Arn"`
-	}
-	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &identity) != nil || !strings.HasPrefix(identity.ARN, "arn:aws:iam::") {
-		return "", errors.New("cannot read the identity of this simulator in the AWS Emulator")
-	}
-	b.builder = identity.ARN
-	return b.builder, nil
+	builder, err := b.emulator.operator(ctx, region)
+	b.builder = builder
+	return builder, err
 }
 
 // open creates or finds the activity of a region and starts its worker.

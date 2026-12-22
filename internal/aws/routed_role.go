@@ -39,7 +39,6 @@ type roleGrant struct {
 	limited bool   // the session may do less, or something else, than its role
 }
 
-// find returns a live grant.
 // withKey finds a session by its access key alone. It proves nothing about who
 // sends a request.
 func (g *emulatorRoleGrants) withKey(key string, now time.Time) (roleGrant, bool) {
@@ -56,11 +55,14 @@ func (g *emulatorRoleGrants) withKey(key string, now time.Time) (roleGrant, bool
 	return roleGrant{}, false
 }
 
+// find returns a live grant. Nobody may use its identity after its end.
 func (g *emulatorRoleGrants) find(key, token string, now time.Time) (roleGrant, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	grant := g.grants[roleGrantID(key, token)]
-	return grant, now.Before(grant.until)
+	if grant := g.grants[roleGrantID(key, token)]; now.Before(grant.until) {
+		return grant, true
+	}
+	return roleGrant{}, false
 }
 
 func roleGrantID(key, token string) [32]byte {
@@ -123,7 +125,9 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 		time.AfterFunc(exp.Sub(now), func() {
 			g.mu.Lock()
 			defer g.mu.Unlock()
-			delete(g.grants, id)
+			if g.grants[id].until.Equal(exp) {
+				delete(g.grants, id)
+			}
 		})
 	}
 	g.grants[id] = grant
@@ -191,6 +195,13 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if err != nil || int64(len(body)) > relayedLimit(sig.service) {
 		return deny()
 	}
+	if grant, live = routes.roles.find(sig.key, token, time.Now()); !live {
+		return deny()
+	}
+	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
+	if !verified && (grant.secret != "" || sig.service == "cloudformation" && routes.provisioner != nil) {
+		return deny()
+	}
 	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
 		return deny()
 	}
@@ -204,17 +215,21 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	defer leave()
 	var as *signer
-	if caller := grant.signer; caller.secret != "" {
-		if !caller.verify(r, sig, body, time.Now()) {
-			return deny()
-		}
-		completed, err := routes.complete(ctx, r, sig, caller, body)
+	if verified {
+		routes.expectRequests(sig, body)
+		// Every request that the role's key signs ends with the grant.
+		granted, expire := context.WithDeadline(ctx, grant.until)
+		defer expire()
+		completed, err := routes.complete(granted, r, sig, grant.signer, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
 		if !bytes.Equal(completed, body) {
-			body, as = completed, &caller
+			if granted.Err() != nil {
+				return deny()
+			}
+			ctx, body, as = granted, completed, &grant.signer
 		}
 	}
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {

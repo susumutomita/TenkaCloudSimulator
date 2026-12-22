@@ -299,13 +299,6 @@ func (e *functionEgress) open(ctx context.Context, region string) error {
 	return nil
 }
 
-type policyStatement map[string]any
-
-func policyDocument(statements ...policyStatement) string {
-	data, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
-	return string(data)
-}
-
 // others is the condition for everyone except this simulator.
 func (e *functionEgress) others() map[string]any {
 	return map[string]any{"ArnNotEquals": map[string]string{"aws:PrincipalArn": e.operator}}

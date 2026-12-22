@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -75,7 +76,7 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer channel.forget(message)
-		if err := channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil || len(f.answers) != 1 {
+		if err := channel.answer(t.Context(), "us-east-1", time.Now(), message); err != nil || len(f.answers) != 1 {
 			t.Fatalf("%v %v", err, f.answers)
 		}
 		return f.answers[0]
@@ -186,7 +187,7 @@ func TestARoleNeedsAPermissionToDropTags(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := channel.answer(t.Context(), "us-east-1", testTopic, message); err != nil || len(f.answers) != 1 {
+		if err := channel.answer(t.Context(), "us-east-1", time.Now(), message); err != nil || len(f.answers) != 1 {
 			t.Fatalf("%v %v", err, f.answers)
 		}
 		if got := f.answers[0]; (got.Status == "SUCCESS") != allowed || (f.called("UntagResource") == 1) != allowed || !allowed && !strings.Contains(got.Reason, deployRole+" is not authorized to perform: application-autoscaling:UntagResource") {

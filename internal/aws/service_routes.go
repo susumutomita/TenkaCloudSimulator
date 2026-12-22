@@ -622,6 +622,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	defer leave()
+	routes.expectRequests(s, body)
 	body, err = routes.complete(ctx, r, s, operator, body)
 	if err != nil {
 		cfnError(w, err)
@@ -681,11 +682,21 @@ func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sd
 	return body, nil
 }
 
+// expectRequests starts reading the provisioning queue of a region if a call
+// can end a resource of a stack there. It does not wait for the answer to the
+// call: the answer can get lost, and the stack still waits for its resource.
+func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
+	if s.service == "cloudformation" && routes.channel != nil && stackChanges[queryAction(body)] {
+		routes.channel.drain(s.region)
+	}
+}
+
 // finish sends a request to the AWS Emulator and returns its answer. A
 // limited caller is a role session that may do less than its role.
 func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, body []byte, limited bool, send func() (*http.Response, error)) bool {
 	resp, err := send()
 	if err != nil {
+		routes.expectRequests(s, body) // The emulator can have accepted the call.
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
@@ -706,8 +717,8 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	if resp.StatusCode == http.StatusOK && (s.service == "sts" || s.service == "cloudformation") {
 		action = queryAction(body)
 	}
-	if s.service == "cloudformation" && routes.channel != nil && stackChanges[action] {
-		routes.channel.drain(s.region)
+	if resp.StatusCode == http.StatusOK {
+		routes.expectRequests(s, body)
 	}
 	grant := s.service == "sts" && routes.roles != nil && action == "AssumeRole"
 	template := s.service == "cloudformation" && action == "GetTemplate"
@@ -771,7 +782,7 @@ func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, m
 		return nil, err
 	}
 	for _, k := range strings.Split(s.headers, ";") {
-		if strings.HasPrefix(k, "x-amz-") || k == "content-type" || k == "content-md5" || k == "content-encoding" || k == "cache-control" || k == "content-disposition" || k == "content-language" || k == "expires" || k == "range" || k == "if-match" || k == "if-none-match" {
+		if k != "host" {
 			req.Header[http.CanonicalHeaderKey(k)] = headers.Values(k)
 		}
 	}
