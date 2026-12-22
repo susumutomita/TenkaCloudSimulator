@@ -232,7 +232,12 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if !verified && (grant.secret != "" || prepares) {
 		return deny()
 	}
+	var stack url.Values
 	if sig.service == "cloudformation" {
+		if stack, err = stackForm(body); err != nil {
+			cfnError(w, err)
+			return true
+		}
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
 	}
 	if routes.stacks != nil {
@@ -261,7 +266,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		// Every request that the role's key signs ends with the grant.
 		granted, expire := context.WithDeadline(ctx, grant.until)
 		defer expire()
-		completed, err := routes.complete(granted, r, sig, grant.signer, body)
+		completed, err := routes.complete(granted, r, sig, grant.signer, stack, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
@@ -273,7 +278,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			ctx, body, as = granted, completed, &grant.signer
 		}
 	}
-	routes.expectRequests(sig, body)
+	routes.expectRequests(sig.region, stack.Get("Action"))
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
@@ -284,14 +289,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 func (rs *routedStacks) reserved(ctx context.Context, service, region string, body []byte) (bool, error) {
 	switch service {
 	case "cloudformation":
-		fields, err := url.ParseQuery(string(body))
+		fields, err := stackForm(body)
 		if err != nil {
 			return true, nil
-		}
-		for _, values := range fields {
-			if len(values) != 1 {
-				return true, nil
-			}
 		}
 		release, err := rs.mu.read(ctx)
 		if err != nil {

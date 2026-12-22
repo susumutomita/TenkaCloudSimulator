@@ -1,9 +1,11 @@
 package entragraph
 
 import (
+	"crypto"
 	"errors"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -59,28 +61,89 @@ func (b *SAMLAccess) Allows(tenant, user string) bool {
 
 // AssertionMapping takes one authorization and claim snapshot at code consumption.
 func (b *SAMLAccess) AssertionMapping(tenant, user string) (entraclaims.Mapping, bool) {
-	var empty entraclaims.Mapping
 	if b == nil || b.directory == nil {
-		return empty, false
+		return entraclaims.Mapping{}, false
 	}
 	d := b.directory
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	a := d.apps[b.object]
-	allowed := a != nil && a.principal == b.principal && tenant == d.TenantID && user == d.user &&
-		a.mode == "saml" && a.required && a.assignment != "" && d.current()
-	if !allowed || a.policy == "" {
-		return empty, allowed
+	if a == nil || a.principal != b.principal || tenant != d.TenantID || user != d.user {
+		return entraclaims.Mapping{}, false
+	}
+	mapping, ok := d.mapping(a)
+	if !ok || !d.assigned(a) {
+		return entraclaims.Mapping{}, false
+	}
+	return mapping, true
+}
+
+// assigned tells whether the user may sign in to an application. The caller
+// holds the directory mutex, also for mapping.
+func (d *Directory) assigned(a *application) bool {
+	return a.mode == "saml" && a.required && a.assignment != "" && d.current()
+}
+
+// mapping reads the claims of the attached policy. It reports false for a
+// policy that does not exist.
+func (d *Directory) mapping(a *application) (entraclaims.Mapping, bool) {
+	if a.policy == "" {
+		return entraclaims.Mapping{}, true
 	}
 	p := d.policies[a.policy]
 	if p == nil {
-		return empty, false
+		return entraclaims.Mapping{}, false
 	}
 	return p.mapping, true
 }
 
-// Handle only the supported resource operations. In particular, outgoing
-// appRoleAssignments remain operator-only directory permissions.
+// SAMLApplication is one enterprise application for an issuer that serves the
+// whole directory. One lookup reads every member from the same state.
+type SAMLApplication struct {
+	AppID, Name string
+	ReplyURLs   []string
+	Assigned    bool                // The user may sign in, with the claims of Mapping.
+	Mapping     entraclaims.Mapping // The attached policy, also without an assignment.
+	// Both are nil without a valid selected certificate. The signer asks the
+	// live directory again and refuses after a change of certificate or access.
+	Signer      crypto.Signer
+	Certificate []byte
+}
+
+// Subject identifies the directory and its synthetic user.
+func (d *Directory) Subject() (tenant, user string) { return d.TenantID, d.user }
+
+// SAMLApplication finds an enterprise application by its client ID.
+func (d *Directory) SAMLApplication(client string) (SAMLApplication, bool) {
+	return d.samlApplication(func(a *application) bool { return strings.EqualFold(a.AppID, client) })
+}
+
+// SAMLApplicationByIdentifier finds the enterprise application that has this
+// exact identifier URI.
+func (d *Directory) SAMLApplicationByIdentifier(uri string) (SAMLApplication, bool) {
+	return d.samlApplication(func(a *application) bool { return slices.Contains(a.Identifiers, uri) })
+}
+
+func (d *Directory) samlApplication(match func(*application) bool) (SAMLApplication, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, a := range d.apps {
+		if a.TemplateID == nonGalleryTemplate && match(a) && d.current() {
+			found := SAMLApplication{AppID: a.AppID, Name: a.Name, ReplyURLs: slices.Clone(a.RedirectURIs)}
+			var ok bool
+			found.Mapping, ok = d.mapping(a)
+			found.Assigned = ok && d.assigned(a)
+			if signer, der, err := (&SAMLAccess{d, a.ID, a.principal}).signer(a); err == nil {
+				found.Signer, found.Certificate = signer, der
+			}
+			return found, true
+		}
+	}
+	return SAMLApplication{}, false
+}
+
+// Handle only the supported resource operations. An outgoing assignment of a
+// Graph permission stays with the operator.
 func (d *Directory) serviceOperation(w http.ResponseWriter, r *http.Request, path, media string, body []byte, g grant, admin bool) bool {
 	parts := strings.Split(path, "/")
 	if len(parts) < 2 || parts[0] != "servicePrincipals" || parts[1] == "" {
@@ -88,7 +151,7 @@ func (d *Directory) serviceOperation(w http.ResponseWriter, r *http.Request, pat
 	}
 	issue := len(parts) == 3 && parts[2] == "addTokenSigningCertificate" && r.Method == "POST"
 	patch := len(parts) == 2 && r.Method == "PATCH"
-	assign := len(parts) == 3 && parts[2] == "appRoleAssignedTo" && r.Method == "POST"
+	assign := len(parts) == 3 && r.Method == "POST" && (parts[2] == "appRoleAssignedTo" || parts[2] == "appRoleAssignments" && d.assignsUser(body))
 	revoke := len(parts) == 4 && parts[2] == "appRoleAssignedTo" && r.Method == "DELETE"
 	if !issue && !patch && !assign && !revoke {
 		return false
@@ -112,34 +175,23 @@ func (d *Directory) serviceOperation(w http.ResponseWriter, r *http.Request, pat
 		d.issueCertificate(w, a, body)
 		return true
 	case patch:
-		if fields, ok := object(body, "preferredTokenSigningKeyThumbprint"); ok {
-			if !next.selectCertificate(field(fields["preferredTokenSigningKeyThumbprint"]), d.now()) {
-				refuse(w, 400)
-				return true
-			}
-			if !d.current() {
-				refuse(w, 503)
-				return true
-			}
-			a.preferred = next.preferred
-			w.WriteHeader(204)
-			return true
-		}
-		// This profile only supports assignment-required SAML. Never acknowledge
-		// other modes or an opt-out from the sign-in check.
-		if !next.patchSAML(body) {
-			refuse(w, 400)
+		if err := d.patchPrincipal(&next, body); err != nil {
+			refuseWith(w, 400, badRequest, err.Error())
 			return true
 		}
 	case assign:
 		values, ok := object(body, "principalId", "resourceId", "appRoleId")
+		if !ok {
+			values, ok = object(body, "principalId", "principalType", "resourceId", "appRoleId")
+			ok = ok && field(values["principalType"]) == "User"
+		}
 		if !ok || field(values["principalId"]) != d.user || field(values["resourceId"]) != a.principal ||
 			field(values["appRoleId"]) != a.Roles[0].ID {
 			refuse(w, 400)
 			return true
 		}
 		if a.assignment != "" {
-			refuse(w, 409)
+			refuseWith(w, 400, badRequest, "Permission being assigned already exists on the object")
 			return true
 		}
 		next.assignment = id()
@@ -162,34 +214,46 @@ func (d *Directory) serviceOperation(w http.ResponseWriter, r *http.Request, pat
 	return true
 }
 
-func (a *application) patchSAML(body []byte) bool {
-	const mode = "preferredSingleSignOnMode"
-	const required = "appRoleAssignmentRequired"
-	values, ok := object(body, mode, required)
-	if !ok {
-		values, ok = object(body, mode)
+// assignsUser tells an assignment of the user from a grant of a Graph
+// permission to the service principal itself.
+func (d *Directory) assignsUser(body []byte) bool {
+	values, ok := members(body)
+	return ok && (field(values["principalType"]) == "User" || field(values["principalId"]) == d.user)
+}
+
+// patchPrincipal applies PATCH /servicePrincipals/{id} to a copy. This profile
+// only supports assignment-required SAML. Never acknowledge other modes or an
+// opt-out from the sign-in check.
+// https://learn.microsoft.com/graph/api/serviceprincipal-update
+func (d *Directory) patchPrincipal(a *application, body []byte) error {
+	values, ok := members(body)
+	if !ok || len(values) == 0 {
+		return refusal("A JSON object with at least one property is required.")
 	}
-	if !ok {
-		values, ok = object(body, required)
-	}
-	if !ok {
-		return false
-	}
-	if value, found := values[mode]; found {
-		if field(value) != "saml" {
-			return false
+	for name, value := range values {
+		valid := true
+		switch name {
+		case "preferredSingleSignOnMode":
+			a.mode, valid = "saml", field(value) == "saml"
+		case "appRoleAssignmentRequired":
+			a.required, valid = true, string(value) == "true"
+		case "preferredTokenSigningKeyThumbprint":
+			valid = a.selectCertificate(field(value), d.now())
+		case "replyUrls", "loginUrl":
+			if err := a.patchReplies(name, value); err != nil {
+				return err
+			}
+		default:
+			return unsupportedMember(name)
 		}
-		a.mode = "saml"
-	}
-	if value, found := values[required]; found {
-		if string(value) != "true" {
-			return false
+		if !valid {
+			return invalidMember(name)
 		}
-		a.required = true
 	}
-	return true
+	return nil
 }
 
 func (d *Directory) userAssignment(a *application) map[string]any {
-	return map[string]any{"id": a.assignment, "resourceId": a.principal, "principalId": d.user, "principalType": "User", "appRoleId": a.Roles[0].ID}
+	return map[string]any{"id": a.assignment, "resourceId": a.principal, "resourceDisplayName": a.Name, "appRoleId": a.Roles[0].ID,
+		"principalId": d.user, "principalDisplayName": userName, "principalType": "User"}
 }

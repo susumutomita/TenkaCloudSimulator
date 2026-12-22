@@ -21,6 +21,7 @@ type slowStacks struct {
 	status, stack string
 	calls         map[string]int
 	during        func(operation string) // runs before each answer
+	failing       map[string]int         // operation to the number of calls that still fail
 }
 
 func (s *slowStacks) set(status string) { s.mu.Lock(); defer s.mu.Unlock(); s.status = status }
@@ -41,6 +42,10 @@ func (s *slowStacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls[action]++
+	if s.failing[action]--; s.failing[action] >= 0 {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	const policy = `{"MfaConfiguration":"ON","SoftwareTokenMfaConfiguration":{"Enabled":true}}`
 	id, result := "<StackId>"+s.stack+"</StackId>", ""
 	switch action {
@@ -63,7 +68,7 @@ func (s *slowStacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		result = "<StackResources><member>" + id + resource + "<ResourceStatus>CREATE_COMPLETE</ResourceStatus></member></StackResources>"
 	case "DescribeStackEvents":
-		result = "<StackEvents><member>" + id + "</member></StackEvents>"
+		result = "<StackEvents><member>" + id + "<LogicalResourceId>Survey</LogicalResourceId><PhysicalResourceId>" + s.stack + "</PhysicalResourceId><ResourceType>AWS::CloudFormation::Stack</ResourceType><ResourceStatus>" + s.status + "</ResourceStatus></member></StackEvents>"
 	case "DeleteStack":
 		s.status = "DELETE_COMPLETE"
 	case "ListUserPoolClients":
@@ -77,7 +82,7 @@ func (s *slowStacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func slowEmulator(t *testing.T) (*slowStacks, *localEmulator) {
-	backend := &slowStacks{status: "CREATE_IN_PROGRESS", stack: "arn:aws:cloudformation:us-east-1:123456789012:stack/Survey/abc", calls: map[string]int{}}
+	backend := &slowStacks{status: "CREATE_IN_PROGRESS", stack: "arn:aws:cloudformation:us-east-1:123456789012:stack/Survey/abc", calls: map[string]int{}, failing: map[string]int{}}
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	emulator := &localEmulator{host: server.Listener.Addr().String(), key: "TEST" + rand.Text(), secret: rand.Text(), transport: server.Client().Transport.(*http.Transport)}
@@ -177,6 +182,69 @@ func TestCompositeStacksOutlastTheirCaller(t *testing.T) {
 			}
 			if !published || !strings.Contains(webACLs(), "perimeter-train") || backend.called("ExecuteChangeSet") != 1 || backend.called("DeleteStack") != 0 {
 				t.Errorf("the stack was not published: web ACLs %s, calls %v", webACLs(), backend.calls)
+			}
+		})
+	}
+}
+
+// The emulator has finished the stack, but does not answer Tenka's own call. The
+// stack stays, and nobody sees it as complete before Tenka has finished, too.
+func TestACompositeStackSurvivesACallWithoutAnAnswer(t *testing.T) {
+	for operation, template := range map[string]string{
+		"DescribeStackResources": edgeTemplate, "DescribeStackResources of pools": totpPoolStack, "ListUserPoolClients": totpPoolStack, "SetUserPoolMfaConfig": totpPoolStack, "GetUserPoolMfaConfig": totpPoolStack,
+	} {
+		t.Run(operation, func(t *testing.T) {
+			backend, emulator := slowEmulator(t)
+			rs := &routedStacks{edge: template == edgeTemplate, poolMFA: template == totpPoolStack, plans: map[string]*routedPlan{}}
+			call := func(form url.Values) (int, string) {
+				t.Helper()
+				w := httptest.NewRecorder()
+				if !rs.serve(t.Context(), w, emulator, "us-east-1", []byte(form.Encode())) {
+					t.Fatalf("%s was not handled", form.Get("Action"))
+				}
+				return w.Code, w.Body.String()
+			}
+			backend.set("CREATE_COMPLETE")
+			failing, _, _ := strings.Cut(operation, " ")
+			backend.failing[failing] = 3
+			create := cfnFields("CreateStack", "Survey")
+			create.Set("TemplateBody", template)
+			if template == edgeTemplate {
+				create.Set("Action", "CreateChangeSet")
+				create.Set("ChangeSetType", "CREATE")
+				create.Set("ChangeSetName", "Provision")
+			}
+			if code, body := call(create); code != http.StatusOK {
+				t.Fatalf("%d %s", code, body)
+			}
+			if template == edgeTemplate {
+				execute := cfnFields("ExecuteChangeSet", "Survey")
+				execute.Set("ChangeSetName", "Provision")
+				if code, body := call(execute); code != http.StatusOK {
+					t.Fatalf("%d %s", code, body)
+				}
+			}
+			pending := 0
+			for polls := 0; ; polls++ {
+				if polls == 20 {
+					t.Fatalf("the stack is never complete, calls %v", backend.calls)
+				}
+				code, body := call(cfnFields([]string{"DescribeStackEvents", "DescribeStacks"}[polls%2], "Survey"))
+				if code == http.StatusOK {
+					if !strings.Contains(body, "CREATE_COMPLETE") || backend.called(failing) < 4 || rs.plans[backend.stack].created == "" {
+						t.Errorf("published too early: %s, calls %v", body, backend.calls)
+					}
+					break
+				}
+				if !strings.Contains(body, "<Code>Throttling</Code>") {
+					t.Errorf("%d %s", code, body)
+				}
+				if strings.Contains(body, "Tenka has not finished") {
+					pending++
+				}
+			}
+			if pending == 0 || backend.called("DeleteStack") != 0 {
+				t.Errorf("%d answers without a decision, calls %v", pending, backend.calls)
 			}
 		})
 	}

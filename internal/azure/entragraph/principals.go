@@ -4,19 +4,32 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
 
 // Project only directory attributes. Neither credentials nor the application
-// registration's object ID belong on the service principal.
-func (a *application) principalFields() map[string]any {
+// registration's object ID belong on the service principal. The sign-on
+// settings of a plain registration appear only when the caller selects them.
+func (a *application) principalFields(selected map[string]bool) map[string]any {
 	fields := a.directoryFields(a.principal)
+	if a.TemplateID != "" || selected != nil {
+		a.settings.principalFields(fields, a.AppID)
+	}
 	if a.mode != "" {
 		fields["preferredSingleSignOnMode"] = a.mode
 	}
 	if a.required {
 		fields["appRoleAssignmentRequired"] = true
+	}
+	return fields
+}
+
+func (a *application) applicationFields(selected map[string]bool) map[string]any {
+	fields := a.directoryFields(a.ID)
+	if a.TemplateID != "" || selected != nil {
+		a.settings.applicationFields(fields)
 	}
 	return fields
 }
@@ -49,7 +62,19 @@ type directoryQuery struct {
 	selectFields map[string]bool
 }
 
-func parseDirectoryQuery(raw string, collection bool) (directoryQuery, bool) {
+func (q directoryQuery) matches(a *application) bool {
+	return (q.client == "" || q.client == a.AppID) && (q.name == "" || q.name == a.Name)
+}
+
+const sharedSelect = "id appId displayName applicationTemplateId appRoles "
+
+var (
+	applicationSelect = strings.Fields(sharedSelect + "identifierUris groupMembershipClaims api web")
+	principalSelect   = strings.Fields(sharedSelect + "keyCredentials preferredSingleSignOnMode appRoleAssignmentRequired " +
+		"preferredTokenSigningKeyThumbprint replyUrls loginUrl servicePrincipalNames")
+)
+
+func parseDirectoryQuery(raw string, collection bool, known []string) (directoryQuery, bool) {
 	var q directoryQuery
 	params, err := url.ParseQuery(raw)
 	if err != nil {
@@ -63,12 +88,7 @@ func parseDirectoryQuery(raw string, collection bool) (directoryQuery, bool) {
 		case "$select":
 			q.selectFields = make(map[string]bool)
 			for _, field := range strings.Split(values[0], ",") {
-				switch field {
-				case "id", "appId", "displayName", "applicationTemplateId", "appRoles", "keyCredentials", "preferredSingleSignOnMode", "appRoleAssignmentRequired", "preferredTokenSigningKeyThumbprint":
-				default:
-					return q, false
-				}
-				if q.selectFields[field] {
+				if !slices.Contains(known, field) || q.selectFields[field] {
 					return q, false
 				}
 				q.selectFields[field] = true
@@ -131,14 +151,14 @@ func (d *Directory) readPrincipals(w http.ResponseWriter, parts []string, raw st
 		return
 	}
 	collection := len(parts) == 1
-	q, ok := parseDirectoryQuery(raw, collection)
+	q, ok := parseDirectoryQuery(raw, collection, principalSelect)
 	if !ok || (assignments && raw != "") {
 		refuse(w, 400)
 		return
 	}
 	var matches []*application
 	for _, a := range d.apps {
-		if a.principal == "" || (!collection && parts[1] != a.principal) || (q.client != "" && q.client != a.AppID) || (q.name != "" && q.name != a.Name) {
+		if a.principal == "" || (!collection && parts[1] != a.principal) || !q.matches(a) {
 			continue
 		}
 		matches = append(matches, a)
@@ -162,6 +182,9 @@ func (d *Directory) readPrincipals(w http.ResponseWriter, parts []string, raw st
 				if a.userGrant != "" {
 					rows = append(rows, d.userScope(a))
 				}
+				if a.organizationGrant != "" {
+					rows = append(rows, d.organizationScope(a))
+				}
 				if a.policyGrant != "" {
 					rows = append(rows, d.policyScope(a))
 				}
@@ -171,7 +194,7 @@ func (d *Directory) readPrincipals(w http.ResponseWriter, parts []string, raw st
 			}
 			continue
 		}
-		fields := a.project(a.principalFields(), q.selectFields)
+		fields := a.project(a.principalFields(q.selectFields), q.selectFields)
 		if q.selectFields["keyCredentials"] {
 			keys := make([]map[string]any, 0, len(a.certificates)*2)
 			for _, c := range a.certificates {

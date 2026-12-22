@@ -245,8 +245,9 @@ resolve:
   The zip file has at most 50 MiB, also after Tenka replaced a native module.
 - Each request compares the copies again. A policy copy that somebody changed is
   refused, and a changed zip file becomes a new layer version. When the emulator
-  has the original, the stack gets the original. If Tenka cannot read a version
-  that could be the copy, the request fails and nothing is published.
+  has the original, the stack gets the original. If Tenka cannot read the list of
+  versions, or a version that could be the copy, the request fails and nothing is
+  published.
 - A Node.js function gets one more layer, `tenka-node-compat`, and a
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
@@ -255,15 +256,25 @@ resolve:
   code extend `globalThis.awslambda`. It leaves every API that the runtime
   already has. Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
-  combined signal must abort before the listeners of its sources run.
+  combined signal must abort before the listeners of its sources run. A combined
+  signal that nobody listens to can be collected. When the runtime itself aborts
+  a source, without a controller, the listeners of the combined signal can run
+  before listeners of the source that were added later. A runtime without
+  `events.addAbortListener` does not call them if another listener of such a
+  source stops the event, although the signal reads as aborted. A listener added
+  with `EventTarget.prototype.addEventListener.call` does not keep a combined
+  signal. Of the stream options of `crypto.createSign`, the layer takes
+  `defaultEncoding` and refuses the others by name.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment. The layer also reaches [the
   token endpoints of user pool domains](#token-endpoints-of-user-pool-domains)
   and [function URLs with the headers of a
   browser](#requests-of-a-browser-that-a-function-forwards-to-a-function-url).
 - A path parameter in a permission is replaced in plain text and in the text that
-  `Fn::Join`, `Fn::Sub` and `Fn::If` return. The arguments of other functions and
-  dynamic references such as `{{resolve:ssm:ApiId}}` stay as they are.
+  `Fn::Join`, `Fn::Sub` and `Fn::If` return, also in the separator of a
+  `Fn::Join`. The arguments of other functions, dynamic references such as
+  `{{resolve:ssm:ApiId}}` and a parameter whose braces are in different arguments
+  stay as they are.
 - A Python function gets one more layer, `tenka-python-compat`. Its `pkgutil`
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it
@@ -272,11 +283,17 @@ resolve:
   module. It covers the validation and serialization that pydantic models and
   Powertools for AWS event handlers use, and raises `NotImplementedError` with
   the name of the option for the rest, such as a URL with an internationalized
-  host name or an iterator in the output of `model_dump`. Three things differ
+  host name or an iterator in the output of `model_dump`. As the native module,
+  it keeps the schema and the configuration that a validator or a serializer was
+  made with, even if the caller changes its dicts later. Three things differ
   from the native module: a wrong schema raises its `SchemaError` when it is
   first used, `repr` of a validator or a serializer shows only its name, and a
   nested model follows its schema even if its class got another validator or
-  serializer later. It replaces version 2.50.5 only. A stack
+  serializer later. The tests compare it with the native module for the schemas
+  and values that pydantic's models, `TypeAdapter` and Powertools make. More
+  differences can remain for code that calls `pydantic_core` itself, and for
+  values whose class changes a special method such as `__str__` or `__index__`.
+  It replaces version 2.50.5 only. A stack
   whose layer has another version is refused. A function that carries
   `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
@@ -285,7 +302,12 @@ resolve:
   through this update and later ones. To end the policy, set `MfaConfiguration`
   to `OFF`. The update is refused if a template function computed the mode, or if
   the policy file no longer gives user pools to Tenka. State the MFA properties
-  in the template then. The tags of a scalable target move to
+  in the template then. An update of a pool with this resource is also refused if
+  the template states only one of `MfaConfiguration` and `EnabledMfas`, or if a
+  condition can leave one of them out, with `AWS::NoValue` anywhere in its value.
+  Tenka does not evaluate conditions. An update whose template generates resources
+  with `Fn::ForEach` must state such a pool, and a bucket deployment, under its own
+  name. The tags of a scalable target move to
   `<logical ID>TenkaTags`, of type `Custom::TenkaScalableTargetTags`. If an
   update removes the tags, Tenka removes them from the target.
 - A function URL becomes a resource of type `Custom::TenkaFunctionUrl` with the
@@ -331,18 +353,39 @@ resolve:
   Before it changes a bucket, Tenka reads the sources and refuses what it cannot
   deploy exactly. This includes sources that need one path for a file and for a
   folder, and a marker whose value has an object with more than one key, because
-  the prepared template does not keep the order of the keys.
+  the prepared template does not keep the order of the keys. It also includes a
+  key with a dot segment or with more than 1,024 bytes, and metadata whose name
+  HTTP does not allow or whose value is not printable ASCII.
+- A bucket deployment with `RetainOnDelete` set to `false` removes the files of
+  a place that it leaves only if Tenka knows that it wrote there. Its physical ID
+  names the place where its creation stored files, and no other place counts:
+  - An update from that place to another one stores the new files first and then
+    removes the old ones.
+  - If the creation failed before it stored a file, its rollback removes nothing.
+  - The rollback of an update removes nothing at the place that it leaves, even
+    if the update had stored files there.
+  - A deployment that has moved leaves its files behind when it moves again or
+    ends. Remove them yourself before you delete their bucket.
 
 The emulator sends the requests for these resources to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
 A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
-goes on while no simulator runs. Up to 16 requests are answered at the same time,
-but only one bucket deployment holds its files in memory.
+goes on while no simulator runs. It includes the wait for an earlier request of
+the same resource, the work and the sending of the answer. The work ends after at
+most five minutes. It leaves 12 seconds for the answer, or half of the time if
+that is less. Up to 16 requests are answered at the same time, but only one
+bucket deployment holds its files in memory.
+After a restart, the simulator looks for the queue of a region when it receives
+the first request that describes or lists stacks there, and before each request
+that changes one. A client that polls `DescribeStacks` or `DescribeStackEvents`
+is enough. Without such a request, the stack goes on waiting.
 The policies of the topic and the queue let only CloudFormation send a request
-and only the local operator read one. If somebody else already subscribed to the
-topic, a stack that needs it fails before it is created. Delete that subscription
-first. Tenka also refuses a request without the seal that it wrote into the
-template of the stack, and a request from before the operation that runs now.
+and only the local operator read one. Each stack that needs the topic first
+checks its subscriptions. The stack fails before it is created if the queue has
+no subscription with raw message delivery, or if somebody else subscribed.
+Delete the wrong subscription first. Tenka also refuses a request without the
+seal that it wrote into the template of the stack, and a request from before the
+operation that runs now.
 
 CloudFormation creates each resource with the permissions of the stack's service
 role, or else of the caller. Tenka holds its own work for the stack to the same
@@ -378,9 +421,11 @@ Otherwise the end of the old deployment could delete the files of the new one,
 and the update is refused. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
-as the local operator. It does so for an update whose template has a bucket
-deployment or a user pool without MFA properties. A simulator without these
-statements does it for every update that brings a template.
+as the local operator. It does so for an update whose template generates
+resources, or has a bucket deployment or a user pool that can lack an MFA
+property. A simulator without these statements does it for every update that
+brings a template. Only the answer that the stack does not exist means that there
+is no such template. After any other error the update is refused.
 
 ### Token endpoints of user pool domains
 
@@ -471,23 +516,28 @@ rollback, update and deletion of the stack. If the template needs none of
 these changes, the request passes through as it is. When the emulator gains a
 missing feature, delete the two statements.
 
-`GetTemplate` returns your original text. The changed template carries it,
-sealed with the operator's key of the emulator. The requests of a stack have a
-seal of the same key. If you replace that key, `GetTemplate` returns the changed
-template, and Tenka refuses the requests of existing stacks: their resources of
-the three kinds above cannot be updated, rolled back or deleted. Before you
-replace the key, finish or delete these stacks. A template that names content neither
+`GetTemplate` returns your original text of a template that Tenka changed. The
+changed template carries it, sealed with the operator's key of the emulator. A
+template that needed no change comes back as the emulator returns it, with a
+question mark in the place of each character outside ASCII. The requests of a
+stack have a seal of the same key. If you replace that key, `GetTemplate` returns
+the changed template, and Tenka refuses the requests of existing stacks: their
+resources of the three kinds above cannot be updated, rolled back or deleted.
+Before you replace the key, finish or delete these stacks. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
 differently, one whose `Metadata` is not an object, and YAML that has no exact
 JSON form: anchors, aliases, merge keys, several documents, and tags such as
 `!!set` or `!!binary`. A plain number that JSON would change, such as `010` or
-`1.50`, stays text, as in CloudFormation. A request must name one stack and at most one of
-`TemplateBody`, `TemplateURL` and `UsePreviousTemplate`, without a repeated
-parameter. A template that needs more than 51,200 bytes after the
-change also fails. Pass that one with `TemplateURL`. In a stack that the
+`1.50`, stays text, as in CloudFormation. A template that needs more than 51,200
+bytes after the change also fails. Pass that one with `TemplateURL`. In a stack that the
 [resource providers](#cloudformation-resource-providers) divide, Tenka changes
 the part that goes to the emulator, and only a template within that limit works.
+
+A simulator that delegates CloudFormation checks the form of every request for it
+before it reads anything, with or without these statements. No parameter may be
+repeated. `CreateStack`, `UpdateStack` and `CreateChangeSet` must name one stack
+and at most one of `TemplateBody`, `TemplateURL` and `UsePreviousTemplate`.
 
 A `TemplateURL` object is read with the caller's own credentials. The changed
 copy is stored next to it, with `.tenka-` and a digest added to the key. The
@@ -807,9 +857,14 @@ There are two exceptions. In both, the process keeps the role's secret key in
 memory until the grant expires, and verifies the caller's signature before any
 other step.
 
-- [Filling gaps in emulator stacks](#fill-gaps-in-emulator-stacks). A role's
-  signature covers the content, so a changed template or user attribute needs a
-  new signature. Tenka signs the changed request again as the same role.
+- A simulator that also delegates `cloudformation`, by name or with `*`, even
+  without a policy file or a type to `provision`. It reads the template of a
+  role's update from S3 as that role, to refuse an update that would undo
+  [what Tenka did for the stack](#fill-gaps-in-emulator-stacks) under an earlier
+  policy. If a type belongs to Tenka, it can also change the template. The role's
+  signature covers the template and the user attributes that Tenka changes, so
+  Tenka signs the changed request again as the same role. To keep no key for this,
+  do not delegate `cloudformation` together with `sts.assumed-roles`.
 - [A service that Tenka serves for roles](#services-that-tenka-serves-for-roles).
   The request never reaches the AWS Emulator, so Tenka checks the signature.
 
@@ -908,9 +963,11 @@ Deletion checks ownership and verifies removal before deleting the parent.
 `ExecuteChangeSet` and `CreateStack` wait up to 25 seconds for the stack. If it
 needs longer, they succeed, and the stack stays in `CREATE_IN_PROGRESS`. Poll
 `DescribeStacks` with the name of the stack: the first call after the emulator
-has finished adds the settings of Tenka and then reports `CREATE_COMPLETE`. Until
-then the stack accepts `DescribeStackEvents`, `GetTemplate` and `DeleteStack`
-only. A limit of the client or of this wait never starts a rollback. While Tenka
+has finished adds the settings of Tenka and then reports `CREATE_COMPLETE`. If the
+emulator does not answer Tenka about the resources or the user pools of the stack,
+this call fails with `Throttling`, the stack stays, and the next call tries again.
+Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
+`DeleteStack` only. A limit of the client or of this wait never starts a rollback. While Tenka
 works on such a stack, other requests for CloudFormation, user pools and global
 web ACLs wait. They fail with `Retry later` after 25 seconds, or end when their
 client leaves.
@@ -1013,6 +1070,11 @@ the delegated hosted authorization endpoint. The delegated emulator must
 enforce resource authorization. If it does not accept SAML identity
 providers, let Tenka accept [their sign-ins](#saml-sign-in-for-emulator-pools).
 
+The authorization request needs exactly one `redirect_uri` on a registered
+viewer, in a query that can be read as a whole. A `;` or an invalid percent
+escape in any parameter, such as `state`, gets HTTP 400, also without Tenka's
+SAML sign-in.
+
 For [Cognito public clients](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html),
 POST a form of at most 8 KiB to the pool domain at `/oauth2/token`.
 The only accepted grant is `authorization_code` with a client ID, code,
@@ -1096,6 +1158,11 @@ After a valid answer from the identity provider, Tenka does the following:
 5. It signs that user in at the emulator and returns the emulator's code to
    the application.
 
+For step 4 Tenka reads the emulator's sign-in page. It sends back the enabled
+hidden fields of the one form that has the `username` and `password` inputs.
+It reads only the elements of a plain form page, comments, and the text of
+`script`, `style` and `title`. The sign-in fails if the page has anything else.
+
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
 sets MFA to optional for the length of step 5 and then restores it. Requests
 to user pools through the simulator wait during that time, and get HTTP 503 if
@@ -1106,18 +1173,27 @@ domains. Requests that go directly to the emulator, such as its own sign-in
 page, do not wait either.
 
 The pool carries the tag `tenka:mfa-required` with the value `true` until the
-requirement is back. Tenka looks at the tag before each change. If somebody
-removes the tag or gives it another value, Tenka leaves the pool as it is. A
-pool that already has the tag with another value gets no sign-in until you
-remove it. If the emulator refuses the restoration or answers incompletely,
-Tenka repeats it, the browser gets no code and the requests keep waiting. If the
+requirement is back. Tenka looks at the tag again right before each change of
+the requirement or of the tag. If somebody removes the tag or gives it another
+value, Tenka leaves the pool as it is. Cognito has no conditional change, so a
+change that reaches the emulator directly between that look and Tenka's change
+can be overwritten. A pool that requires MFA and already has the tag with
+another value gets no sign-in until you remove it. If somebody changes the MFA
+setting while Tenka marks the pool, Tenka keeps the new setting and removes the
+mark. If the emulator refuses the restoration or answers incompletely, Tenka
+repeats it, the browser gets no code and the requests keep waiting. If the
 simulator stops in between, the next one restores every pool with that tag at
 its start, also without this feature. To keep MFA optional in such a pool,
-remove the tag before you start it.
+remove the tag before you start it. That repair at the start gives each page of
+the pool list and each pool one minute, and has no limit for all pools together.
 
-Tenka removes a user only if the emulator's answer has shown that this sign-in
-made it. If a first sign-in fails after that, Tenka removes the user before the
-next sign-in of the same user begins. If the answer is lost, or the simulator
+A first sign-in is done once the emulator has shown that the user is confirmed,
+linked to the identity and in the provider's group. If it fails before that,
+Tenka removes the user before the next sign-in of the same user begins, but only
+if an answer of the emulator has shown that this sign-in made it. A failure
+after that point keeps the user, also one of the `PostConfirmation` trigger or
+of the code. The next sign-in is then one of a returning user, so
+`PostConfirmation` does not run again. If an answer is lost, or the simulator
 stops in between, a user without an identity can stay in the pool. Later
 sign-ins with its name are then refused until you delete that user.
 

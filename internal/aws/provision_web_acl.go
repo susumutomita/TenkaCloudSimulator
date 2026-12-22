@@ -58,7 +58,7 @@ func (c *provisionChannel) webACLLogging(ctx context.Context, region string, req
 	if request.RequestType == "Delete" {
 		return "", nil, c.endLogging(ctx, region, request)
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	if _, err := c.asks(ctx, region, request); err != nil {
 		return "", nil, about(putsLogging, "StackId", err)
 	}
 	wanted, err := parseLogging(region, request)
@@ -210,7 +210,7 @@ func (c *provisionChannel) endLogging(ctx context.Context, region string, reques
 	if parts := webACLARN.FindStringSubmatch(arn); parts == nil || parts[1] != region {
 		return provision.NewFault(endsLogging, "PhysicalResourceId", "it is not the ARN of a web ACL in this Region")
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	if _, err := c.asks(ctx, region, request); err != nil {
 		return about(endsLogging, "StackId", err)
 	}
 	if err := c.unusedLogging(ctx, region, request, arn); err != nil {
