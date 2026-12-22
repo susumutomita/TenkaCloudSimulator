@@ -463,7 +463,12 @@ func createStack(template string) url.Values {
 
 func TestProvisioningPublishesLayersTheEmulatorCanRun(t *testing.T) {
 	f := newFakeEmulator(t)
-	native := zipFile(t, "python/pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so")
+	const module = "python/pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so"
+	older := zipFile(t, module, "python/pydantic_core-2.41.5.dist-info/METADATA")
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+older), createStack(testTemplate(testFunction))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace version 2.50.5") || len(f.layers) != 0 {
+		t.Errorf("published a layer with another pydantic_core: %d %s", w.Code, w.Body)
+	}
+	native := zipFile(t, module, "python/pydantic_core-2.50.5.dist-info/METADATA")
 	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+native), createStack(testTemplate(testFunction))); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -472,7 +477,7 @@ func TestProvisioningPublishesLayersTheEmulatorCanRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(published.File) != 1 || published.File[0].Name != "python/pydantic_core/_pydantic_core.py" {
+	if len(published.File) != 2 || published.File[0].Name != "python/pydantic_core/_pydantic_core.py" {
 		t.Errorf("the layer keeps its native module: %v", published.File[0].Name)
 	}
 }
