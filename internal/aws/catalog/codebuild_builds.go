@@ -552,6 +552,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 	var build *cbBuild
 	var job *cbNodeJob
 	var container *cbContainerJob
+	reserved := ""
 	var startLog func(context.Context)
 	err := q.cbWrite(func(tx *sql.Tx) error {
 		if token != "" {
@@ -601,11 +602,6 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		if settings.container != nil {
-			if err := cbAdmitContainer(tx, now); err != nil {
-				return err
-			}
-		}
 		// A native project can be retired from its authoritative local row.
 		// An empty history says nothing about a delegated project's lifetime.
 		if _, err := tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND NOT ("+cbLive+")", q.region, cbRetention.Milliseconds(), now); err != nil {
@@ -653,6 +649,10 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		build.end = cbNaturalEnd(now, build.plan, build.timeout)
 		logs, _ := build.snapshot["logs"].(map[string]any)
 		if container != nil {
+			if err := q.e.cfg.BuildContainers.reserve(build.id); err != nil {
+				return err
+			}
+			reserved = build.id
 			build.snapshot["logs"] = cbContainerLogs(logs, name, uuid)
 			build.end = now + build.timeout*60000
 			build.run = &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED", Start: now, End: now}, {Kind: "QUEUED", Status: "SUCCEEDED", Start: now, End: now}}}
@@ -694,6 +694,9 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		return err
 	})
 	if err != nil {
+		if reserved != "" {
+			q.e.cfg.BuildContainers.release(reserved)
+		}
 		return nil, err
 	}
 	if container != nil {

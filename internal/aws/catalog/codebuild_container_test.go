@@ -381,7 +381,7 @@ func TestContainerBuildInterruptions(t *testing.T) {
 			containers := c.engine.cfg.BuildContainers
 			containers.mu.Lock()
 			defer containers.mu.Unlock()
-			containers.active[id](errBuildTimeout)
+			containers.active[id].cancel(errBuildTimeout)
 		},
 		"FAULT": func(c *cbTest, _ string) { c.engine.cfg.BuildContainers.Close() },
 	} {
@@ -398,6 +398,61 @@ func TestContainerBuildInterruptions(t *testing.T) {
 		if got := statuses(c.get(id)); got != status+": "+cbBefore+"DOWNLOAD_SOURCE=SUCCEEDED INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD="+status+" COMPLETED=" || h.closed == 0 {
 			t.Errorf("%s, closed %d times", got, h.closed)
 		}
+	}
+}
+
+// goneLater is a host whose container needs time to disappear.
+type goneLater struct {
+	*shellHost
+	gone chan struct{}
+}
+
+func (h goneLater) Close() { <-h.gone }
+
+func TestContainerBuildStopsAtAnyTime(t *testing.T) {
+	c, h := containerTest(t)
+	c.project("wait", "version: 0.2\nphases: {build: {commands: [echo begun]}}\n")
+	containers := c.engine.cfg.BuildContainers
+	// The host is made after the row is visible and before the build runs.
+	factory := containers.host
+	containers.host = func(order BuildOrder) BuildHost {
+		expect(t, c.call("StopBuild", map[string]any{"id": order.ID}), 200, "")
+		return factory(order)
+	}
+	id := str(c.start("wait", nil)["id"])
+	containers.work.Wait()
+	if got := statuses(c.get(id)); got != "STOPPED: SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED COMPLETED=" || len(h.lines) != 0 {
+		t.Errorf("%s\n%s", got, strings.Join(h.lines, "\n"))
+	}
+
+	// Stopped builds count until their containers are gone, and refused ones
+	// leave nothing behind.
+	gone := make(chan struct{})
+	containers.host = func(order BuildOrder) BuildHost { return goneLater{h, gone} }
+	for range cbMaxContainers {
+		expect(t, c.call("StopBuild", map[string]any{"id": c.start("wait", nil)["id"]}), 200, "")
+	}
+	before := c.dump()
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "wait"}), 400, "AccountLimitExceededException")
+	if c.dump() != before {
+		t.Error("a refused build left a row")
+	}
+	close(gone)
+	containers.work.Wait()
+	containers.host = factory
+	if _, err := c.db.Exec("CREATE TRIGGER refused BEFORE INSERT ON aws_codebuild_builds BEGIN SELECT RAISE(ABORT, 'no row'); END"); err != nil {
+		t.Fatal(err)
+	}
+	for range cbMaxContainers {
+		if r := c.call("StartBuild", map[string]any{"projectName": "wait"}); r.status == 200 {
+			t.Fatal("a build started without a row")
+		}
+	}
+	if _, err := c.db.Exec("DROP TRIGGER refused"); err != nil {
+		t.Fatal(err)
+	}
+	if build := c.run("wait", nil); build["buildStatus"] != "SUCCEEDED" {
+		t.Error(statuses(build))
 	}
 }
 
@@ -486,24 +541,6 @@ func TestContainerBuildAdmission(t *testing.T) {
 	if got := statuses(c.run("quiet", nil)); got != "FAILED: SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED PROVISIONING=FAILED COMPLETED=" {
 		t.Error(got)
 	}
-	// The limit counts running builds only.
-	h.refuse = nil
-	if _, err := c.db.Exec(`UPDATE aws_codebuild_builds SET plan='{"phases":[]}', end_ms=start_ms+3600000`); err != nil {
-		t.Fatal(err)
-	}
-	count := func() (n int) {
-		if err := c.db.QueryRow("SELECT count(*) FROM aws_codebuild_builds").Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	for n := count(); n < cbMaxContainers; n++ {
-		c.run("quiet", nil)
-		if _, err := c.db.Exec(`UPDATE aws_codebuild_builds SET plan='{"phases":[]}', end_ms=start_ms+3600000`); err != nil {
-			t.Fatal(err)
-		}
-	}
-	expect(t, c.call("StartBuild", map[string]any{"projectName": "quiet"}), 400, "AccountLimitExceededException")
 }
 
 func TestArtifactLocations(t *testing.T) {

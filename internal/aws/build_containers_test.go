@@ -75,6 +75,17 @@ func nodeAgent(t *testing.T) string {
 	return `exec node -e "$(printf %s "$source" | sed "s#/codebuild/#$dir/#g")"`
 }
 
+const (
+	codeBuildTrust = `{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"},"Action":"sts:AssumeRole"}`
+	operatorTrust  = `{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::000000000000:user/emulator"},"Action":"sts:AssumeRole"}`
+)
+
+// trustAnswer is the GetRole answer for a role with these trust statements.
+func trustAnswer(role string, statements ...string) (int, string) {
+	document := url.PathEscape(`{"Version":"2012-10-17","Statement":[` + strings.Join(append(statements, operatorTrust), ",") + `]}`)
+	return 200, "<GetRoleResponse><GetRoleResult><Role><Arn>" + role + "</Arn><AssumeRolePolicyDocument>" + document + "</AssumeRolePolicyDocument></Role></GetRoleResult></GetRoleResponse>"
+}
+
 type seenRequest struct{ target, path, session, body string }
 
 // weatherBuild is a build host with a fake engine, a fake AWS Emulator that
@@ -84,6 +95,13 @@ func weatherBuild(t *testing.T, run string, lifetime time.Duration, answer http.
 	engine, dir := fakeEngine(t, run)
 	issued := 0
 	emulator := queryEmulator(t, func(form url.Values) (int, string) {
+		if form.Get("Action") == "GetRole" {
+			role := archiveRole
+			if name := form.Get("RoleName"); name != "archive-build" {
+				role = "arn:aws:iam::000000000000:role/" + name
+			}
+			return trustAnswer(role, codeBuildTrust)
+		}
 		if form.Get("RoleArn") != archiveRole || form.Get("DurationSeconds") != "3600" || !strings.HasPrefix(form.Get("RoleSessionName"), "AWSCodeBuild-") {
 			return 403, "<Error/>"
 		}
@@ -237,6 +255,8 @@ func TestBuildHostRunsCommandsForTheRole(t *testing.T) {
 	if json.Unmarshal([]byte(body), &got) != nil || status != "200" || got["AccessKeyId"] != "ASIAWEATHER" || got["SecretAccessKey"] != "synthetic-key" || got["Token"] != "session-1" || got["Expiration"] == "" {
 		t.Errorf("credentials: %s", out.String())
 	}
+	// A build that prints the answer, and its own token, prints no secret.
+	run("exec 2>&1; "+fetch+`; echo; echo "token $TOKEN"`, map[string]string{"TOKEN": env["AWS_CONTAINER_AUTHORIZATION_TOKEN"], "URI": env["AWS_CONTAINER_CREDENTIALS_FULL_URI"]}, nil)
 	out.Reset()
 	run(fetch, map[string]string{"TOKEN": "guess", "URI": env["AWS_CONTAINER_CREDENTIALS_FULL_URI"]}, &out)
 	if !strings.HasSuffix(out.String(), " 404") || strings.Contains(out.String(), "session") {
@@ -291,6 +311,14 @@ func TestBuildHostRunsCommandsForTheRole(t *testing.T) {
 		for _, event := range in.LogEvents {
 			lines.WriteString(event.Message)
 		}
+	}
+	for _, private := range []string{"ASIAWEATHER", "synthetic-key", "session-1", env["AWS_CONTAINER_AUTHORIZATION_TOKEN"]} {
+		if strings.Contains(lines.String(), private) {
+			t.Errorf("the log shows %s", private)
+		}
+	}
+	if !strings.Contains(lines.String(), `"SecretAccessKey":"***"`) || !strings.Contains(lines.String(), "token ***\n") {
+		t.Errorf("the credentials were not printed:\n%s", lines.String())
 	}
 	if !uploaded {
 		t.Error("the upload of the container did not arrive")
@@ -438,6 +466,20 @@ func TestBuildLogEvents(t *testing.T) {
 	if len(batches) == 0 {
 		t.Error("a full batch waits")
 	}
+	// A hidden value across the cut of a long line leaves in no part.
+	batches = nil
+	l.hide("0123456789")
+	for _, part := range []string{strings.Repeat("w", buildLogLine-5), "01234", "56789", "end\n", strings.Repeat("0123456789", buildLogLine/8), "01234", "56789\n"} {
+		_, _ = l.Write([]byte(part))
+	}
+	l.close()
+	for _, batch := range batches {
+		for _, event := range batch {
+			if strings.ContainsAny(event.Message, "0123456789") {
+				t.Errorf("a part of %d bytes shows a hidden value", len(event.Message))
+			}
+		}
+	}
 	silent := newBuildLog(func([]LogsInputEvent) { t.Error("a disabled log was sent") }, false)
 	silent.line("text")
 	silent.close()
@@ -494,6 +536,46 @@ func TestBuildsStartFromAnotherService(t *testing.T) {
 	}
 	if _, err := g.WaitBuild(stopped, "us-east-1", id); err == nil {
 		t.Error("a canceled wait returned a build")
+	}
+}
+
+// The operator may assume every role in these cases. Only a role that also
+// trusts CodeBuild gives a build a session, and only as long as it does.
+func TestBuildHostRequiresTrustInCodeBuild(t *testing.T) {
+	for want, answer := range map[string]func() (int, string){
+		"does not allow codebuild.amazonaws.com": func() (int, string) { return trustAnswer(archiveRole) },
+		"does not allow codebuild.amazonaws.com ": func() (int, string) {
+			return trustAnswer(archiveRole, strings.Replace(codeBuildTrust, "codebuild", "lambda", 1))
+		},
+		"does not allow codebuild.amazonaws.com to": func() (int, string) {
+			return trustAnswer(archiveRole, codeBuildTrust, strings.Replace(codeBuildTrust, "Allow", "Deny", 1))
+		},
+		"does not return its trust policy": func() (int, string) { return 404, "<Error/>" },
+		"does not return its trust policy ": func() (int, string) {
+			return trustAnswer("arn:aws:iam::000000000000:role/archive-build", codeBuildTrust)
+		},
+	} {
+		h, dir, seen := weatherBuild(t, "exec cat", 15*time.Minute, nil)
+		if _, err := h.role(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		// The trust changes, and the next request needs a new session.
+		assumed := false
+		h.builds.routes.emulator = queryEmulator(t, func(form url.Values) (int, string) {
+			if form.Get("Action") == "GetRole" && form.Get("RoleName") == "archive-build" {
+				return answer()
+			}
+			assumed = true
+			return 500, "<Error/>"
+		})
+		_, err := h.Open(t.Context())
+		var failure *catalog.BuildFailure
+		if !errors.As(err, &failure) || failure.Code != "ACCESS_DENIED" || !strings.Contains(failure.Message+" ", strings.TrimSpace(want)) || assumed || len(seen()) != 0 {
+			t.Errorf("%s: %v, assumed %v", want, err, assumed)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "run")); err == nil {
+			t.Errorf("%s: a container started", want)
+		}
 	}
 }
 

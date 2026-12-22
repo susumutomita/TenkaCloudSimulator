@@ -67,6 +67,31 @@ func (b *ContainerBuilds) open(order catalog.BuildOrder) catalog.BuildHost {
 	return h
 }
 
+// trusts asks the owner of a role whether its trust policy admits a service.
+// A policy outside the evaluated subset admits none.
+func (r *ServiceRoutes) trusts(ctx context.Context, role, service string) error {
+	if !emulatorRoleARN.MatchString(role) {
+		return errors.New("the role ARN is invalid")
+	}
+	data, status, err := r.emulator.query(ctx, "us-east-1", "iam", url.Values{
+		"Action": {"GetRole"}, "Version": {routeVersions["iam"]}, "RoleName": {role[strings.LastIndex(role, "/")+1:]},
+	})
+	if err != nil {
+		return err
+	}
+	var answer struct {
+		ARN   string `xml:"GetRoleResult>Role>Arn"`
+		Trust string `xml:"GetRoleResult>Role>AssumeRolePolicyDocument"`
+	}
+	if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || answer.ARN != role {
+		return errors.New("the AWS Emulator does not return its trust policy")
+	}
+	if trusted, err := iamTrustForService(buildIAMDocument(answer.Trust), service); err != nil || !trusted {
+		return errors.New("its trust policy does not allow " + service + " to assume it")
+	}
+	return nil
+}
+
 // role returns a session of the service role with enough time left.
 func (h *buildHost) role(ctx context.Context) (roleSession, error) {
 	h.mu.Lock()
@@ -75,11 +100,19 @@ func (h *buildHost) role(ctx context.Context) (roleSession, error) {
 		return h.session, nil
 	}
 	_, uuid, _ := strings.Cut(h.order.ID, ":")
-	session, err := h.builds.routes.assume(ctx, h.order.Region, h.order.Role, "AWSCodeBuild-"+uuid, buildSession)
+	// The session is one of the operator, whom the role admits as well. The
+	// role must also trust CodeBuild, now and at every renewal.
+	err := h.builds.routes.trusts(ctx, h.order.Role, "codebuild.amazonaws.com")
+	var session roleSession
+	if err == nil {
+		session, err = h.builds.routes.assume(ctx, h.order.Region, h.order.Role, "AWSCodeBuild-"+uuid, buildSession)
+	}
 	if err != nil {
 		return roleSession{}, &catalog.BuildFailure{Code: "ACCESS_DENIED", Message: "the build cannot use the service role " + h.order.Role + ": " + err.Error()}
 	}
-	h.log.hide(session.key)
+	for _, private := range []string{session.key, session.secret, session.token} {
+		h.log.hide(private)
+	}
 	h.session = session
 	return session, nil
 }
@@ -102,6 +135,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 	token := hex.EncodeToString(secret[:])
+	h.log.hide(token)
 	ports := []int{h.builds.port, 0}
 	targets := []agentTarget{h.builds.dial, h.serve(h.credentials(token), nil)}
 	ca := h.builds.ca
@@ -484,9 +518,19 @@ func (l *buildLog) Write(p []byte) (int, error) {
 	}
 	l.mu.Lock()
 	l.partial = append(l.partial, p...)
+	// A line that is too long is cut. A hidden value must not leave in two
+	// halves, so the cut waits until no value can cross it unseen.
+	enough := buildLogLine
+	if len(l.hidden) != 0 {
+		enough += len(l.hidden[0])
+	}
 	for {
 		end := bytes.IndexByte(l.partial, '\n')
-		if end < 0 && len(l.partial) < buildLogLine {
+		if end > buildLogLine || end < 0 && len(l.partial) >= enough {
+			l.partial = []byte(l.mask(string(l.partial)))
+			end = bytes.IndexByte(l.partial, '\n')
+		}
+		if end < 0 && len(l.partial) < enough {
 			break
 		}
 		if end < 0 || end > buildLogLine {
@@ -506,10 +550,15 @@ func (l *buildLog) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (l *buildLog) add(text string) {
+func (l *buildLog) mask(text string) string {
 	for _, value := range l.hidden {
 		text = strings.ReplaceAll(text, value, "***")
 	}
+	return text
+}
+
+func (l *buildLog) add(text string) {
+	text = l.mask(text)
 	l.events = append(l.events, LogsInputEvent{Timestamp: time.Now().UnixMilli(), Message: strings.ToValidUTF8(text, "\uFFFD")})
 	l.size += len(text) + 64
 }

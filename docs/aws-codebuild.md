@@ -394,18 +394,24 @@ member: other sources, secondary sources and artifacts, a VPC, file systems, a
 cache, `s3Logs`, automatic retries, `run-as`, `proxy`, `reports`, `batch`,
 `on-failure` with a retry, and unknown keys of a buildspec. For an S3 source the
 buildspec is known only after the download. An unsupported one then fails
-`DOWNLOAD_SOURCE`. At most 8 container builds run at once. This is a limit of
-the simulator.
+`DOWNLOAD_SOURCE`. At most 8 build containers exist at once. This is a
+limit of the simulator, and a stopped build counts until its container is gone.
 
 ### Permissions
 
 The simulator asks the STS service of AWS Emulator for a session of the service
-role. The trust policy of the role must allow the operator principal of the
-simulator, as for every [assumed role](aws-service-routing.md#assumed-roles). A
-role that refuses the session fails `PROVISIONING`. The container gets the session from a credential endpoint
-on its own loopback interface, which renews it during a long build. The
-credentials are not in the environment, in the arguments of the engine or in the
-build history.
+role. The trust policy of the role must allow two principals: the service
+`codebuild.amazonaws.com`, and the operator principal of the simulator, as for
+every [assumed role](aws-service-routing.md#assumed-roles). The simulator reads the
+policy from AWS Emulator before each session and checks the first one itself. A
+condition on that statement, or a policy form it does not evaluate, counts as no
+trust. A role that fails one of these checks fails `PROVISIONING` with
+`ACCESS_DENIED`.
+
+The container gets the session from a credential endpoint on its own loopback
+interface, which renews it during a long build. The credentials are not in the
+environment, in the arguments of the engine or in the build history. The log shows
+`***` in place of them, also when a command prints them as they are.
 
 Each AWS request of the container is signed as the role. The service that owns the
 request decides about it, with the role policy and, for example, the bucket

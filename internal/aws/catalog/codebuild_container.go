@@ -87,36 +87,62 @@ type BuildContainers struct {
 	host   func(BuildOrder) BuildHost
 	mu     sync.Mutex
 	closed bool
-	active map[string]context.CancelCauseFunc
+	// active holds every build whose container may exist.
+	active map[string]cbSlot
 	work   sync.WaitGroup
 }
 
+type cbSlot struct {
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+}
+
 func NewBuildContainers(images []string, host func(BuildOrder) BuildHost) *BuildContainers {
-	c := &BuildContainers{images: map[string]bool{}, host: host, active: map[string]context.CancelCauseFunc{}}
+	c := &BuildContainers{images: map[string]bool{}, host: host, active: map[string]cbSlot{}}
 	for _, image := range images {
 		c.images[image] = true
 	}
 	return c
 }
 
-func (c *BuildContainers) launch(id string, timeout time.Duration, run func(context.Context)) {
+// reserve admits a build before its row is visible, so that StopBuild always
+// finds it. The limit counts the containers of all Regions, and a stopped build
+// counts until its container is gone. launch or release must follow.
+func (c *BuildContainers) reserve(id string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	ctx, cancel := context.WithCancelCause(context.Background())
 	if c.closed {
-		cancel(errBuildShutdown)
+		return errBuildShutdown
 	}
-	c.active[id] = cancel
+	if len(c.active) >= cbMaxContainers {
+		return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator runs at most " + strconv.Itoa(cbMaxContainers) + " container builds at once."}
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	c.active[id] = cbSlot{ctx, cancel}
 	c.work.Add(1)
+	return nil
+}
+
+func (c *BuildContainers) release(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if slot, reserved := c.active[id]; reserved {
+		slot.cancel(nil)
+		delete(c.active, id)
+		c.work.Done()
+	}
+}
+
+// launch runs a reserved build. One that was stopped since then ends at once.
+func (c *BuildContainers) launch(id string, timeout time.Duration, run func(context.Context)) {
+	c.mu.Lock()
+	ctx := c.active[id].ctx
+	c.mu.Unlock()
 	go func() {
-		defer c.work.Done()
+		defer c.release(id)
 		ctx, stop := context.WithTimeoutCause(ctx, timeout, errBuildTimeout)
 		defer stop()
 		run(ctx)
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		delete(c.active, id)
-		cancel(nil)
 	}()
 }
 
@@ -126,8 +152,8 @@ func (c *BuildContainers) stop(id string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if cancel := c.active[id]; cancel != nil {
-		cancel(errBuildStopped)
+	if slot, running := c.active[id]; running {
+		slot.cancel(errBuildStopped)
 	}
 }
 
@@ -138,8 +164,8 @@ func (c *BuildContainers) Close() {
 	}
 	c.mu.Lock()
 	c.closed = true
-	for _, cancel := range c.active {
-		cancel(errBuildShutdown)
+	for _, slot := range c.active {
+		slot.cancel(errBuildShutdown)
 	}
 	c.mu.Unlock()
 	c.work.Wait()
@@ -357,18 +383,6 @@ func cbContainerLogs(logs map[string]any, name, uuid string) map[string]any {
 		out["cloudWatchLogs"] = map[string]any{"status": "ENABLED"}
 	}
 	return out
-}
-
-// cbAdmitContainer bounds the containers of all Regions together.
-func cbAdmitContainer(tx *sql.Tx, now int64) error {
-	var running int
-	if err := tx.QueryRow("SELECT count(*) FROM aws_codebuild_builds WHERE substr(plan,1,1)='{' AND stop_ms IS NULL AND end_ms>?", now).Scan(&running); err != nil {
-		return err
-	}
-	if running >= cbMaxContainers {
-		return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator runs at most " + strconv.Itoa(cbMaxContainers) + " container builds at once."}
-	}
-	return nil
 }
 
 func (q *request) cbLaunch(b *cbBuild, job *cbContainerJob) {

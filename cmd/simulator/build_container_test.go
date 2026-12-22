@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,9 @@ func (h *harbour) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	operation := r.Header.Get("X-Amz-Target")
 	asRole := strings.Contains(r.Header.Get("Authorization"), "Credential=ASIATIDEREPORT/") && strings.HasPrefix(r.Header.Get("X-Amz-Security-Token"), "synthetic-session-")
 	switch {
+	case strings.Contains(string(body), "Action=GetRole&") && !asRole:
+		_, _ = fmt.Fprintf(w, "<GetRoleResponse><GetRoleResult><Role><Arn>%s</Arn><AssumeRolePolicyDocument>%s</AssumeRolePolicyDocument></Role></GetRoleResult></GetRoleResponse>", harbourRole,
+			url.PathEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"},"Action":"sts:AssumeRole"}]}`))
 	case strings.Contains(string(body), "Action=AssumeRole") && !asRole:
 		h.issued++
 		_, _ = fmt.Fprintf(w, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ASIATIDEREPORT</AccessKeyId><SecretAccessKey>synthetic-secret</SecretAccessKey><SessionToken>synthetic-session-%d</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
