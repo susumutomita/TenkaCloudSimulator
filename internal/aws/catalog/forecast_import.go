@@ -224,21 +224,18 @@ type forecastStats struct {
 	distinct           map[string]bool
 	numeric            bool
 	min, max           float64
-	sum, sumSquares    float64
+	sum                float64
+	mean, deviations   float64 // The running mean and the sum of squared deviations from it.
 	values             int64
 }
 
 func (s *forecastStats) output() map[string]any {
 	out := map[string]any{"Count": s.count, "CountDistinct": int64(len(s.distinct)), "CountNull": s.nulls, "CountNan": s.nans}
 	if s.numeric && s.values > 0 {
-		mean := s.sum / float64(s.values)
-		// The conversions round each product. Without them, arm64 fuses it with
-		// the next operation and stores a different last digit than amd64.
-		variance := math.Max(0, s.sumSquares/float64(s.values)-float64(mean*mean))
 		out["Min"] = strconv.FormatFloat(s.min, 'g', -1, 64)
 		out["Max"] = strconv.FormatFloat(s.max, 'g', -1, 64)
-		out["Avg"] = mean
-		out["Stddev"] = math.Sqrt(variance)
+		out["Avg"] = s.sum / float64(s.values)
+		out["Stddev"] = math.Sqrt(s.deviations / float64(s.values))
 	}
 	return out
 }
@@ -327,10 +324,15 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 	}
 	out := map[string]any{}
 	for i, name := range names {
+		if s := stats[i]; !finite(s.sum) || !finite(s.deviations) {
+			return nil, 0, "The statistics of attribute " + name + " are too large for a finite float."
+		}
 		out[name] = stats[i].output()
 	}
 	return out, rows, ""
 }
+
+func finite(f float64) bool { return !math.IsInf(f, 0) && !math.IsNaN(f) }
 
 func (s *forecastStats) add(f float64) {
 	if s.values == 0 || f < s.min {
@@ -341,7 +343,12 @@ func (s *forecastStats) add(f float64) {
 	}
 	s.values++
 	s.sum += f
-	s.sumSquares += float64(f * f) // Rounded, as in output.
+	// Welford's method keeps the digits that subtracting two large squares
+	// loses. The conversion rounds the product on its own. Without it, arm64
+	// fuses the two operations and stores a different last digit than amd64.
+	delta := f - s.mean
+	s.mean += delta / float64(s.values)
+	s.deviations += float64(delta * (f - s.mean))
 }
 
 func forecastCreateDatasetImportJob(q *request) (map[string]any, error) {

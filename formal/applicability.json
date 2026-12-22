@@ -3,10 +3,39 @@
   "base_sha": "56029d192221755ec0e01dcbc8aec0acaef74d64",
   "changes": [
     {
+      "path": "docs/aws-forecast.md",
+      "sha256": "7b64c94309c172f1bdbf10dcdf901c2fce2dd9a8a3ecdf64f2a84603eff8d6b3",
+      "disposition": "documentation",
+      "reason": "States which numeric values an import accepts.",
+      "models": []
+    },
+    {
       "path": "internal/aws/catalog/forecast_import.go",
-      "sha256": "d1f455bc38371067f51475d91b75fba9673525be93c3301209f28a833ab61833",
+      "sha256": "b7add58621a17e0a9425e85e6ff390576f8d3ed29a6163317cc24c45cd9f46f5",
       "disposition": "modeled",
-      "reason": "Rounds each product so that stored statistics do not depend on the processor. State, transitions and authorization are unchanged.",
+      "reason": "Computes the deviation without subtracting squares and refuses statistics that no finite float holds, through the existing failed-job path. States, transitions and authorization are unchanged.",
+      "models": [
+        {
+          "id": "ForecastDatasetImports",
+          "properties": [
+            "RefusedFrame",
+            "FailedKeepsData",
+            "AuthorizedImport",
+            "JobLimit",
+            "UniqueNames",
+            "JobsHaveDatasets",
+            "GroupComposition",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that refused imports change nothing, failed imports keep the dataset's data, every stored job was authorized including iam:PassRole and tagging, the job limit, unique job names per dataset, that a dataset with jobs is never deleted, the one-dataset-per-type and same-domain composition of a dataset group, and Region isolation. CSV parsing, field statistics, the S3 and IAM bridge, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/forecast_import_test.go and internal/aws/forecast_s3_test.go and the SDK script; the model does not prove the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/forecast_import_test.go",
+      "sha256": "5b728c27fc6cd37fbd56971e2f2fa51cd13e686f7e83e1d0aa30c52fc50bb60a",
+      "disposition": "modeled",
+      "reason": "Checks accurate deviations and that unrepresentable statistics keep the dataset's data.",
       "models": [
         {
           "id": "ForecastDatasetImports",
