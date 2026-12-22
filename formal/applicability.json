@@ -8,6 +8,20 @@
       "disposition": "formal-infrastructure",
       "reason": "Move the CLI and Cognito packages out of the residual Go race job into a separate required shard. Keep the same race flags, time limits and exact-head package and coverage checks. No simulator behavior or model changes.",
       "models": []
+    },
+    {
+      "path": "scripts/test-coverage-gate.py",
+      "sha256": "47736969207473f21599de19cc6e4e2430f19986a0a655dbcc9a6b948be2a86d",
+      "disposition": "validation-tooling",
+      "reason": "Verify the AWS root race inventory and ten-minute deadline, and retain the independent minimum inventory check for each split package.",
+      "models": []
+    },
+    {
+      "path": "test/ci/run_module_go_tests.py",
+      "sha256": "887b3241bd1e5d1fc953c840d90e471176da1de97603501f8205a24fe87a3f47",
+      "disposition": "test-support",
+      "reason": "Partition the AWS root package before running remaining packages, with its original ten-minute deadline. Preserve the complete inventory, race settings and coverage manifests.",
+      "models": []
     }
   ]
 }

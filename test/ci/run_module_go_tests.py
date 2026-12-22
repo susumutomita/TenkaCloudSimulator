@@ -11,9 +11,16 @@ from tempfile import TemporaryDirectory
 FLAGS = ('test', '-p', '1', '-race', '-coverpkg=./...')
 SERVER_PARTS = 4
 CATALOG_PARTS = 6
+AWS_PARTS = 3
 STATE_SWEEP = 'TestCompositionRefusesStateWithForeignObjectsInPlaceOfTables'
 SERVER = './internal/server'
 CATALOG = './internal/aws/catalog'
+AWS = './internal/aws'
+SPLITS = (
+    ('server', SERVER, SERVER_PARTS, '15m'),
+    ('catalog', CATALOG, CATALOG_PARTS, '15m'),
+    ('aws', AWS, AWS_PARTS, '10m'),
+)
 NAME = re.compile(r'(?:Test|Example|Fuzz)\w*')
 
 
@@ -64,12 +71,15 @@ def run_partition(command, expected, package):
 
 def run(go, output, scratch):
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-    server, = subprocess.check_output([*go, 'list', SERVER], text=True).split()
-    catalog, = subprocess.check_output([*go, 'list', CATALOG], text=True).split()
+    split_packages = {}
+    for _, target, _, _ in SPLITS:
+        package, = subprocess.check_output([*go, 'list', target], text=True).split()
+        split_packages[target] = package
     packages = subprocess.check_output([*go, 'list', './...'], text=True).split()
-    rest = [package for package in packages if package not in (server, catalog)]
-    if server == catalog or len(rest) != len(packages) - 2 or not rest:
-        raise ValueError('expected distinct server and AWS catalog packages in the module')
+    selected = set(split_packages.values())
+    rest = [package for package in packages if package not in selected]
+    if len(selected) != len(SPLITS) or len(rest) != len(packages) - len(SPLITS) or not rest:
+        raise ValueError('expected distinct split packages in the module')
     expected = scratch / 'packages.txt'
     expected.write_text('\n'.join(packages) + '\n')
     manifests = []
@@ -82,10 +92,8 @@ def run(go, output, scratch):
         path.write_text(json.dumps(data))
         manifests.append(str(path))
 
-    for label, target, package, parts in (
-        ('server', SERVER, server, SERVER_PARTS),
-        ('catalog', CATALOG, catalog, CATALOG_PARTS),
-    ):
+    for label, target, parts, deadline in SPLITS:
+        package = split_packages[target]
         inventory = listed_tests(subprocess.check_output([*go, *FLAGS, '-list', '.*', target], text=True), parts)
         groups = partitions(target, inventory, parts)
         parts = len(groups)
@@ -93,7 +101,7 @@ def run(go, output, scratch):
             profile = scratch / f'{label}-{index}.out'
             selector = '^(' + '|'.join(map(re.escape, tests)) + ')$'
             print(f'{label} test partition {index + 1}/{parts}: {len(tests)} tests', flush=True)
-            run_partition([*go, *FLAGS, '-timeout=15m', '-count=1', '-json',
+            run_partition([*go, *FLAGS, f'-timeout={deadline}', '-count=1', '-json',
                            f'-coverprofile={profile}', '-run', selector, target], tests, package)
             manifest(f'{label}-{index}', [package], profile,
                      {'index': index, 'count': parts, 'listed': inventory, 'tests': tests})

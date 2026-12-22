@@ -175,7 +175,7 @@ class ModuleGoTests(unittest.TestCase):
                 runner.listed_tests(text)
 
     def test_each_race_inventory_requires_enough_distinct_tests_for_its_own_shards(self):
-        for package, parts in ((runner.SERVER, runner.SERVER_PARTS), (runner.CATALOG, runner.CATALOG_PARTS)):
+        for _, package, parts, _ in runner.SPLITS:
             with self.subTest(package=package):
                 names = [f'TestItem{i:03}' for i in range(parts)]
                 self.assertEqual(runner.listed_tests('\n'.join(reversed(names)), parts), names)
@@ -201,6 +201,16 @@ class ModuleGoTests(unittest.TestCase):
         groups = runner.partitions(runner.CATALOG, inventory, runner.CATALOG_PARTS)
         self.assertEqual(len(groups), runner.CATALOG_PARTS)
         self.assertLessEqual(max(map(len, groups)), 600)
+        self.assertEqual(sorted(t for group in groups for t in group), inventory)
+
+    def test_aws_root_keeps_its_original_deadline_and_complete_inventory(self):
+        aws, = [spec for spec in runner.SPLITS if spec[1] == './internal/aws']
+        _, target, parts, deadline = aws
+        self.assertEqual(deadline, '10m')
+        self.assertGreater(parts, 1)
+        inventory = sorted(f'TestAWS{i}' for i in range(101))
+        groups = runner.partitions(target, inventory, parts)
+        self.assertEqual(len(groups), parts)
         self.assertEqual(sorted(t for group in groups for t in group), inventory)
 
     def invoke(self, events, expected=('TestA',), code=0):
