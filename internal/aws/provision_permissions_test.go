@@ -66,8 +66,8 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 			}
 		}
 		f.resources = map[string]string{
-			"Pool":       "<PhysicalResourceId>" + surveyPool + "</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType>",
-			"Scale":      "<PhysicalResourceId>" + surveyTarget + "</PhysicalResourceId><ResourceType>AWS::ApplicationAutoScaling::ScalableTarget</ResourceType>",
+			"Pool":       listed("AWS::Cognito::UserPool", "UPDATE_COMPLETE", surveyPool),
+			"Scale":      listed(provision.TargetType, "UPDATE_COMPLETE", surveyTarget),
 			test.logical: "<ResourceType>" + test.kind + "</ResourceType><ResourceStatus>" + status + "</ResourceStatus>",
 		}
 		f.answers = nil
@@ -204,7 +204,7 @@ func TestARoleNeedsAPermissionToDropTags(t *testing.T) {
 			return true
 		}
 		f.resources = map[string]string{
-			"Scale":          "<PhysicalResourceId>" + surveyTarget + "</PhysicalResourceId><ResourceType>AWS::ApplicationAutoScaling::ScalableTarget</ResourceType>",
+			"Scale":          listed(provision.TargetType, "UPDATE_COMPLETE", surveyTarget),
 			"ScaleTenkaTags": "<ResourceType>" + provision.TagsType + "</ResourceType><ResourceStatus>DELETE_IN_PROGRESS</ResourceStatus>",
 		}
 		channel := deployChannel(t, f)

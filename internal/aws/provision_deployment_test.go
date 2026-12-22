@@ -1001,6 +1001,7 @@ func TestAPartOfAResourceDoesNotEndItsTags(t *testing.T) {
 		s := newDeploymentStage(t)
 		s.channel.patience = 300 * time.Millisecond
 		s.resources = map[string]string{"Scale": test.first, "ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
+		s.tagged = map[string]string{"a": "1"}
 		s.template = testTemplate(`"Scale":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"MaxCapacity":2}}`)
 		reads := 0
 		s.instead("DescribeStackResource", func(http.ResponseWriter, *http.Request) bool {
