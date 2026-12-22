@@ -235,82 +235,64 @@ func newLocalSAMLWorkspace(parent *os.Root, name string) (*os.Root, func() error
 }
 
 func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
-	_, err := localSAMLSetupCreate(root, name, contents)
-	return err
+	return newRunFiles(root).write(name, contents)
 }
 
-func localSAMLSetupCreate(root *os.Root, name string, contents []byte) (os.FileInfo, error) {
-	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return nil, errors.New("could not create local SAML setup fixture file")
-	}
-	return localSAMLSetupSave(root, name, f, contents)
-}
-
-// newFile is what localSAMLSetupSave needs of an *os.File.
-type newFile interface {
-	io.WriteCloser
-	Stat() (os.FileInfo, error)
-}
-
-// localSAMLSetupSave fills a file that this process just created, and describes
-// the result. A failure leaves no part of the contents behind.
-func localSAMLSetupSave(root *os.Root, name string, f newFile, contents []byte) (os.FileInfo, error) {
-	failed := errors.New("could not save local SAML setup fixture file")
-	created, err := f.Stat()
-	if err != nil {
-		// Without this the file could not be told from another one later, so
-		// it stays empty.
-		_ = f.Close()
-		return nil, failed
-	}
-	_, err = f.Write(contents)
-	err = errors.Join(err, f.Close())
-	saved, lookErr := root.Lstat(name)
-	own := lookErr == nil && os.SameFile(created, saved)
-	if err == nil && own {
-		return saved, nil
-	}
-	if own {
-		_ = root.Remove(name)
-	}
-	return nil, failed
-}
-
-// unchangedFile compares more than os.SameFile, because a system can give the
-// identity of a deleted file to the next new one.
-func unchangedFile(saved, current os.FileInfo) bool {
-	return os.SameFile(saved, current) && saved.Size() == current.Size() && saved.ModTime().Equal(current.ModTime())
-}
-
-// runFiles are the files that this process created in its private directory.
+// runFiles are the files that this process wrote to its private directory. Only
+// the contents decide which file is one of them. A name, a time and even the
+// identity of a file can pass to another one.
 type runFiles struct {
-	root  *os.Root
-	owned map[string]os.FileInfo
+	root    *os.Root
+	written map[string]string
 }
 
-func newRunFiles(root *os.Root) *runFiles { return &runFiles{root, map[string]os.FileInfo{}} }
+func newRunFiles(root *os.Root) *runFiles { return &runFiles{root, map[string]string{}} }
 
 func (f *runFiles) write(name string, contents []byte) error {
-	info, err := localSAMLSetupCreate(f.root, name, contents)
-	if err == nil {
-		f.owned[name] = info
+	file, err := f.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return errors.New("could not create local SAML setup fixture file")
 	}
-	return err
+	return f.fill(name, file, contents)
 }
 
-// remove leaves a file that somebody else changed or put in the place of one of
-// them, and reports it.
+// fill removes the file again after a failure. What it cannot remove at once
+// stays for the end of the run.
+func (f *runFiles) fill(name string, file io.WriteCloser, contents []byte) error {
+	n, err := file.Write(contents)
+	f.written[name] = string(contents[:n])
+	if errors.Join(err, file.Close()) != nil {
+		_ = f.drop(name)
+		return errors.New("could not save local SAML setup fixture file")
+	}
+	return nil
+}
+
+func (f *runFiles) owns(name string) bool {
+	contents, ok := f.written[name]
+	info, err := f.root.Lstat(name)
+	// The size keeps a large file of somebody else out of the memory.
+	if !ok || err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(contents)) {
+		return false
+	}
+	current, err := f.root.ReadFile(name)
+	return err == nil && string(current) == contents
+}
+
+// drop removes one file of this process. It leaves a file that somebody else
+// changed or put in its place, and reports it.
+func (f *runFiles) drop(name string) error {
+	if _, err := f.root.Lstat(name); !errors.Is(err, os.ErrNotExist) && (!f.owns(name) || f.root.Remove(name) != nil) {
+		return errors.New("could not remove " + name + " from the private directory")
+	}
+	delete(f.written, name)
+	return nil
+}
+
 func (f *runFiles) remove() error {
 	var result error
-	for name, info := range f.owned {
-		current, err := f.root.Lstat(name)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil || !unchangedFile(info, current) || f.root.Remove(name) != nil {
-			result = errors.Join(result, errors.New("could not remove "+name+" from the private directory"))
-		}
+	for name := range f.written {
+		result = errors.Join(result, f.drop(name))
 	}
 	return result
 }

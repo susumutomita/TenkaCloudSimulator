@@ -623,8 +623,18 @@ func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
 		"already there": func(root *os.Root, _ func(string) error) error {
 			return root.WriteFile(signInCodeFile, []byte("other"), 0600)
 		},
-		// With the size and the time of the file that it replaces.
 		"replaced": func(root *os.Root, publish func(string) error) error {
+			return errors.Join(publish("first"), root.Rename(signInCodeFile, "moved"), root.WriteFile(signInCodeFile, []byte("other"), 0600))
+		},
+		// The name of the target is as long as the contents.
+		"linked": func(root *os.Root, publish func(string) error) error {
+			return errors.Join(publish("first"), root.Rename(signInCodeFile, "target"), root.Symlink("target", signInCodeFile))
+		},
+		"deleted": func(root *os.Root, publish func(string) error) error {
+			return errors.Join(publish("first"), root.Remove(signInCodeFile))
+		},
+		// The same file, size and time.
+		"rewritten": func(root *os.Root, publish func(string) error) error {
 			if err := publish("othe"); err != nil {
 				return err
 			}
@@ -632,19 +642,7 @@ func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return errors.Join(root.Rename(signInCodeFile, "moved"), root.WriteFile(signInCodeFile, []byte("other"), 0600), root.Chtimes(signInCodeFile, before.ModTime(), before.ModTime()))
-		},
-		"deleted": func(root *os.Root, publish func(string) error) error {
-			return errors.Join(publish("first"), root.Remove(signInCodeFile))
-		},
-		// A new file can get the identity of a deleted one. Writing to the same
-		// file stands for that.
-		"other contents": func(root *os.Root, publish func(string) error) error {
-			return errors.Join(publish("first"), root.WriteFile(signInCodeFile, []byte("other"), 0600))
-		},
-		"other time": func(root *os.Root, publish func(string) error) error {
-			hour := time.Now().Add(-time.Hour)
-			return errors.Join(publish("othe"), root.WriteFile(signInCodeFile, []byte("other"), 0600), root.Chtimes(signInCodeFile, hour, hour))
+			return errors.Join(root.WriteFile(signInCodeFile, []byte("other"), 0600), root.Chtimes(signInCodeFile, before.ModTime(), before.ModTime()))
 		},
 	} {
 		root, err := os.OpenRoot(t.TempDir())
@@ -660,16 +658,24 @@ func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
 			t.Error(name, err)
 		}
 		left, err := root.ReadFile(signInCodeFile)
-		if name == "deleted" && !os.IsNotExist(err) || name != "deleted" && (err != nil || string(left) != "other") {
+		want := map[string]string{"linked": "first\n"}[name]
+		if want == "" {
+			want = "other"
+		}
+		if name == "deleted" && !os.IsNotExist(err) || name != "deleted" && (err != nil || string(left) != want) {
 			t.Error(name, string(left), err)
+		}
+		if entries, err := os.ReadDir(root.Name()); err != nil || slices.ContainsFunc(entries, func(e os.DirEntry) bool { return strings.HasPrefix(e.Name(), ".") }) {
+			t.Error(name, "a refused code is still there", entries, err)
 		}
 	}
 }
 
-// The end of the run removes the files of the run. It keeps and reports one
-// that somebody else put in their place.
+// The end of the run removes the files of the run and its directory. It keeps
+// and reports what somebody else put in their place.
 func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
-	for _, foreign := range []string{"", signInRecordFile, signInCodeFile, "endpoint", "rewritten endpoint"} {
+	const directory = "."
+	for _, foreign := range []string{"", signInRecordFile, signInCodeFile, "endpoint", "rewritten endpoint", directory} {
 		foreign, rewritten := strings.CutPrefix(foreign, "rewritten ")
 		parent, err := filepath.EvalSymlinks(localSAMLSetupTestRoot(t))
 		if err != nil {
@@ -690,15 +696,23 @@ func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		name := filepath.Join(dir, foreign)
+		name, moved := filepath.Join(dir, foreign), filepath.Join(parent, "moved")
+		var replacement os.FileInfo
 		if foreign == "" {
 			// A file that the user has deleted is no error.
 			if err := os.Remove(filepath.Join(dir, "graph-id")); err != nil {
 				t.Fatal(err)
 			}
+		} else if foreign == directory {
+			if err := errors.Join(os.Rename(dir, moved), os.Mkdir(dir, 0700)); err != nil {
+				t.Fatal(err)
+			}
+			if replacement, err = os.Stat(dir); err != nil {
+				t.Fatal(err)
+			}
 		} else {
 			if !rewritten {
-				if err := os.Rename(name, filepath.Join(parent, "moved")); err != nil {
+				if err := os.Rename(name, moved); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -712,6 +726,14 @@ func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
 		if foreign == "" {
 			if _, gone := os.Stat(dir); err != nil || !os.IsNotExist(gone) {
 				t.Fatal("clean end", err, gone, left)
+			}
+			continue
+		}
+		if foreign == directory {
+			current, statErr := os.Stat(dir)
+			own, readErr := os.ReadDir(moved)
+			if err == nil || !strings.Contains(err.Error(), "directory path changed") || statErr != nil || !os.SameFile(replacement, current) || readErr != nil || len(own) != 0 {
+				t.Fatal("replaced directory", err, statErr, own, readErr)
 			}
 			continue
 		}

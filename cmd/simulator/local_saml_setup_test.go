@@ -137,66 +137,87 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	}
 }
 
-// A failed write leaves no part of a private file. A file that somebody else
-// put in its place stays.
-func TestLocalSAMLSetupRemovesAFileItCouldNotFill(t *testing.T) {
-	path := localSAMLSetupTestRoot(t)
-	root, err := os.OpenRoot(path)
-	if err != nil {
-		t.Fatal(err)
+// troubledFile stops after some bytes, or runs something when it is closed.
+type troubledFile struct {
+	io.WriteCloser
+	limit int
+	close func() error
+}
+
+func (f troubledFile) Write(b []byte) (int, error) {
+	if len(b) <= f.limit {
+		return f.WriteCloser.Write(b)
 	}
-	defer root.Close()
-	for _, replaced := range []bool{false, true} {
-		name := filepath.Join(path, "code")
-		if err := os.WriteFile(name, nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-		readOnly, err := root.Open("code")
+	n, err := f.WriteCloser.Write(b[:f.limit])
+	return n, errors.Join(err, errors.New("no space"))
+}
+
+func (f troubledFile) Close() error { return errors.Join(f.WriteCloser.Close(), f.close()) }
+
+// A failed save leaves no part of a private file. What somebody else wrote stays
+// and is reported, also when it came before the file was closed.
+func TestLocalSAMLSetupRemovesAFileItCouldNotSave(t *testing.T) {
+	const contents = "synthetic"
+	full := errors.New("could not close")
+	for name, test := range map[string]struct {
+		limit         int
+		during, after func(*os.Root) error
+		failed        error
+		left          string
+	}{
+		"saved":                {limit: 99},
+		"nothing written":      {},
+		"a part written":       {limit: 4},
+		"not closed":           {limit: 99, failed: full},
+		"changed":              {limit: 99, during: rewrite("operator-owned"), left: "operator-owned"},
+		"changed, not closed":  {limit: 99, during: rewrite("operator-owned"), failed: full, left: "operator-owned"},
+		"changed, same length": {limit: 99, during: rewrite("SYNTHETIC"), left: "SYNTHETIC"},
+		"a part, then changed": {limit: 4, during: rewrite("SYNT"), left: "SYNT"},
+		"removed at the next try": {limit: 99, failed: full,
+			during: func(r *os.Root) error { return errors.Join(r.Rename("code", "moved"), r.Mkdir("code", 0700)) },
+			after:  func(r *os.Root) error { return errors.Join(r.Remove("code"), r.Rename("moved", "code")) },
+		},
+	} {
+		root, err := os.OpenRoot(localSAMLSetupTestRoot(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if replaced {
-			if err := errors.Join(os.Rename(name, name+".old"), os.WriteFile(name, []byte("operator-owned"), 0600)); err != nil {
-				t.Skip("this system does not rename an open file")
+		defer root.Close()
+		created, err := root.Create("code")
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := newRunFiles(root)
+		err = files.fill("code", troubledFile{created, test.limit, func() error {
+			if test.during != nil {
+				if err := test.during(root); err != nil {
+					t.Fatal(name, err)
+				}
+			}
+			return test.failed
+		}}, []byte(contents))
+		if saved := test.limit > len(contents) && test.failed == nil; (err == nil) != saved {
+			t.Error(name, "saved:", err)
+		}
+		if _, there := root.Lstat("code"); err != nil && test.during == nil && !os.IsNotExist(there) {
+			t.Error(name, "a failed file is still there", there)
+		}
+		if test.after != nil {
+			if err := test.after(root); err != nil {
+				t.Fatal(name, err)
 			}
 		}
-		if _, err := localSAMLSetupSave(root, "code", readOnly, []byte("synthetic")); err == nil {
-			t.Fatal("a failed write was reported as saved")
-		}
-		left, err := os.ReadFile(name)
-		if !replaced && !os.IsNotExist(err) || replaced && (err != nil || string(left) != "operator-owned") {
-			t.Fatal("replaced:", replaced, "left:", string(left), err)
+		err = files.remove()
+		left, readErr := root.ReadFile("code")
+		if test.left == "" && (err != nil || !os.IsNotExist(readErr)) ||
+			test.left != "" && (err == nil || !strings.Contains(err.Error(), "could not remove code from") || string(left) != test.left) {
+			t.Error(name, err, string(left), readErr)
 		}
 	}
 }
 
-// unknownFile is a new file that cannot be described.
-type unknownFile struct {
-	*os.File
-	writes, closes int
-}
-
-func (f *unknownFile) Stat() (os.FileInfo, error)  { return nil, errors.New("no description") }
-func (f *unknownFile) Write(b []byte) (int, error) { f.writes++; return f.File.Write(b) }
-func (f *unknownFile) Close() error                { f.closes++; return f.File.Close() }
-
-// The cleanup could not find such a file again, so nothing private goes there.
-func TestLocalSAMLSetupWritesNothingToAnUnknownFile(t *testing.T) {
-	root, err := os.OpenRoot(localSAMLSetupTestRoot(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	created, err := root.Create("code")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &unknownFile{File: created}
-	_, err = localSAMLSetupSave(root, "code", f, []byte("synthetic"))
-	left, readErr := root.ReadFile("code")
-	if err == nil || f.writes != 0 || f.closes != 1 || readErr != nil || len(left) != 0 {
-		t.Fatal(err, f.writes, f.closes, string(left), readErr)
-	}
+func rewrite(contents string) func(*os.Root) error {
+	return func(root *os.Root) error { return root.WriteFile("code", []byte(contents), 0600) }
 }
 
 func TestLocalSAMLSetupDoesNotDeleteUnownedFilesInFixtureDirectory(t *testing.T) {
