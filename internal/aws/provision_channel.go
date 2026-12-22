@@ -192,10 +192,7 @@ func (c *provisionChannel) expect(ctx context.Context, region string, form url.V
 // affected returns the templates of the resources that a change can reach: what
 // the stack has now, and what the change set brings.
 func (c *provisionChannel) affected(ctx context.Context, region string, form url.Values) (templates [][]byte, err error) {
-	stack, change := form.Get("StackName"), ""
-	if form.Get("Action") == "ExecuteChangeSet" {
-		change = form.Get("ChangeSetName")
-	}
+	stack, change := form.Get("StackName"), form.Get("ChangeSetName")
 	if stack == "" && change != "" {
 		// The ARN of a change set does not name the stack.
 		var answer struct {
