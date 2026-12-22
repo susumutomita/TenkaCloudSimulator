@@ -280,6 +280,24 @@ func TestBucketDeploymentStaysWithinTheRole(t *testing.T) {
 	}
 }
 
+func TestEachDeploymentStepStatesItsRegion(t *testing.T) {
+	s := newDeploymentStage(t)
+	regions := map[string]string{}
+	role := s.roles["deploy"]
+	role.allowed = func(action, _ string, stated map[string]string) bool {
+		regions[action] = stated["aws:requestedregion"]
+		return stated["aws:userid"] == "string AROADEPLOY000001:deployer"
+	}
+	s.roles["deploy"] = role
+	d := deployment{emulator: s.channel.emulator, region: "eu-west-1", role: role.arn}
+	d.TenkaFunction.Name = "deployer"
+	for action, want := range map[string]string{"s3:PutObject": "string eu-west-1", "cloudfront:CreateInvalidation": "string us-east-1"} {
+		if err := d.allowed(t.Context(), action, "*"); err != nil || regions[action] != want {
+			t.Errorf("%s: %q, %v", action, regions[action], err)
+		}
+	}
+}
+
 func TestBucketDeploymentRefusals(t *testing.T) {
 	for name, test := range map[string]struct {
 		change func(*deploymentStage)
