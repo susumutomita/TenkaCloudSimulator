@@ -1562,7 +1562,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	channel := routes.provisioner.channel
 	channel.patience = time.Second
 	const asking = "<ResourceType>Custom::TenkaUserPoolMfa</ResourceType><ResourceStatus>CREATE_IN_PROGRESS</ResourceStatus>"
-	f.resources = map[string]string{"Pool": "<PhysicalResourceId>us-east-1_Abc123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType>", "PoolTenkaMfa": asking}
+	f.resources = map[string]string{"Pool": listed("AWS::Cognito::UserPool", "CREATE_COMPLETE", "us-east-1_Abc123"), "PoolTenkaMfa": asking}
 	home := "https://" + f.server.Listener.Addr().String() + "/answer"
 	answer := func(message []byte) error {
 		defer channel.forget(message)

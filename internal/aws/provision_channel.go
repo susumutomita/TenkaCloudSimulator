@@ -670,7 +670,8 @@ func (c *provisionChannel) owns(ctx context.Context, region, stack, logical, kin
 	})
 }
 
-// listed reads one resource of a stack. It returns none if the stack has none.
+// listed reads one resource of a stack. It returns none if the stack has none. A
+// resource needs a type, a status and, unless it ends, a physical ID.
 func (c *provisionChannel) listed(ctx context.Context, region, stack, logical string) (stackResource, error) {
 	var answer struct {
 		Resource stackResource `xml:"DescribeStackResourceResult>StackResourceDetail"`
@@ -678,10 +679,12 @@ func (c *provisionChannel) listed(ctx context.Context, region, stack, logical st
 	err := c.describe(ctx, region, "DescribeStackResource", stack, &answer, "LogicalResourceId", logical)
 	if errors.Is(err, errMissing) {
 		return stackResource{}, nil
-	} else if err == nil && answer.Resource.Type == "" {
+	}
+	found := answer.Resource
+	if err == nil && (found.Type == "" || found.Status == "" || found.Physical == "" && !strings.HasPrefix(found.Status, "DELETE_")) {
 		err = errUnread
 	}
-	return answer.Resource, err
+	return found, err
 }
 
 // asks waits until the running operation of a stack is the one that sent a

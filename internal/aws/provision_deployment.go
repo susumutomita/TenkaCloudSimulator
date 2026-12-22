@@ -589,6 +589,9 @@ func (c *provisionChannel) targetARN(ctx context.Context, region, target string)
 	if err != nil {
 		return "", err
 	}
+	if found.ScalableTargets[0].ScalableTargetARN == "" {
+		return "", provision.NewFault("DescribeScalableTargets", "Target", incomplete)
+	}
 	return found.ScalableTargets[0].ScalableTargetARN, nil
 }
 

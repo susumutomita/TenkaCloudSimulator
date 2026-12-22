@@ -821,6 +821,48 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 	}
 }
 
+// A description without its parts says nothing about the target. One whose
+// deletion has begun needs no ID any more.
+func TestAPartOfAResourceDoesNotEndItsTags(t *testing.T) {
+	const target = "table/t|dynamodb:table:WriteCapacityUnits|dynamodb"
+	whole := listed(provision.TargetType, "UPDATE_COMPLETE", target)
+	for name, test := range map[string]struct {
+		first, then, status string
+		untagged            bool
+	}{
+		"only a type":            {"<ResourceType>" + provision.TargetType + "</ResourceType>", "", "FAILED", false},
+		"no ID":                  {listed(provision.TargetType, "UPDATE_COMPLETE", ""), "", "FAILED", false},
+		"no status":              {listed(provision.TargetType, "", target), "", "FAILED", false},
+		"complete later":         {"<ResourceType>" + provision.TargetType + "</ResourceType>", whole, "SUCCESS", true},
+		"deleted, without an ID": {listed(provision.TargetType, "DELETE_COMPLETE", ""), "", "SUCCESS", false},
+	} {
+		s := newDeploymentStage(t)
+		s.channel.patience = 300 * time.Millisecond
+		s.resources = map[string]string{"Scale": test.first, "ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
+		s.template = testTemplate(`"Scale":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"MaxCapacity":2}}`)
+		reads := 0
+		s.instead("DescribeStackResource", func(http.ResponseWriter, *http.Request) bool {
+			if reads++; reads == 2 && test.then != "" {
+				s.resources["Scale"] = test.then
+			}
+			return false
+		})
+		got := s.send(t, map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
+			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}}}})
+		if untagged := slices.ContainsFunc(s.scaling, func(call string) bool { return strings.HasPrefix(call, "UntagResource") }); got.Status != test.status || untagged != test.untagged {
+			t.Errorf("%s: %+v %q", name, got, s.scaling)
+		}
+	}
+	s := newDeploymentStage(t)
+	s.instead("DescribeScalableTargets", func(w http.ResponseWriter, _ *http.Request) bool {
+		fmt.Fprint(w, `{"ScalableTargets":[{}]}`)
+		return true
+	})
+	if arn, err := s.channel.targetARN(t.Context(), "us-east-1", target); err == nil {
+		t.Errorf("a target without an ARN: %q", arn)
+	}
+}
+
 // A rollback lists a resource as complete, or not at all, while the stack
 // changes it.
 func TestARollbackGetsItsAnswers(t *testing.T) {
