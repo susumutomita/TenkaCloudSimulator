@@ -213,11 +213,11 @@ class ModuleGoTests(unittest.TestCase):
         self.assertEqual(len(groups), parts)
         self.assertEqual(sorted(t for group in groups for t in group), inventory)
 
-    def invoke(self, events, expected=('TestA',), code=0):
+    def invoke(self, events, expected=('TestA',), code=0, inactive=()):
         payload = '\n'.join(json.dumps({'Package': package, 'Action': action, 'Test': test})
                             for package, action, test in events)
         runner.run_partition([sys.executable, '-c', f'import sys; print({payload!r}); sys.exit({code})'],
-                             list(expected), 'example/server')
+                             list(expected), 'example/server', inactive)
 
     def test_one_run_and_pass_per_named_test_ignores_nested_events(self):
         self.invoke([('example/server', a, t) for t in ('TestA', 'TestA/sub')
@@ -230,6 +230,22 @@ class ModuleGoTests(unittest.TestCase):
                        [a, ('example/other', 'pass', 'TestA')]):
             with self.subTest(events=events), self.assertRaises(ValueError):
                 self.invoke(events)
+
+    def test_only_unconfigured_external_aws_integrations_can_report_skip(self):
+        self.assertEqual(runner.inactive_opt_ins(runner.SERVER, {}), set())
+        self.assertEqual(runner.inactive_opt_ins(runner.CATALOG, {}), set())
+        for name, inputs in runner.AWS_OPT_INS.items():
+            events = [('example/server', a, name) for a in ('run', 'skip')]
+            inactive = runner.inactive_opt_ins(runner.AWS, {})
+            self.invoke(events, (name,), inactive=inactive)
+            for key in inputs:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    self.invoke(events, (name,), inactive=runner.inactive_opt_ins(runner.AWS, {key: 'set'}))
+            for invalid in (events[:1], events[1:], events + events[1:], events + [('example/server', 'pass', name)]):
+                with self.assertRaises(ValueError):
+                    self.invoke(invalid, (name,), inactive=inactive)
+        with self.assertRaises(ValueError):
+            self.invoke([('example/server', a, 'TestA') for a in ('run', 'skip')], inactive=inactive)
 
     def test_nonzero_process_rejects_even_complete_events(self):
         with self.assertRaises(subprocess.CalledProcessError):

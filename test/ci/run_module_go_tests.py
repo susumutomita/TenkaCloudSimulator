@@ -1,6 +1,7 @@
 """Run the module's complete race/coverage sweep within Go's package deadlines."""
 
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -43,8 +44,26 @@ def partitions(target, inventory, parts):
     return sweeps + [regular[i::parts] for i in range(min(parts, len(regular)))]
 
 
-def run_partition(command, expected, package):
-    ran, passed = [], []
+# These external integrations were opt-in when AWS ran in the unsplit go
+# test invocation. Keep running the tests themselves and accounting for
+# their actual events, including when a partial configuration must fail.
+PG_INPUTS = ('TCSIM_PG_TEST_BUNDLE', 'TCSIM_PG_TEST_PIN')
+AWS_OPT_INS = {
+    'TestDynamoDBSemanticSizeSDKHTTP': ('DYNAMODB_SIZE_SDK_PYTHON',),
+    'TestEC2NetworkACLAssociationSDKLoopback': ('TCSIM_TEST_BOTO3_PYTHONPATH',),
+    'TestPrivatePostgresGuestAndOwnedDatabase': PG_INPUTS,
+    'TestRDSOwnedPrivatePostgresQuery': PG_INPUTS,
+}
+
+
+def inactive_opt_ins(target, env):
+    if target != AWS:
+        return set()
+    return {name for name, inputs in AWS_OPT_INS.items() if not any(env.get(key) for key in inputs)}
+
+
+def run_partition(command, expected, package, inactive=()):
+    ran, passed, skipped = [], [], []
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as child:
         for line in child.stdout:
             try:
@@ -63,9 +82,15 @@ def run_partition(command, expected, package):
                 ran.append(test)
             if event.get('Action') == 'pass':
                 passed.append(test)
+            if event.get('Action') == 'skip':
+                skipped.append(test)
         if child.wait():
             raise subprocess.CalledProcessError(child.returncode, command)
-    if sorted(ran) != expected or sorted(passed) != expected:
+    if set(skipped).difference(inactive):
+        raise ValueError(f'unexpected skipped tests: {skipped}')
+    if skipped:
+        print(f'Optional integrations not configured (skipped): {skipped}', flush=True)
+    if sorted(ran) != expected or sorted(passed + skipped) != expected:
         raise ValueError(f'test partition did not pass exactly its inventory: {expected}')
 
 
@@ -102,7 +127,8 @@ def run(go, output, scratch):
             selector = '^(' + '|'.join(map(re.escape, tests)) + ')$'
             print(f'{label} test partition {index + 1}/{parts}: {len(tests)} tests', flush=True)
             run_partition([*go, *FLAGS, f'-timeout={deadline}', '-count=1', '-json',
-                           f'-coverprofile={profile}', '-run', selector, target], tests, package)
+                           f'-coverprofile={profile}', '-run', selector, target], tests, package,
+                          inactive_opt_ins(target, os.environ))
             manifest(f'{label}-{index}', [package], profile,
                      {'index': index, 'count': parts, 'listed': inventory, 'tests': tests})
 

@@ -12421,6 +12421,7 @@ BASE_INVARIANTS['EntraApplicationGrant'] = {
 }
 REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'AcceptOtherConsent',
+    'InviteWithUserReadConsent',
     'DiscardRegistration',
     'DiscardTrustedApplication',
     'ReaderDiscards',
@@ -12443,17 +12444,21 @@ REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'ReaderInstantiates',
 }
 REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
-    'internal/azure/entragraph/organization.go',
-    'internal/azure/entragraph/users.go',
-    'internal/azure/entraclaims/identity.go',
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_invitation_test.go',
+    'cmd/simulator/entra_graph_register.go',
     'cmd/simulator/local_identity_transport.go',
+    'cmd/simulator/main.go',
+    'internal/azure/entraclaims/identity.go',
     'internal/azure/entragraph/directory.go',
     'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/invitations.go',
+    'internal/azure/entragraph/invitations_test.go',
+    'internal/azure/entragraph/organization.go',
     'internal/azure/entragraph/principals.go',
+    'internal/azure/entragraph/settings_test.go',
     'internal/azure/entragraph/templates.go',
-    'cmd/simulator/main.go',
-    'cmd/simulator/entra_graph.go',
-    'cmd/simulator/entra_graph_register.go',
+    'internal/azure/entragraph/users.go',
 }
 
 

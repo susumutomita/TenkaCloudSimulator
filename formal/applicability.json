@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "d0ffd1cf7e01a97650adcc5af6bc6d8e29fea2eb",
+  "base_sha": "0b7da6134702f941b9285f5e76961f8eefd29548",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,16 +11,16 @@
     },
     {
       "path": "scripts/test-coverage-gate.py",
-      "sha256": "47736969207473f21599de19cc6e4e2430f19986a0a655dbcc9a6b948be2a86d",
+      "sha256": "8679c5bb75a7a2e708067ebc069b846bea36e926ffbc0ed965d23666a61b4b1d",
       "disposition": "validation-tooling",
-      "reason": "Verify the AWS root race inventory and ten-minute deadline, and retain the independent minimum inventory check for each split package.",
+      "reason": "Exercise the exact partition inventory, reject any missing runs, duplicates and unexpected skips, and check the existing opt-in contract with and without its inputs.",
       "models": []
     },
     {
       "path": "test/ci/run_module_go_tests.py",
-      "sha256": "887b3241bd1e5d1fc953c840d90e471176da1de97603501f8205a24fe87a3f47",
+      "sha256": "90cedfc47ec194bde13ce3f244adb414721a97a481e50e11f8cdb59d62513b31",
       "disposition": "test-support",
-      "reason": "Partition the AWS root package before running remaining packages, with its original ten-minute deadline. Preserve the complete inventory, race settings and coverage manifests.",
+      "reason": "Run the AWS root package in three race groups with its original ten-minute deadline. Account for every run and pass, reporting skips separately only for the pre-existing opt-in SDK and PostgreSQL tests with no configured inputs.",
       "models": []
     }
   ]

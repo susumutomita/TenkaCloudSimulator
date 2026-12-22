@@ -182,6 +182,9 @@ func (d *Directory) readPrincipals(w http.ResponseWriter, parts []string, raw st
 				if a.userGrant != "" {
 					rows = append(rows, d.userScope(a))
 				}
+				if a.inviteGrant != "" {
+					rows = append(rows, d.inviteScope(a))
+				}
 				if a.organizationGrant != "" {
 					rows = append(rows, d.organizationScope(a))
 				}
