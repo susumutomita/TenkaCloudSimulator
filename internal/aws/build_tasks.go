@@ -187,9 +187,6 @@ type taskResult struct{ output, code, cause string }
 // whether to build again.
 func (b *buildBridge) run(ctx context.Context, region string, task activityTask) {
 	result, err := b.build(ctx, region, task)
-	if b.ctx.Err() != nil {
-		return
-	}
 	if err != nil {
 		result = taskResult{code: taskFailed, cause: "TenkaCloud Simulator: " + err.Error()}
 	}

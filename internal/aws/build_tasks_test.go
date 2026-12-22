@@ -34,6 +34,8 @@ type taskEmulator struct {
 	worker  string
 	regions []string // with an activity
 	ended   bool     // the execution no longer waits
+	gone    string   // the error of a task that has ended
+	repeat  int      // times that the task comes again
 	beats   int
 	broken  int // answers that the emulator loses
 	sent    []map[string]string
@@ -45,7 +47,7 @@ func started(worker string) string {
 }
 
 func newTaskEmulator(t *testing.T, task string) *taskEmulator {
-	f := &taskEmulator{fakeEmulator: newFakeEmulator(t), denied: map[string]bool{}, task: task, role: flowRole, pages: []string{started("WORKER")}}
+	f := &taskEmulator{fakeEmulator: newFakeEmulator(t), denied: map[string]bool{}, task: task, role: flowRole, gone: "TaskTimedOut", pages: []string{started("WORKER")}}
 	f.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
 		var input map[string]any
 		_ = json.Unmarshal(body, &input)
@@ -71,7 +73,10 @@ func newTaskEmulator(t *testing.T, task string) *taskEmulator {
 				return true
 			}
 			_ = json.NewEncoder(w).Encode(map[string]string{"taskToken": "token", "input": f.task})
-			f.task, f.worker = "", input["workerName"].(string)
+			if f.worker = input["workerName"].(string); f.repeat == 0 {
+				f.task = ""
+			}
+			f.repeat--
 		case "DescribeStateMachineForExecution":
 			if input["executionArn"] != flowExecution {
 				refuse("ExecutionDoesNotExist")
@@ -96,7 +101,7 @@ func newTaskEmulator(t *testing.T, task string) *taskEmulator {
 			fmt.Fprintf(w, "<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults><member><EvalActionName>%s</EvalActionName><EvalDecision>%s</EvalDecision></member></EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>", action, decision)
 		case "SendTaskHeartbeat":
 			if f.beats++; f.ended {
-				refuse("TaskTimedOut")
+				refuse(f.gone)
 			}
 		case "SendTaskSuccess", "SendTaskFailure":
 			if f.broken--; f.broken >= 0 {
@@ -109,7 +114,7 @@ func newTaskEmulator(t *testing.T, task string) *taskEmulator {
 			}
 			f.sent = append(f.sent, answer)
 			if f.ended {
-				refuse("TaskTimedOut")
+				refuse(f.gone)
 			}
 		default:
 			return false
@@ -325,11 +330,14 @@ func TestATaskReceivesTheErrorOfCodeBuild(t *testing.T) {
 
 func TestABuildEndsWithItsExecution(t *testing.T) {
 	for name, tc := range map[string]struct {
-		denied string
-		stops  bool
-	}{"the role may stop it": {"", true}, "the role may not": {"codebuild:StopBuild", false}} {
+		denied, gone string
+		stops        bool
+	}{
+		"the role may stop it": {"", "TaskTimedOut", true}, "the role may not": {"codebuild:StopBuild", "TaskTimedOut", false},
+		"no such task": {"", "TaskDoesNotExist", true}, "a token of an earlier emulator": {"", "InvalidToken", true},
+	} {
 		f := newTaskEmulator(t, buildTask(true, `{"ProjectName":"archive"}`))
-		f.denied[tc.denied] = true
+		f.denied[tc.denied], f.gone = true, tc.gone
 		builds := &taskBuilds{looks: 1 << 30}
 		b := bridgeTo(t, f, builds, 5*time.Millisecond)
 		eventually(t, "heartbeats", func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.beats > 2 })
@@ -347,6 +355,13 @@ func TestABuildEndsWithItsExecution(t *testing.T) {
 		}
 		b.close()
 	}
+}
+
+func TestAnEndedTaskMakesRoomForAnother(t *testing.T) {
+	f := newTaskEmulator(t, buildTask(true, `{}`))
+	f.repeat = buildTasks
+	bridgeTo(t, f, &taskBuilds{}, time.Hour)
+	eventually(t, "more tasks than can run at a time", func() bool { return len(f.answered()) == buildTasks+1 })
 }
 
 func TestAWaitingTaskIsNotAskedForTooOften(t *testing.T) {
