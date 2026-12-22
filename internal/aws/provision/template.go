@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -32,6 +33,7 @@ const (
 	// The emulator writes this resource itself after Tenka adapts its text.
 	bucketPolicyType = "AWS::S3::BucketPolicy"
 	originIdentity   = "AWS::CloudFront::CloudFrontOriginAccessIdentity"
+	permissionType   = "AWS::Lambda::Permission"
 
 	// MFAType is the resource that applies a software token policy to a pool.
 	MFAType = "Custom::TenkaUserPoolMfa"
@@ -324,6 +326,8 @@ func (t *Template) constant(value any) (string, bool) {
 //     name that CompatLayers returned to the ARN of the published layer.
 //   - A bucket policy names a CloudFront origin access identity by its ARN. The
 //     emulator denies its canonical user when the policy also has a Deny.
+//   - A permission for API Gateway accepts any value of a path parameter. The
+//     emulator compares it with the path of the request, not of the route.
 func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 	changed := false
 	var text func(value any) any
@@ -362,10 +366,41 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 			for _, statement := range list {
 				changed = t.nameIdentity(fields(fields(statement)["Principal"])) || changed
 			}
+		case permissionType:
+			if source := properties["SourceArn"]; source != nil && properties["Principal"] == "apigateway.amazonaws.com" {
+				properties["SourceArn"] = anyParameter(source, &changed)
+			}
 		}
 		return nil
 	})
 	return changed
+}
+
+// pathParameter matches {name}, {name+} and also ${name}, which belongs to
+// Fn::Sub.
+var pathParameter = regexp.MustCompile(`\$?\{[^{}]+\}`)
+
+func anyParameter(value any, changed *bool) any {
+	switch node := value.(type) {
+	case string:
+		text := pathParameter.ReplaceAllStringFunc(node, func(name string) string {
+			if name[0] == '$' {
+				return name
+			}
+			return "*"
+		})
+		*changed = *changed || text != node
+		return text
+	case []any:
+		for i := range node {
+			node[i] = anyParameter(node[i], changed)
+		}
+	case map[string]any:
+		for name := range node {
+			node[name] = anyParameter(node[name], changed)
+		}
+	}
+	return value
 }
 
 // nameIdentity replaces the canonical user of an origin access identity in the

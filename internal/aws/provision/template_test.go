@@ -321,3 +321,50 @@ func TestAdaptNamesOriginAccessIdentities(t *testing.T) {
 		t.Error("changed a type of the emulator")
 	}
 }
+
+func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
+	permission := func(principal, source string) string {
+		return `{"Resources":{"P":{"Type":"AWS::Lambda::Permission","Properties":{"Principal":` + principal + `,"SourceArn":` + source + `}}}}`
+	}
+	const gateway = `"apigateway.amazonaws.com"`
+	join := func(path string) string {
+		return `{"Fn::Join":["",["arn:",{"Ref":"AWS::Partition"},":execute-api:",{"Ref":"Api"},"` + path + `"]]}`
+	}
+	for source, want := range map[string]string{
+		`"arn:aws:execute-api:us-east-1:1:api/*/*/items/{itemId}"`:          `"arn:aws:execute-api:us-east-1:1:api/*/*/items/*"`,
+		join("/*/*/items/{itemId}/parts/{part}"):                            join("/*/*/items/*/parts/*"),
+		join("/*/GET/{proxy+}"):                                             join("/*/GET/*"),
+		`{"Fn::Sub":"arn:${AWS::Partition}:execute-api:${Api}/*/*/{a}{b}"}`: `{"Fn::Sub":"arn:${AWS::Partition}:execute-api:${Api}/*/*/**"}`,
+		join("/*/*/items"):                                                  "",
+		`{"Fn::Sub":"arn:${AWS::Partition}:execute-api:${Api}/*/*/items"}`:  "",
+		`{"Ref":"Source"}`:                                                  "",
+	} {
+		template := parse(t, permission(gateway, source))
+		if template.Adapt([]string{roleType}, nil) {
+			t.Errorf("%s: an unselected type changed", source)
+		}
+		changed := template.Adapt(Types, nil)
+		rendered, err := template.Render(Types, nil, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := want
+		if want == "" {
+			expected = source
+		}
+		got, wanted := at(decoded(t, rendered), "Resources"), at(decoded(t, []byte(permission(gateway, expected))), "Resources")
+		if changed != (want != "") || !reflect.DeepEqual(got, wanted) {
+			t.Errorf("%s: changed %v, got %v", source, changed, got)
+		}
+	}
+	for _, principal := range []string{`"events.amazonaws.com"`, `{"Ref":"Principal"}`} {
+		if parse(t, permission(principal, `"arn:aws:events:us-east-1:1:rule/{name}"`)).Adapt(Types, nil) {
+			t.Errorf("a permission of %s changed", principal)
+		}
+	}
+	if absent := parse(t, `{"Resources":{"P":{"Type":"AWS::Lambda::Permission","Properties":{"Principal":`+gateway+`}}}}`); absent.Adapt(Types, nil) {
+		t.Error("a permission without a source changed")
+	} else if _, present := at(absent.document, "Resources", "P", "Properties").(map[string]any)["SourceArn"]; present {
+		t.Error("a permission gained a source")
+	}
+}

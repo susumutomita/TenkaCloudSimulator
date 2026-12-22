@@ -37,11 +37,13 @@ forbid (principal == Emulator::"aws", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
    ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
-   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy"].contains(resource)
+   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
+   ResourceType::"AWS::Lambda::Permission"].contains(resource)
 };
 permit (principal == Emulator::"tenka", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
    ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
-   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy"].contains(resource)
+   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
+   ResourceType::"AWS::Lambda::Permission"].contains(resource)
 };
