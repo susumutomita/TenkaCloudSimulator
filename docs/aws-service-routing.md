@@ -466,8 +466,9 @@ The delegated subset excludes `UploadPartCopy`, listing parts or open
 uploads, streaming signatures, presigned URLs and paths requiring
 escaping. No operation falls back to real AWS.
 
-The router passes on the object metadata that a client signs: `Cache-Control`,
-`Content-Disposition`, `Content-Language` and `Expires`.
+The router passes on the object metadata that a client signs, also with an
+assumed role: `Cache-Control`, `Content-Disposition`, `Content-Language` and
+`Expires`. Other services do not receive these headers.
 
 Bucket public access block requests support GET, PUT and DELETE on the
 bucket subresource. An object path or an unrelated query is refused.
