@@ -1,0 +1,388 @@
+package cognitoidp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+)
+
+type federatedUser struct {
+	provider, subject string
+	attributes        map[string]string
+}
+
+type poolAttribute struct{ Name, Value string }
+
+func attributeList(values map[string]string) []poolAttribute {
+	list := []poolAttribute{}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if values[name] != "" {
+			list = append(list, poolAttribute{name, values[name]})
+		}
+	}
+	return list
+}
+
+// poolTriggers names the functions that a federated sign-in runs.
+type poolTriggers struct {
+	PreSignUp, PostConfirmation, PreAuthentication, PostAuthentication string
+}
+
+// triggers refuses functions that change the user or the tokens: only the
+// owner could apply their answers, and it does not run them for this sign-in.
+// It also refuses a pool whose owner cannot create a user with the name that
+// Cognito gives to a federated user.
+func (p userPool) triggers() (poolTriggers, error) {
+	if len(p.UsernameAttributes) != 0 {
+		return poolTriggers{}, refuse("The user pool uses email addresses or phone numbers as user names, which a delegated sign-in cannot support.")
+	}
+	for _, name := range []string{"PreTokenGeneration", "PreTokenGenerationConfig", "InboundFederation"} {
+		if p.LambdaConfig[name] != nil && p.LambdaConfig[name] != "" {
+			return poolTriggers{}, refuse("The user pool has a pre token generation or inbound federation trigger, which a delegated sign-in cannot apply.")
+		}
+	}
+	function := func(name string) string {
+		arn, _ := p.LambdaConfig[name].(string)
+		return arn
+	}
+	return poolTriggers{function("PreSignUp"), function("PostConfirmation"), function("PreAuthentication"), function("PostAuthentication")}, nil
+}
+
+// triggerRefusal is a function's decision against a sign-in.
+type triggerRefusal struct{ trigger, message string }
+
+func (e triggerRefusal) Error() string { return e.trigger + " failed with error " + e.message + "." }
+
+// callback tells the application about the refusal, as Cognito does.
+func (e triggerRefusal) callback(query url.Values) (*url.URL, error) {
+	target, err := url.Parse(query.Get("redirect_uri"))
+	if err != nil {
+		return nil, err
+	}
+	values := target.Query()
+	values.Set("error", "invalid_request")
+	values.Set("error_description", e.Error())
+	if state := query.Get("state"); state != "" {
+		values.Set("state", state)
+	}
+	target.RawQuery = values.Encode()
+	return target, nil
+}
+
+type triggerCall struct {
+	pool, client, user string
+	attributes         map[string]string
+}
+
+// run invokes one trigger with the event that Cognito documents for source.
+// The answer can only allow or refuse the sign-in.
+func (f *FederatedSignIn) run(ctx context.Context, function, trigger, source string, call triggerCall, request, response map[string]any) error {
+	if function == "" {
+		return nil
+	}
+	region, _ := hostedPoolRegion(call.pool)
+	request["userAttributes"] = call.attributes
+	event, err := json.Marshal(map[string]any{
+		"version": "1", "region": region, "userPoolId": call.pool, "userName": call.user, "triggerSource": source,
+		"callerContext": map[string]string{"awsSdkVersion": "aws-sdk-unknown-unknown", "clientId": call.client},
+		"request":       request, "response": response,
+	})
+	if err != nil {
+		return err
+	}
+	answer, failed, err := f.owner.Trigger(ctx, function, event)
+	if err != nil {
+		return err
+	}
+	if failed {
+		var report struct{ ErrorMessage string }
+		_ = json.Unmarshal(answer, &report)
+		message := report.ErrorMessage
+		if len(message) > 512 {
+			message = message[:512]
+		}
+		return triggerRefusal{trigger, strings.ToValidUTF8(message, "")}
+	}
+	var fields map[string]any
+	if json.Unmarshal(answer, &fields) != nil || fields == nil {
+		return triggerRefusal{trigger, "Unrecognizable lambda output"}
+	}
+	return nil
+}
+
+type linkedIdentity struct{ UserId, ProviderName string }
+
+type poolUser struct {
+	attributes map[string]string
+	enabled    bool
+}
+
+func (u poolUser) linkedTo(who federatedUser) bool {
+	var identities []linkedIdentity
+	return json.Unmarshal([]byte(u.attributes["identities"]), &identities) == nil &&
+		slices.Contains(identities, linkedIdentity{who.subject, who.provider})
+}
+
+// find returns nil when the pool has no such user.
+func (f *FederatedSignIn) find(ctx context.Context, pool, name string) (*poolUser, error) {
+	var found struct {
+		UserAttributes []poolAttribute
+		Enabled        bool
+	}
+	err := f.owner.Pool(ctx, "AdminGetUser", map[string]string{"UserPoolId": pool, "Username": name}, &found)
+	if ownerSays(err, "UserNotFoundException") {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	user := &poolUser{attributes: map[string]string{}, enabled: found.Enabled}
+	for _, a := range found.UserAttributes {
+		user.attributes[a.Name] = a.Value
+	}
+	return user, nil
+}
+
+// signIn records the user, runs the pool's triggers and returns the callback
+// with a code from the owner.
+func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain string, query url.Values, who federatedUser) (*url.URL, error) {
+	triggers, err := pool.triggers()
+	if err != nil {
+		return nil, err
+	}
+	name := who.provider + "_" + who.subject
+	if sensitive := pool.UsernameConfiguration.CaseSensitive; sensitive != nil && !*sensitive {
+		name = strings.ToLower(name)
+	}
+	user, err := f.find(ctx, pool.Id, name)
+	if err != nil {
+		return nil, err
+	}
+	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
+	if user == nil {
+		err = f.register(ctx, triggers, call, who)
+	} else {
+		err = f.recognize(ctx, triggers, call, who, *user)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return f.code(ctx, pool, domain, query, name)
+}
+
+func externalAttributes(values map[string]string) map[string]string {
+	result := maps.Clone(values)
+	result["cognito:user_status"] = "EXTERNAL_PROVIDER"
+	return result
+}
+
+// register creates the user of a first sign-in.
+func (f *FederatedSignIn) register(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser) error {
+	call.attributes = maps.Clone(who.attributes)
+	call.attributes["cognito:email_alias"], call.attributes["cognito:phone_number_alias"] = "", ""
+	err := f.run(ctx, triggers.PreSignUp, "PreSignUp", "PreSignUp_ExternalProvider", call, map[string]any{"validationData": map[string]string{}},
+		map[string]any{"autoConfirmUser": false, "autoVerifyEmail": false, "autoVerifyPhone": false})
+	if err != nil {
+		return err
+	}
+	user := map[string]any{"UserPoolId": call.pool, "Username": call.user}
+	create := maps.Clone(user)
+	create["MessageAction"], create["UserAttributes"] = "SUPPRESS", attributeList(who.attributes)
+	if err := f.owner.Pool(ctx, "AdminCreateUser", create, nil); err != nil {
+		if ownerSays(err, "InvalidParameterException") || ownerSays(err, "UserLambdaValidationException") {
+			return refuse("The user pool did not accept the federated user. Check its required attributes, the provider's attribute mapping and the PreSignUp trigger.")
+		}
+		return err
+	}
+	if err := f.link(ctx, call, who); err != nil {
+		// Without its identity the user would look like one of the pool's own.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return errors.Join(err, f.owner.Pool(cleanup, "AdminDeleteUser", user, nil))
+	}
+	created, err := f.find(ctx, call.pool, call.user)
+	if err != nil || created == nil || !created.linkedTo(who) {
+		return errors.Join(err, errors.New("the user pool did not keep the federated user"))
+	}
+	call.attributes = externalAttributes(created.attributes)
+	return f.run(ctx, triggers.PostConfirmation, "PostConfirmation", "PostConfirmation_ConfirmSignUp", call, map[string]any{}, map[string]any{})
+}
+
+// link records the identity and the group that Cognito gives to the users of
+// a provider.
+func (f *FederatedSignIn) link(ctx context.Context, call triggerCall, who federatedUser) error {
+	err := f.owner.Pool(ctx, "AdminLinkProviderForUser", map[string]any{
+		"UserPoolId":      call.pool,
+		"DestinationUser": map[string]string{"ProviderName": "Cognito", "ProviderAttributeValue": call.user},
+		"SourceUser":      map[string]string{"ProviderName": who.provider, "ProviderAttributeName": "Cognito_Subject", "ProviderAttributeValue": who.subject},
+	}, nil)
+	if err != nil {
+		return err
+	}
+	group := map[string]string{"UserPoolId": call.pool, "GroupName": call.pool + "_" + who.provider}
+	create := maps.Clone(group)
+	create["Description"] = "Autogenerated group for users who sign in using " + who.provider
+	if err := f.owner.Pool(ctx, "CreateGroup", create, nil); err != nil && !ownerSays(err, "GroupExistsException") {
+		return err
+	}
+	group["Username"] = call.user
+	return f.owner.Pool(ctx, "AdminAddUserToGroup", group, nil)
+}
+
+// recognize lets a known user sign in again and brings the mapped attributes
+// up to date. The functions see the values of this assertion.
+func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser, user poolUser) error {
+	if !user.linkedTo(who) {
+		return refuse("The user pool has another user with the name of this federated user.")
+	}
+	if !user.enabled {
+		return refuse("The user is disabled.")
+	}
+	changed, removed := map[string]string{}, []string{}
+	current := maps.Clone(user.attributes)
+	for name, value := range who.attributes {
+		switch {
+		case value == user.attributes[name]:
+		case value == "":
+			removed = append(removed, name)
+			delete(current, name)
+		default:
+			changed[name], current[name] = value, value
+		}
+	}
+	call.attributes = externalAttributes(current)
+	err := f.run(ctx, triggers.PreAuthentication, "PreAuthentication", "PreAuthentication_Authentication", call, map[string]any{"validationData": map[string]string{}}, map[string]any{})
+	if err != nil {
+		return err
+	}
+	target := map[string]any{"UserPoolId": call.pool, "Username": call.user}
+	if len(changed) > 0 {
+		update := maps.Clone(target)
+		update["UserAttributes"] = attributeList(changed)
+		err = f.owner.Pool(ctx, "AdminUpdateUserAttributes", update, nil)
+	}
+	if err == nil && len(removed) > 0 {
+		target["UserAttributeNames"] = removed
+		err = f.owner.Pool(ctx, "AdminDeleteUserAttributes", target, nil)
+	}
+	if ownerSays(err, "InvalidParameterException") {
+		return refuse("The user pool did not accept a mapped attribute of the federated user.")
+	}
+	if err != nil {
+		return err
+	}
+	return f.run(ctx, triggers.PostAuthentication, "PostAuthentication", "PostAuthentication_Authentication", call, map[string]any{"newDeviceUsed": false}, map[string]any{})
+}
+
+// code signs the user in on the owner's page with a password that nobody
+// knows. Cognito asks a federated user for no MFA, but the owner's page asks
+// every user of a pool that requires it. The requirement is lifted for that
+// one request, while no other caller of the simulator reaches the pools.
+func (f *FederatedSignIn) code(ctx context.Context, pool userPool, domain string, query url.Values, name string) (target *url.URL, err error) {
+	// Complete the change and its reversal even if the browser leaves.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
+	release := f.owner.Reserve()
+	defer release()
+	password := "Aa1!" + hostedRandom() + hostedRandom()
+	if err := f.owner.Pool(ctx, "AdminSetUserPassword", map[string]any{"UserPoolId": pool.Id, "Username": name, "Password": password, "Permanent": true}, nil); err != nil {
+		return nil, err
+	}
+	lifted, err := liftMFA(ctx, f.owner, pool)
+	if lifted {
+		defer func() {
+			restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			if failure := RestoreMFA(restore, f.owner, pool.Id, pool.Arn); failure != nil {
+				target, err = nil, errors.Join(err, failure)
+			}
+		}()
+	}
+	if err != nil {
+		return nil, err
+	}
+	page := maps.Clone(query)
+	delete(page, "identity_provider")
+	target, err = f.owner.SignIn(ctx, domain, page, url.Values{"username": {name}, "password": {password}, "signInSubmitButton": {"Sign in"}})
+	if err != nil {
+		return nil, err
+	}
+	if !answersSignIn(target, query) {
+		return nil, errors.New("the owner's sign-in page returned no code")
+	}
+	return target, nil
+}
+
+// answersSignIn accepts only the registered callback with a code and the
+// application's own state.
+func answersSignIn(target *url.URL, query url.Values) bool {
+	callback, err := url.Parse(query.Get("redirect_uri"))
+	if err != nil || target == nil {
+		return false
+	}
+	answer := target.Query()
+	expected := callback.Query()
+	if answer.Get("code") == "" || !slices.Equal(answer["state"], query["state"]) {
+		return false
+	}
+	answer.Del("code")
+	answer.Del("state")
+	return target.Scheme == callback.Scheme && target.Host == callback.Host && target.Path == callback.Path &&
+		target.User == nil && target.Fragment == "" && answer.Encode() == expected.Encode()
+}
+
+// PoolMFATag marks a pool whose MFA requirement a sign-in has lifted. If the
+// simulator stops in between, the next one restores the requirement.
+const PoolMFATag = "tenka:mfa-required"
+
+type poolMFA map[string]any
+
+func readMFA(ctx context.Context, owner PoolOwner, pool string) (poolMFA, error) {
+	config := poolMFA{}
+	err := owner.Pool(ctx, "GetUserPoolMfaConfig", map[string]string{"UserPoolId": pool}, &config)
+	return config, err
+}
+
+func (c poolMFA) apply(ctx context.Context, owner PoolOwner, pool, mode string) error {
+	input := maps.Clone(c)
+	input["UserPoolId"], input["MfaConfiguration"] = pool, mode
+	return owner.Pool(ctx, "SetUserPoolMfaConfig", input, nil)
+}
+
+// liftMFA reports whether the pool may have changed.
+func liftMFA(ctx context.Context, owner PoolOwner, pool userPool) (bool, error) {
+	config, err := readMFA(ctx, owner, pool.Id)
+	if err != nil || config["MfaConfiguration"] != "ON" {
+		return false, err
+	}
+	if err := owner.Pool(ctx, "TagResource", map[string]any{"ResourceArn": pool.Arn, "Tags": map[string]string{PoolMFATag: "true"}}, nil); err != nil {
+		return true, err
+	}
+	return true, config.apply(ctx, owner, pool.Id, "OPTIONAL")
+}
+
+// RestoreMFA makes MFA required again in a marked pool. A value that somebody
+// else has set in the meantime stays.
+func RestoreMFA(ctx context.Context, owner PoolOwner, pool, arn string) error {
+	config, err := readMFA(ctx, owner, pool)
+	if err != nil {
+		return err
+	}
+	if config["MfaConfiguration"] == "OPTIONAL" {
+		if err := config.apply(ctx, owner, pool, "ON"); err != nil {
+			return err
+		}
+		if config, err = readMFA(ctx, owner, pool); err != nil {
+			return err
+		}
+		if config["MfaConfiguration"] != "ON" {
+			return errors.New("the user pool did not restore its MFA requirement")
+		}
+	}
+	return owner.Pool(ctx, "UntagResource", map[string]any{"ResourceArn": arn, "TagKeys": []string{PoolMFATag}}, nil)
+}

@@ -4,9 +4,17 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 )
 
 func TestBrowserEndpointProfileOnlyNamesLocalResources(t *testing.T) {
@@ -31,5 +39,72 @@ func TestBrowserEndpointProfileOnlyNamesLocalResources(t *testing.T) {
 	}
 	if !strings.Contains(curl, "::127.0.0.1:1") || !strings.Contains(rules, "MAP * ~NOTFOUND") || strings.Contains(curl, "insecure") {
 		t.Fatal("client settings allow fallback")
+	}
+}
+
+func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority, err := browserCert(key, []string{"books.example.invalid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	emulator, sdk := filepath.Join(t.TempDir(), "4567"), t.TempDir()
+	if err := os.Mkdir(emulator, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"ca.pem":               pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: authority.Certificate[0]}),
+		"emulator_credentials": []byte("[default]\naws_access_key_id = EMULATORONLY\naws_secret_access_key = synthetic-secret\n"),
+	} {
+		if err := os.WriteFile(filepath.Join(emulator, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func(flags ...string) *aws.ServiceRoutes {
+		routes, err := aws.NewServiceRoutes(append(flags, "*=aws-emulator", "browser.endpoints=aws-emulator", "cloudfront.viewers=aws-emulator"), emulator)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(routes.Close)
+		return routes
+	}
+	if ca, stop, err := startFederatedSignIn(sdk, open(), key); err != nil || ca != nil || stop() != nil {
+		t.Fatal("the emulator's own sign-in needs no address", err)
+	}
+	ca, stop, err := startFederatedSignIn(sdk, open("cognito.federation=tenka"), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := os.ReadFile(filepath.Join(sdk, signInFile))
+	if err != nil || !strings.HasPrefix(string(origin), "https://127.0.0.1:") {
+		t.Fatalf("published origin %q, %v", origin, err)
+	}
+	block, _ := pem.Decode(ca)
+	pin, err := browserPin(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other, err := browserPin(authority.Certificate[0]); err != nil || pin != other {
+		t.Fatal("the address needs a second browser pin", err)
+	}
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(ca)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, DisableKeepAlives: true}}
+	response, err := client.Get(strings.TrimSpace(string(origin)) + "/books/unknown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotFound || response.Header.Get("X-TenkaCloud-Simulator") != "true" {
+		t.Fatalf("status %d", response.StatusCode)
+	}
+	if err := errors.Join(stop(), removeBrowserFiles(sdk)); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(sdk); err != nil || len(entries) != 0 {
+		t.Fatalf("left %v, %v", entries, err)
 	}
 }

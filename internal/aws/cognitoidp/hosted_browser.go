@@ -70,24 +70,7 @@ func newHostedBrowser(store *Store, account, origin string, signout bool) (Hoste
 	if err := store.openHostedState(context.Background()); err != nil {
 		return nil, err
 	}
-	spKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now().UTC()
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		return nil, err
-	}
-	cert := &x509.Certificate{
-		SerialNumber: serial.Add(serial, big.NewInt(1)), Subject: pkix.Name{CommonName: "Local simulator SAML signing"},
-		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &spKey.PublicKey, spKey)
-	if err != nil {
-		return nil, err
-	}
-	cert, err = x509.ParseCertificate(der)
+	spKey, cert, err := newSAMLSigner()
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +88,28 @@ func newHostedBrowser(store *Store, account, origin string, signout bool) (Hoste
 	}
 	return &hostedBrowser{store: store, account: account, origin: u, epoch: epoch, spKey: spKey,
 		spCertificate: cert, idKey: idKey, accessKey: accessKey, signout: signout}, nil
+}
+
+func newSAMLSigner() (*rsa.PrivateKey, *x509.Certificate, error) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return nil, nil, err
+	}
+	now := time.Now().UTC()
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, nil, err
+	}
+	cert := &x509.Certificate{
+		SerialNumber: serial.Add(serial, big.NewInt(1)), Subject: pkix.Name{CommonName: "Local simulator SAML signing"},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	cert, err = x509.ParseCertificate(der)
+	return key, cert, err
 }
 
 // ServiceProvider projects the same public identity used by the actual
@@ -670,17 +675,22 @@ func hostedJSON(w http.ResponseWriter, data any) {
 }
 
 func (b *hostedBrowser) serviceProvider(id string, v *federationProvider) *saml.ServiceProvider {
-	acs, _ := url.Parse(b.root(id) + "/" + hostedACS)
-	metadata, _ := url.Parse(b.root(id) + "/" + hostedMetadata)
+	return poolServiceProvider(id, b.root(id), b.spKey, b.spCertificate, b.signout, v)
+}
+
+// poolServiceProvider describes one user pool whose endpoints are below root.
+func poolServiceProvider(id, root string, key *rsa.PrivateKey, certificate *x509.Certificate, signout bool, v *federationProvider) *saml.ServiceProvider {
+	acs, _ := url.Parse(root + "/" + hostedACS)
+	metadata, _ := url.Parse(root + "/" + hostedMetadata)
 	sp := &saml.ServiceProvider{
-		EntityID: "urn:amazon:cognito:sp:" + id, Key: b.spKey, Certificate: b.spCertificate, AcsURL: *acs,
+		EntityID: "urn:amazon:cognito:sp:" + id, Key: key, Certificate: certificate, AcsURL: *acs,
 		MetadataURL: *metadata, SignatureMethod: dsig.RSASHA256SignatureMethod, RejectSHA1Signatures: true,
 		RejectUnknownConditions: true, RejectExpiredIDPMetadata: true, LimitRelayStateLength: true,
 		AssertionConsumerServiceBindings: []string{saml.HTTPPostBinding},
 		AuthnNameIDFormat:                saml.PersistentNameIDFormat,
 	}
-	if b.signout {
-		slo, _ := url.Parse(b.root(id) + "/" + hostedLogoutACS)
+	if signout {
+		slo, _ := url.Parse(root + "/" + hostedLogoutACS)
 		sp.SloURL, sp.LogoutBindings = *slo, []string{saml.HTTPPostBinding}
 	}
 	if v != nil {

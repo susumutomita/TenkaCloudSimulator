@@ -22,6 +22,9 @@ type Handler struct {
 	Transport                         *http.Transport
 	APIs, Domains, Discovery, Origins map[string]string
 	ResponseLimit                     int64
+	// SignIn is the origin of Tenka's SAML sign-in. It is empty when the
+	// emulator serves every sign-in itself.
+	SignIn string
 }
 
 func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,15 +62,31 @@ func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		dest.Path = "/" + b.Domains[r.Host] + u.Path
+		if b.SignIn != "" && u.Query().Has("identity_provider") {
+			b.enterSignIn(w, dest)
+			return
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Location", dest.String())
 		w.WriteHeader(307)
+		return
+	case b.Domains[r.Host] != "" && u.Path == "/logout" && r.Method == "GET" && b.SignIn != "":
+		dest.Path = "/" + b.Domains[r.Host] + u.Path
+		b.enterSignIn(w, dest)
 		return
 	default:
 		w.WriteHeader(404)
 		return
 	}
 	b.forward(w, r, dest, bytes.NewReader(nil), false, "")
+}
+
+// enterSignIn moves the browser to the origin that an identity provider on
+// this computer can answer. The service provider there checks the request.
+func (b *Handler) enterSignIn(w http.ResponseWriter, dest url.URL) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", b.SignIn+dest.EscapedPath()+"?"+dest.RawQuery)
+	w.WriteHeader(http.StatusFound)
 }
 
 func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, body *bytes.Reader, exchange bool, bearer string) {

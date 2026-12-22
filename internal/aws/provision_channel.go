@@ -68,13 +68,19 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 			Upper   string `json:"Message"`
 		}
 		_ = json.Unmarshal(data, &failure)
-		kind := failure.Type[strings.LastIndexByte(failure.Type, '#')+1:]
-		return fmt.Errorf("%s failed: %s %s%s", operation, kind, failure.Message, failure.Upper)
+		return emulatorFailure{operation, failure.Type[strings.LastIndexByte(failure.Type, '#')+1:], failure.Message + failure.Upper}
 	}
 	if output == nil {
 		return nil
 	}
 	return json.Unmarshal(data, output)
+}
+
+// emulatorFailure is an error that the AWS Emulator reported for one call.
+type emulatorFailure struct{ operation, code, message string }
+
+func (e emulatorFailure) Error() string {
+	return e.operation + " failed: " + e.code + " " + e.message
 }
 
 // resume restarts the worker for a region that already has a queue. An
@@ -295,6 +301,8 @@ func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode 
 	if mode != "OFF" {
 		input["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
 	}
+	c.emulator.pools.RLock()
+	defer c.emulator.pools.RUnlock()
 	call := func(operation string, input, output any) error {
 		return c.emulator.jsonCall(ctx, region, "cognito-idp", cognitoMedia, operation, input, output)
 	}

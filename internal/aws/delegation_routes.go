@@ -18,6 +18,7 @@ import (
 var routeFeatures = map[string]delegation.Owner{
 	"browser.endpoints":        delegation.AWS,
 	"cloudfront.viewers":       delegation.AWS,
+	"cognito.federation":       delegation.Tenka,
 	"sts.assumed-roles":        delegation.AWS,
 	"cloudformation.resources": delegation.Tenka,
 	"wafv2.cloudfront":         delegation.Tenka,

@@ -75591,6 +75591,124 @@
       ]
     },
     {
+      "id": "FederatedPoolSignIn",
+      "model": "formal/FederatedPoolSignIn.tla",
+      "config": "formal/FederatedPoolSignIn.cfg",
+      "bounds": "One SAML request of one browser for one pool that requires MFA, up to two answers with a valid or invalid assertion from the same or another browser, and a trigger that allows or refuses the user. The owner can fail each change. The simulator can stop between any two steps, the operator can turn MFA off while it is stopped, and it can start again.",
+      "properties": [
+        "TypeOK",
+        "ValidAnswerOnly",
+        "OwnBrowserOnly",
+        "TriggerObeyed",
+        "OneUse",
+        "LiftIsMarked",
+        "CodeAfterRestore",
+        "ChoiceStays"
+      ],
+      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded.",
+      "source_scope": [
+        "cmd/simulator/local_browser.go",
+        "cmd/simulator/local_browser_test.go",
+        "cmd/simulator/local_signin.go",
+        "cmd/simulator/main.go",
+        "internal/aws/browser_endpoints.go",
+        "internal/aws/browserroute/handler.go",
+        "internal/aws/cognitoidp/federated_logout.go",
+        "internal/aws/cognitoidp/federated_signin.go",
+        "internal/aws/cognitoidp/federated_signin_test.go",
+        "internal/aws/cognitoidp/federated_user.go",
+        "internal/aws/cognitoidp/federation_metadata.go",
+        "internal/aws/cognitoidp/hosted_browser.go",
+        "internal/aws/cognitoidp/hosted_completion.go",
+        "internal/aws/cognitoidp/hosted_logout.go",
+        "internal/aws/cognitoidp/hosted_saml.go",
+        "internal/aws/delegation_routes.go",
+        "internal/aws/provision_channel.go",
+        "internal/aws/routed_signin.go",
+        "internal/aws/routed_signin_test.go",
+        "internal/aws/service_routes.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptInvalidAnswer",
+          "edits": [
+            {
+              "old": "Accepts == answer.valid",
+              "new": "Accepts == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ValidAnswerOnly"
+        },
+        {
+          "id": "AcceptAnyBrowser",
+          "edits": [
+            {
+              "old": "Takes(a) == pending /\\ a.own",
+              "new": "Takes(a) == pending",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnBrowserOnly"
+        },
+        {
+          "id": "IgnoreTrigger",
+          "edits": [
+            {
+              "old": "TriggerAllows == answer.allowed",
+              "new": "TriggerAllows == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TriggerObeyed"
+        },
+        {
+          "id": "KeepUsedRequest",
+          "edits": [
+            {
+              "old": "THEN pending' = FALSE /\\ answer' = a",
+              "new": "THEN pending' = pending /\\ answer' = a",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneUse"
+        },
+        {
+          "id": "LiftWithoutMark",
+          "edits": [
+            {
+              "old": "phase' = \"marked\" /\\ mark' = TRUE",
+              "new": "phase' = \"marked\" /\\ mark' = mark",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiftIsMarked"
+        },
+        {
+          "id": "ReturnCodeBeforeRestore",
+          "edits": [
+            {
+              "old": "phase' \\in {\"signed\", \"failed\"}",
+              "new": "phase' \\in {\"done\", \"failed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeAfterRestore"
+        },
+        {
+          "id": "OverwriteOperatorChoice",
+          "edits": [
+            {
+              "old": "Restored == IF mfa = \"OPTIONAL\" THEN \"ON\" ELSE mfa",
+              "new": "Restored == \"ON\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChoiceStays"
+        }
+      ]
+    },
+    {
       "id": "StackPreparation",
       "model": "formal/StackPreparation.tla",
       "config": "formal/StackPreparation.cfg",

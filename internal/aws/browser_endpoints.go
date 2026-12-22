@@ -22,6 +22,7 @@ type BrowserEndpoints struct {
 	emulator                 *localEmulator
 	apis, domains, discovery map[string]string
 	origins                  map[string]string
+	signIn                   string
 }
 
 const browserRegion = "us-east-1"
@@ -56,7 +57,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 	if err != nil {
 		return nil, errInventory
 	}
-	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts}
+	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts, signIn: r.signInOrigin}
 	var rest struct {
 		Item []struct {
 			ID                        string
@@ -118,6 +119,9 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		if err != nil || pool["Id"] != id {
 			return nil, errInventory
 		}
+		if e.restoreMFA(ctx, pool) != nil {
+			return nil, errInventory
+		}
 		b.discovery["/"+id+"/.well-known/openid-configuration"] = id
 		if d, _ := pool["Domain"].(string); d != "" {
 			if !poolDomainPattern.MatchString(d) {
@@ -152,7 +156,7 @@ func (b *BrowserEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := browserroute.Handler{
 		Pools: b.pools, Receipts: b.receipts,
 		Host: b.emulator.host, Transport: b.emulator.transport, ResponseLimit: routeObjectLimit,
-		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins,
+		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins, SignIn: b.signIn,
 	}
 	h.ServeHTTP(w, r)
 }

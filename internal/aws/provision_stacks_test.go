@@ -251,7 +251,7 @@ func provisioningRoutes(t *testing.T, f *fakeEmulator, layers ...string) *Servic
 	routes := &ServiceRoutes{
 		external: map[string]bool{"cloudformation": true, "sts": true},
 		roles:    &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
-		emulator: &localEmulator{f.server.Listener.Addr().String(), "EmulatorOperator", "operator-secret", f.server.Client().Transport.(*http.Transport).Clone()},
+		emulator: &localEmulator{host: f.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: f.server.Client().Transport.(*http.Transport).Clone()},
 	}
 	if err := routes.ConfigureProvisioning(provision.Types, layers); err != nil {
 		t.Fatal(err)

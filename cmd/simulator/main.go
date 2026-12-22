@@ -64,6 +64,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	delegationFile := flags.String("aws-delegation-policy", "", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route)")
 	var layerArchives []string
 	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	var metadataCAs []string
+	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on 127.0.0.1; it may appear after the start (repeatable; requires a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
 	var provisionTypes []string
 	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy and exit")
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
@@ -207,6 +209,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		defer routes.Close()
 	}
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
+		return err
+	}
+	if err := routes.ConfigureFederation(metadataCAs); err != nil {
 		return err
 	}
 	var launchWizard *catalog.LaunchWizardCatalog

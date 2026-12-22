@@ -460,7 +460,8 @@ Use a separate application-level network allowlist for automated tests.
 The listener supports anonymous GET and preflight on inventoried REST
 and HTTP APIs, discovery metadata for existing pools, and navigation to
 the delegated hosted authorization endpoint. The delegated emulator must
-provide federation and enforce resource authorization.
+enforce resource authorization. If it does not accept SAML identity
+providers, let Tenka accept [their sign-ins](#saml-sign-in-for-emulator-pools).
 
 For [Cognito public clients](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html),
 POST a form of at most 8 KiB to the pool domain at `/oauth2/token`.
@@ -477,3 +478,71 @@ bindings. Only the originating viewer can forward the issued ID or access
 token as a Bearer header on GET or JSON POST (up to 1 MiB) to an inventoried
 API. The resource server must still validate the token and check tenant
 membership and permissions. API CORS policy remains with the API.
+
+## SAML sign-in for emulator pools
+
+The AWS Emulator stores SAML identity providers but does not sign users in
+with them. Let Tenka be the service provider for those pools while the
+emulator keeps the users, the authorization codes and the tokens:
+
+```cedar
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"cognito.federation");
+```
+
+With flags, add `--aws-route cognito.federation=tenka`. The feature needs
+[browser endpoints](#isolated-browser-endpoints) and an AWS Emulator that
+serves Cognito and Lambda. Name the certificate authority of each local
+identity provider. The flag can be repeated, and the file can appear after
+startup.
+
+```sh
+--aws-saml-metadata-ca /path/to/local-ca.pem
+```
+
+The simulator opens one more listener on `127.0.0.1` with a random port and
+writes its origin to `browser-signin` in the SDK directory. Register these
+addresses at the identity provider, where `<domain>` is the domain prefix of
+the pool:
+
+| Purpose | Address |
+|---|---|
+| Assertion consumer service | `<origin>/<domain>/saml2/idpresponse` |
+| Single logout | `<origin>/<domain>/saml2/logout` |
+
+`GetSigningCertificate` returns the certificate that signs the requests. It
+changes with every start. The provider's `MetadataURL` must use HTTPS on
+`127.0.0.1`.
+
+A browser that opens `/oauth2/authorize` with `identity_provider`, or
+`/logout`, moves to this listener. Without `identity_provider` it reaches the
+emulator's own page.
+
+After a valid answer from the identity provider, Tenka does the following:
+
+1. It runs the pool's `PreSignUp` trigger for a new user, and
+   `PreAuthentication` for a returning one. The trigger can refuse the user.
+   Changes in its answer are ignored.
+2. It creates or updates the user `<provider>_<NameID>` with the mapped
+   attributes, links the identity and adds the user to the group
+   `<pool ID>_<provider>`.
+3. It runs `PostConfirmation` for a new user, or `PostAuthentication` for a
+   returning one.
+4. It signs that user in at the emulator and returns the emulator's code to
+   the application.
+
+The emulator gives no code while a pool requires MFA. For such a pool Tenka
+sets MFA to optional for the length of step 4 and then restores it. Requests
+through the simulator wait during that time. Requests that go directly to the
+emulator do not. The pool carries the tag `tenka:mfa-required` until the
+requirement is back, so a simulator that stopped in between restores it at the
+next start.
+
+Differences from Cognito:
+
+- A pool with a token trigger or an inbound federation trigger is refused, and
+  so is a pool whose users sign in with an email address or a phone number.
+- The status of a user is `CONFIRMED`, not `EXTERNAL_PROVIDER`.
+- The emulator also calls `PreSignUp` with `PreSignUp_AdminCreateUser` when
+  Tenka creates the user.
+- There is no Cognito session. Each sign-in goes to the identity provider.
+- Sign-ins in progress are kept in memory and end with the process.

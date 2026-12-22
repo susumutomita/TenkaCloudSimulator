@@ -33,13 +33,13 @@ type browserSnapshot struct {
 
 // The server has no CA signing authority. Only a per-run end-entity
 // certificate is pinned in the private client configuration.
-func browserCert(key *ecdsa.PrivateKey, names []string) (tls.Certificate, error) {
+func browserCert(key *ecdsa.PrivateKey, names []string, addresses ...net.IP) (tls.Certificate, error) {
 	n, err := localSSOCertSerial()
 	if err != nil {
 		return tls.Certificate{}, err
 	}
 	now := time.Now()
-	leaf := &x509.Certificate{SerialNumber: n, Subject: pkix.Name{CommonName: "TenkaCloud isolated local services"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(8 * time.Hour), DNSNames: names, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
+	leaf := &x509.Certificate{SerialNumber: n, Subject: pkix.Name{CommonName: "TenkaCloud isolated local services"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(8 * time.Hour), DNSNames: names, IPAddresses: addresses, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
 	der, err := x509.CreateCertificate(rand.Reader, leaf, leaf, &key.PublicKey, key)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, err
 }
@@ -91,9 +91,14 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 		return nil, err
 	}
 	viewerPin += "," + backendPin
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	signInCA, stopSignIn, err := startFederatedSignIn(dir, routes, key)
 	if err != nil {
 		return nil, err
+	}
+	ca = append(slices.Clone(ca), signInCA...)
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, errors.Join(err, stopSignIn(), removeBrowserFiles(dir))
 	}
 	var current atomic.Pointer[browserSnapshot]
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -155,15 +160,20 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 		cancel()
 		_ = srv.Close()
 		_ = listener.Close()
+		_ = stopSignIn()
 		<-done
-		var result error
-		for _, name := range []string{".curlrc", "browser.pem", "browser-rules", "browser-pins"} {
-			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				result = errors.Join(result, err)
-			}
-		}
-		return result
+		return removeBrowserFiles(dir)
 	}, nil
+}
+
+func removeBrowserFiles(dir string) error {
+	var result error
+	for _, name := range []string{".curlrc", "browser.pem", "browser-rules", "browser-pins", signInFile} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			result = errors.Join(result, err)
+		}
+	}
+	return result
 }
 
 func publishBrowserConfig(dir, addr string, ca []byte, viewerPin string, s *browserSnapshot) error {

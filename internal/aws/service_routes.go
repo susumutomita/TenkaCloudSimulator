@@ -18,9 +18,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/browserroute"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 )
 
 // A service has one owner unless an explicit, provider-defined operation
@@ -34,6 +36,10 @@ type ServiceRoutes struct {
 	provisioner     *stackProvisioner
 	viewers         bool
 	browser         bool
+	federation      bool
+	signIn          *cognitoidp.FederatedSignIn
+	signInOrigin    string
+	metadataCAs     []string
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -89,6 +95,13 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 				return nil, errors.New("expected one browser.endpoints=aws-emulator route")
 			}
 			r.browser = true
+			continue
+		}
+		if service == "cognito.federation" {
+			if backend != "tenka" || r.federation {
+				return nil, errors.New("expected one cognito.federation=tenka route")
+			}
+			r.federation = true
 			continue
 		}
 		if service == "cloudfront.viewers" {
@@ -150,6 +163,9 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	}
 	if r.browser && (!r.viewers || !r.external["cognito-idp"]) {
 		return nil, errors.New("browser endpoints require delegated viewers and Cognito")
+	}
+	if r.federation && (!r.browser || !r.external["lambda"]) {
+		return nil, errors.New("a federated Cognito sign-in requires browser endpoints and Lambda in the same AWS Emulator")
 	}
 	if r.viewers && !r.external["s3"] {
 		return nil, errors.New("CloudFront viewers require S3 in the same AWS Emulator")
@@ -354,6 +370,8 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 type localEmulator struct {
 	host, key, secret string
 	transport         *http.Transport
+	// pools is held exclusively while a sign-in has changed a user pool.
+	pools sync.RWMutex
 }
 
 func openLocalEmulator(dir string) (*localEmulator, error) {
@@ -499,6 +517,13 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	}
 	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
 		return true
+	}
+	if s.service == "cognito-idp" {
+		if routes.serveSigningCertificate(ctx, w, r.Header.Get("X-Amz-Target"), body) {
+			return true
+		}
+		routes.emulator.pools.RLock()
+		defer routes.emulator.pools.RUnlock()
 	}
 	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
 		routes.stacks.mu.RLock()

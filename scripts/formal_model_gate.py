@@ -12578,6 +12578,50 @@ REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
 }
 
 
+BASE_MODELS.add('FederatedPoolSignIn')
+BASE_INVARIANTS['FederatedPoolSignIn'] = {
+    'TypeOK',
+    'ValidAnswerOnly',
+    'OwnBrowserOnly',
+    'TriggerObeyed',
+    'OneUse',
+    'LiftIsMarked',
+    'CodeAfterRestore',
+    'ChoiceStays',
+}
+REQUIRED_MUTANTS['FederatedPoolSignIn'] = {
+    'AcceptInvalidAnswer',
+    'AcceptAnyBrowser',
+    'IgnoreTrigger',
+    'KeepUsedRequest',
+    'LiftWithoutMark',
+    'ReturnCodeBeforeRestore',
+    'OverwriteOperatorChoice',
+}
+REQUIRED_SOURCE_SCOPES['FederatedPoolSignIn'] = {
+    'cmd/simulator/local_browser.go',
+    'cmd/simulator/local_browser_test.go',
+    'cmd/simulator/local_signin.go',
+    'cmd/simulator/main.go',
+    'internal/aws/browser_endpoints.go',
+    'internal/aws/browserroute/handler.go',
+    'internal/aws/cognitoidp/federated_logout.go',
+    'internal/aws/cognitoidp/federated_signin.go',
+    'internal/aws/cognitoidp/federated_signin_test.go',
+    'internal/aws/cognitoidp/federated_user.go',
+    'internal/aws/cognitoidp/federation_metadata.go',
+    'internal/aws/cognitoidp/hosted_browser.go',
+    'internal/aws/cognitoidp/hosted_completion.go',
+    'internal/aws/cognitoidp/hosted_logout.go',
+    'internal/aws/cognitoidp/hosted_saml.go',
+    'internal/aws/delegation_routes.go',
+    'internal/aws/provision_channel.go',
+    'internal/aws/routed_signin.go',
+    'internal/aws/routed_signin_test.go',
+    'internal/aws/service_routes.go',
+}
+
+
 BASE_MODELS.add('StackPreparation')
 BASE_INVARIANTS['StackPreparation'] = {
     'TypeOK',

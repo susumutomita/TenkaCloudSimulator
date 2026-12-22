@@ -72,11 +72,28 @@ func compileFederationProvider(in federationProviderInput, now time.Time) (feder
 	// Bound the copy first, then validate the immutable snapshot that the
 	// publisher will commit even if its policy callback changes the input.
 	mapping := maps.Clone(in.Mapping)
-	if !validFederationMapping(mapping) || !boundedMetadataXML(in.MetadataFile) {
+	if !validFederationMapping(mapping) {
+		return federationProvider{}, errInvalid
+	}
+	p, err := readIdPMetadata(in.MetadataFile, in.SignoutEnabled, now)
+	if err != nil {
+		return federationProvider{}, err
+	}
+	p.Name, p.Mapping = in.Name, mapping
+	if !p.validStructure() || !p.currentPin(now) {
+		return federationProvider{}, errInvalid
+	}
+	return p, nil
+}
+
+// readIdPMetadata returns the issuer, endpoints and signing key of the one
+// identity provider that a document describes.
+func readIdPMetadata(document string, signout bool, now time.Time) (federationProvider, error) {
+	if !boundedMetadataXML(document) {
 		return federationProvider{}, errInvalid
 	}
 	var entity samlMetadataEntity
-	if xml.Unmarshal([]byte(in.MetadataFile), &entity) != nil || len(entity.Roles) != 1 {
+	if xml.Unmarshal([]byte(document), &entity) != nil || len(entity.Roles) != 1 {
 		return federationProvider{}, errInvalid
 	}
 	role := entity.Roles[0]
@@ -87,8 +104,8 @@ func compileFederationProvider(in federationProviderInput, now time.Time) (feder
 	if err != nil {
 		return federationProvider{}, err
 	}
-	p := federationProvider{Name: in.Name, EntityID: entity.ID, RedirectURL: redirect, Mapping: mapping}
-	if in.SignoutEnabled {
+	p := federationProvider{EntityID: entity.ID, RedirectURL: redirect}
+	if signout {
 		// HTTP-Redirect is the sole selected binding. Permit one same-origin
 		// POST declaration for metadata interoperability; it is never used.
 		p.SignoutURL, err = federationRedirect(role.Logouts)
@@ -120,9 +137,6 @@ func compileFederationProvider(in federationProviderInput, now time.Time) (feder
 		if err != nil {
 			return federationProvider{}, errInvalid
 		}
-	}
-	if !p.validStructure() || !p.currentPin(now) {
-		return federationProvider{}, errInvalid
 	}
 	return p, nil
 }
