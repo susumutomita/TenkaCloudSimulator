@@ -158,11 +158,10 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 	}()
 	return func() error {
 		cancel()
-		_ = srv.Close()
-		_ = listener.Close()
-		_ = stopSignIn()
+		failure := errors.Join(srv.Close(), stopSignIn())
+		_ = listener.Close() // Serve can have ended before it took the listener.
 		<-done
-		return removeBrowserFiles(dir)
+		return errors.Join(failure, removeBrowserFiles(dir))
 	}, nil
 }
 

@@ -26,22 +26,38 @@ import (
 // sign-in that the owner does not have.
 type PoolOwner interface {
 	// Pool performs one Cognito operation. An error answer is an OwnerFailure.
+	// The call waits while somebody has reserved the pools. ErrPoolsReserved
+	// means that it was never sent.
 	Pool(ctx context.Context, operation string, input, output any) error
 	// Trigger runs one function. failed reports an error of the function.
 	Trigger(ctx context.Context, function string, event []byte) (answer []byte, failed bool, err error)
+	// Import adds the one user in a CSV file to a pool and runs no trigger. It
+	// reports whether this import has added the user. Only after an
+	// UncertainImport can the user still appear.
+	Import(ctx context.Context, pool string, file []byte) (added bool, err error)
+	// EndImport stops the job of an UncertainImport and reports like Import.
+	EndImport(ctx context.Context, pool, job string) (added bool, err error)
+	// Reserve keeps every other caller away from the user pools. Until release,
+	// only the returned pools can be used.
+	Reserve(ctx context.Context) (pools ReservedPools, release func(), err error)
+}
+
+// ReservedPools are the user pools without other callers.
+type ReservedPools interface {
+	Pool(ctx context.Context, operation string, input, output any) error
 	// SignIn submits a user name and password to the owner's sign-in page. It
 	// returns the address to which the page sends the browser.
 	SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error)
-	// Import adds the one user in a CSV file to a pool and runs no trigger. It
-	// reports false if the pool does not accept the user. After an error the
-	// pool has no user of this import, unless the error is an UncertainImport.
-	Import(ctx context.Context, pool string, file []byte) (accepted bool, err error)
-	// Reserve keeps every other caller away from the user pools.
-	Reserve(ctx context.Context) (release func(), err error)
 }
 
-// UncertainImport is the failure of an import that can have added its user.
-type UncertainImport struct{ Err error }
+// ErrPoolsReserved ends a wait for user pools that somebody has reserved.
+var ErrPoolsReserved = errors.New("a sign-in still changes a user pool")
+
+// UncertainImport is the failure of an import whose job may still run.
+type UncertainImport struct {
+	Job string
+	Err error
+}
 
 func (e UncertainImport) Error() string { return "the user import did not finish: " + e.Err.Error() }
 func (e UncertainImport) Unwrap() error { return e.Err }
@@ -72,8 +88,8 @@ type FederatedSignIn struct {
 	certificate *x509.Certificate
 	roots       func() (*x509.CertPool, error)
 
-	// A pool whose MFA requirement is still lifted is repaired in the
-	// background until this context ends.
+	// What a sign-in could not put back is repaired in the background until
+	// this context ends: the MFA requirement of a pool, or an unfinished user.
 	repairs context.Context
 	stop    context.CancelFunc
 	repair  sync.WaitGroup
@@ -161,6 +177,10 @@ func (r refusal) Error() string { return r.text }
 
 func refuse(text string) error { return refusal{http.StatusBadRequest, text} }
 
+// Conflict is a PoolOwner's error whose text the browser may see. It names
+// something of somebody else that the operator has to look at.
+func Conflict(text string) error { return refusal{http.StatusConflict, text} }
+
 var federatedDomain = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 func (f *FederatedSignIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -191,8 +211,11 @@ func (f *FederatedSignIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if err := serve(w, r.WithContext(ctx), domain); err != nil {
 		answer := refusal{http.StatusBadGateway, "The owner of the user pool did not complete the request."}
-		if errors.Is(err, errInvalid) {
+		switch {
+		case errors.Is(err, errInvalid):
 			answer = refusal{http.StatusBadRequest, "Invalid local Cognito request."}
+		case errors.Is(err, ErrPoolsReserved):
+			answer = refusal{http.StatusServiceUnavailable, "A sign-in still changes a user pool. Retry later."}
 		}
 		errors.As(err, &answer)
 		http.Error(w, answer.text, answer.status)
@@ -291,6 +314,11 @@ func signInQuery(raw string) (url.Values, error) {
 	}
 	if q.Get("response_type") != "code" {
 		return nil, refuse("Only response_type=code is supported.")
+	}
+	// Like Cognito, accept a client that does not use PKCE. A challenge that the
+	// owner could not verify ends here, before anything has changed.
+	if (q.Has("code_challenge") || q.Has("code_challenge_method")) && (q.Get("code_challenge_method") != "S256" || !hostedCanonicalNonce(q.Get("code_challenge"))) {
+		return nil, refuse("A sign-in with PKCE needs code_challenge_method=S256 and the code_challenge of a verifier.")
 	}
 	return q, nil
 }

@@ -45,7 +45,6 @@ type library struct {
 	during    func(operation string) error // runs when an operation starts
 	asked     url.Values                   // the query of the last sign-in page
 	created   int
-	born      float64 // when every user was created
 	pool      map[string]any
 	client    poolClient
 	provider  poolProvider
@@ -63,10 +62,15 @@ type library struct {
 	modes     []string
 	home      string          // the pool that answers for the domain
 	forgets   map[string]bool // operations that report success and change nothing
+	asks      func()          // runs before somebody reserves the pool
 	leaves    func()          // runs when the pool is reserved
 	page      func(target *url.URL) *url.URL
-	imported  func(name string) (accepted bool, err error) // answers an import after it added the user
+	imported  func(name string) (added bool, err error) // answers an import after it added the user
+	ended     func() (added bool, err error)            // answers the end of an uncertain import
 }
+
+// reservedLibrary is the library for the one who has reserved it.
+type reservedLibrary struct{ *library }
 
 // Import adds the user of file as the AWS Emulator does: it knows neither
 // required attributes nor triggers.
@@ -85,12 +89,23 @@ func (l *library) Import(ctx context.Context, pool string, file []byte) (bool, e
 	}
 	delete(user, "cognito:username")
 	delete(user, "cognito:mfa_enabled")
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.imports++
 	l.users[name] = user
 	if l.imported != nil {
 		return l.imported(name)
 	}
-	return true, ctx.Err()
+	return true, nil
+}
+
+func (l *library) EndImport(_ context.Context, pool, job string) (bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if pool != libraryPool || job != "import-1" {
+		l.t.Errorf("ended the import %s of %s", job, pool)
+	}
+	return l.ended()
 }
 
 func (l *library) newUser() map[string]string {
@@ -98,24 +113,52 @@ func (l *library) newUser() map[string]string {
 	return map[string]string{"sub": fmt.Sprint("sub-", l.created)}
 }
 
-func (l *library) Reserve(ctx context.Context) (func(), error) {
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
+// enter waits until nobody has reserved the pool. The caller then holds the lock.
+func (l *library) enter(ctx context.Context) error {
+	for ctx.Err() == nil {
+		if l.mu.Lock(); !l.reserved {
+			return nil
+		}
+		l.mu.Unlock()
+		time.Sleep(time.Millisecond)
 	}
-	l.setReserved(true)
+	return errors.Join(ErrPoolsReserved, ctx.Err())
+}
+
+func (l *library) Reserve(ctx context.Context) (ReservedPools, func(), error) {
+	if l.asks != nil {
+		l.asks()
+	}
+	if err := l.enter(ctx); err != nil {
+		return nil, nil, err
+	}
+	l.reserved = true
+	l.mu.Unlock()
 	if l.leaves != nil {
 		l.leaves()
 	}
-	return func() { l.setReserved(false) }, nil
-}
-
-func (l *library) setReserved(to bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.reserved = to
+	return reservedLibrary{l}, func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.reserved = false
+	}, nil
 }
 
 func (l *library) Pool(ctx context.Context, operation string, input, output any) error {
+	if err := l.enter(ctx); err != nil {
+		return err
+	}
+	defer l.mu.Unlock()
+	return l.perform(ctx, operation, input, output)
+}
+
+func (l reservedLibrary) Pool(ctx context.Context, operation string, input, output any) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.perform(ctx, operation, input, output)
+}
+
+func (l *library) perform(ctx context.Context, operation string, input, output any) error {
 	raw, err := json.Marshal(input)
 	if err != nil {
 		l.t.Fatal(err)
@@ -133,8 +176,6 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	if l.during != nil {
 		if err := l.during(operation); err != nil {
 			return err
@@ -157,7 +198,11 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 			answer = map[string]any{"DomainDescription": map[string]string{"UserPoolId": l.home}}
 		}
 	case "DescribeUserPool":
-		answer = map[string]any{"UserPool": l.pool}
+		described := maps.Clone(l.pool)
+		if len(l.tags) != 0 {
+			described["UserPoolTags"] = l.tags
+		}
+		answer = map[string]any{"UserPool": described}
 	case "DescribeUserPoolClient":
 		if strings.Contains(in.ClientId, "/") {
 			l.t.Error("a malformed client ID reached the owner")
@@ -175,7 +220,7 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		if user == nil {
 			return OwnerFailure{"UserNotFoundException", "no user"}
 		}
-		answer = map[string]any{"UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username], "UserCreateDate": l.born}
+		answer = map[string]any{"UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
 	case "AdminCreateUser":
 		if triggers, _ := l.pool["LambdaConfig"].(map[string]any); triggers["PreSignUp"] != nil {
 			l.t.Error("the owner would run the PreSignUp trigger again")
@@ -245,6 +290,8 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 }
 
 func (l *library) Trigger(_ context.Context, function string, event []byte) ([]byte, bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.reserved {
 		l.t.Error("a trigger ran while it could not reach the pool")
 	}
@@ -260,7 +307,9 @@ func (l *library) Trigger(_ context.Context, function string, event []byte) ([]b
 	return event, false, nil
 }
 
-func (l *library) SignIn(_ context.Context, domain string, query, form url.Values) (*url.URL, error) {
+func (l reservedLibrary) SignIn(_ context.Context, domain string, query, form url.Values) (*url.URL, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	name := form.Get("username")
 	l.asked = query
 	if domain != "library" || query.Has("identity_provider") || l.mfa == "ON" || form.Get("password") == "" || l.passwords[name] != form.Get("password") {
@@ -364,6 +413,14 @@ func libraryQuery(changes ...string) url.Values {
 		"state": {fixtureHostedState}, "nonce": {"n-0 S6_WzA2Mj"}, "code_challenge": {hostedDigest(strings.Repeat("v", 43))}, "code_challenge_method": {"S256"}, "identity_provider": {"OperatorDirectory"}}
 	for i := 0; i < len(changes); i += 2 {
 		q.Set(changes[i], changes[i+1])
+	}
+	return q
+}
+
+func without(names ...string) url.Values {
+	q := libraryQuery()
+	for _, name := range names {
+		q.Del(name)
 	}
 	return q
 }
@@ -488,21 +545,28 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		change func(readingDesk)
 		text   string
 	}{
-		"another domain":           {domain: "archive"},
-		"unknown client":           {query: libraryQuery("client_id", "abcdefghijklmnop0123456789")},
-		"malformed client":         {query: libraryQuery("client_id", "../clients")},
-		"unregistered callback":    {query: libraryQuery("redirect_uri", hostedFixtureCallback+"&next=other")},
-		"scope of another client":  {query: libraryQuery("scope", "openid library/write")},
-		"unknown provider":         {query: libraryQuery("identity_provider", "Other")},
-		"implicit flow":            {query: libraryQuery("response_type", "token")},
-		"unsupported parameter":    {query: libraryQuery("prompt", "none")},
-		"repeated parameter":       {query: url.Values{"client_id": {libraryClient, libraryClient}}},
-		"provider for no client":   {change: func(d readingDesk) { d.client.SupportedIdentityProviders = []string{"COGNITO"} }},
-		"client without OAuth":     {change: func(d readingDesk) { d.client.AllowedOAuthFlowsUserPoolClient = false }},
-		"client without code flow": {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
-		"provider of another type": {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
-		"encrypted responses":      {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
-		"token trigger":            {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
+		"another domain":            {domain: "archive"},
+		"unknown client":            {query: libraryQuery("client_id", "abcdefghijklmnop0123456789")},
+		"malformed client":          {query: libraryQuery("client_id", "../clients")},
+		"unregistered callback":     {query: libraryQuery("redirect_uri", hostedFixtureCallback+"&next=other")},
+		"scope of another client":   {query: libraryQuery("scope", "openid library/write")},
+		"unknown provider":          {query: libraryQuery("identity_provider", "Other")},
+		"implicit flow":             {query: libraryQuery("response_type", "token")},
+		"unsupported parameter":     {query: libraryQuery("prompt", "none")},
+		"repeated parameter":        {query: url.Values{"client_id": {libraryClient, libraryClient}}},
+		"challenge without method":  {query: without("code_challenge_method"), text: "PKCE"},
+		"method without challenge":  {query: without("code_challenge"), text: "PKCE"},
+		"empty challenge":           {query: libraryQuery("code_challenge", ""), text: "PKCE"},
+		"plain challenge":           {query: libraryQuery("code_challenge_method", "plain", "code_challenge", strings.Repeat("v", 43)), text: "PKCE"},
+		"short challenge":           {query: libraryQuery("code_challenge", hostedDigest("v")[:42]), text: "PKCE"},
+		"padded challenge":          {query: libraryQuery("code_challenge", hostedDigest("v")+"="), text: "PKCE"},
+		"challenge with stray bits": {query: libraryQuery("code_challenge", strings.Repeat("A", 42)+"B"), text: "PKCE"},
+		"provider for no client":    {change: func(d readingDesk) { d.client.SupportedIdentityProviders = []string{"COGNITO"} }},
+		"client without OAuth":      {change: func(d readingDesk) { d.client.AllowedOAuthFlowsUserPoolClient = false }},
+		"client without code flow":  {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
+		"provider of another type":  {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
+		"encrypted responses":       {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
+		"token trigger":             {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
 		"versioned token trigger": {change: func(d readingDesk) {
 			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f"}
 		}},
@@ -723,6 +787,54 @@ func TestFederatedSignInShortensATriggersMessage(t *testing.T) {
 	}
 }
 
+// Cognito does not require PKCE of a client. The owner sees that it is absent.
+func TestFederatedSignInAcceptsARequestWithoutPKCE(t *testing.T) {
+	d := openReadingDesk(t)
+	query := without("code_challenge", "code_challenge_method")
+	if returned(t, d.answer(d.begin(query), nil)).Get("code") == "" || d.asked.Has("code_challenge") || d.asked.Has("code_challenge_method") {
+		t.Fatalf("the owner's page received %v", d.asked)
+	}
+}
+
+func TestASignInReturnsOnlyTheCompleteCallback(t *testing.T) {
+	const callback = "https://127.0.0.1:18447/a%2Fb?app=one&app=two"
+	query := url.Values{"redirect_uri": {callback}, "state": {"s 1"}}
+	for answer, want := range map[string]bool{
+		callback + "&code=c&state=s+1":                                     true,
+		"https://127.0.0.1:18447/a%2Fb?code=c&app=one&state=s%201&app=two": true,
+		"https://127.0.0.1:18447/a/b?app=one&app=two&code=c&state=s+1":     false,
+		"https://127.0.0.1:18447/a%2Fb?app=two&app=one&code=c&state=s+1":   false,
+		"https://127.0.0.1:18447/a%2Fb?app=one&code=c&state=s+1":           false,
+		callback + "&code=c&code=d&state=s+1":                              false,
+		callback + "&code=&code=c&state=s+1":                               false,
+		callback + "&code=&state=s+1":                                      false,
+		callback + "&code=c&state=s+1&state=s+1":                           false,
+		callback + "&code=c&state=s+2":                                     false,
+		callback + "&code=c&state=s+1&next=%zz":                            false,
+		callback + "&code=c&state=s+1&a=1;b=2":                             false,
+		callback + "&code=c&state=s+1#code=d":                              false,
+		"https://u@127.0.0.1:18447/a%2Fb?app=one&app=two&code=c&state=s+1": false,
+	} {
+		target, err := url.Parse(answer)
+		if err != nil || answersSignIn(target, query) != want {
+			t.Errorf("%s: %v, not %v", answer, err, want)
+		}
+	}
+	// What the registered address cannot hold twice is not returned either.
+	target, _ := url.Parse("https://127.0.0.1:18447/?code=own&code=c")
+	if answersSignIn(target, url.Values{"redirect_uri": {"https://127.0.0.1:18447/?code=own"}}) {
+		t.Error("returned a second code")
+	}
+	target, _ = url.Parse("https://127.0.0.1:18447/?a=%zz&code=c")
+	damaged := url.Values{"redirect_uri": {"https://127.0.0.1:18447/?a=%zz"}}
+	if answersSignIn(target, damaged) {
+		t.Error("returned a query that readers understand differently")
+	}
+	if _, err := (triggerRefusal{"PreSignUp", "no"}).callback(damaged); err == nil {
+		t.Error("reported a refusal without a part of the registered address")
+	}
+}
+
 func TestFederatedSignInAcceptsAnEmptyTriggerSetting(t *testing.T) {
 	d := openReadingDesk(t)
 	d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = ""
@@ -813,62 +925,50 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 	}
 }
 
-// Another program can use the owner directly while a sign-in runs.
+// Another program can use the owner directly while a sign-in runs. The name of
+// a user never proves who made it.
 func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
 	failed := errors.New("no answer")
+	on := func(operation string, change func(l *library) error) func(l *library, now string) error {
+		return func(l *library, now string) error {
+			if now != operation {
+				return nil
+			}
+			return change(l)
+		}
+	}
+	appears := func(user map[string]string, answer error) func(l *library) error {
+		return func(l *library) error {
+			l.users[libraryReader] = user
+			return answer
+		}
+	}
 	for name, tc := range map[string]struct {
 		during func(l *library, operation string) error
 		kept   int
 	}{
-		"replaced before the link": {func(l *library, operation string) error {
-			if operation == "AdminLinkProviderForUser" {
-				l.users[libraryReader] = map[string]string{"sub": "other"}
-				return failed
-			}
-			return nil
-		}, 1},
-		"removed before the link": {func(l *library, operation string) error {
-			if operation == "AdminLinkProviderForUser" {
-				delete(l.users, libraryReader)
-				return failed
-			}
-			return nil
-		}, 0},
-		"created without an answer": {func(l *library, operation string) error {
-			if operation == "AdminCreateUser" {
-				l.users[libraryReader], l.born = l.newUser(), float64(time.Now().Unix())
+		"replaced before the link": {on("AdminLinkProviderForUser", appears(map[string]string{"sub": "other"}, failed)), 1},
+		"removed before the link": {on("AdminLinkProviderForUser", func(l *library) error {
+			delete(l.users, libraryReader)
+			return failed
+		}), 0},
+		"no answer to the link": {on("AdminAddUserToGroup", func(*library) error { return failed }), 0},
+		"no answer to the look at the user": {func(l *library, operation string) error {
+			if user := l.users[libraryReader]; operation == "AdminGetUser" && user["test:group"] != "" {
+				delete(user, "test:group")
 				return failed
 			}
 			return nil
 		}, 0},
-		"created with an internal error": {func(l *library, operation string) error {
-			if operation == "AdminCreateUser" {
-				l.users[libraryReader] = l.newUser()
-				return OwnerFailure{"InternalErrorException", ""}
-			}
+		"replaced after the link": {on("AdminAddUserToGroup", func(l *library) error {
+			l.users[libraryReader] = map[string]string{"sub": "other", "identities": l.users[libraryReader]["identities"]}
 			return nil
-		}, 0},
-		"an older user without an answer": {func(l *library, operation string) error {
-			if operation == "AdminCreateUser" {
-				l.users[libraryReader], l.born = l.newUser(), float64(time.Now().Add(-time.Minute).Unix())
-				return failed
-			}
-			return nil
-		}, 1},
-		"a linked user without an answer": {func(l *library, operation string) error {
-			if operation == "AdminCreateUser" {
-				l.users[libraryReader] = map[string]string{"sub": "other", "identities": "[]"}
-				return failed
-			}
-			return nil
-		}, 1},
-		"a user of somebody else": {func(l *library, operation string) error {
-			if operation == "AdminCreateUser" {
-				l.users[libraryReader] = map[string]string{"sub": "other"}
-				return OwnerFailure{"UsernameExistsException", ""}
-			}
-			return nil
-		}, 1},
+		}), 1},
+		// Somebody else can have made each of these users.
+		"no answer to the creation":         {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, failed)), 1},
+		"an internal error of the creation": {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, OwnerFailure{"InternalErrorException", ""})), 1},
+		"a linked user after no answer":     {on("AdminCreateUser", appears(map[string]string{"sub": "other", "identities": "[]"}, failed)), 1},
+		"a user that exists":                {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, OwnerFailure{"UsernameExistsException", ""})), 1},
 	} {
 		d := openReadingDesk(t)
 		d.pool["LambdaConfig"] = map[string]any{}
@@ -876,6 +976,101 @@ func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
 		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.users) != tc.kept || len(d.passwords) != 0 {
 			t.Errorf("%s: status %d, users %v", name, w.Code, d.users)
 		}
+		// The next sign-in works, or says what to do about the user.
+		d.during = nil
+		w := d.answer(d.begin(libraryQuery()), nil)
+		if user := d.users[libraryReader]; tc.kept == 0 && w.Code != http.StatusOK || tc.kept == 1 && (w.Code != http.StatusBadRequest || user["sub"] != "other") && user["identities"] == "" ||
+			user["identities"] == "" && !strings.Contains(w.Body.String(), "Delete that user if an interrupted first sign-in has left it") {
+			t.Errorf("%s: the next sign-in got %d %s, user %v", name, w.Code, w.Body, user)
+		}
+	}
+	// An answer without the sub does not say which user it means.
+	d := openReadingDesk(t)
+	d.pool["LambdaConfig"] = map[string]any{}
+	d.forgets = map[string]bool{"AdminCreateUser": true}
+	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.groups) != 0 {
+		t.Errorf("a user without a sub: status %d, groups %v", w.Code, d.groups)
+	}
+}
+
+// A removal that fails goes on in the background, and only then the next
+// sign-in of the user begins.
+func TestAnUnfinishedUserIsRemovedBeforeTheNextSignIn(t *testing.T) {
+	for name, trigger := range map[string]bool{"created": false, "imported": true} {
+		d := openReadingDesk(t)
+		if !trigger {
+			d.pool["LambdaConfig"] = map[string]any{}
+		}
+		d.broken["AdminLinkProviderForUser"], d.broken["AdminDeleteUser"] = errors.New("down"), errors.New("down")
+		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.users) != 1 {
+			t.Fatalf("%s: status %d, users %v", name, w.Code, d.users)
+		}
+		login := d.begin(libraryQuery())
+		request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- d.serve(request) }()
+		select {
+		case w := <-done:
+			t.Fatalf("%s: the next sign-in did not wait: %d %s", name, w.Code, w.Body)
+		case <-time.After(50 * time.Millisecond):
+		}
+		d.mu.Lock()
+		clear(d.broken)
+		d.mu.Unlock()
+		if returned(t, <-done).Get("code") == "" || d.users[libraryReader]["sub"] != "sub-2" {
+			t.Errorf("%s: users %v", name, d.users)
+		}
+	}
+	// The end of the simulator ends the attempts, and nobody waits longer than
+	// the browser.
+	d := openReadingDesk(t)
+	d.broken["AdminLinkProviderForUser"], d.broken["AdminDeleteUser"] = errors.New("down"), errors.New("down")
+	d.answer(d.begin(libraryQuery()), nil)
+	login := d.begin(libraryQuery())
+	brief, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	r := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
+	if w := d.serve(r.WithContext(brief)); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "earlier sign-in of this user") {
+		t.Errorf("status %d %s", w.Code, w.Body)
+	}
+	if d.signIn.Close(); len(d.signIn.busy) != 0 || len(d.users) != 1 {
+		t.Errorf("after the end: busy %v, users %v", d.signIn.busy, d.users)
+	}
+}
+
+// The second sign-in of a user must not change the user, or run a trigger,
+// before the first one has its code.
+func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
+	d := openReadingDesk(t)
+	d.client.WriteAttributes = []string{"email"}
+	reached, go_ := make(chan struct{}, 2), make(chan struct{})
+	d.asks = func() {
+		reached <- struct{}{}
+		<-go_
+	}
+	begin := func(address string) chan *httptest.ResponseRecorder {
+		login := d.begin(libraryQuery())
+		request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil, mailbox(address)))
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- d.serve(request) }()
+		return done
+	}
+	first := begin("one@example.invalid")
+	<-reached
+	second := begin("two@example.invalid")
+	select {
+	case <-reached:
+		t.Error("the second sign-in asked for its code")
+	case <-time.After(100 * time.Millisecond):
+	}
+	d.mu.Lock()
+	if want := []string{"guard PreSignUp_ExternalProvider", "welcome PostConfirmation_ConfirmSignUp"}; !slices.Equal(d.sources(), want) || d.users[libraryReader]["email"] != "one@example.invalid" {
+		t.Errorf("during the first sign-in: ran %v, user %v", d.sources(), d.users[libraryReader])
+	}
+	d.mu.Unlock()
+	close(go_)
+	if returned(t, <-first).Get("code") == "" || returned(t, <-second).Get("code") == "" || d.users[libraryReader]["email"] != "two@example.invalid" || len(d.signIn.busy) != 0 {
+		t.Errorf("users %v, busy %v", d.users, d.signIn.busy)
 	}
 }
 
@@ -975,7 +1170,7 @@ func TestFederatedSignInAlwaysRestoresMFA(t *testing.T) {
 	d.broken = map[string]error{}
 	for _, mode := range []string{"OPTIONAL", "OFF"} {
 		d.mfa, d.tags = mode, map[string]string{PoolMFATag: "true"}
-		if err := RestoreMFA(t.Context(), d.library, libraryPool, "arn"); err != nil || len(d.tags) != 0 {
+		if err := RestoreMFA(t.Context(), reservedLibrary{d.library}, libraryPool); err != nil || len(d.tags) != 0 {
 			t.Fatal(err, d.tags)
 		}
 		if want := map[string]string{"OPTIONAL": "ON", "OFF": "OFF"}[mode]; d.mfa != want {
@@ -984,10 +1179,119 @@ func TestFederatedSignInAlwaysRestoresMFA(t *testing.T) {
 	}
 }
 
+// Somebody else can change the pool directly at its owner. The mark decides, at
+// every attempt, whether the requirement is still the sign-in's to restore.
+func TestOnlyAMarkedPoolGetsItsRequirementBack(t *testing.T) {
+	take := func(l *library, value string) {
+		if delete(l.tags, PoolMFATag); value != "" {
+			l.tags[PoolMFATag] = value
+		}
+	}
+	for name, tc := range map[string]struct {
+		value string // of the mark, after somebody else has changed it
+		retry bool   // whether that is after a failed restoration
+	}{
+		"removed during the page":       {},
+		"replaced during the page":      {value: "theirs"},
+		"removed between two attempts":  {retry: true},
+		"replaced between two attempts": {value: "theirs", retry: true},
+	} {
+		d := openReadingDesk(t)
+		d.page = func(u *url.URL) *url.URL {
+			if tc.retry {
+				d.broken["SetUserPoolMfaConfig"] = errors.New("down")
+			} else {
+				take(d.library, tc.value)
+			}
+			return u
+		}
+		w := d.answer(d.begin(libraryQuery()), nil)
+		if want := map[bool]int{true: http.StatusBadGateway, false: http.StatusOK}[tc.retry]; w.Code != want {
+			t.Fatalf("%s: status %d", name, w.Code)
+		}
+		d.mu.Lock()
+		if tc.retry {
+			take(d.library, tc.value)
+			clear(d.broken)
+		}
+		d.mu.Unlock()
+		d.signIn.repair.Wait()
+		if d.mfa != "OPTIONAL" || d.tags[PoolMFATag] != tc.value || d.reserved {
+			t.Errorf("%s: mfa %s, tags %v, reserved %v", name, d.mfa, d.tags, d.reserved)
+		}
+	}
+	// The requirement is not lifted without a mark that another process finds.
+	for name, tc := range map[string]struct {
+		change func(d readingDesk)
+		status int
+		value  string
+	}{
+		"the tag has another meaning": {func(d readingDesk) { d.tags[PoolMFATag] = "theirs" }, http.StatusConflict, "theirs"},
+		"the tag is empty":            {func(d readingDesk) { d.tags[PoolMFATag] = "" }, http.StatusConflict, ""},
+		"the owner forgets the mark":  {func(d readingDesk) { d.forgets = map[string]bool{"TagResource": true} }, http.StatusBadGateway, ""},
+		"no answer, but a mark": {func(d readingDesk) {
+			d.during = func(operation string) error {
+				if operation == "TagResource" {
+					d.tags[PoolMFATag] = PoolMFAMark
+					return errors.New("no answer")
+				}
+				return nil
+			}
+		}, http.StatusBadGateway, ""},
+	} {
+		d := openReadingDesk(t)
+		tc.change(d)
+		before := len(d.tags)
+		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != tc.status || d.mfa != "ON" || len(d.modes) != 0 || d.tags[PoolMFATag] != tc.value || len(d.tags) != before || d.reserved {
+			t.Errorf("%s: status %d %s, changes %v, tags %v", name, w.Code, w.Body, d.modes, d.tags)
+		}
+	}
+	// An uncertain mark that cannot be read again keeps the pool closed.
+	d := openReadingDesk(t)
+	d.during = func(operation string) error {
+		if operation == "TagResource" {
+			d.tags[PoolMFATag] = PoolMFAMark
+			d.broken["DescribeUserPool"] = errors.New("down")
+			return errors.New("no answer")
+		}
+		return nil
+	}
+	d.answer(d.begin(libraryQuery()), nil)
+	d.mu.Lock()
+	if !d.reserved || d.tags[PoolMFATag] == "" {
+		t.Errorf("tags %v, reserved %v", d.tags, d.reserved)
+	}
+	d.during = nil
+	clear(d.broken)
+	d.mu.Unlock()
+	if d.signIn.repair.Wait(); d.reserved || len(d.tags) != 0 || d.mfa != "ON" {
+		t.Errorf("after the repair: mfa %s, tags %v, reserved %v", d.mfa, d.tags, d.reserved)
+	}
+}
+
+// Without a known mode the mark is the only record of the requirement.
+func TestAnIncompleteAnswerKeepsTheMark(t *testing.T) {
+	for name, change := range map[string]func(readingDesk){
+		"no mode":              func(d readingDesk) { d.forgets = map[string]bool{"GetUserPoolMfaConfig": true} },
+		"an unknown mode":      func(d readingDesk) { d.mfa = "SOMETIMES" },
+		"no description":       func(d readingDesk) { d.forgets = map[string]bool{"DescribeUserPool": true} },
+		"another pool":         func(d readingDesk) { d.pool["Id"] = "us-east-1_Archive" },
+		"no name of the pool":  func(d readingDesk) { delete(d.pool, "Arn") },
+		"the mark stays there": func(d readingDesk) { d.mfa, d.forgets = "ON", map[string]bool{"UntagResource": true} },
+	} {
+		d := openReadingDesk(t)
+		d.mfa, d.tags = "OPTIONAL", map[string]string{PoolMFATag: PoolMFAMark}
+		change(d)
+		if err := RestoreMFA(t.Context(), reservedLibrary{d.library}, libraryPool); err == nil || d.tags[PoolMFATag] == "" || len(d.modes) != 0 {
+			t.Errorf("%s: %v, tags %v, changes %v", name, err, d.tags, d.modes)
+		}
+	}
+}
+
 func TestADeletedPoolNeedsNoRepair(t *testing.T) {
 	d := openReadingDesk(t)
-	d.broken["GetUserPoolMfaConfig"] = OwnerFailure{"ResourceNotFoundException", "no pool"}
-	if err := RestoreMFA(t.Context(), d.library, libraryPool, "arn"); err != nil {
+	d.broken["DescribeUserPool"] = OwnerFailure{"ResourceNotFoundException", "no pool"}
+	if err := RestoreMFA(t.Context(), reservedLibrary{d.library}, libraryPool); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1143,13 +1447,23 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 			t.Errorf("%s: went to %s", name, w.Header().Get("Location"))
 		}
 	}
-	// A provider that left the pool or the profile is not asked.
-	session, path = begin(d)
-	d.provider.ProviderDetails["IDPSignout"] = "false"
-	r = visit(path)
-	r.AddCookie(session)
-	if w := d.serve(r); w.Header().Get("Location") != libraryHome {
-		t.Fatalf("went to %s", w.Header().Get("Location"))
+	// A provider that left the pool or the profile is not asked. Neither is
+	// another one that has its name now.
+	for name, change := range map[string]func(*poolProvider){
+		"no sign-out":         func(p *poolProvider) { p.ProviderDetails["IDPSignout"] = "false" },
+		"removed":             func(p *poolProvider) { p.ProviderName = "Other" },
+		"another address":     func(p *poolProvider) { p.ProviderDetails["MetadataURL"] = "https://127.0.0.1:9/metadata.xml" },
+		"a document":          func(p *poolProvider) { p.ProviderDetails["MetadataFile"] = "<EntityDescriptor/>" },
+		"of another protocol": func(p *poolProvider) { p.ProviderType = "OIDC" },
+	} {
+		d := openReadingDesk(t)
+		session, path := begin(d)
+		change(&d.provider)
+		r := visit(path)
+		r.AddCookie(session)
+		if w := d.serve(r); w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 0 || len(d.signIn.logouts) != 0 {
+			t.Errorf("%s: went to %s", name, w.Header().Get("Location"))
+		}
 	}
 }
 

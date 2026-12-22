@@ -13,11 +13,11 @@ import (
 // federatedSession is what a single sign-out needs to name the user's session
 // at the identity provider. It grants nothing in the user pool.
 type federatedSession struct {
-	pool, provider string
-	idp            federationProvider
-	name           saml.NameID
-	index          string
-	until          time.Time
+	pool, provider, trust string
+	idp                   federationProvider
+	name                  saml.NameID
+	index                 string
+	until                 time.Time
 }
 
 // federatedLogout is one LogoutRequest that waits for its only answer.
@@ -46,7 +46,7 @@ func (f *FederatedSignIn) startSession(w http.ResponseWriter, r *http.Request, d
 	if !signsOut || !printableNonSpace(statement.SessionIndex, 256) || len(f.sessions) >= federatedLimit {
 		return // The user can still leave the application, not the provider.
 	}
-	f.sessions[hostedDigest(secret)] = federatedSession{pool: pool, provider: request.query.Get("identity_provider"), idp: request.idp,
+	f.sessions[hostedDigest(secret)] = federatedSession{pool: pool, provider: request.query.Get("identity_provider"), trust: request.trust, idp: request.idp,
 		name: *a.Subject.NameID, index: statement.SessionIndex, until: until}
 	// The path covers the next sign-in, which has to find this session.
 	http.SetCookie(w, &http.Cookie{Name: federatedSessionCookie(domain), Value: secret, Path: "/" + domain + "/",
@@ -104,13 +104,14 @@ func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain 
 	}
 	session, ok := f.session(r, domain, pool.Id)
 	if ok {
-		// The provider may have been removed or replaced since the sign-in.
+		// A provider that was removed or replaced since the sign-in does not know
+		// the session. Another one with its name must not receive it either.
 		provider, err := f.provider(r.Context(), pool.Id, session.provider)
 		var gone refusal
 		if err != nil && !errors.As(err, &gone) {
 			return err // The browser keeps its session and can try again.
 		}
-		ok = err == nil && signsOut(provider)
+		ok = err == nil && provider.ProviderType == "SAML" && provider.trustedMetadata() == session.trust && signsOut(provider)
 	}
 	leave := func() error {
 		http.Redirect(w, r, target.String(), http.StatusFound)
