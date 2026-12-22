@@ -1,86 +1,51 @@
 {
   "version": 1,
-  "base_sha": "5e0575edd97a33b884ad78fab8da08d2be4fc6d3",
+  "base_sha": "fb90437fa1176ac5b8f434856391185a27257301",
   "changes": [
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "33815a8ef2b627316055e7b16d3d9ec26bff0b2d3a47a898e5815450cc6949bd",
-      "disposition": "modeled",
-      "reason": "Keep the selected catalog panel and native refusal visible. Give sibling panels distinct React keys and pass the host-checked raw response adapter to Security Hub.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "FailureVisible"
-          ],
-          "limits": "Models the active catalog view and response visibility. React reconciliation, HTTP status, and session expiry are covered by the separate Chromium test."
-        }
-      ]
-    },
-    {
       "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "a2aa03a0980381238f4c0e7352b74ac37129df83378bdab31ce86ddd15701f53",
+      "sha256": "300652abbffc01faf9f889db2d34a0c40f048bb23a8690f2c37d275878fa3722",
       "disposition": "test-support",
-      "reason": "Exercise transitions between catalog panels against a new browser and simulator. Check a service refusal and an expired console session separately before the existing sweep.",
+      "reason": "Select RDS creation actions by accessible name alongside DocumentDB controls and distinguish the Redshift catalog option from Redshift Data API without relying on fixed operation counts.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_panel_transitions.py",
-      "sha256": "2b972bc18df3dc4c768d4f04b948fb9bdec5eac92355078c9f187af9ef518849",
-      "disposition": "test-support",
-      "reason": "Exercise transitions between catalog panels against a new browser and simulator. Check a service refusal and an expired console session separately before the existing sweep.",
-      "models": []
-    },
-    {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "97fa8ea28c1e7f39bd9f6699b98dc4d29c0a855e8c96906877e0cfecb3988be0",
+      "path": "test/e2e/catalog_fixtures/rds.json",
+      "sha256": "3f091a8f8b2357a77f26c76de264679c937f476dc6a5b70c4ce7068310ff8903",
       "disposition": "modeled",
-      "reason": "Keep the selected catalog panel and native refusal visible. Give sibling panels distinct React keys and pass the host-checked raw response adapter to Security Hub.",
+      "reason": "Give the DocumentDB snapshot a distinct identity while the Aurora snapshot remains available across restart. Keep duplicate-name and deletion checks for both lifecycles.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "DocDBClusterLifecycle",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "FailureVisible"
+            "TypeOK",
+            "DeniedFrame",
+            "GuardedChange",
+            "SnapshotQuota",
+            "InstanceCap",
+            "AutoStart",
+            "StopHolds",
+            "SnapshotsOutlive",
+            "FinalWithDelete",
+            "PeerIsolation"
           ],
-          "limits": "Models the active catalog view and response visibility. React reconciliation, HTTP status, and session expiry are covered by the separate Chromium test."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "faf910f4bffe90b901de591dfe213ba5826209bb869e31d7692b2eb0ed11ebc4",
-      "disposition": "modeled",
-      "reason": "Keep the selected catalog panel and native refusal visible. Give sibling panels distinct React keys and pass the host-checked raw response adapter to Security Hub.",
-      "models": [
+          "limits": "Cluster state, snapshots and refusal behavior are finite abstractions. Exact snapshot names, case normalization, boto3 responses and restart read-back are checked against the binary separately."
+        },
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "AuroraClusterData",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "FailureVisible"
+            "TypeOK",
+            "AuthorizationGate",
+            "RefusalFrame",
+            "PeerFrame",
+            "DataGate",
+            "DeleteGate",
+            "DataWithCluster",
+            "SnapshotGate",
+            "LegacyStays",
+            "InstanceBound"
           ],
-          "limits": "Models the active catalog view and response visibility. React reconciliation, HTTP status, and session expiry are covered by the separate Chromium test."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "498d94200b7d61e20659e337bf2cc3d4f3154b3b05180b79967bf1233871f5f0",
-      "disposition": "modeled",
-      "reason": "Keep the selected catalog panel and native refusal visible. Give sibling panels distinct React keys and pass the host-checked raw response adapter to Security Hub.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "FailureVisible"
-          ],
-          "limits": "Models the active catalog view and response visibility. React reconciliation, HTTP status, and session expiry are covered by the separate Chromium test."
+          "limits": "Cluster state, snapshots and refusal behavior are finite abstractions. Exact snapshot names, case normalization, boto3 responses and restart read-back are checked against the binary separately."
         }
       ]
     }
