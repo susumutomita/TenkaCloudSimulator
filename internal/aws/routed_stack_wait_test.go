@@ -22,6 +22,7 @@ type slowStacks struct {
 	calls         map[string]int
 	during        func(operation string) // runs before each answer
 	failing       map[string]int         // operation to the number of calls that still fail
+	cut           bool                   // a call that fails gets the start of a successful answer
 }
 
 func (s *slowStacks) set(status string) { s.mu.Lock(); defer s.mu.Unlock(); s.status = status }
@@ -43,6 +44,11 @@ func (s *slowStacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	s.calls[action]++
 	if s.failing[action]--; s.failing[action] >= 0 {
+		if s.cut {
+			w.Header().Set("Content-Length", "200")
+			io.WriteString(w, map[bool]string{true: "{", false: "<" + action + "Response>"}[target != ""])
+			return
+		}
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -133,10 +139,12 @@ func TestCompositeStacksOutlastTheirCaller(t *testing.T) {
 					t.Errorf("%s of a stack in progress: %d %s", action, code, body)
 				}
 			}
-			for code, body := 0, ""; code != http.StatusOK; { // The backend can be busy.
-				if code, body = call(t.Context(), "DescribeStacks"); code == http.StatusOK && !strings.Contains(body, "CREATE_IN_PROGRESS") {
-					t.Errorf("wrong status: %s", body)
-				}
+			code, body := call(t.Context(), "DescribeStacks")
+			if strings.Contains(body, "<Code>Throttling</Code>") { // The backend is busy for one call.
+				code, body = call(t.Context(), "DescribeStacks")
+			}
+			if code != http.StatusOK || !strings.Contains(body, "CREATE_IN_PROGRESS") {
+				t.Fatalf("a stack in progress: %d %s", code, body)
 			}
 			if strings.Contains(webACLs(), "perimeter") || backend.called("ExecuteChangeSet") != 1 || backend.called("DeleteStack") != 0 {
 				t.Errorf("web ACLs %s, calls %v", webACLs(), backend.calls)
@@ -193,60 +201,65 @@ func TestACompositeStackSurvivesACallWithoutAnAnswer(t *testing.T) {
 	for operation, template := range map[string]string{
 		"DescribeStackResources": edgeTemplate, "DescribeStackResources of pools": totpPoolStack, "ListUserPoolClients": totpPoolStack, "SetUserPoolMfaConfig": totpPoolStack, "GetUserPoolMfaConfig": totpPoolStack,
 	} {
-		t.Run(operation, func(t *testing.T) {
-			backend, emulator := slowEmulator(t)
-			rs := &routedStacks{edge: template == edgeTemplate, poolMFA: template == totpPoolStack, plans: map[string]*routedPlan{}}
-			call := func(form url.Values) (int, string) {
-				t.Helper()
-				w := httptest.NewRecorder()
-				if !rs.serve(t.Context(), w, emulator, "us-east-1", []byte(form.Encode())) {
-					t.Fatalf("%s was not handled", form.Get("Action"))
-				}
-				return w.Code, w.Body.String()
+		for _, cut := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, cut %v", operation, cut), func(t *testing.T) { surviveCallsWithoutAnAnswer(t, operation, template, cut) })
+		}
+	}
+}
+
+func surviveCallsWithoutAnAnswer(t *testing.T, operation, template string, cut bool) {
+	backend, emulator := slowEmulator(t)
+	backend.cut = cut
+	rs := &routedStacks{edge: template == edgeTemplate, poolMFA: template == totpPoolStack, plans: map[string]*routedPlan{}}
+	call := func(form url.Values) (int, string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if !rs.serve(t.Context(), w, emulator, "us-east-1", []byte(form.Encode())) {
+			t.Fatalf("%s was not handled", form.Get("Action"))
+		}
+		return w.Code, w.Body.String()
+	}
+	backend.set("CREATE_COMPLETE")
+	failing, _, _ := strings.Cut(operation, " ")
+	backend.failing[failing] = 3
+	create := cfnFields("CreateStack", "Survey")
+	create.Set("TemplateBody", template)
+	if template == edgeTemplate {
+		create.Set("Action", "CreateChangeSet")
+		create.Set("ChangeSetType", "CREATE")
+		create.Set("ChangeSetName", "Provision")
+	}
+	if code, body := call(create); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	if template == edgeTemplate {
+		execute := cfnFields("ExecuteChangeSet", "Survey")
+		execute.Set("ChangeSetName", "Provision")
+		if code, body := call(execute); code != http.StatusOK {
+			t.Fatalf("%d %s", code, body)
+		}
+	}
+	pending := 0
+	for polls := 0; ; polls++ {
+		if polls == 20 {
+			t.Fatalf("the stack is never complete, calls %v", backend.calls)
+		}
+		code, body := call(cfnFields([]string{"DescribeStackEvents", "DescribeStacks"}[polls%2], "Survey"))
+		if code == http.StatusOK {
+			if !strings.Contains(body, "CREATE_COMPLETE") || backend.called(failing) < 4 || rs.plans[backend.stack].created == "" {
+				t.Errorf("published too early: %s, calls %v", body, backend.calls)
 			}
-			backend.set("CREATE_COMPLETE")
-			failing, _, _ := strings.Cut(operation, " ")
-			backend.failing[failing] = 3
-			create := cfnFields("CreateStack", "Survey")
-			create.Set("TemplateBody", template)
-			if template == edgeTemplate {
-				create.Set("Action", "CreateChangeSet")
-				create.Set("ChangeSetType", "CREATE")
-				create.Set("ChangeSetName", "Provision")
-			}
-			if code, body := call(create); code != http.StatusOK {
-				t.Fatalf("%d %s", code, body)
-			}
-			if template == edgeTemplate {
-				execute := cfnFields("ExecuteChangeSet", "Survey")
-				execute.Set("ChangeSetName", "Provision")
-				if code, body := call(execute); code != http.StatusOK {
-					t.Fatalf("%d %s", code, body)
-				}
-			}
-			pending := 0
-			for polls := 0; ; polls++ {
-				if polls == 20 {
-					t.Fatalf("the stack is never complete, calls %v", backend.calls)
-				}
-				code, body := call(cfnFields([]string{"DescribeStackEvents", "DescribeStacks"}[polls%2], "Survey"))
-				if code == http.StatusOK {
-					if !strings.Contains(body, "CREATE_COMPLETE") || backend.called(failing) < 4 || rs.plans[backend.stack].created == "" {
-						t.Errorf("published too early: %s, calls %v", body, backend.calls)
-					}
-					break
-				}
-				if !strings.Contains(body, "<Code>Throttling</Code>") {
-					t.Errorf("%d %s", code, body)
-				}
-				if strings.Contains(body, "Tenka has not finished") {
-					pending++
-				}
-			}
-			if pending == 0 || backend.called("DeleteStack") != 0 {
-				t.Errorf("%d answers without a decision, calls %v", pending, backend.calls)
-			}
-		})
+			break
+		}
+		if !strings.Contains(body, "<Code>Throttling</Code>") {
+			t.Errorf("%d %s", code, body)
+		}
+		if strings.Contains(body, "Tenka has not finished") {
+			pending++
+		}
+	}
+	if pending == 0 || backend.called("DeleteStack") != 0 {
+		t.Errorf("%d answers without a decision, calls %v", pending, backend.calls)
 	}
 }
 

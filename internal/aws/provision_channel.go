@@ -819,7 +819,10 @@ func (c *provisionChannel) asks(ctx context.Context, region string, request cust
 
 // describe calls CloudFormation.
 func (c *provisionChannel) describe(ctx context.Context, region, action, stack string, answer any, pairs ...string) error {
-	query := url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {stack}}
+	query := cfnFields(action, stack)
+	if stack == "" {
+		query.Del("StackName")
+	}
 	for i := 0; i < len(pairs); i += 2 {
 		if pairs[i+1] != "" {
 			query.Set(pairs[i], pairs[i+1])
@@ -829,7 +832,7 @@ func (c *provisionChannel) describe(ctx context.Context, region, action, stack s
 	switch {
 	case err != nil:
 		return errUnread
-	case unknownToStacks(status, data):
+	case unknownToStacks(query, status, data):
 		return errMissing
 	case status != http.StatusOK || xml.Unmarshal(data, answer) != nil:
 		return errUnread

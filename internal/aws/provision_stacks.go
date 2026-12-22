@@ -217,44 +217,54 @@ func (e *localEmulator) namedTemplate(ctx context.Context, caller signer, region
 	return source, object, err
 }
 
-// presentTemplate returns the template that a stack has now, or nil if there is
-// no such stack.
-func (e *localEmulator) presentTemplate(ctx context.Context, region, stack string) ([]byte, error) {
-	data, status, err := e.query(ctx, region, "cloudformation", cfnFields("GetTemplate", stack))
+// presentTemplate returns the template that a GetTemplate question names, or nil
+// if there is no such stack or change set. Only a whole template is an answer:
+// from a part of one, nobody could tell what Tenka did for the stack.
+func (e *localEmulator) presentTemplate(ctx context.Context, region string, question url.Values) ([]byte, error) {
+	data, status, err := e.query(ctx, region, "cloudformation", question)
 	if err != nil {
 		return nil, err
 	}
-	if unknownToStacks(status, data) {
+	if unknownToStacks(question, status, data) {
 		return nil, nil
 	}
 	var answer struct {
 		Text string `xml:"GetTemplateResult>TemplateBody"`
 	}
-	if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || answer.Text == "" {
-		return nil, fmt.Errorf("cannot read the present template of the stack %s (HTTP %d)", stack, status)
+	whole := status == http.StatusOK && xml.Unmarshal(data, &answer) == nil
+	if whole {
+		// Tenka wrote no template that is only unusual.
+		_, err := provision.Parse([]byte(answer.Text), region)
+		whole = err == nil || errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported)
+	}
+	if !whole {
+		return nil, fmt.Errorf("cannot read the present template of the stack %s (HTTP %d)", question.Get("StackName"), status)
 	}
 	return []byte(answer.Text), nil
 }
 
-// queryError returns the code and the message of an error in the AWS Query
-// protocol.
-func queryError(data []byte) (code, message string) {
+// unknownToStacks reports the answer that CloudFormation does not know the stack
+// of a question, or the resource or the change set that the question names. It is
+// complete and repeats the name. Every other text can be about something that
+// exists, such as "Template does not exist for stack [s] in CREATE_FAILED state".
+func unknownToStacks(question url.Values, status int, data []byte) bool {
 	var failure struct {
 		Code    string `xml:"Error>Code"`
 		Message string `xml:"Error>Message"`
 	}
-	_ = xml.Unmarshal(data, &failure)
-	return failure.Code, failure.Message
-}
-
-// stackUnknown matches what CloudFormation says about a stack, or a resource of
-// a stack, that it does not know. Every other text can be about a stack that
-// exists, such as "Template does not exist for stack [s] in CREATE_FAILED state".
-var stackUnknown = regexp.MustCompile(`^(Stack|Resource) .+ does not exist`)
-
-func unknownToStacks(status int, data []byte) bool {
-	code, message := queryError(data)
-	return status == http.StatusBadRequest && code == "ValidationError" && stackUnknown.MatchString(message)
+	if status/100 != 4 || xml.Unmarshal(data, &failure) != nil {
+		return false
+	}
+	stack, resource, change := question.Get("StackName"), question.Get("LogicalResourceId"), question.Get("ChangeSetName")
+	switch failure.Message {
+	case "Stack with id " + stack + " does not exist", "Stack '" + stack + "' does not exist", "Stack [" + stack + "] does not exist":
+		return failure.Code == "ValidationError"
+	case "Resource " + resource + " does not exist for stack " + stack:
+		return resource != "" && failure.Code == "ValidationError"
+	case "ChangeSet [" + change + "] does not exist":
+		return change != "" && failure.Code == "ChangeSetNotFound"
+	}
+	return false
 }
 
 // guardUpdate refuses an update that would undo what Tenka did for a stack
@@ -263,7 +273,7 @@ func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region s
 	if !updatesStack(form) || !form.Has("TemplateBody") && !form.Has("TemplateURL") {
 		return nil
 	}
-	present, err := e.presentTemplate(ctx, region, form.Get("StackName"))
+	present, err := e.presentTemplate(ctx, region, cfnFields("GetTemplate", form.Get("StackName")))
 	if err != nil || present == nil {
 		return err
 	}
@@ -299,7 +309,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		return nil, errors.New("tenka cannot provision resources inside a nested stack. Give every resource type to aws or flatten the stack")
 	}
 	if update && template.Succeeds() {
-		present, err := s.emulator.presentTemplate(ctx, region, stack)
+		present, err := s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack))
 		if err == nil && present != nil {
 			err = template.Succeed(present, s.types)
 		}

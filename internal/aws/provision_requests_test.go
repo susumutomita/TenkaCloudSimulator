@@ -500,6 +500,28 @@ func TestTagsThatNobodyCanCheckFailTheDeletion(t *testing.T) {
 			t.Errorf("%s: %+v %q", name, got, s.scaling)
 		}
 	}
+	// The emulator says that something is missing, but not what Tenka asked for.
+	for operation, message := range map[string]string{
+		"DescribeStackResource": "Resource Other does not exist for stack " + testStack, "DescribeStackResource of another stack": "Resource Scale does not exist for stack s", "GetTemplate": "Stack with id s does not exist",
+	} {
+		s := newDeploymentStage(t)
+		s.resources = map[string]string{"ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
+		s.template = scale
+		next := s.more
+		s.more = func(w http.ResponseWriter, r *http.Request, asked string, form url.Values, body []byte) bool {
+			if asked != strings.Fields(operation)[0] || form.Get("LogicalResourceId") == "ScaleTenkaTags" {
+				return next(w, r, asked, form, body)
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>%s</Message></Error></ErrorResponse>", message)
+			return true
+		}
+		got := s.send(t, map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
+			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}}}})
+		if got.Status != "FAILED" || slices.ContainsFunc(s.scaling, func(call string) bool { return strings.HasPrefix(call, "UntagResource") }) {
+			t.Errorf("%s: %+v %q", operation, got, s.scaling)
+		}
+	}
 }
 
 // A stack whose requests cannot reach the queue would wait for its whole

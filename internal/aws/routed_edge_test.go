@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -51,8 +52,10 @@ Outputs:
 
 func TestRoutedEdgeLifecycle(t *testing.T) {
 	for _, name := range []string{
-		"commit", "rollback", "cancel", "retry-delete", "missing-resources",
-		"wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources", "unread-resources",
+		"commit", "wrong-resource", "cancel", "retry-delete", "gone", "rolled-back", "masked-parameter", "missing-parameter",
+		// The first answer says nothing about this stack, although some of these
+		// are complete. The stack stays until there is a better one.
+		"unread-resources", "refused-resources", "no-resources", "resources-of-another", "half-the-resources", "wrong-stack", "no-stack", "half-a-stack",
 	} {
 		t.Run(name, func(t *testing.T) {
 			const stack = "arn:aws:cloudformation:us-east-1:123456789012:stack/ArchiveStack/abc"
@@ -64,6 +67,13 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 			const desc = "<DescribeStacksResponse><DescribeStacksResult><Stacks><member><StackId>" + stack + "</StackId><StackStatus>CREATE_COMPLETE</StackStatus><Parameters><member><ParameterKey>Network</ParameterKey><ParameterValue>train</ParameterValue></member></Parameters></member></Stacks></DescribeStacksResult></DescribeStacksResponse>"
 			removed := make(chan bool, 1)
 			retry, unread := make(chan bool, 1), make(chan bool, 1)
+			first := func(names ...string) bool {
+				if !slices.Contains(names, name) || len(unread) != 0 {
+					return false
+				}
+				unread <- true
+				return true
+			}
 			backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := r.ParseForm(); err != nil || !strings.Contains(r.Header.Get("Authorization"), "/cloudformation/") {
 					t.Error("invalid delegated request")
@@ -99,9 +109,14 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 					io.WriteString(w, "<ExecuteChangeSetResponse/>")
 				case "DescribeStacks":
 					response := desc
+					if first("wrong-stack", "no-stack", "half-a-stack") {
+						response = map[string]string{"wrong-stack": strings.NewReplacer(stack, stack+"-other", "CREATE_COMPLETE", "ROLLBACK_COMPLETE").Replace(desc), "half-a-stack": strings.TrimSuffix(desc, "</DescribeStacksResponse>"),
+							"no-stack": "<DescribeStacksResponse><DescribeStacksResult><Stacks/></DescribeStacksResult></DescribeStacksResponse>"}[name]
+					}
 					switch name {
-					case "wrong-stack":
-						response = strings.Replace(desc, stack, stack+"-other", 1)
+					case "gone":
+						w.WriteHeader(http.StatusBadRequest)
+						response = "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id " + stack + " does not exist</Message></Error></ErrorResponse>"
 					case "rolled-back":
 						response = strings.Replace(desc, "CREATE_COMPLETE", "ROLLBACK_COMPLETE", 1)
 					case "masked-parameter":
@@ -111,24 +126,23 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 					}
 					io.WriteString(w, response)
 				case "DescribeStackResources":
-					if name == "bad-resources" {
-						w.WriteHeader(http.StatusForbidden)
-						return
-					}
-					if name == "unread-resources" && len(unread) == 0 {
-						unread <- true
+					row, end := "<member><StackId>"+stack+"</StackId>"+physical+"</member>", "</DescribeStackResourcesResponse>"
+					switch {
+					case first("unread-resources"):
 						w.WriteHeader(http.StatusServiceUnavailable)
-						return
-					}
-					owner := stack
-					if name == "rollback" {
-						owner += "-different"
-					}
-					row := "<member><StackId>" + owner + "</StackId>" + physical + "</member>"
-					if name == "missing-resources" {
+					case first("refused-resources"):
+						w.WriteHeader(http.StatusForbidden)
+						row = strings.Replace(row, "Logs::LogGroup", "S3::Bucket", 1)
+					case first("no-resources"):
 						row = ""
+					case first("resources-of-another"):
+						row += strings.Replace(row, stack, stack+"-different", 1)
+					case first("half-the-resources"):
+						end = ""
+					case name == "wrong-resource":
+						row = strings.Replace(row, "Logs::LogGroup", "S3::Bucket", 1)
 					}
-					io.WriteString(w, "<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources>"+row+"</StackResources></DescribeStackResourcesResult></DescribeStackResourcesResponse>")
+					io.WriteString(w, "<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources>"+row+"</StackResources></DescribeStackResourcesResult>"+end)
 				case "ListStackResources":
 					io.WriteString(w, "<ListStackResourcesResponse><ListStackResourcesResult><StackResourceSummaries><member>"+physical+"</member></StackResourceSummaries></ListStackResourcesResult></ListStackResourcesResponse>")
 				case "DescribeStackEvents":
@@ -162,11 +176,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				}
 				if op == "CreateChangeSet" {
 					f.Set("ChangeSetType", "CREATE")
-					template := edgeTemplate
-					if name == "missing-resources" {
-						template = template[:strings.Index(template, "  Record:")] + template[strings.Index(template, "Outputs:"):]
-					}
-					f.Set("TemplateBody", template)
+					f.Set("TemplateBody", edgeTemplate)
 				}
 				w := httptest.NewRecorder()
 				if !s.serve(context.Background(), w, emulator, region, []byte(f.Encode())) || w.Code != status {
@@ -175,7 +185,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				return w.Body.String()
 			}
 			call("CreateChangeSet", 200)
-			if raw := call("DescribeChangeSet", 200); !strings.Contains(raw, resource) || name != "missing-resources" && !strings.Contains(raw, routedLoggingType) || !strings.Contains(raw, stackWebACL) {
+			if raw := call("DescribeChangeSet", 200); !strings.Contains(raw, resource) || !strings.Contains(raw, routedLoggingType) || !strings.Contains(raw, stackWebACL) {
 				t.Fatal("missing additions")
 			}
 			if !strings.Contains(call("GetTemplate", 200), "!GetAtt Filter.Arn") {
@@ -184,7 +194,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 			switch name {
 			case "cancel":
 				call("DeleteChangeSet", 200)
-			case "rollback", "missing-resources", "wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources":
+			case "wrong-resource", "gone", "rolled-back", "masked-parameter", "missing-parameter":
 				if !strings.Contains(call("ExecuteChangeSet", 400), "Stack rollback requested") {
 					t.Fatal("expected rollback of the original stack")
 				}

@@ -360,8 +360,9 @@ To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates
 resources, or has a bucket deployment or a user pool that can lack an MFA
 property. A simulator without these statements does it for every update that
-brings a template. Only the answer that the stack does not exist means that there
-is no such template. After any other error the update is refused.
+brings a template. Only a complete answer that repeats the name of the stack and
+says that it does not exist means that there is no such template. After any other
+error, or a present template that is cut or damaged, the update is refused.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of
@@ -580,8 +581,10 @@ Deletion checks ownership and verifies removal before deleting the parent.
 needs longer, they succeed, and the stack stays in `CREATE_IN_PROGRESS`. Poll
 `DescribeStacks` with the name of the stack: the first call after the emulator
 has finished adds the settings of Tenka and then reports `CREATE_COMPLETE`. If the
-emulator does not answer Tenka about the resources or the user pools of the stack,
-this call fails with `Throttling`, the stack stays, and the next call tries again.
+emulator gives Tenka no complete answer about the stack, its resources or its user
+pools, this call fails with `Throttling`, the stack stays, and the next call tries
+again. An answer about another stack, an incomplete list and an error without a
+known code are not complete, either. If this never changes, delete the stack.
 Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
 `DeleteStack` only. A limit of the client or of this wait never starts a rollback. While Tenka
 works on such a stack, other requests for CloudFormation, user pools and global

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -184,20 +185,36 @@ var (
 	errStackPending = ssmFailure{"Throttling", "The stack is complete in the AWS Emulator, but Tenka has not finished its part. Retry later."}
 )
 
-func throttled(response []byte) bool {
-	code, _ := queryError(response)
-	return strings.HasPrefix(code, "Throttling")
-}
-
+// query asks the backend about the stack of the plan. Only a complete answer
+// about this stack decides: a result, or the error that there is no such stack.
+// Every other one is errStackUnread, because its effect is a rollback of a stack
+// that can be in order.
 func (p *routedPlan) query(ctx context.Context, e *localEmulator, action string) (*routedResult, error) {
-	response, status, err := e.stackQuery(ctx, p.region, cfnFields(action, p.id))
-	if err != nil || status >= 500 || status == http.StatusTooManyRequests || status == http.StatusBadRequest && throttled(response) {
+	question := cfnFields(action, p.id)
+	response, status, err := e.stackQuery(ctx, p.region, question)
+	if err != nil {
 		return nil, errStackUnread
 	}
-	if status != 200 {
-		return nil, errors.New("cannot verify delegated stack")
+	if unknownToStacks(question, status, response) {
+		return nil, errors.New("the delegated stack does not exist")
 	}
-	return routedResponse(action, response)
+	result, err := routedResponse(action, response)
+	if status != http.StatusOK || err != nil || !p.describes(action, result) {
+		return nil, errStackUnread
+	}
+	return result, nil
+}
+
+// describes reports whether a result is about the stack of the plan. One that
+// leaves the stack out, or names another one, says nothing about it.
+func (p *routedPlan) describes(action string, result *routedResult) bool {
+	switch action {
+	case "DescribeStacks":
+		return len(result.Stacks) == 1 && result.Stacks[0].ID == p.id
+	case "DescribeStackResources":
+		return len(result.Resources) != 0 && !slices.ContainsFunc(result.Resources, func(resource routedResource) bool { return resource.StackID != p.id })
+	}
+	return true
 }
 
 // commit finishes a stack that the backend creates, or rolls it back if that
@@ -231,8 +248,8 @@ func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *rout
 	for {
 		stack, err := p.query(ctx, e, "DescribeStacks")
 		if !errors.Is(err, errStackUnread) {
-			if err != nil || len(stack.Stacks) != 1 || stack.Stacks[0].ID != p.id {
-				return errors.New("unexpected delegated stack id")
+			if err != nil {
+				return err
 			}
 			state := stack.Stacks[0].Status
 			if state == "CREATE_COMPLETE" {

@@ -1,8 +1,10 @@
 package aws
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -90,26 +92,47 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 	check := step{clients, empty, 200}
 	enable := step{set, ack, 200}
 	confirm := step{get, ack, 200}
-	for _, tc := range []struct {
+	type testCase struct {
 		name, id string
 		steps    []step
-		pass     bool
-	}{
-		{"verified", pool, []step{check, enable, confirm}, true},
-		{"region mismatch", "us-west-2_Example001", nil, false},
-		{"missing pool", "", nil, false},
-		{"existing client", pool, []step{{clients, `{"UserPoolClients":[{}]}`, 200}}, false},
-		{"paged clients", pool, []step{{clients, `{"UserPoolClients":[],"NextToken":"more"}`, 200}}, false},
-		{"ambiguous clients", pool, []step{{clients, `{"UserPoolClients":null}`, 200}}, false},
-		{"issuer denied", pool, []step{check, {set, `{"message":"private failure detail"}`, 403}}, false},
-		{"wrong mode", pool, []step{check, {set, strings.Replace(ack, "ON", "OPTIONAL", 1), 200}}, false},
-		{"not persisted", pool, []step{check, enable, {get, strings.Replace(ack, "true", "false", 1), 200}}, false},
-		{"ambiguous read", pool, []step{check, enable, {get, `{"MfaConfiguration":"OFF",` + ack[1:], 200}}, false},
-		{"additional factor", pool, []step{check, enable, {get, `{"SmsMfaConfiguration":{},` + ack[1:], 200}}, false},
-		{"wrong schema", pool, []step{check, enable, {get, `{}`, 200}}, false},
-	} {
+		want     error
+	}
+	cases := []testCase{
+		{"verified", pool, []step{check, enable, confirm}, nil},
+		{"region mismatch", "us-west-2_Example001", nil, errPoolMFA},
+		{"missing pool", "", nil, errPoolMFA},
+		{"existing client", pool, []step{{clients, `{"UserPoolClients":[{}]}`, 200}}, errPoolMFA},
+		{"existing and more clients", pool, []step{{clients, `{"UserPoolClients":[{}],"NextToken":"more"}`, 200}}, errPoolMFA},
+		{"wrong mode", pool, []step{check, {set, strings.Replace(ack, "ON", "OPTIONAL", 1), 200}}, errPoolMFA},
+		{"not persisted", pool, []step{check, enable, {get, strings.Replace(ack, "true", "false", 1), 200}}, errPoolMFA},
+		{"additional factor", pool, []step{check, enable, {get, `{"SmsMfaConfiguration":{},` + ack[1:], 200}}, errPoolMFA},
+		{"issuer denied", pool, []step{check, {set, `{"__type":"com.example#NotAuthorizedException","message":"private failure detail"}`, 400}}, errPoolMFA},
+		{"pool deleted", pool, []step{{clients, `{"__type":"ResourceNotFoundException"}`, 400}}, errPoolMFA},
+		{"policy impossible", pool, []step{check, {set, `{"__type":"InvalidParameterException"}`, 400}}, errPoolMFA},
+		// Some of these can be a real refusal. Without a complete statement about
+		// the pool, the stack still stays, and the next request asks again.
+		{"paged clients", pool, []step{{clients, `{"UserPoolClients":[],"NextToken":"more"}`, 200}}, errStackRunning},
+		{"ambiguous clients", pool, []step{{clients, `{"UserPoolClients":null}`, 200}}, errStackRunning},
+		{"ambiguous read", pool, []step{check, enable, {get, `{"MfaConfiguration":"OFF",` + ack[1:], 200}}, errStackRunning},
+		{"no policy", pool, []step{check, enable, {get, `{"SoftwareTokenMfaConfiguration":{"Enabled":true}}`, 200}}, errStackRunning},
+	}
+	// Every call can end without an answer.
+	for i, call := range []step{check, enable, confirm} {
+		before := []step{check, enable, confirm}[:i:i]
+		for name, reply := range map[string]step{
+			"cut": {call.operation, "cut", 200}, "caller gone": {call.operation, "leave", 200}, "null": {call.operation, "null", 200}, "an empty object": {call.operation, "{}", 200}, "text": {call.operation, "x", 200},
+			"too long": {call.operation, `{"UserPoolClients":[],"MfaConfiguration":"OFF"}` + strings.Repeat(" ", 64<<10), 200}, "refused without a reason": {call.operation, `{"message":"private failure detail"}`, 403},
+			"busy": {call.operation, `{"__type":"TooManyRequestsException"}`, 400}, "failed": {call.operation, `{"__type":"ResourceNotFoundException"}`, 500}, "an error as a success": {call.operation, `{"__type":"X","UserPoolClients":[{}],"MfaConfiguration":"OFF"}`, 200},
+			"an error in the header": {call.operation, "header", 200},
+		} {
+			cases = append(cases, testCase{call.operation + " " + name, pool, append(before, reply), errStackRunning})
+		}
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			i := 0
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if i >= len(tc.steps) {
 					t.Error("unexpected provider request")
@@ -126,15 +149,27 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 				if step.operation == set && (in["MfaConfiguration"] != "ON" || object(in["SoftwareTokenMfaConfiguration"])["Enabled"] != true || len(in) != 3) {
 					t.Error("unexpected factors")
 				}
+				switch step.reply {
+				case "leave":
+					leave()
+					<-r.Context().Done()
+					return
+				case "cut":
+					w.Header().Set("Content-Length", "200")
+					step.reply = "{"
+				case "header":
+					w.Header().Set("X-Amzn-Errortype", "ResourceNotFoundException:")
+					step.reply = `{"UserPoolClients":[{}],"MfaConfiguration":"OFF"}`
+				}
 				w.WriteHeader(step.status)
 				io.WriteString(w, step.reply)
 			}))
 			e := &localEmulator{host: srv.Listener.Addr().String(), transport: srv.Client().Transport.(*http.Transport), key: "TEST" + rand.Text(), secret: rand.Text()}
 			p := &routedPlan{region: region, id: stack, poolMFA: map[string]string{"Survey": "ON"}, physical: map[string]string{"Survey": tc.id}}
-			err := p.configureMFA(t.Context(), e)
+			err := p.configureMFA(ctx, e)
 			e.transport.CloseIdleConnections()
 			srv.Close()
-			if (err == nil) != tc.pass || i != len(tc.steps) || strings.Contains(fmt.Sprint(err), "private failure detail") {
+			if !errors.Is(err, tc.want) || (err == nil) != (tc.want == nil) || i != len(tc.steps) || strings.Contains(fmt.Sprint(err), "private failure detail") {
 				t.Fatalf("verification result %v calls=%d", err, i)
 			}
 		})
@@ -291,6 +326,13 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 					t.Fatal("client before verified ownership")
 				}
 				return
+			case "different stack":
+				if w.Code != 200 || len(deletes) != 0 || !strings.Contains(call("DescribeStacks").Body.String(), "Tenka has not finished") {
+					t.Fatal("resources of another stack decided about this one")
+				}
+				if call("DeleteStack").Code != 200 {
+					t.Fatal("delete failed")
+				}
 			case "cleanup pending", "unconfirmed deletion":
 				if w.Code == 200 || call("DescribeStacks").Code == 200 || len(rs.plans) != 1 || len(deletes) != 1 {
 					t.Fatal("incomplete verification was published")

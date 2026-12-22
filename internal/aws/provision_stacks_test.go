@@ -260,7 +260,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.unlisted--; f.unlisted >= 0 || f.rollback || f.resources[form.Get("LogicalResourceId")] == "" {
 			w.WriteHeader(http.StatusBadRequest)
-			fmt.Fprint(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Resource R does not exist for stack s</Message></Error></ErrorResponse>")
+			fmt.Fprintf(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Resource %s does not exist for stack %s</Message></Error></ErrorResponse>", form.Get("LogicalResourceId"), form.Get("StackName"))
 			return
 		}
 		fmt.Fprintf(w, "<R><DescribeStackResourceResult><StackResourceDetail>%s</StackResourceDetail></DescribeStackResourceResult></R>", f.resources[form.Get("LogicalResourceId")])
@@ -349,6 +349,11 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.stack, f.received = form, r.Header.Get("Authorization")
 		fmt.Fprint(w, "<R/>")
 	case "GetTemplate":
+		if f.template == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id %s does not exist</Message></Error></ErrorResponse>", form.Get("StackName"))
+			return
+		}
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(f.template))
 	case "DescribeStacks":
 		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus><LastOperations>", f.state)
@@ -1215,40 +1220,63 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 	if w := send(typedRoutes(t, f, nil), remote); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "no longer states") || f.stack != nil {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	// Only an answer about the stack itself says that there is none.
+	// Only a complete answer about this stack says that there is none. Every other
+	// one refuses the update, although the stack can really be missing.
+	failure := func(code, message string) string {
+		return "<ErrorResponse><Error><Code>" + code + "</Code><Message>" + message + "</Message></Error></ErrorResponse>"
+	}
 	for _, test := range []struct {
-		code, message string
-		missing       bool
+		stack   string
+		status  int
+		body    string
+		missing bool
 	}{
-		{"ValidationError", "Stack with id s does not exist", true},
-		{"ValidationError", "Stack 's' does not exist", true},
-		{"ValidationError", "The request is invalid", false},
-		{"ValidationError", "", false},
-		{"ValidationError", "Template does not exist for stack [s] in CREATE_FAILED state", false},
-		{"Throttling", "Stack with id s does not exist", false},
+		{"s", 400, failure("ValidationError", "Stack with id s does not exist"), true},
+		{"s", 400, failure("ValidationError", "Stack 's' does not exist"), true},
+		{"s", 400, failure("ValidationError", "Stack [s] does not exist"), true},
+		{testStack, 400, failure("ValidationError", "Stack with id "+testStack+" does not exist"), true},
+		{"s", 200, failure("ValidationError", "Stack with id s does not exist"), false},
+		{"s", 400, failure("ValidationError", "Stack with id t does not exist"), false},
+		{"s", 400, failure("ValidationError", "Stack with id "+testStack+" does not exist"), false},
+		{"s", 400, failure("ValidationError", "Resource R does not exist for stack s"), false},
+		{"s", 400, failure("ValidationError", "Resource  does not exist for stack s"), false},
+		{"s", 400, failure("ValidationError", "The request is invalid"), false},
+		{"s", 400, failure("ValidationError", ""), false},
+		{"s", 400, failure("ValidationError", "Template does not exist for stack [s] in CREATE_FAILED state"), false},
+		{"s", 400, failure("ChangeSetNotFound", "ChangeSet [] does not exist"), false},
+		{"s", 400, failure("Throttling", "Stack with id s does not exist"), false},
+		{"s", 400, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id s does not exist</Message>", false},
+		{"s", 200, "<R><GetTemplateResult><TemplateBody>{</TemplateBody></GetTemplateResult></R>", false},
+		{"s", 200, "<R><GetTemplateResult><TemplateBody>{}</TemplateBody></GetTemplateResult></R>", false},
+		{"s", 200, "<R/>", false},
 	} {
 		f.set(func() {
 			f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
 				if operation == "GetTemplate" {
-					w.WriteHeader(http.StatusBadRequest)
-					fmt.Fprintf(w, "<ErrorResponse><Error><Code>%s</Code><Message>%s</Message></Error></ErrorResponse>", test.code, test.message)
+					w.WriteHeader(test.status)
+					_, _ = io.WriteString(w, test.body)
 				}
 				return operation == "GetTemplate"
 			}
 		})
 		for name, types := range map[string][]string{"every type": provision.Types, "no type": nil} {
-			w := send(typedRoutes(t, f, types), updateStack(pool("")))
+			form := updateStack(pool(""))
+			form.Set("StackName", test.stack)
+			w := send(typedRoutes(t, f, types), form)
 			if (w.Code == http.StatusOK) != test.missing || (f.stack != nil) != test.missing || !test.missing && !strings.Contains(w.Body.String(), "cannot read the present template") {
-				t.Errorf("%s, %s %q: %d %s", name, test.code, test.message, w.Code, w.Body)
+				t.Errorf("%s, HTTP %d %s: %d %s", name, test.status, test.body, w.Code, w.Body)
 			}
 		}
 	}
 	f.set(func() { f.more = nil })
-	// A stack that Tenka never prepared goes to the emulator as before.
+	// A stack that Tenka never prepared goes to the emulator as before. That
+	// includes a template in a form that Tenka never writes.
 	for _, types := range [][]string{provision.Types, nil} {
-		f.template = pool("")
-		if w := send(typedRoutes(t, f, types), updateStack(pool(`"UserPoolName":"b"`))); w.Code != http.StatusOK || f.stack.Get("TemplateBody") != pool(`"UserPoolName":"b"`) {
-			t.Errorf("%d %s", w.Code, w.Body)
+		for _, present := range []string{pool(""), `{"Resources":{},"Resources":{}}`, "Resources:\n  T: &topic\n    Type: AWS::SNS::Topic\n"} {
+			f.template = present
+			if w := send(typedRoutes(t, f, types), updateStack(pool(`"UserPoolName":"b"`))); w.Code != http.StatusOK || f.stack.Get("TemplateBody") != pool(`"UserPoolName":"b"`) {
+				t.Errorf("%s: %d %s", present, w.Code, w.Body)
+			}
 		}
 	}
 }
