@@ -36,25 +36,18 @@ func missing(resp *http.Response) (neededPermission, bool) {
 	if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusForbidden {
 		return neededPermission{}, false
 	}
-	start, err := io.ReadAll(io.LimitReader(resp.Body, refusalBody))
-	rest := io.Reader(resp.Body)
-	if err != nil {
-		rest = brokenBody{err}
-	}
+	// After an error, the body gives the same error to the next reader.
+	start, _ := io.ReadAll(io.LimitReader(resp.Body, refusalBody))
 	resp.Body = struct {
 		io.Reader
 		io.Closer
-	}{io.MultiReader(bytes.NewReader(start), rest), resp.Body}
+	}{io.MultiReader(bytes.NewReader(start), resp.Body), resp.Body}
 	match := missingPermission.FindSubmatch(start)
 	if match == nil || !bytes.Equal(match[1], match[3]) {
 		return neededPermission{}, false
 	}
 	return neededPermission{string(match[1]), string(match[2])}, true
 }
-
-type brokenBody struct{ err error }
-
-func (b brokenBody) Read([]byte) (int, error) { return 0, b.err }
 
 // neverRepeated services need the caller's own role or do not need another one:
 // AWS CloudFormation goes on with the role after its answer, AWS STS names it in
@@ -65,7 +58,7 @@ var neverRepeated = []string{"cloudformation", "s3", "sts"}
 // repeatable reports whether Tenka may keep the body of a role's request, to
 // send it again if the AWS Emulator refuses it.
 func (s *standIns) repeatable(r *http.Request, sig sdkSignature, grant roleGrant) bool {
-	return s != nil && !grant.limited && grant.secret != "" && !slices.Contains(neverRepeated, strings.ToLower(sig.service)) && r.ContentLength >= 0 && r.ContentLength <= repeatedBody
+	return s != nil && !grant.limited && !slices.Contains(neverRepeated, sig.service) && r.ContentLength >= 0 && r.ContentLength <= repeatedBody
 }
 
 // repeat looks at the answer to a role's own request. If the AWS Emulator
@@ -118,9 +111,6 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		asked = append(asked, statement)
 		tagged = tagged || slices.ContainsFunc(statement.keys, func(key string) bool { return strings.HasPrefix(key, resourceTag) })
 	}
-	if !slices.ContainsFunc(asked, func(s roleStatement) bool { return s.allow }) {
-		return nil, nil
-	}
 	view := requestTags(r, sig.service, body).in(requestView{entries: callerContext(sig.region, caller.principal, caller.role)})
 	var resource provision.Tags
 	if tagged {
@@ -172,18 +162,15 @@ func (e *localEmulator) applies(ctx context.Context, region string, entries map[
 	form := iamForm("SimulateCustomPolicy", "PolicyInputList.member.1", string(document), "ActionNames.member.1", need.action, "ResourceArns.member.1", need.resource)
 	stateContext(form, entries)
 	var answer struct {
-		Results []struct {
-			Action   string `xml:"EvalActionName"`
-			Decision string `xml:"EvalDecision"`
-		} `xml:"SimulateCustomPolicyResult>EvaluationResults>member"`
+		Decisions []string `xml:"SimulateCustomPolicyResult>EvaluationResults>member>EvalDecision"`
 	}
 	if err := e.iam(ctx, region, form, &answer); err != nil {
 		return false, err
 	}
-	if len(answer.Results) != 1 || answer.Results[0].Action != need.action {
+	if len(answer.Decisions) != 1 {
 		return false, errors.New("the AWS Emulator did not evaluate the statement")
 	}
-	return answer.Results[0].Decision == "allowed", nil
+	return answer.Decisions[0] == "allowed", nil
 }
 
 // resourceTags reads the tags of a resource. They are unknown if the AWS
@@ -305,10 +292,10 @@ func requestTags(r *http.Request, service string, body []byte) sentTags {
 	if err != nil {
 		return unknown
 	}
-	form := tagForms[tagOperation(r, service)]
+	form, known := tagForms[tagOperation(r, service)]
 	for name, value := range members {
 		switch {
-		case name != form.member || form.member == "":
+		case !known || name != form.member:
 			if aboutTags(name) || mentionsTags(value) {
 				return unknown
 			}

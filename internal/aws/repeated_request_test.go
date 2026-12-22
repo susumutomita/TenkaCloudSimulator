@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
@@ -110,6 +111,9 @@ func TestARequestThatNeedsTwoPermissionsRunsAfterBoth(t *testing.T) {
 	if want := map[neededPermission]bool{first: true, second: true}; !reflect.DeepEqual(s.allowed, want) || len(s.bodies) != 3 {
 		t.Errorf("%v after %d requests", s.allowed, len(s.bodies))
 	}
+	if s.called("GetResources") != 0 {
+		t.Error("read the tags of a resource that no condition names")
+	}
 	s.settle()
 
 	many := []neededPermission{}
@@ -190,7 +194,7 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 
 func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 	policy := onePolicy(allowIf("*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`))
-	group := map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}, "GetAccessKeyInfo": {{"sts:GetAccessKeyInfo", "*"}}}
+	group := map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}, "GetAccessKeyInfo": {{"sts:GetAccessKeyInfo", "*"}}, "ListTypes": {{"cloudformation:ListTypes", "*"}}, "ListBuckets": {{"s3:ListAllMyBuckets", "*"}}}
 	for name, tc := range map[string]struct {
 		service, operation, body string
 		change                   func(*standInStage)
@@ -200,6 +204,8 @@ func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 		"a session without its secret":       {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.regrant(func(g *roleGrant) { g.secret = "" }) }},
 		"a large request":                    {"logs", "CreateLogGroup", `{"x":"` + strings.Repeat("x", repeatedBody) + `"}`, nil},
 		"AWS STS":                            {"sts", "", "Action=GetAccessKeyInfo&Version=2011-06-15", nil},
+		"AWS CloudFormation":                 {"cloudformation", "", "Action=ListTypes&Version=2010-05-15", nil},
+		"Amazon S3":                          {"s3", "", "Action=ListBuckets", func(s *standInStage) { s.routes.external["s3"] = true }},
 		"an emulator that evaluates nothing": {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.status["SimulateCustomPolicy"] = http.StatusBadRequest }},
 		"an emulator that makes no role":     {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.status["CreateRole"] = http.StatusBadRequest }},
 		"a role that nobody knows any more":  {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { delete(s.roles, "reports") }},
@@ -219,6 +225,13 @@ func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 				t.Errorf("%d requests: %d %s", len(s.bodies), w.Code, w.Body)
 			}
 		})
+	}
+	stream := repeatStage(t, policy, group)
+	r := roleRequest(t.Context(), signer{"ASIACALLER01", rolesSecret, rolesToken}, "logs", "CreateLogGroup", `{}`, time.Now())
+	r.ContentLength = -1
+	w := httptest.NewRecorder()
+	if !stream.routes.ForwardEmulatorRole(w, r) || w.Code != http.StatusBadRequest || len(stream.bodies) != 1 {
+		t.Errorf("a request of unknown length: %d requests: %d %s", len(stream.bodies), w.Code, w.Body)
 	}
 	// The same request runs without any of these reasons.
 	s := repeatStage(t, policy, group)
@@ -282,7 +295,7 @@ func TestARefusalNamesOneActionOnOneResource(t *testing.T) {
 			t.Errorf("%s: %d bytes of the answer are left: %v", name, len(left), err)
 		}
 	}
-	resp := &http.Response{StatusCode: 403, Body: io.NopCloser(io.MultiReader(strings.NewReader("half"), brokenBody{io.ErrUnexpectedEOF}))}
+	resp := &http.Response{StatusCode: 403, Body: io.NopCloser(io.MultiReader(strings.NewReader("half"), iotest.ErrReader(io.ErrUnexpectedEOF)))}
 	if _, refused := missing(resp); refused {
 		t.Error("half of an answer is a refusal")
 	}
@@ -361,6 +374,9 @@ func TestUnclearTagsAreUnknown(t *testing.T) {
 		if got := ask("POST", target, "CreateLogGroup", `{}`); got.set.Complete {
 			t.Errorf("%s: %+v", target, got)
 		}
+	}
+	if got := ask("POST", "/", "PutLogEvents", `{"":{"team":"books"}}`); len(got.set.Values) != 0 {
+		t.Errorf("a member without a name: %+v", got)
 	}
 	if got := ask("GET", "/?limit=5", "", ""); !got.set.Complete {
 		t.Errorf("a request without tags: %+v", got)
