@@ -262,9 +262,6 @@ func TestPolicyKeepsItsOwnUniverse(t *testing.T) {
 
 func TestMalformedResourceTypesHaveNoOwner(t *testing.T) {
 	p := parse(t, base+ec2)
-	if _, err := p.Default("AWS::EC2::VPC"); err == nil {
-		t.Error("accepted a type as a namespace")
-	}
 	for _, kind := range []string{"", "Custom::Thing", "AWS::EC2", "AWS::EC2::VPC::Extra", "aws::ec2::vpc", "AWS::EC2::*"} {
 		if _, err := p.Provision(kind); err == nil {
 			t.Errorf("accepted resource type %q", kind)

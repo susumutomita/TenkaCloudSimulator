@@ -144,14 +144,16 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
   edit it in place while the simulator starts. A half-written file can look
   complete while its last statements are still missing. Startup reads the file
   twice and stops if it sees a change, but it cannot see every change. Check
-  the owners with `--print-aws-delegation`.
+  the owners with `--print-aws-delegation`. On Windows, the rename can fail
+  while a simulator is reading the old file. Check that it succeeded, and
+  repeat it if necessary, before you start the simulator again.
 
 ### What a policy file can contain
 
 The file uses a small part of Cedar. Cedar tools read some other parts
-differently, and a different reading could change an owner. Startup stops at
-the first text outside this part and prints its line and column, even if the
-text is valid Cedar.
+differently, and a different reading could change an owner. Startup stops at a
+text outside this part and prints its line and column, even if the text is
+valid Cedar.
 
 - Statements start with `permit` or `forbid` and end with `;`. Templates and
   annotations such as `@id("one")` are refused. Use comments instead.
@@ -169,6 +171,10 @@ text is valid Cedar.
 | `is` | `resource is Operation`, `resource is Operation in Service::"codebuild"` |
 | `.contains` | `[Service::"ssm", Service::"iam"].contains(resource)` |
 
+- Parentheses group whole tests only. Write names and `principal`, `action` or
+  `resource` without them, also in `.contains( … )`. In a condition, `in` and
+  `is … in` take one of these or a list. A list has no comma after its last
+  name.
 - A test compares `principal`, `action`, `resource` and names such as
   `Service::"ssm"`. A list holds one or more names. Numbers, booleans, other
   strings, attributes, `context`, `has`, `like`, `if` and functions are refused.
@@ -176,8 +182,9 @@ text is valid Cedar.
 - An AWS namespace or type that the simulator does not know has 1 to 64 ASCII
   letters or digits in each part after `AWS::`.
 - The file is a regular file with at most 65,536 bytes of UTF-8 text. Comments
-  start with `//`. Lines end with LF or CRLF. Block comments and other control
-  characters are refused.
+  start with `//`. Lines end with LF or CRLF. Block comments are refused. So are
+  characters that an editor can hide or show as a line break, also in comments
+  and names. The joiner inside some emoji is one of them.
 
 ## Loopback CloudFront viewers
 

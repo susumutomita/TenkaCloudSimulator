@@ -25,10 +25,10 @@ import (
 //	operand   = "principal" | "action" | "resource" | entity
 //	list      = "[" entity { "," entity } "]"
 //	entity    = type "::" string
-//	string    = '"' { any character but '"', "\" and control characters } '"'
+//	string    = '"' { any visible character but '"' and "\" } '"'
 //
-// A type is one identifier that Cedar does not reserve. Line comments, spaces, tabs and line ends may
-// stand between two tokens.
+// A type is one identifier that Cedar does not reserve. Line comments, spaces,
+// tabs and line ends may stand between two tokens.
 type syntax struct {
 	document []byte
 	at       int    // where the current token starts
@@ -48,8 +48,8 @@ var token = regexp.MustCompile(`^(?:"[^"\\\t\n]*"|[A-Za-z_][A-Za-z0-9_]*|::|[=!]
 // stay far below that. A list can hold any number of names.
 const maxDepth, maxTests = 16, 100
 
-// refused returns the offset of the first text that a document may not
-// contain, or -1.
+// refused returns the offset of a text that a document may not contain, or
+// -1. It looks for characters in the whole document before it reads tokens.
 func refused(document []byte) int {
 	if at := refusedCharacter(document); at >= 0 {
 		return at
@@ -193,9 +193,10 @@ func (s *syntax) kind() bool {
 	return true
 }
 
-// refusedCharacter permits tabs, line feeds and carriage returns directly in
-// front of a line feed. A carriage return alone ends a line comment for other
-// Cedar tools but not for the pinned library, which would skip what follows.
+// refusedCharacter permits visible characters, spaces, tabs and the line ends
+// LF and CRLF, in comments too. A statement behind any other line break looks
+// like a line of its own but still belongs to the comment in front of it. A
+// character that hides or reorders text can mislead a reader in the same way.
 func refusedCharacter(document []byte) int {
 	for at := 0; at < len(document); {
 		character, size := utf8.DecodeRune(document[at:])
@@ -203,7 +204,7 @@ func refusedCharacter(document []byte) int {
 		case character == utf8.RuneError && size == 1:
 			return at
 		case character == '\r' && bytes.HasPrefix(document[at+1:], []byte("\n")):
-		case unicode.IsControl(character) && character != '\t' && character != '\n':
+		case !unicode.IsGraphic(character) && character != '\t' && character != '\n':
 			return at
 		}
 		at += size

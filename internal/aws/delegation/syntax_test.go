@@ -13,7 +13,7 @@ func TestLineEndingsDoNotHideStatements(t *testing.T) {
 		permit   = "permit (principal == Emulator::\"tenka\", action == Action::\"serve\", resource == Service::\"s3\");\n"
 	)
 	position := fmt.Sprintf("at line:column 1:%d", len(base)) // the end of the first statement
-	for ending, accepted := range map[string]bool{"\n": true, "\r\n": true, "\r": false} {
+	for ending, accepted := range map[string]bool{"\n": true, "\r\n": true, "\r": false, "\u2028": false, "\u2029": false} {
 		moved := strings.ReplaceAll(base+override+permit, "\n", ending)
 		p, err := Parse("test.cedar", []byte(moved), universe)
 		if !accepted {
@@ -47,7 +47,7 @@ func TestPermittedStatements(t *testing.T) {
 		`forbid (principal, action, resource) when { resource in [Service::"s3", Service::"iam"] && resource is Service in [Service::"s3"] && resource is Service in resource };`,
 		`forbid (principal, action, resource) when { ![Service::"s3", Service::"iam"].contains(resource) };`,
 		"forbid(principal,action,resource)when{resource==Service::\"s3\"};",
-		"\tforbid // \"所有者\" /* { ' \\ \ufffd\r\n\t( principal ,\taction , resource )\r\n when { resource // }\n == Service // a\n :: // b\n \"s3\" } ;// the end",
+		"\tforbid // \"所有者\"\u3000e\u0301\u00a0🚀 /* { ' \\ \ufffd\r\n\t( principal ,\taction , resource )\r\n when { resource // }\n == Service // a\n :: // b\n \"s3\" } ;// the end",
 	} {
 		if at := refused([]byte(base + valid)); at >= 0 {
 			t.Errorf("%s: refused at %q", valid, (base + valid)[at:])
@@ -146,6 +146,15 @@ func TestEverythingElseIsRefused(t *testing.T) {
 		"return in a comment":     "// a‸\rforbid (principal, action, resource);",
 		"return in a string":      "forbid (principal, action, resource == Service::\"s‸\r3\");",
 		"two returns":             "‸\r\r\nforbid (principal, action, resource);",
+		"separator in a comment":  "// move‸\u2028forbid (principal, action, resource);",
+		"paragraph in a comment":  "// move‸\u2029forbid (principal, action, resource);",
+		"line separator in text":  "forbid (principal, action, resource == Service::\"s‸\u20283\");",
+		"right to left override":  "// ‸\u202e\n",
+		"right to left isolate":   "// ‸\u2067\n",
+		"zero width space":        "// ‸\u200b\n",
+		"byte order mark later":   "// ‸\ufeff\n",
+		"soft hyphen":             "// ‸\u00ad\n",
+		"private character":       "// ‸\ue000\n",
 		"NUL":                     "// ‸\x00\n",
 		"NUL in a string":         "forbid (principal, action, resource == Service::\"‸\x00\");",
 		"delete":                  "// ‸\x7f\n",
@@ -253,6 +262,22 @@ func TestConditionsSelectTheOwner(t *testing.T) {
 		slices.Sort(got)
 		if !slices.Equal(got, moved) {
 			t.Errorf("%s: moved %v, want %v", condition, got, moved)
+		}
+	}
+}
+
+// The scope leaves the principal open, so only the condition tells the two
+// owners apart.
+func TestConditionsOnThePrincipalSelectTheOwner(t *testing.T) {
+	const open = `permit (principal, action in [Action::"serve", Action::"provision"], resource) `
+	for condition, want := range map[string]Owner{
+		`when { principal == Emulator::"aws" }`:            AWS,
+		`when { principal != Emulator::"aws" }`:            Tenka,
+		`unless { principal == Emulator::"tenka" }`:        AWS,
+		`when { [Emulator::"tenka"].contains(principal) }`: Tenka,
+	} {
+		if owner, err := parse(t, open+condition+";").Serve("s3"); owner != want || err != nil {
+			t.Errorf("%s: serve s3: %q %v, want %q", condition, owner, err, want)
 		}
 	}
 }

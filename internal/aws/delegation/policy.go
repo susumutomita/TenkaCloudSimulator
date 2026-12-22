@@ -172,15 +172,6 @@ func (p *Policy) Provision(kind string) (Owner, error) {
 	return p.owner(Provision, entity("ResourceType", kind))
 }
 
-// Default returns whose handlers create the types of a namespace that no
-// ResourceType statement names.
-func (p *Policy) Default(namespace string) (Owner, error) {
-	if !namespaceName.MatchString(namespace) {
-		return "", fmt.Errorf("unsupported namespace %q", namespace)
-	}
-	return p.owner(Provision, entity("ResourceType", namespace+"::"+AnyOther))
-}
-
 // member returns a resource with the services it belongs to.
 func member(resource cedar.EntityUID) cedar.Entity {
 	var parents []cedar.EntityUID

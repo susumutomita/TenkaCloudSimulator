@@ -78,7 +78,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "73f9fd0c7e14c806e2c50001c13e364ab4802c0961e79ce1e116a529d012a183",
+      "sha256": "2629f6ed05962139eb38c3af5c01a5fb05b206b7ada41ebfdd53438503b6bed2",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -179,7 +179,7 @@
     },
     {
       "path": "internal/aws/delegation/policy.go",
-      "sha256": "88427d315ca4b6e7373379c12629c16ad35278c83e777ca08312d6b7f1f48afe",
+      "sha256": "a144229bacfb533975dea3ef39f4f548909016400904fe75c929fbafbf6166e4",
       "disposition": "modeled",
       "reason": "Accepts a policy only when every service and resource type has exactly one owner, an optional route has its implementer or none, each scope names its own kinds, and the principal, action and resource scope of every statement matches some request. Conditions are not checked for that.",
       "models": [
@@ -199,7 +199,7 @@
     },
     {
       "path": "internal/aws/delegation/policy_test.go",
-      "sha256": "011e5c604ad63f24f84d31284b0270f1a66dabbfac4c641bada3063bc104a0e6",
+      "sha256": "03a687a22bb58652c8b1871b80649c37ee05f6fae8ae4eb6e32c0fcb470f328d",
       "disposition": "modeled",
       "reason": "Exercises owner selection, refusals and the text of the messages.",
       "models": [
@@ -219,7 +219,7 @@
     },
     {
       "path": "internal/aws/delegation/syntax.go",
-      "sha256": "db358281fc7fedee10954c740bb13b1b35594bfecc4c41438539aa04224dde36",
+      "sha256": "ca4f26b9f41357c8d72833b43e2bf89d0572a3efc5c48a8405f9d57aa2a33e9f",
       "disposition": "modeled",
       "reason": "States the small part of Cedar that a policy may contain and refuses every other text with its position before the library parses it.",
       "models": [
@@ -239,7 +239,7 @@
     },
     {
       "path": "internal/aws/delegation/syntax_test.go",
-      "sha256": "82b9db4596763e4b37b5674c87b1cbeba6512badd39bfe6dc1dd19512aa6b3f6",
+      "sha256": "a5d117e711996aa1584b9b32fa7ad3ae438f2e7cab5763ad965334c50d3537b5",
       "disposition": "modeled",
       "reason": "Exercises permitted and refused texts, the reported positions and the owners that the permitted conditions select.",
       "models": [
