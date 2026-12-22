@@ -347,12 +347,18 @@ func (c *provisionChannel) delivers(ctx context.Context, region, topic, queue st
 		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
 			return errors.New("cannot read the subscription of the provisioning queue in the AWS Emulator")
 		}
+		attributes := map[string]string{}
 		for _, attribute := range answer.Attributes {
-			if attribute.Key == "RawMessageDelivery" && attribute.Value == "true" {
-				return nil
-			}
+			attributes[attribute.Key] = attribute.Value
 		}
-		return fmt.Errorf("the subscription of the SQS queue %s does not have raw message delivery. Delete it, then try again", provisionName)
+		filter, filtered := attributes["FilterPolicy"]
+		switch {
+		case attributes["RawMessageDelivery"] != "true":
+			return fmt.Errorf("the subscription of the SQS queue %s does not have raw message delivery. Delete it, then try again", provisionName)
+		case filtered && filter != "{}":
+			return fmt.Errorf("the subscription of the SQS queue %s has a filter policy, which can hold requests back. Delete it, then try again", provisionName)
+		}
+		return nil
 	})
 	return cmp.Or(refused, err)
 }

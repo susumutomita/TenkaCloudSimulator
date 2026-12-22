@@ -119,7 +119,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		return
 	case operation == "":
 		action := form.Get("Action")
-		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn></Role></%[1]sResult></%[1]sResponse>", action, importRole)
+		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><RoleName>%[2]s</RoleName><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn><AssumeRolePolicyDocument>%%7B%%7D</AssumeRolePolicyDocument></Role><PolicyNames/><AttachedPolicies/><IsTruncated>false</IsTruncated></%[1]sResult></%[1]sResponse>", action, importRole)
 		return
 	}
 	e.calls = append(e.calls, operation)

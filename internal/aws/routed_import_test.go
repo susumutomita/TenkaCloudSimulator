@@ -36,6 +36,7 @@ type importDesk struct {
 	starts  int
 	states  []string                                 // the job's answers in order; the last one stays
 	asked   func(operation string, seen *importDesk) // runs before an answer
+	edit    *strings.Replacer                        // changes the answers of IAM
 }
 
 func openImportDesk(t *testing.T) *importDesk {
@@ -43,6 +44,9 @@ func openImportDesk(t *testing.T) *importDesk {
 	shorten(t, &importPause, 5*time.Millisecond)
 	d := &importDesk{states: []string{`"Status":"Pending"`, `"Status":"InProgress"`, `"Status":"Succeeded","ImportedUsers":1`}}
 	reply := func(w http.ResponseWriter, action, result string) {
+		if d.edit != nil {
+			result = d.edit.Replace(result)
+		}
 		_, _ = io.WriteString(w, "<"+action+"Response><"+action+"Result>"+result+"</"+action+"Result></"+action+"Response>")
 	}
 	var emulator *localEmulator
@@ -97,7 +101,7 @@ func openImportDesk(t *testing.T) *importDesk {
 			d.policy = form.Get("PolicyDocument")
 			reply(w, operation, "")
 		case "GetRole":
-			reply(w, operation, "<Role><Arn>arn:aws:iam::000000000000:role/"+form.Get("RoleName")+"</Arn><AssumeRolePolicyDocument>"+url.PathEscape(d.trust)+"</AssumeRolePolicyDocument><Description>"+d.purpose+"</Description>"+d.extra+"</Role>")
+			reply(w, operation, "<Role><RoleName>"+form.Get("RoleName")+"</RoleName><Arn>arn:aws:iam::000000000000:role/"+form.Get("RoleName")+"</Arn><AssumeRolePolicyDocument>"+url.PathEscape(d.trust)+"</AssumeRolePolicyDocument><Description>"+d.purpose+"</Description>"+d.extra+"</Role>")
 		case "ListRolePolicies":
 			names := slices.Clone(d.inline)
 			if d.policy != "" {
@@ -112,7 +116,7 @@ func openImportDesk(t *testing.T) *importDesk {
 		case "ListAttachedRolePolicies":
 			reply(w, operation, "<AttachedPolicies>"+d.managed+"</AttachedPolicies><IsTruncated>false</IsTruncated>")
 		case "GetRolePolicy":
-			reply(w, operation, "<PolicyDocument>"+url.PathEscape(d.policy)+"</PolicyDocument>")
+			reply(w, operation, "<RoleName>"+form.Get("RoleName")+"</RoleName><PolicyName>"+form.Get("PolicyName")+"</PolicyName><PolicyDocument>"+url.PathEscape(d.policy)+"</PolicyDocument>")
 		case "CreateUserImportJob":
 			if !strings.Contains(body, `"UserPoolId":"us-east-1_Archive"`) || !strings.Contains(body, `role/`+importRole+`"`) {
 				t.Errorf("job %s", body)
@@ -197,6 +201,47 @@ func TestAnImportUsesOnlyItsOwnRole(t *testing.T) {
 		}
 		if err != nil && (!strings.Contains(err.Error(), importRole) || strings.Contains(err.Error(), "elete")) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// An answer that leaves something out can hide a policy of somebody else.
+func TestAnImportNeedsACompleteLookAtItsRole(t *testing.T) {
+	const more = "<IsTruncated>false</IsTruncated>"
+	for name, test := range map[string]struct {
+		rights bool // the role has them already
+		edit   []string
+	}{
+		"no role name":               {true, []string{"<Role><RoleName>" + importRole + "</RoleName>", "<Role>"}},
+		"another role":               {true, []string{"<Role><RoleName>" + importRole, "<Role><RoleName>x"}},
+		"no ARN":                     {true, []string{"<Arn>arn:aws:iam::000000000000:role/" + importRole + "</Arn>", ""}},
+		"no trust":                   {false, []string{"<AssumeRolePolicyDocument>" + url.PathEscape(importTrust) + "</AssumeRolePolicyDocument>", ""}},
+		"no inline list":             {false, []string{"<PolicyNames/>", ""}},
+		"no end of the inline list":  {false, []string{"<PolicyNames/>" + more, "<PolicyNames/>"}},
+		"an empty name":              {false, []string{"<PolicyNames/>", "<PolicyNames><member/></PolicyNames>"}},
+		"no attached list":           {false, []string{"<AttachedPolicies></AttachedPolicies>", ""}},
+		"no end of the other list":   {false, []string{"</AttachedPolicies>" + more, "</AttachedPolicies>"}},
+		"an attached one, no ARN":    {false, []string{"<AttachedPolicies>", "<AttachedPolicies><member/>"}},
+		"another policy":             {true, []string{"<PolicyName>" + importRights, "<PolicyName>x"}},
+		"the policy of another role": {true, []string{"<RoleName>" + importRole + "</RoleName><PolicyName>", "<RoleName>x</RoleName><PolicyName>"}},
+		"no document":                {true, []string{"<PolicyDocument>" + url.PathEscape(importPolicy) + "</PolicyDocument>", ""}},
+	} {
+		d := openImportDesk(t)
+		d.exists, d.trust, d.purpose, d.edit = true, importTrust, importPurpose, strings.NewReplacer(test.edit...)
+		if test.rights {
+			d.policy = importPolicy
+		}
+		_, err := d.add(t.Context())
+		if err == nil || !strings.Contains(err.Error(), "completely") || !strings.Contains(err.Error(), importRole) || slices.Contains(d.calls, "PutRolePolicy") || slices.Contains(d.calls, "CreateUserImportJob") {
+			t.Errorf("%s: %v, calls %v", name, err, d.calls)
+		}
+	}
+	// A list that is complete, but longer than this answer.
+	for _, list := range []string{"<PolicyNames/>", "</AttachedPolicies>"} {
+		d := openImportDesk(t)
+		d.exists, d.trust, d.purpose, d.edit = true, importTrust, importPurpose, strings.NewReplacer(list+more, list+"<IsTruncated>true</IsTruncated>")
+		if _, err := d.add(t.Context()); err == nil || !strings.Contains(err.Error(), "not as Tenka creates it") || slices.Contains(d.calls, "PutRolePolicy") {
+			t.Errorf("more after %s: %v, calls %v", list, err, d.calls)
 		}
 	}
 }

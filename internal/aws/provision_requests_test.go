@@ -546,6 +546,9 @@ func TestTheTopicServesTheQueueAndNobodyElse(t *testing.T) {
 		return "<R><GetSubscriptionAttributesResult><Attributes><entry><key>Protocol</key><value>true</value></entry><entry><key>" + key + "</key><value>" + value + "</value></entry></Attributes></GetSubscriptionAttributesResult></R>"
 	}
 	const queue, raw = "arn:aws:sqs:us-east-1:000000000000:tenka-provision", "RawMessageDelivery"
+	filtered := func(policy string) string {
+		return strings.Replace(attributes(raw, "true"), "<entry>", "<entry><key>FilterPolicy</key><value>"+policy+"</value></entry><entry>", 1)
+	}
 	own, none := member("sqs", queue, testTopic+":1"), page("", "")
 	for name, test := range map[string]struct {
 		pages      map[string]string // by token
@@ -568,6 +571,9 @@ func TestTheTopicServesTheQueueAndNobodyElse(t *testing.T) {
 		"with an envelope":      {map[string]string{"": page(own, "")}, 0, attributes(raw, "false"), "raw message delivery"},
 		"without the attribute": {map[string]string{"": page(own, "")}, 0, attributes("Owner", "true"), "raw message delivery"},
 		"no attributes":         {map[string]string{"": page(own, "")}, 0, "", "cannot read the subscription of"},
+		"without a real filter": {map[string]string{"": page(own, "")}, 0, filtered("{}"), ""},
+		"with a filter":         {map[string]string{"": page(own, "")}, 0, filtered(`{"kind":["x"]}`), "has a filter policy"},
+		"with an empty filter":  {map[string]string{"": page(own, "")}, 0, filtered(""), "has a filter policy"},
 	} {
 		s := newDeploymentStage(t)
 		s.channel.patience = 500 * time.Millisecond
