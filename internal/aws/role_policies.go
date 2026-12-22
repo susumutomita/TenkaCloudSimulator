@@ -250,7 +250,7 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 	var documents []string
 	add := func(name, encoded string) error {
 		document, err := url.PathUnescape(encoded)
-		if err != nil || document == "" {
+		if err != nil {
 			return fmt.Errorf("the policy %s has no readable document", name)
 		}
 		documents = append(documents, document)
@@ -277,9 +277,6 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 		}
 		if err := e.iam(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
 			return nil, err
-		}
-		if policy.Version == "" {
-			return nil, fmt.Errorf("the policy %s has no version", arn)
 		}
 		var version struct {
 			Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`

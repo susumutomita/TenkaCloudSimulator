@@ -596,10 +596,8 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 		Text string `xml:"GetTemplateResult>TemplateBody"`
 	}
 	if err := c.poll(ctx, func(ctx context.Context) (err error) {
-		if answer.Text == "" {
-			if err := c.describe(ctx, region, "GetTemplate", request.StackId, &answer); err != nil {
-				return err
-			}
+		if err := c.describe(ctx, region, "GetTemplate", request.StackId, &answer); err != nil {
+			return err
 		}
 		target, err = c.listed(ctx, region, request.StackId, id)
 		return err
