@@ -107,11 +107,26 @@ func ParseBucketDeployment(properties []byte) (BucketDeployment, error) {
 	case len(d.SourceMarkers) > sources:
 		return d, NewFault(deploys, "SourceMarkers", "more markers than sources")
 	}
-	d.DestinationBucketKeyPrefix = strings.TrimPrefix(d.DestinationBucketKeyPrefix, "/")
+	// The function reads one slash as no prefix. Any other slash is a part of
+	// the keys.
+	if d.DestinationBucketKeyPrefix == "/" {
+		d.DestinationBucketKeyPrefix = ""
+	}
 	if len(d.DistributionPaths) == 0 {
-		d.DistributionPaths = []string{"/" + d.Prefix() + "*"}
+		d.DistributionPaths = []string{"/" + strings.TrimPrefix(d.Prefix(), "/") + "*"}
 	}
 	return d, nil
+}
+
+// ParseOldDestination reads where the files were before an update. No other old
+// property matters: in a rollback, they are the ones that failed. The function
+// does not read an old slash as no prefix.
+func ParseOldDestination(properties []byte) (BucketDeployment, error) {
+	var old struct{ DestinationBucketName, DestinationBucketKeyPrefix string }
+	if json.Unmarshal(properties, &old) != nil || old.DestinationBucketName == "" {
+		return BucketDeployment{}, NewFault(deploys, "OldResourceProperties", "no valid destination")
+	}
+	return BucketDeployment{DestinationBucketName: old.DestinationBucketName, DestinationBucketKeyPrefix: old.DestinationBucketKeyPrefix}, nil
 }
 
 // Prefix ends with a slash unless it is empty.

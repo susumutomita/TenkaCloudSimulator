@@ -260,6 +260,8 @@ resolve:
   statement for one of its steps has a condition whose value Tenka does not
   know, such as `aws:SourceIp`. It also fails if the sources or the files exceed
   512 MiB, or if its result exceeds the 4,096 bytes that CloudFormation accepts.
+  A slash at the start of the destination prefix is a part of the keys, so
+  `/web` and `web` are two destinations. Only the prefix `/` means none.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.

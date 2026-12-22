@@ -301,6 +301,7 @@ func TestBucketDeploymentDelete(t *testing.T) {
 		"deleted":           {"false", "", 1},
 		"another owner":     {"false", "aws-cdk:cr-owned:web:1a2b", 2},
 		"owner of a prefix": {"false", "aws-cdk:cr-owned:docs:1a2b", 1},
+		"owner of /web":     {"false", "aws-cdk:cr-owned:/web:1a2b", 1},
 	} {
 		s := newDeploymentStage(t)
 		s.during("DELETE_IN_PROGRESS")
@@ -309,6 +310,45 @@ func TestBucketDeploymentDelete(t *testing.T) {
 		if got.Status != "SUCCESS" || got.PhysicalResourceId != "physical" || len(s.buckets["dst"]) != test.kept || s.buckets["dst"]["other.txt"] == "" || len(s.started) != 1 {
 			t.Errorf("%s: %+v %q", name, got, s.buckets["dst"])
 		}
+	}
+}
+
+// A slash at the start of a prefix is a part of the keys. The function treats
+// only a prefix of one slash as none, and only in the new properties.
+func TestAPrefixWithALeadingSlashIsAnotherPrefix(t *testing.T) {
+	objects := map[string]string{"web/old": "1", "/web/old": "2", "/x": "3", "y": "4"}
+	const retained = "false"
+	for name, test := range map[string]struct {
+		kind, prefix, old, tag string
+		kept                   []string
+	}{
+		"create in /web":         {"Create", "/web", "", "", []string{"/web/assets/a b+@.js", "/web/index.html", "/x", "web/old", "y"}},
+		"create in web":          {"Create", "web", "", "", []string{"/web/old", "/x", "web/assets/a b+@.js", "web/index.html", "y"}},
+		"create in /":            {"Create", "/", "", "", []string{"assets/a b+@.js", "index.html"}},
+		"delete /web":            {"Delete", "/web", "", "", []string{"/x", "web/old", "y"}},
+		"delete web":             {"Delete", "web", "", "", []string{"/web/old", "/x", "y"}},
+		"delete an owned /web":   {"Delete", "/web", "", "aws-cdk:cr-owned:/web:1a2b", []string{"/web/old", "/x", "web/old", "y"}},
+		"delete /, owned by /":   {"Delete", "/", "", "aws-cdk:cr-owned:/:1a2b", []string{"/web/old", "/x", "web/old", "y"}},
+		"move from /web to docs": {"Update", "docs", "/web", "", []string{"/x", "docs/assets/a b+@.js", "docs/index.html", "web/old", "y"}},
+		"move from / to docs":    {"Update", "docs", "/", "", []string{"docs/assets/a b+@.js", "docs/index.html", "web/old", "y"}},
+		"stay in web":            {"Update", "web", "web", "", []string{"/web/old", "/x", "web/assets/a b+@.js", "web/index.html", "y"}},
+	} {
+		s := newDeploymentStage(t)
+		s.during(strings.ToUpper(test.kind) + "_IN_PROGRESS")
+		s.buckets["dst"], s.tags["dst"] = maps.Clone(objects), test.tag
+		got := s.ask(t, test.kind, deploymentProperties("DestinationBucketKeyPrefix", test.prefix, "RetainOnDelete", retained), deploymentProperties("DestinationBucketKeyPrefix", test.old))
+		if keys := slices.Sorted(maps.Keys(s.buckets["dst"])); got.Status != "SUCCESS" || !slices.Equal(keys, test.kept) {
+			t.Errorf("%s: %q, %+v", name, keys, got)
+		}
+		if want := "<Path>/" + strings.Trim(test.prefix, "/") + "/*</Path>"; !strings.Contains(s.started[0], strings.Replace(want, "//", "/", 1)) {
+			t.Errorf("%s: invalidated %s", name, s.started[0])
+		}
+	}
+	// The function compares the text of the two prefixes.
+	s := newDeploymentStage(t)
+	s.during("UPDATE_IN_PROGRESS")
+	if got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", "web/", "RetainOnDelete", "false", "Prune", "false"), deploymentProperties()); got.Status != "SUCCESS" || s.buckets["dst"]["web/old.txt"] != "" {
+		t.Errorf("from web to web/: %+v %q", got, s.buckets["dst"])
 	}
 }
 
@@ -406,8 +446,14 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 	}
 	s := newDeploymentStage(t)
 	s.during("UPDATE_IN_PROGRESS")
-	if got := s.ask(t, "Update", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "FAILED" {
-		t.Errorf("update without old properties: %+v", got)
+	for name, old := range map[string]map[string]any{"no": nil, "odd": {"DestinationBucketName": "a/b"}} {
+		if got := s.ask(t, "Update", deploymentProperties("RetainOnDelete", "false"), old); got.Status != "FAILED" || !strings.Contains(got.Reason, "OldResourceProperties: ") {
+			t.Errorf("update with %s old destination: %+v", name, got)
+		}
+	}
+	// A rollback gets the properties that failed as the old ones.
+	if got := s.ask(t, "Update", deploymentProperties("RetainOnDelete", "false"), deploymentProperties("Prune", "maybe", "SourceBucketNames", nil)); got.Status != "SUCCESS" {
+		t.Errorf("rollback: %+v", got)
 	}
 	s = newDeploymentStage(t)
 	s.during("DELETE_IN_PROGRESS")

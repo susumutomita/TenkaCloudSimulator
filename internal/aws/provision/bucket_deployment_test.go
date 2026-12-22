@@ -56,12 +56,13 @@ func TestParseBucketDeployment(t *testing.T) {
 		t.Errorf("unexpected defaults: %+v", d)
 	}
 	d = deploymentOf(t, `,"Extract":"false","Prune":"False","RetainOnDelete":false,"OutputObjectVersionIds":"true","DestinationBucketKeyPrefix":"/web/app"`)
-	if bool(d.Extract || d.Prune || d.RetainOnDelete || !d.OutputObjectVersionIds) || d.Prefix() != "web/app/" || !slices.Equal(d.DistributionPaths, []string{"/web/app/*"}) {
+	if bool(d.Extract || d.Prune || d.RetainOnDelete || !d.OutputObjectVersionIds) {
 		t.Errorf("unexpected values: %+v", d)
 	}
-	for prefix, want := range map[string]string{"": "", "/": "", "a": "a/", "a/": "a/"} {
-		if got := deploymentOf(t, `,"DestinationBucketKeyPrefix":"`+prefix+`"`).Prefix(); got != want {
-			t.Errorf("prefix %q became %q", prefix, got)
+	// The prefixes and paths that the function gives to S3 and CloudFront.
+	for prefix, want := range map[string][2]string{"": {"", "/*"}, "/": {"", "/*"}, "a": {"a/", "/a/*"}, "a/": {"a/", "/a/*"}, "/web/app": {"/web/app/", "/web/app/*"}, "//web": {"//web/", "//web/*"}} {
+		if d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"`+prefix+`"`); d.Prefix() != want[0] || !slices.Equal(d.DistributionPaths, want[1:]) {
+			t.Errorf("prefix %q became %q and %q", prefix, d.Prefix(), d.DistributionPaths)
 		}
 	}
 	if d := deploymentOf(t, `,"DistributionPaths":["/a"]`); !slices.Equal(d.DistributionPaths, []string{"/a"}) {
@@ -78,6 +79,20 @@ func TestParseBucketDeployment(t *testing.T) {
 	} {
 		if _, err := ParseBucketDeployment([]byte(properties)); err == nil || err.Error() != "BucketDeployment failed: "+want {
 			t.Errorf("%s: %v", properties, err)
+		}
+	}
+}
+
+// A rollback gets the properties that failed as the old ones.
+func TestAnOldDestinationNeedsNoOtherProperty(t *testing.T) {
+	for prefix, want := range map[string]string{"": "", "/": "/", "web": "web/", "/web/": "/web/"} {
+		if old, err := ParseOldDestination([]byte(`{"DestinationBucketName":"d","DestinationBucketKeyPrefix":"` + prefix + `","Prune":"maybe"}`)); err != nil || old.DestinationBucketName != "d" || old.Prefix() != want {
+			t.Errorf("%q: %q in %q, %v", prefix, old.Prefix(), old.DestinationBucketName, err)
+		}
+	}
+	for _, properties := range []string{"", "null", `{"DestinationBucketKeyPrefix":"web"}`, `{"DestinationBucketName":["d"]}`} {
+		if _, err := ParseOldDestination([]byte(properties)); err == nil {
+			t.Errorf("accepted %q", properties)
 		}
 	}
 }

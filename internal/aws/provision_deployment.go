@@ -119,11 +119,15 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 				old = d.BucketDeployment
 			}
 		case "Update":
-			before, err := parseDeployment(request.OldResourceProperties)
+			before, err := provision.ParseOldDestination(request.OldResourceProperties)
 			if err != nil {
 				return nil, err
 			}
-			if before.DestinationBucketName != d.DestinationBucketName || before.Prefix() != d.Prefix() {
+			if !ValidBucket(before.DestinationBucketName) {
+				return nil, provision.NewFault(deploys, "OldResourceProperties", "invalid bucket name")
+			}
+			// The function compares the text: a slash at the end is a change.
+			if before.DestinationBucketName != d.DestinationBucketName || before.DestinationBucketKeyPrefix != d.DestinationBucketKeyPrefix {
 				old = before
 			}
 		}
