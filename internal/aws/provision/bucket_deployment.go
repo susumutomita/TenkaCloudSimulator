@@ -490,14 +490,13 @@ func globs(field Word, patterns []string) ([]*regexp.Regexp, error) {
 	return result, nil
 }
 
-// Object is one entry in the list of a bucket.
-type Object struct {
-	Key  string
-	Size int64
-}
+// Object is one entry in the list of a bucket. Size is the text of the list, so
+// a missing size is not a size of zero.
+type Object struct{ Key, Size string }
 
 // Stale returns the objects that the deployment removes from its destination.
-// An empty object whose key ends with a slash stands for a folder and stays.
+// An empty object whose key ends with a slash stands for a folder and stays, so
+// every object needs a size.
 func (d BucketDeployment) Stale(objects []Object, files map[string][]byte) ([]Object, error) {
 	selected, err := d.filter()
 	if err != nil || !bool(d.Prune) {
@@ -505,8 +504,12 @@ func (d BucketDeployment) Stale(objects []Object, files map[string][]byte) ([]Ob
 	}
 	var stale []Object
 	for _, object := range objects {
+		size, err := strconv.ParseUint(object.Size, 10, 63)
+		if err != nil {
+			return nil, NewFault("s3:ListBucket", "DestinationBucketName", "the list has an object without a valid size")
+		}
 		name, below := strings.CutPrefix(object.Key, d.Prefix())
-		folder := object.Size == 0 && strings.HasSuffix(object.Key, "/")
+		folder := size == 0 && strings.HasSuffix(object.Key, "/")
 		if _, uploaded := files[name]; below && !uploaded && !folder && selected(name) {
 			stale = append(stale, object)
 		}

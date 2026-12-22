@@ -368,10 +368,15 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 
 func TestStale(t *testing.T) {
 	d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"web","Exclude":["keep/*"]`)
-	objects := []Object{{"web/", 1}, {"web/index.html", 1}, {"web/old.js", 0}, {"web/keep/a", 1}, {"web/keep/", 1}, {"web/folder/", 0}, {"web/data/", 1}, {"website/x", 1}, {"other", 1}}
+	objects := []Object{{"web/", "1"}, {"web/index.html", "1"}, {"web/old.js", "0"}, {"web/keep/a", "1"}, {"web/keep/", "1"}, {"web/folder/", "0"}, {"web/data/", "1"}, {"website/x", "1"}, {"other", "1"}}
 	got, err := d.Stale(objects, map[string][]byte{"index.html": nil})
-	if err != nil || !slices.Equal(got, []Object{{"web/", 1}, {"web/old.js", 0}, {"web/data/", 1}}) {
+	if err != nil || !slices.Equal(got, []Object{{"web/", "1"}, {"web/old.js", "0"}, {"web/data/", "1"}}) {
 		t.Errorf("%v %v", got, err)
+	}
+	for _, size := range []string{"", "-1", "+1", " 0", "x"} {
+		if got, err := d.Stale([]Object{{"web/folder/", size}}, nil); err == nil {
+			t.Errorf("the size %q: %v", size, got)
+		}
 	}
 	d.Prune = false
 	if got, err := d.Stale(objects, nil); got != nil || err != nil {

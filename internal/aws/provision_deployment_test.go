@@ -391,7 +391,6 @@ func TestAnswersThatDoNotFitDeleteNothing(t *testing.T) {
 		"a key like the prefix": {list(good + "<Contents><Key>website</Key></Contents>"), "", "outside the destination"},
 		"no key":                {list(good + "<Contents><Size>1</Size></Contents>"), "", "outside the destination"},
 		"an empty key":          {list(good + "<Contents><Key></Key></Contents>"), "", "outside the destination"},
-		"a size of no number":   {list(good + "<Contents><Key>web/a</Key><Size>x</Size></Contents>"), "", "s3:ListBucket failed: DestinationBucketName: " + incomplete},
 		"another list":          {"<ListVersionsResult>" + good + "</ListVersionsResult>", "", incomplete},
 		"tags of another root":  {"", "<Tags><TagSet></TagSet></Tags>", "s3:GetBucketTagging failed: DestinationBucketName: " + incomplete},
 		"no set of tags":        {"", "<Tagging></Tagging>", incomplete},
@@ -425,6 +424,30 @@ func TestAnswersThatDoNotFitDeleteNothing(t *testing.T) {
 				}
 			} else if got.Status != "FAILED" || !strings.HasSuffix(got.Reason, test.reason) || s.called("DELETE /dst/web/old.txt")+s.called("DELETE /dst/other.txt") != 0 {
 				t.Errorf("%s of %s: %+v", kind, name, got)
+			}
+		}
+	}
+}
+
+// Only a size of zero makes a key with a slash at the end a folder. A deletion
+// removes folders too, so it needs no size.
+func TestPruningNeedsTheSizeOfEveryObject(t *testing.T) {
+	for _, size := range []string{"", "<Size></Size>", "<Size> </Size>", "<Size>-1</Size>", "<Size>x</Size>", "<Size>0x0</Size>"} {
+		for _, kind := range []string{"Create", "Delete"} {
+			s := newDeploymentStage(t)
+			s.during(strings.ToUpper(kind) + "_IN_PROGRESS")
+			s.buckets["dst"] = map[string]string{"web/data/": "bytes"}
+			s.instead("GET /dst/", func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Query().Has("tagging") {
+					return false
+				}
+				fmt.Fprint(w, "<ListBucketResult><Contents><Key>web/data/</Key>"+size+"</Contents></ListBucketResult>")
+				return true
+			})
+			got := s.ask(t, kind, deploymentProperties("RetainOnDelete", "false"), nil)
+			_, kept := s.buckets["dst"]["web/data/"]
+			if kind == "Create" && (got.Status != "FAILED" || !strings.HasSuffix(got.Reason, "without a valid size") || !kept) || kind == "Delete" && (got.Status != "SUCCESS" || kept) {
+				t.Errorf("%s with %q: %+v, kept %v", kind, size, got, kept)
 			}
 		}
 	}
