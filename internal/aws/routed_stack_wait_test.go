@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -315,6 +316,91 @@ func TestAnIDShowsNoUnfinishedStack(t *testing.T) {
 				t.Errorf("%s asked for %v: %d %s", name, form, w.Code, w.Body)
 			}
 		}
+	}
+}
+
+// blockedClient does not read its answer until free is closed.
+type blockedClient struct {
+	*httptest.ResponseRecorder
+	writing chan struct{} // gets a value when the answer begins
+	free    chan struct{}
+}
+
+func (c blockedClient) WriteHeader(status int) {
+	c.writing <- struct{}{}
+	<-c.free
+	c.ResponseRecorder.WriteHeader(status)
+}
+
+func (c blockedClient) Write(data []byte) (int, error) {
+	if c.Code == 0 {
+		c.WriteHeader(http.StatusOK)
+	}
+	return c.ResponseRecorder.Write(data)
+}
+
+func TestASlowClientHoldsNobodyUp(t *testing.T) {
+	for name, test := range map[string]struct {
+		role                     bool
+		service, operation, body string
+		status                   int
+	}{
+		"a pool":                        {false, "cognito-idp", "GetUserPoolMfaConfig", `{"UserPoolId":"us-east-1_Other"}`, 200},
+		"a pool for a role":             {true, "cognito-idp", "GetUserPoolMfaConfig", `{"UserPoolId":"us-east-1_Other"}`, 200},
+		"a pool of an unfinished stack": {false, "cognito-idp", "CreateUserPoolClient", `{"UserPoolId":"us-east-1_Fenced"}`, 409},
+		"a composite stack":             {false, "cloudformation", "", cfnFields("DescribeStacks", "Survey").Encode(), 200},
+		"every stack":                   {false, "cloudformation", "", "Action=DescribeStacks&Version=2010-05-15", 400},
+		"a refused change":              {false, "cloudformation", "", cfnFields("UpdateStack", "Survey").Encode(), 501},
+		"a web ACL":                     {false, "wafv2", "ListWebACLs", `{"Scope":"CLOUDFRONT"}`, 200},
+	} {
+		backend, emulator := slowEmulator(t)
+		backend.set("CREATE_COMPLETE")
+		survey := &routedPlan{region: "us-east-1", name: "Survey", id: backend.stack, created: "2026-01-01T00:00:00Z"}
+		fenced := &routedPlan{region: "us-east-1", name: "Fenced", id: "fenced", failed: true, poolMFA: map[string]string{"Pool": "ON"}, physical: map[string]string{"Pool": "us-east-1_Fenced"}}
+		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
+			stacks: &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{backend.stack: survey, "fenced": fenced}}}
+		as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+		grantRole(t, routes, as, time.Now().Add(time.Hour))
+		client := blockedClient{&httptest.ResponseRecorder{Body: &bytes.Buffer{}}, make(chan struct{}, 1), make(chan struct{})}
+		release := sync.OnceFunc(func() { close(client.free) })
+		t.Cleanup(release)
+		served := make(chan bool, 1)
+		go func() {
+			if test.role {
+				served <- routes.ForwardEmulatorRole(client, roleRequest(t.Context(), as, test.service, test.operation, test.body, time.Now()))
+			} else {
+				served <- routes.Forward(client, operatorRequest(t.Context(), test.service, test.operation, test.body))
+			}
+		}()
+		soon(t, name+": the answer", client.writing)
+		short, stop := context.WithTimeout(t.Context(), 2*time.Second)
+		defer stop()
+		if _, unlock, err := (emulatorPools{emulator}).Reserve(short); err != nil {
+			t.Errorf("%s: a sign-in waits for the client: %v", name, err)
+		} else {
+			unlock()
+		}
+		other := httptest.NewRecorder()
+		if routes.Forward(other, operatorRequest(short, "cloudformation", "", cfnFields("DescribeStackEvents", "Survey").Encode())); other.Code != http.StatusOK {
+			t.Errorf("%s: another request waits for the client: %d %s", name, other.Code, other.Body)
+		}
+		release()
+		if !soon(t, name+": the end", served) || client.Code != test.status || client.Body.Len() == 0 {
+			t.Errorf("%s: HTTP %d %s", name, client.Code, client.Body)
+		}
+	}
+}
+
+// The router and then the simulator itself see each request. The one that serves
+// it also sends the only status.
+func TestARequestForTheSimulatorGetsNoAnswerFromTheRouter(t *testing.T) {
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: &localEmulator{}}
+	w := httptest.NewRecorder()
+	if routes.Forward(w, operatorRequest(t.Context(), "dynamodb", "ListTables", "{}")) {
+		t.Error("the router took the request")
+	}
+	if w.WriteHeader(http.StatusTeapot); w.Code != http.StatusTeapot {
+		t.Errorf("the router answered with HTTP %d", w.Code)
 	}
 }
 

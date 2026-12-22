@@ -2067,6 +2067,23 @@ func TestARoleKeyEndsWithItsGrant(t *testing.T) {
 	if !grants.remember(grant, now) || secret(grants, token, now) != "s" || secret(grants, "other-session", now) != "" || secret(grants, token, now.Add(200*time.Millisecond)) != "" {
 		t.Error("the signing key does not belong to its grant")
 	}
+	// Without one key, every request for a stack would fail later.
+	for name, secrets := range map[string]string{"none": "", "an empty one": "<SecretAccessKey></SecretAccessKey>", "two": "<SecretAccessKey>s</SecretAccessKey><SecretAccessKey>s</SecretAccessKey>"} {
+		routes := provisioningRoutes(t, newFakeEmulator(t))
+		routes.emulator.transport.CloseIdleConnections()
+		body := bytes.Replace(grant, []byte("<SecretAccessKey>s</SecretAccessKey>"), []byte(secrets), 1)
+		body = bytes.Replace(body, []byte(now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano)), []byte(now.Add(time.Hour).UTC().Format(time.RFC3339Nano)), 1)
+		issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+		routes.emulator.host, routes.emulator.transport = issuer.Listener.Addr().String(), issuer.Client().Transport.(*http.Transport)
+		w := httptest.NewRecorder()
+		if !routes.Forward(w, operatorRequest(t.Context(), "sts", "", "Action=AssumeRole&Version=2011-06-15")) || w.Code != http.StatusBadGateway || len(routes.roles.until)+len(routes.roles.keys) != 0 {
+			t.Errorf("%s: HTTP %d %s, %d grants", name, w.Code, w.Body, len(routes.roles.until))
+		}
+		if unused := (&emulatorRoleGrants{until: map[[32]byte]time.Time{}}); !unused.remember(body, now) {
+			t.Errorf("%s: refused although Tenka needs no key", name)
+		}
+		issuer.Close()
+	}
 	kept := func() int { grants.mu.Lock(); defer grants.mu.Unlock(); return len(grants.keys) }
 	for deadline := now.Add(5 * time.Second); kept() != 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {

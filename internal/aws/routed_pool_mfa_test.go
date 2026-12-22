@@ -174,6 +174,14 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 			}
 		})
 	}
+	// The time of a request can also end between two calls.
+	ended, stop := context.WithCancel(t.Context())
+	stop()
+	for _, op := range []string{clients, set, get} {
+		if _, err := (&localEmulator{host: "127.0.0.1:1"}).poolOperation(ended, region, op, map[string]any{"UserPoolId": pool}); !errors.Is(err, errPoolUnread) {
+			t.Errorf("%s after the end: %v", op, err)
+		}
+	}
 }
 
 func TestRoutedPoolMFAStack(t *testing.T) {

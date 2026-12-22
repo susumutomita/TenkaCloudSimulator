@@ -561,8 +561,11 @@ update from S3 as that role, to refuse an update that would undo
 policy. If a type belongs to Tenka, it can also change the template, which the
 role's signature covers, and signs the changed request again as the same role. For
 each CloudFormation request, it verifies the caller's signature before any other
-step. To keep no key, do not delegate `cloudformation` together with
-`sts.assumed-roles`.
+step. An AssumeRole response without exactly one secret key fails with HTTP 502,
+because every later request for a stack would fail. To keep no key, do not
+delegate `cloudformation` together with `sts.assumed-roles`.
+When a grant expires, each request of the role that is still in progress ends,
+too. That includes a wait for another stack and the preparation of a template.
 
 A subsequent signed request must use TLS on numeric loopback and a service
 assigned to that emulator. The router forwards the original signed request
@@ -602,7 +605,7 @@ Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
 `DeleteStack` only. A limit of the client or of this wait never starts a rollback.
 While Tenka works on such a stack, other requests for CloudFormation, user pools
 and global web ACLs wait. They fail with `Retry later` after 25 seconds, or end
-when their client leaves.
+when their client leaves. A client that reads its answer slowly holds nobody up.
 A logging configuration or global Web ACL cannot have the logical ID of an
 [extra resource](#fill-gaps-in-emulator-stacks) in the same stack, such as
 `<logical ID>TenkaMfa` or `<logical ID>TenkaTags`.
