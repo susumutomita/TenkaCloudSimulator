@@ -141,7 +141,7 @@ func (c *roleCalls) call(ctx context.Context, region, service string, caller rol
 		return callFailure(http.StatusBadRequest, "UnknownOperationException", "TenkaCloud Simulator does not offer "+cmp.Or(operation, "this operation")+" with this input to roles of the AWS Emulator.")
 	}
 	slices.Sort(resources)
-	refused, err := c.emulator.refusal(ctx, region, rolePrincipal{caller.role, caller.id, caller.session}, service+":"+operation, slices.Compact(resources)...)
+	refused, err := c.emulator.refusal(ctx, region, rolePrincipal{arn: caller.role, id: caller.id, session: caller.session}, service+":"+operation, slices.Compact(resources)...)
 	if undecided := roleRefusal(""); errors.As(err, &undecided) {
 		return callFailure(http.StatusBadRequest, "AccessDeniedException", "TenkaCloud Simulator refuses this request: "+string(undecided)+".")
 	}
@@ -168,12 +168,26 @@ func (c *roleCalls) caller(ctx context.Context, region, session string) (roleCal
 		known.session = parts[2]
 		return known, nil
 	}
+	arn, err := c.emulator.roleWithID(ctx, region, parts[1])
+	if err != nil {
+		return roleCaller{}, err
+	}
+	found := roleCaller{account: strings.Split(arn, ":")[4], role: arn, id: parts[1]}
+	c.mu.Lock()
+	c.roles[parts[1]] = found
+	c.mu.Unlock()
+	found.session = parts[2]
+	return found, nil
+}
+
+// roleWithID returns the ARN of the role that has this ID now.
+func (e *localEmulator) roleWithID(ctx context.Context, region, id string) (string, error) {
 	for marker := ""; ; {
 		form := iamForm("ListRoles")
 		if marker != "" {
 			form.Set("Marker", marker)
 		}
-		data, status, err := c.emulator.query(ctx, region, "iam", form)
+		data, status, err := e.query(ctx, region, "iam", form)
 		var page struct {
 			XMLName xml.Name `xml:"ListRolesResponse"`
 			Roles   []struct {
@@ -183,20 +197,15 @@ func (c *roleCalls) caller(ctx context.Context, region, session string) (roleCal
 			Marker string `xml:"ListRolesResult>Marker"`
 		}
 		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &page) != nil {
-			return roleCaller{}, errors.New("cannot list the roles of the AWS Emulator")
+			return "", errors.New("cannot list the roles of the AWS Emulator")
 		}
 		for _, role := range page.Roles {
-			if role.ID == parts[1] && emulatorRoleARN.MatchString(role.ARN) {
-				found := roleCaller{account: strings.Split(role.ARN, ":")[4], role: role.ARN, id: role.ID}
-				c.mu.Lock()
-				c.roles[parts[1]] = found
-				c.mu.Unlock()
-				found.session = parts[2]
-				return found, nil
+			if role.ID == id && emulatorRoleARN.MatchString(role.ARN) {
+				return role.ARN, nil
 			}
 		}
 		if page.Marker == "" || page.Marker == marker {
-			return roleCaller{}, errors.New("unknown role")
+			return "", errors.New("unknown role")
 		}
 		marker = page.Marker
 	}

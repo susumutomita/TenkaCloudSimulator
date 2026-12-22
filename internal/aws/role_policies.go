@@ -25,7 +25,10 @@ import (
 
 // rolePrincipal is a role and, if they are known, the ID that the role had and
 // the name of the session.
-type rolePrincipal struct{ arn, id, session string }
+type rolePrincipal struct {
+	arn, id, session string
+	forwarded        bool // an AWS service asks in the name of the role
+}
 
 var emulatorRoleARN = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
 
@@ -126,7 +129,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 		"aws:requestedregion":       {"string", region},
 		"aws:resourceaccount":       {"string", account},
 		"aws:securetransport":       {"boolean", "true"},
-		"aws:viaawsservice":         {"boolean", "false"},
+		"aws:viaawsservice":         {"boolean", strconv.FormatBool(principal.forwarded)},
 	}
 	if strings.HasPrefix(action, "s3:") {
 		entries["s3:resourceaccount"] = contextEntry{"string", account}

@@ -274,6 +274,20 @@ The emulator sends the requests for these three to the topic and queue named
 Tenka refuses a request without the seal that it wrote into the template of the
 stack. Whoever may read these messages or that template in the emulator can
 repeat such a request while the stack is changing, within the same limits.
+
+CloudFormation creates each resource with the permissions of the stack's service
+role, or else of the caller. Tenka holds its own work for the stack to the same
+permissions.
+
+| Work | Permission |
+| --- | --- |
+| MFA policy | `cognito-idp:SetUserPoolMfaConfig` on the user pool |
+| Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
+
+The local operator needs no permission. Tenka cannot evaluate a role session
+with a session policy, session tags or MFA. Give the stack a service role in
+that case.
+
 A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy.
 After you change the owner of a type, the next update of a stack uses the new

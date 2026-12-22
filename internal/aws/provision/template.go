@@ -600,9 +600,10 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 }
 
 // Render applies the replacements and sends the work of the custom resources
-// to topic, for the stack with this name or ARN. The original text travels in the
+// to topic, for the stack with this name or ARN and the caller who changes it.
+// The caller is empty if Tenka need not know it. The original text travels in the
 // template's metadata, so a later process with the same key can return it.
-func (t *Template) Render(selected []string, replacements Replacements, custom []string, topic, stack, key string) ([]byte, error) {
+func (t *Template) Render(selected []string, replacements Replacements, custom []string, topic, stack, caller, key string) ([]byte, error) {
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
 		if source, ok := arnProperties[kind]; ok && properties[source.property] != nil {
 			properties[source.property] = t.replace(properties[source.property], func(arn string) (string, bool) {
@@ -638,14 +639,14 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			// The function keeps its role, which limits what Tenka may do. The
 			// reference also keeps both until the deployment is deleted.
 			function := t.deploymentFunction(properties)
-			properties["ServiceToken"], properties[sealProperty] = topic, RequestSeal(key, stack, deploymentType, id)
+			properties["ServiceToken"], properties[sealProperty] = topic, RequestSeal(key, stack, "", deploymentType, id)
 			properties["TenkaFunction"] = map[string]any{"LogicalId": function, "Name": map[string]any{"Ref": function}}
 			continue
 		}
 		if condition := resource["Condition"]; condition != nil {
 			added["Condition"] = condition
 		}
-		fields(added["Properties"])[sealProperty] = RequestSeal(key, stack, fmt.Sprint(added["Type"]), id+suffix)
+		identify(fields(added["Properties"]), key, stack, caller, fmt.Sprint(added["Type"]), id+suffix)
 		t.resources[id+suffix] = added
 	}
 	var packed bytes.Buffer
@@ -692,19 +693,32 @@ func seal(unsealed []byte, key string) string {
 // sealProperty holds the RequestSeal of a custom resource.
 const sealProperty = "TenkaSeal"
 
+// identify adds the caller and the seal to a custom resource.
+func identify(properties map[string]any, key, stack, caller, kind, logical string) {
+	if caller != "" {
+		properties["TenkaCaller"] = caller
+	}
+	properties[sealProperty] = RequestSeal(key, stack, caller, kind, logical)
+}
+
 // RequestSeal marks the requests of a custom resource that Render wrote into
 // the template of a stack. stack is its name or its ARN.
-func RequestSeal(key, stack, kind, logical string) string {
+func RequestSeal(key, stack, caller, kind, logical string) string {
 	if _, resource, ok := strings.Cut(stack, ":stack/"); ok {
 		stack, _, _ = strings.Cut(resource, "/")
 	}
-	return seal([]byte(strings.Join([]string{sealProperty, stack, kind, logical}, "\n")), key)
+	return seal([]byte(strings.Join([]string{sealProperty, stack, caller, kind, logical}, "\n")), key)
 }
 
-// Sealed reports whether the properties of a request carry this seal.
-func Sealed(properties json.RawMessage, seal string) bool {
-	var stated struct{ TenkaSeal string }
-	return json.Unmarshal(properties, &stated) == nil && hmac.Equal([]byte(stated.TenkaSeal), []byte(seal))
+// Sealed reports whether Render wrote the properties of a request with this
+// key, and for which caller.
+func Sealed(properties json.RawMessage, key, stack, kind, logical string) (caller string, ok bool) {
+	var stated struct{ TenkaCaller, TenkaSeal string }
+	if json.Unmarshal(properties, &stated) != nil {
+		return "", false
+	}
+	seal := RequestSeal(key, stack, stated.TenkaCaller, kind, logical)
+	return stated.TenkaCaller, hmac.Equal([]byte(stated.TenkaSeal), []byte(seal))
 }
 
 // Original returns the text that Render started from. ok is false for a

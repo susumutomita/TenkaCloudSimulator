@@ -188,17 +188,17 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	defer leave()
 	var as *signer
-	if caller := grant.signer; caller.secret != "" {
-		if !caller.verify(r, sig, body, time.Now()) {
+	if grant.secret != "" {
+		if !grant.verify(r, sig, body, time.Now()) {
 			return deny()
 		}
-		completed, err := routes.complete(ctx, r, sig, caller, body)
+		completed, err := routes.complete(ctx, r, sig, grant.stackCaller(), body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
 		if !bytes.Equal(completed, body) {
-			body, as = completed, &caller
+			body, as = completed, &grant.signer
 		}
 	}
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {

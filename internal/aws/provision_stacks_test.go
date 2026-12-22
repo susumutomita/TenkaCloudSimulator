@@ -49,32 +49,33 @@ type fakeEmulator struct {
 	t      *testing.T
 	server *httptest.Server
 
-	mu        sync.Mutex
-	calls     []string          // "<access key> <operation>"
-	policies  map[string]string // ARN to document
-	layers    []map[string]string
-	objects   map[string]string
-	stack     url.Values
-	received  string // the signature of the last stack request
-	template  string
-	messages  []string
-	answers   []customResponse
-	mfa       string
-	ignored   bool // accept an MFA policy without keeping it
-	polls     int
-	resources map[string]string
-	roles     map[string]fakeRole // name to role
-	unlisted  int                 // how many times the pool is not listed yet
-	rollback  bool                // a rollback lists no resource
-	earlier   string              // more events of the running operation
-	state     string              // of the stack
-	batches   []any               // sizes that ReceiveMessage asked for
-	hidden    []any               // seconds that a request in progress stays hidden
-	queues    []string            // the queues of the account
-	secrets   map[string]string   // access key to the secret that must sign its requests
-	signed    map[string]int      // access key to the number of verified requests
-	status    map[string]int      // operation to a forced failure
-	failing   map[string]int      // operation to the number of calls that still fail
+	mu          sync.Mutex
+	calls       []string          // "<access key> <operation>"
+	policies    map[string]string // ARN to document
+	layers      []map[string]string
+	objects     map[string]string
+	stack       url.Values
+	received    string // the signature of the last stack request
+	template    string
+	messages    []string
+	answers     []customResponse
+	mfa         string
+	ignored     bool // accept an MFA policy without keeping it
+	polls       int
+	resources   map[string]string
+	roles       map[string]fakeRole // name to role
+	unlisted    int                 // how many times the pool is not listed yet
+	rollback    bool                // a rollback lists no resource
+	earlier     string              // more events of the running operation
+	serviceRole string              // of the stack
+	state       string              // of the stack
+	batches     []any               // sizes that ReceiveMessage asked for
+	hidden      []any               // seconds that a request in progress stays hidden
+	queues      []string            // the queues of the account
+	secrets     map[string]string   // access key to the secret that must sign its requests
+	signed      map[string]int      // access key to the number of verified requests
+	status      map[string]int      // operation to a forced failure
+	failing     map[string]int      // operation to the number of calls that still fail
 
 	// more answers the operations of one test before the shared ones.
 	more func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool
@@ -224,6 +225,12 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(body, &input)
 	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
 	switch operation {
+	case "ListRoles":
+		fmt.Fprint(w, "<ListRolesResponse><ListRolesResult><Roles>")
+		for _, role := range f.roles {
+			fmt.Fprintf(w, "<member><RoleId>%s</RoleId><Arn>%s</Arn></member>", role.id, role.arn)
+		}
+		fmt.Fprint(w, "</Roles></ListRolesResult></ListRolesResponse>")
 	case "GetRole", "ListRolePolicies", "GetRolePolicy", "ListAttachedRolePolicies", "GetContextKeysForCustomPolicy", "SimulatePrincipalPolicy":
 		f.answerRole(w, operation, form)
 	case "GetPolicy":
@@ -314,7 +321,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GetTemplate":
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(f.template))
 	case "DescribeStacks":
-		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus></member></Stacks></DescribeStacksResult></R>", f.state)
+		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus><RoleARN>%s</RoleARN></member></Stacks></DescribeStacksResult></R>", f.state, f.serviceRole)
 	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback":
 		fmt.Fprint(w, "<R/>")
 	default:
@@ -529,7 +536,7 @@ func TestProvisioningSuppliesWhatTheEmulatorLacks(t *testing.T) {
 	if got := object(object(resources["Fn"])["Properties"])["Layers"]; !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:Tools:1"}) {
 		t.Errorf("layer: %v", got)
 	}
-	seal := provision.RequestSeal("operator-secret", testStack, provision.MFAType, "PoolTenkaMfa")
+	seal := provision.RequestSeal("operator-secret", testStack, "", provision.MFAType, "PoolTenkaMfa")
 	if got := object(object(resources["PoolTenkaMfa"])["Properties"]); got["ServiceToken"] != testTopic || got["TenkaSeal"] != seal {
 		t.Errorf("topic and seal: %v", got)
 	}
@@ -605,7 +612,7 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 	}
 	sent := f.sent()
 	if got := object(object(sent["Role"])["Properties"])["ManagedPolicyArns"]; !reflect.DeepEqual(got, []any{testCopy}) || sent["Logging"] != nil ||
-		object(object(sent["PoolTenkaMfa"])["Properties"])["TenkaSeal"] != provision.RequestSeal("operator-secret", testStack, provision.MFAType, "PoolTenkaMfa") {
+		object(object(sent["PoolTenkaMfa"])["Properties"])["TenkaSeal"] != provision.RequestSeal("operator-secret", testStack, "", provision.MFAType, "PoolTenkaMfa") {
 		t.Errorf("the delegated part was not prepared: %v", sent)
 	}
 	var kinds []string
@@ -928,19 +935,8 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	age := time.Duration(0)
 	sent := "" // the last signature of a role
 	send := func(as signer, form url.Values) *httptest.ResponseRecorder {
-		body := []byte(form.Encode())
-		now := time.Now().UTC().Add(-age)
-		s := sdkSignature{service: "cloudformation", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token"}
-		s.scope = s.date + "/us-east-1/cloudformation/aws4_request"
-		r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", bytes.NewReader(body))
-		r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
-		r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
-		signLikeSDK(r, as, s, body)
-		sent = r.Header.Get("Authorization")
-		w := httptest.NewRecorder()
-		if !routes.ForwardEmulatorRole(w, r) {
-			t.Fatal("the role request was not delegated")
-		}
+		w, authorization := roleCall(t, routes, as, form, age)
+		sent = authorization
 		return w
 	}
 	form := url.Values{"Action": {"CreateChangeSet"}, "StackName": {"s"}, "ChangeSetName": {"c"}, "TemplateURL": {location}}
@@ -980,6 +976,25 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	}
 }
 
+// roleCall sends a CloudFormation request of a role session, signed some time ago.
+func roleCall(t *testing.T, routes *ServiceRoutes, as signer, form url.Values, age time.Duration) (*httptest.ResponseRecorder, string) {
+	t.Helper()
+	body := []byte(form.Encode())
+	now := time.Now().UTC().Add(-age)
+	s := sdkSignature{service: "cloudformation", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token"}
+	s.scope = s.date + "/us-east-1/cloudformation/aws4_request"
+	r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", bytes.NewReader(body))
+	r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
+	r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
+	signLikeSDK(r, as, s, body)
+	sent := r.Header.Get("Authorization")
+	w := httptest.NewRecorder()
+	if !routes.ForwardEmulatorRole(w, r) {
+		t.Fatal("the role request was not delegated")
+	}
+	return w, sent
+}
+
 func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 	payload := sha256.Sum256(body)
 	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, "/", "", signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
@@ -1016,7 +1031,8 @@ func sealed(request map[string]any) map[string]any {
 		return request
 	}
 	request, properties = maps.Clone(request), maps.Clone(properties)
-	properties["TenkaSeal"] = provision.RequestSeal("operator-secret", fmt.Sprint(request["StackId"]), fmt.Sprint(request["ResourceType"]), fmt.Sprint(request["LogicalResourceId"]))
+	caller, _ := properties["TenkaCaller"].(string)
+	properties["TenkaSeal"] = provision.RequestSeal("operator-secret", fmt.Sprint(request["StackId"]), caller, fmt.Sprint(request["ResourceType"]), fmt.Sprint(request["LogicalResourceId"]))
 	request["ResourceProperties"] = properties
 	return request
 }

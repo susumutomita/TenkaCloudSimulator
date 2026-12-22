@@ -490,6 +490,9 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	if err != nil {
 		return err
 	}
+	if err := c.allow(ctx, region, request, "application-autoscaling:UntagResource", arn); err != nil {
+		return err
+	}
 	keys := make([]string, len(managed.Tags))
 	for i, tag := range managed.Tags {
 		keys[i] = tag.Key
@@ -522,12 +525,18 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 		}
 	}
 	if len(removed) != 0 {
+		if err := c.allow(ctx, region, request, "application-autoscaling:UntagResource", arn); err != nil {
+			return physical, err
+		}
 		if err := c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": removed}, nil); err != nil {
 			return physical, err
 		}
 	}
 	if len(tags) == 0 {
 		return physical, nil
+	}
+	if err := c.allow(ctx, region, request, "application-autoscaling:TagResource", arn); err != nil {
+		return physical, err
 	}
 	return physical, c.scaling(ctx, region, "TagResource", map[string]any{"ResourceARN": arn, "Tags": tags}, nil)
 }

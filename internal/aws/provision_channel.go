@@ -229,6 +229,8 @@ func (c *provisionChannel) serve(region, topic, queue string) {
 type customRequest struct {
 	RequestType, ResponseURL, StackId, RequestId, ResourceType, LogicalResourceId, PhysicalResourceId string
 	ResourceProperties, OldResourceProperties                                                         json.RawMessage
+
+	caller string // of the template with this resource, as Render wrote it
 }
 
 // timeout returns the ServiceTimeout of the template, or CloudFormation's
@@ -350,13 +352,15 @@ func (c *provisionChannel) forget(message []byte) {
 }
 
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
+	caller, sealed := provision.Sealed(request.ResourceProperties, c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)
+	request.caller = caller
 	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS", "Delete": "DELETE_IN_PROGRESS"}[request.RequestType]
 	switch {
 	case status == "":
 		return "", nil, fmt.Errorf("unknown request type %s", request.RequestType)
 	case request.RequestType != "Create" && request.PhysicalResourceId == "":
 		return "", nil, fmt.Errorf("a request of type %s needs a physical resource ID", request.RequestType)
-	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
+	case !sealed:
 		return "", nil, errors.New("the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request, status)
@@ -383,7 +387,46 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	if !c.asks(ctx, region, request, status) || !c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId) {
 		return "", errors.New("the user pool does not belong to a stack that is changing it")
 	}
+	account := strings.Split(request.StackId, ":")[4]
+	if err := c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId); err != nil {
+		return "", err
+	}
 	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration)
+}
+
+// allow refuses what the stack itself may not do. CloudFormation works as the
+// service role of the stack, or else in the name of the caller.
+func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, resource string) error {
+	var stack struct {
+		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
+		Role   string `xml:"DescribeStacksResult>Stacks>member>RoleARN"`
+	}
+	if !c.describe(ctx, region, "DescribeStacks", request.StackId, &stack) || stack.Status == "" {
+		return errors.New("cannot read the service role of the stack")
+	}
+	principal := rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}
+	if stack.Role == "" {
+		if request.caller == "" {
+			return nil // The operator may do everything.
+		}
+		parts := roleSessionID.FindStringSubmatch(request.caller)
+		if parts == nil {
+			return errors.New("TenkaCloud Simulator cannot evaluate the policies, tags or MFA of the session that changes the stack. Assume the role without them, or give the stack a service role")
+		}
+		arn, err := c.emulator.roleWithID(ctx, region, parts[1])
+		if err != nil {
+			return fmt.Errorf("cannot find the role that changes the stack: %w", err)
+		}
+		principal = rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}
+	}
+	refused, err := c.emulator.refusal(ctx, region, principal, action, resource)
+	if err != nil {
+		return err
+	}
+	if refused != "" {
+		return fmt.Errorf("%s is not authorized to perform: %s on resource: %s", principal.arn, action, refused)
+	}
+	return nil
 }
 
 type stackResource struct {

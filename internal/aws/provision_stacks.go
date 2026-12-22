@@ -58,6 +58,23 @@ var stackChanges = map[string]bool{"UpdateStack": true, "ExecuteChangeSet": true
 // signer is the identity that a rewritten request keeps.
 type signer struct{ key, secret, token string }
 
+// stackCaller is who asks for a stack. The session is the user ID of a role
+// session, and empty for the operator.
+type stackCaller struct {
+	signer
+	session string
+}
+
+func (g roleGrant) stackCaller() stackCaller {
+	if g.limited || g.session == "" {
+		return stackCaller{g.signer, limitedSession}
+	}
+	return stackCaller{g.signer, g.session}
+}
+
+// limitedSession stands for a session that may do less than its role.
+const limitedSession = "limited"
+
 // ConfigureProvisioning turns on template preparation for the types a policy
 // gives to Tenka. Layer archives are ARN=path assignments.
 func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error {
@@ -149,7 +166,7 @@ func readLayerArchive(path string) ([]byte, error) {
 
 // prepare returns the request body to send. It is the caller's own body
 // unless a template needs something the emulator cannot supply.
-func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+func (s *stackProvisioner) prepare(ctx context.Context, caller stackCaller, region string, body []byte) ([]byte, error) {
 	form, err := url.ParseQuery(string(body))
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", "Invalid CloudFormation query."}
@@ -164,14 +181,14 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 		if object, err = parseTemplateURL(location); err != nil {
 			return nil, err
 		}
-		if source, err = s.emulator.readObject(ctx, caller, region, object); err != nil {
+		if source, err = s.emulator.readObject(ctx, caller.signer, region, object); err != nil {
 			return nil, err
 		}
 	}
 	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
 		return body, nil // UsePreviousTemplate, or a template that the emulator refuses
 	}
-	rendered, err := s.render(ctx, region, form.Get("StackName"), source)
+	rendered, err := s.render(ctx, region, form.Get("StackName"), caller.session, source)
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
@@ -196,7 +213,7 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 }
 
 // render returns nil when the emulator can use the template as it is.
-func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte) ([]byte, error) {
+func (s *stackProvisioner) render(ctx context.Context, region, stack, caller string, source []byte) ([]byte, error) {
 	template, err := provision.Parse(source, region)
 	if errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported) {
 		return nil, err
@@ -252,7 +269,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 			return nil, err
 		}
 	}
-	return template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
+	return template.Render(s.types, replacements, custom, topic, stack, caller, s.emulator.secret)
 }
 
 // connectBuilds prepares what Tenka needs to run the builds of a stack: tasks
