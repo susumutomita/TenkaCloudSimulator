@@ -472,4 +472,18 @@ func TestMetadataAuthoritiesAppearLater(t *testing.T) {
 	if _, err := metadataAuthorities([]string{name, t.TempDir()})(); err == nil {
 		t.Fatal("accepted a directory")
 	}
+	// A file that is cut short could lose an authority without a sign of it.
+	one, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for size, accepted := range map[int]bool{authorityLimit: true, authorityLimit + 1: false} {
+		padding := strings.Repeat("\n", size-2*len(one))
+		if err := os.WriteFile(name, []byte(string(one)+padding+string(one)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := read(); (err == nil) != accepted {
+			t.Errorf("%d bytes: %v", size, err)
+		}
+	}
 }

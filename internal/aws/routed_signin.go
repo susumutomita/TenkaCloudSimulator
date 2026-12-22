@@ -349,8 +349,12 @@ func metadataAuthorities(files []string) func() (*x509.CertPool, error) {
 	}
 }
 
+const authorityLimit = 64 << 10
+
+// readAuthority reads a whole file or nothing. A sign-in waits for it, so a pipe
+// without a writer must not hold it up.
 func readAuthority(name string) ([]byte, error) {
-	file, err := os.Open(name)
+	file, err := os.OpenFile(name, os.O_RDONLY|openWithoutWaiting, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -359,5 +363,9 @@ func readAuthority(name string) ([]byte, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("an authority must be a regular file")
 	}
-	return io.ReadAll(io.LimitReader(file, 64<<10))
+	data, err := io.ReadAll(io.LimitReader(file, authorityLimit+1))
+	if err == nil && len(data) > authorityLimit {
+		err = fmt.Errorf("an authority file must have at most %d bytes", authorityLimit)
+	}
+	return data, err
 }

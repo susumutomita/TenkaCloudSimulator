@@ -605,7 +605,7 @@ With flags, add `--aws-route cognito.federation=tenka`. The feature needs
 [browser endpoints](#isolated-browser-endpoints) and an AWS Emulator that
 serves Cognito and Lambda. Name the certificate authority of each local
 identity provider. The flag can be repeated, and the file can appear after
-startup.
+startup. A file must be a regular file of at most 64 KiB.
 
 ```sh
 --aws-saml-metadata-ca /path/to/local-ca.pem
