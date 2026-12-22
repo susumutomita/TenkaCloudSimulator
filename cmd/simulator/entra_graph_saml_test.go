@@ -467,6 +467,12 @@ func TestDirectorySAMLRequiresSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reg.client.CloseIdleConnections()
+	// Only --saml-applications starts the sign-in for every application.
+	for _, name := range []string{"saml.json", "login-code"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Error("unexpected file", name, err)
+		}
+	}
 	var result struct{ ServicePrincipal struct{ ID string } }
 	if !reg.request(ctx, "POST", "/v1.0/applicationTemplates/8adf8e6e-67b2-4cf2-a259-e3dc5476c621/instantiate", reg.admin, map[string]string{"displayName": "Survey"}, 201, &result) {
 		t.Fatal("template")

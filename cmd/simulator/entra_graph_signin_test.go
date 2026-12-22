@@ -170,7 +170,7 @@ func (x *signInRun) provision(name, reply string, signs bool) *signInApp {
 func (x *signInRun) rekey(a *signInApp) {
 	x.Helper()
 	path := "/v1.0/servicePrincipals/" + a.principal
-	certificate := x.graph("POST", path+"/addTokenSigningCertificate", x.token, map[string]any{"displayName": "CN=" + a.entity, "endDateTime": time.Now().AddDate(3, 0, 0)}, 200)
+	certificate := x.graph("POST", path+"/addTokenSigningCertificate", x.token, map[string]any{"displayName": "CN=" + a.entity, "endDateTime": time.Now().UTC().AddDate(1, 0, 0)}, 200)
 	x.graph("PATCH", path, x.token, map[string]any{"preferredTokenSigningKeyThumbprint": certificate["thumbprint"]}, 204)
 	if a.certificate = certificate["key"].(string); a.certificate == "" {
 		x.Fatal("Graph returned no certificate")
@@ -504,6 +504,17 @@ func TestDirectorySignInOptions(t *testing.T) {
 		if err := runEntraGraph(t.Context(), append([]string{"serve", "--directory", dir}, args...), io.Discard); err == nil || !strings.Contains(err.Error(), "entra-graph --help") {
 			t.Error(args, err)
 		}
+	}
+	for _, args := range [][]string{
+		{}, {"run", "--directory", dir}, {"serve"}, {"serve", "--directory", dir, "more"}, {"serve", "--directory", dir, "--unknown"},
+		{"serve", "--directory", "directory"}, {"serve", "--directory", dir + "/"},
+	} {
+		if err := runEntraGraph(t.Context(), args, io.Discard); err == nil || !strings.Contains(err.Error(), "entra-graph --help") {
+			t.Error(args, err)
+		}
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Error("a refused command left a directory", err)
 	}
 	var help strings.Builder
 	if err := runEntraGraph(t.Context(), []string{"--help"}, &help); err != nil || !strings.Contains(help.String(), "--saml-applications") || !strings.Contains(help.String(), "--organization-permission") {
