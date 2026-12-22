@@ -203,7 +203,9 @@ An address has at most 256 characters, and an application at most 256
 identifiers and 256 redirect URIs. Entra
 [does not support](https://learn.microsoft.com/entra/identity-platform/reply-url)
 international domain names in redirect URIs. This directory therefore refuses a
-label that starts with `xn--` there.
+label that starts with `xn--` there. It also refuses a fragment and the
+characters `!`, `$`, `'`, `(`, `)`, `,` and `;` in `web.redirectUris` and
+`replyUrls`.
 
 ## Select a signing certificate
 
@@ -360,7 +362,9 @@ the private directory.
 3. Assign the user as described [below](#bind-saml-access-in-a-native-integration).
 4. Give `<metadataUrl>?appid=<application.appId from step 2>` to the
    application. It holds the certificate that the application selected, and no
-   other. The `clientId` of the client from step 1 has no metadata.
+   other. Its name formats are those of the directory, so an application with a
+   policy can support [fewer](#how-a-request-is-decided). The `clientId` of the
+   client from step 1 has no metadata.
 5. Sign in from the application. The page names the application and asks for
    the login code. Read it from the file. The code changes after each use. A page
    that was open at that time still accepts the previous code. If the next code
@@ -401,7 +405,9 @@ The [request rules](https://learn.microsoft.com/entra/identity-platform/single-s
 of Entra apply. A request is one XML document in UTF-8 without a document type. Its
 members have the order of the SAML schema, and `IssueInstant` is a UTC time that
 ends with `Z`. The name formats are persistent, email address, unspecified and
-transient.
+transient. The other attributes of an `AuthnRequest` are ignored, as in Entra. An
+attribute that `Issuer`, `NameIDPolicy`, `NameID` or `SessionIndex` cannot have is
+refused.
 
 These limits belong to this directory and not to Entra. The query of a request
 has at most 8 KiB, and the XML at most 12 KiB. An `ID` has at most 128 ASCII
