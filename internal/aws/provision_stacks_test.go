@@ -485,7 +485,7 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	routes := provisioningRoutes(t, f)
 	grant := func(key string) {
 		if !routes.roles.remember(nil, fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
-			key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), time.Now()) {
+			key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), false, time.Now()) {
 			t.Fatal("grant refused")
 		}
 	}
@@ -549,14 +549,17 @@ func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 func TestRoleKeysAreKeptOnlyForProvisioning(t *testing.T) {
 	const key, token = "ExampleRole01", "synthetic-session"
 	now := time.Now()
-	secret := func(g *emulatorRoleGrants, token string) string { grant, _ := g.find(key, token, now); return grant.secret }
+	secret := func(g *emulatorRoleGrants, token string) string {
+		grant, _ := g.find(key, token, now)
+		return grant.secret
+	}
 	grant := fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>", key, token, now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano))
 	grants := &emulatorRoleGrants{}
-	if !grants.remember(nil, grant, now) || secret(grants, token) != "" {
+	if !grants.remember(nil, grant, false, now) || secret(grants, token) != "" {
 		t.Error("a signing key was kept without provisioning")
 	}
 	grants = &emulatorRoleGrants{keep: true}
-	if !grants.remember(nil, grant, now) || secret(grants, token) != "s" || secret(grants, "other-session") != "" {
+	if !grants.remember(nil, grant, false, now) || secret(grants, token) != "s" || secret(grants, "other-session") != "" {
 		t.Error("the signing key does not belong to its grant")
 	}
 	for deadline := now.Add(5 * time.Second); secret(grants, token) != ""; time.Sleep(10 * time.Millisecond) {

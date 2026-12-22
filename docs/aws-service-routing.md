@@ -581,8 +581,15 @@ so. Tenka handles each request in three steps:
 - `CreateProject`, `UpdateProject` and `DeleteProject` go to the AWS Emulator if
   it owns the project operations. Otherwise, a role cannot use them.
 - IAM evaluates the policies of the role alone. Tenka therefore refuses a session
-  that was requested with a session policy, tags or MFA. A condition on a key of
-  the request, such as `aws:SourceIp`, has no value and does not match.
+  that was requested with a session policy, tags or MFA, and every session that
+  such a session requests.
+- Tenka tells IAM the condition keys that it knows: the Region, the role and its
+  tags, the session, the account, the time and the use of HTTPS. If a policy or
+  the permissions boundary of the role depends on another key that the request
+  could have, such as `aws:SourceIp` or `aws:ResourceTag/<key>`, Tenka refuses
+  the request and names the key. This holds even if the key is in a statement
+  about another action. The same check protects bucket deployments and the
+  builds of state machines.
 - Any other service that Tenka owns, such as `ssm` in the sample policy, still
   refuses requests that a role signs.
 

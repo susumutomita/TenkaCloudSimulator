@@ -408,7 +408,7 @@ func TestTheSimulatorRemembersEveryGrantOfARole(t *testing.T) {
 func TestARestoredTemplateHasItsOwnLength(t *testing.T) {
 	routes := &ServiceRoutes{provisioner: &stackProvisioner{}}
 	w := httptest.NewRecorder()
-	routes.relayResponse(w, &http.Response{StatusCode: 200, Header: http.Header{"Content-Length": {"7"}}, Body: io.NopCloser(strings.NewReader("<a></a>"))}, "cloudformation", []byte("Action=GetTemplate"))
+	routes.relayResponse(w, &http.Response{StatusCode: 200, Header: http.Header{"Content-Length": {"7"}}, Body: io.NopCloser(strings.NewReader("<a></a>"))}, "cloudformation", []byte("Action=GetTemplate"), false)
 	if w.Header().Get("Content-Length") != "" || w.Body.Len() == 0 {
 		t.Error(w.Header(), w.Body)
 	}
@@ -487,7 +487,7 @@ func TestAStatedEmptyLengthReachesTheOwner(t *testing.T) {
 	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
 	front, routes, operator, seen := relayFront(t, []string{"s3"}, nil)
 	if !routes.roles.remember(nil, fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
-		key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), time.Now()) {
+		key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), false, time.Now()) {
 		t.Fatal("no grant")
 	}
 	for _, method := range []string{"GET", "HEAD", "DELETE", "PUT", "POST"} {

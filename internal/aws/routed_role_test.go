@@ -21,12 +21,12 @@ func TestRoutedRoleIssuer(t *testing.T) {
 		return fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>", key, token, expires.Format(time.RFC3339))
 	}
 	live := func(at time.Time) bool { _, live := state.find(key, token, at); return live }
-	if state.remember(nil, nil, now) || state.remember(nil, role(now), now) || state.remember(nil, role(now.Add(13*time.Hour)), now) {
+	if state.remember(nil, nil, false, now) || state.remember(nil, role(now), false, now) || state.remember(nil, role(now.Add(13*time.Hour)), false, now) {
 		t.Fatal("accepted invalid grant")
 	}
 	invalidGrant := bytes.Replace(role(now.Add(time.Minute)), []byte("<Expiration>"), []byte("<Expiration>invalid</Expiration><Expiration>"), 1)
-	if state.remember(nil, invalidGrant, now) || !state.remember(nil, role(now.Add(time.Minute)), now) ||
-		state.remember(nil, role(now.Add(time.Hour)), now) || live(now.Add(time.Minute)) {
+	if state.remember(nil, invalidGrant, false, now) || !state.remember(nil, role(now.Add(time.Minute)), false, now) ||
+		state.remember(nil, role(now.Add(time.Hour)), false, now) || live(now.Add(time.Minute)) {
 		t.Fatal("incorrect grant lifetime")
 	}
 	original := signedSTSRequest(key, "synthetic signing input", token, now)

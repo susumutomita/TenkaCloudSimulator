@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -237,12 +238,14 @@ func TestALimitedSessionPassesItsLimitsOn(t *testing.T) {
 			return serve(w, r, operation, form, body)
 		}
 	})
-	operator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	operator := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		signature, err := parseScopedSignature(r, routes, false)
 		if err != nil {
 			t.Error(err)
 		}
-		routes.Forward(w, r, signature, "synthetic")
+		if !routes.Forward(w, r.WithContext(context.WithValue(r.Context(), routedSignatureKey{}, signature))) {
+			t.Error("the operator's request was not relayed")
+		}
 	}))
 	t.Cleanup(operator.Close)
 	assume := func(by, key, extra string) {
