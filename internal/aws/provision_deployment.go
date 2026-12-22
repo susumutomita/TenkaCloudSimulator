@@ -34,16 +34,46 @@ type deployment struct {
 	provision.BucketDeployment
 	emulator     *localEmulator
 	region, role string
+	copying      *gate
+}
+
+// Parts of the public text of a failure. See provision.Fault.
+const (
+	deploys    = "BucketDeployment"
+	incomplete = "the answer of the AWS Emulator is incomplete"
+)
+
+// unanswered describes a call without the wanted answer. The status is zero if
+// there was no answer.
+func unanswered(operation, field provision.Word, status int) error {
+	switch status {
+	case 0:
+		return provision.NewFault(operation, field, "the AWS Emulator gave no usable answer")
+	case http.StatusOK:
+		return provision.NewFault(operation, field, incomplete)
+	}
+	return provision.StatusFault(operation, field, status)
+}
+
+// publicly gives err, if there is one, the public text of fault.
+func publicly(fault, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", fault, err)
 }
 
 func parseDeployment(properties []byte) (provision.BucketDeployment, error) {
 	d, err := provision.ParseBucketDeployment(properties)
-	for _, bucket := range append([]string{d.DestinationBucketName}, d.SourceBucketNames...) {
-		if err == nil && !ValidBucket(bucket) {
-			err = fmt.Errorf("invalid bucket name %q", bucket)
-		}
+	switch {
+	case err != nil:
+		return d, err
+	case !ValidBucket(d.DestinationBucketName):
+		return d, provision.NewFault(deploys, "DestinationBucketName", "invalid bucket name")
+	case slices.ContainsFunc(d.SourceBucketNames, func(bucket string) bool { return !ValidBucket(bucket) }):
+		return d, provision.NewFault(deploys, "SourceBucketNames", "invalid bucket name")
 	}
-	return d, err
+	return d, nil
 }
 
 func (c *provisionChannel) deployBucket(ctx context.Context, region string, request customRequest, status string) (string, map[string]any, error) {
@@ -52,64 +82,40 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 		return "", nil, err
 	}
 	if !lambdaName.MatchString(parsed.TenkaFunction.Name) {
-		return "", nil, fmt.Errorf("the bucket deployment %w", errForeign)
+		return "", nil, about(deploys, "TenkaFunction", errForeign)
 	}
 	if err := c.asks(ctx, region, request, status); err != nil {
-		return "", nil, fmt.Errorf("the bucket deployment %w", err)
+		return "", nil, about(deploys, "StackId", err)
 	}
 	function, err := c.stackFunction(ctx, region, request.StackId, parsed.TenkaFunction.Name)
 	if err != nil {
-		return "", nil, err
+		return "", nil, publicly(provision.NewFault("GetFunction", "TenkaFunction", "the function cannot be read or does not belong to the stack"), err)
 	}
 	if function.Role == "" {
-		return "", nil, errors.New("cannot read the role of the bucket deployment's function")
+		return "", nil, provision.NewFault("GetFunction", "TenkaFunction", "the function has no role or does not exist")
 	}
-	d := deployment{parsed, c.emulator, region, function.Role}
+	d := deployment{parsed, c.emulator, region, function.Role, &c.copying}
 	physical := request.PhysicalResourceId
 	if request.RequestType == "Create" {
 		physical = "aws.cdk.s3deployment." + request.RequestId
 	}
 	result, err := d.run(ctx, request)
+	if err != nil && ctx.Err() != nil {
+		err = provision.NewFault(deploys, "", "the work did not finish in time")
+	}
 	return physical, result, err
 }
 
 func (d deployment) run(ctx context.Context, request customRequest) (map[string]any, error) {
-	if !d.RetainOnDelete {
-		var old provision.BucketDeployment
-		switch request.RequestType {
-		case "Delete":
-			owned, err := d.ownedElsewhere(ctx)
-			if err != nil {
-				return nil, err
-			}
-			if !owned {
-				old = d.BucketDeployment
-			}
-		case "Update":
-			var err error
-			if old, err = parseDeployment(request.OldResourceProperties); err != nil {
-				return nil, err
-			}
-		}
-		if old.DestinationBucketName != "" && (request.RequestType == "Delete" || old.DestinationBucketName != d.DestinationBucketName || old.Prefix() != d.Prefix()) {
-			keys, err := d.list(ctx, old.DestinationBucketName, old.Prefix())
-			if err == nil {
-				err = d.remove(ctx, old.DestinationBucketName, keys)
-			}
-			if err != nil {
-				return nil, err
-			}
-		}
+	var versions []string
+	var err error
+	if request.RequestType == "Delete" {
+		err = d.clear(ctx, request)
+	} else {
+		versions, err = d.replace(ctx, request)
 	}
-	versions := []string{}
-	if request.RequestType != "Delete" {
-		uploaded, err := d.upload(ctx)
-		if err == nil && bool(d.OutputObjectVersionIds) {
-			versions, err = d.versions(ctx, uploaded)
-		}
-		if err != nil {
-			return nil, err
-		}
+	if err != nil {
+		return nil, err
 	}
 	if d.DistributionId != "" {
 		if err := d.invalidate(ctx, request); err != nil {
@@ -125,49 +131,109 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 		result["DestinationBucketArn"] = d.DestinationBucketArn
 	}
 	if d.OutputObjectVersionIds {
-		result["SourceObjectVersionIds"] = versions
+		result["SourceObjectVersionIds"] = append([]string{}, versions...)
 	}
 	return result, nil
 }
 
-// upload stores the files and removes what they replace. It returns the
-// version of each file.
-func (d deployment) upload(ctx context.Context) (map[string]string, error) {
+// replace puts the new files in the place of the old ones. It returns the
+// versions if the template asks for them. The sources and their files can each
+// fill 512 MiB, so only one deployment at a time has them in memory.
+func (d deployment) replace(ctx context.Context, request customRequest) ([]string, error) {
+	release, err := d.copying.write(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	files, err := d.files(ctx)
+	if err != nil {
+		return nil, err // The old files stay.
+	}
+	if err := d.clear(ctx, request); err != nil {
+		return nil, err
+	}
+	uploaded, err := d.upload(ctx, files)
+	if err != nil || !bool(d.OutputObjectVersionIds) {
+		return nil, err
+	}
+	return d.versions(ctx, uploaded)
+}
+
+// clear removes the files at a destination that this deployment leaves.
+func (d deployment) clear(ctx context.Context, request customRequest) error {
+	if d.RetainOnDelete {
+		return nil
+	}
+	var old provision.BucketDeployment
+	switch request.RequestType {
+	case "Delete":
+		if owned, err := d.ownedElsewhere(ctx); err != nil || owned {
+			return err
+		}
+		old = d.BucketDeployment
+	case "Update":
+		before, err := provision.ParseOldDestination(request.OldResourceProperties)
+		if err != nil {
+			return err
+		}
+		if !ValidBucket(before.DestinationBucketName) {
+			return provision.NewFault(deploys, "OldResourceProperties", "invalid bucket name")
+		}
+		// The function compares the text: a slash at the end is a change.
+		if before.DestinationBucketName != d.DestinationBucketName || before.DestinationBucketKeyPrefix != d.DestinationBucketKeyPrefix {
+			old = before
+		}
+	}
+	if old.DestinationBucketName == "" {
+		return nil
+	}
+	objects, err := d.list(ctx, old.DestinationBucketName, old.Prefix())
+	if err != nil {
+		return err
+	}
+	return d.remove(ctx, old.DestinationBucketName, objects)
+}
+
+// files reads the sources and returns the files to upload. It also refuses
+// metadata that no upload can have.
+func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
+	if _, err := d.Headers(""); err != nil {
+		return nil, err
+	}
 	sources, err := d.sources(ctx, provision.MaxDeployment)
 	if err != nil {
 		return nil, err
 	}
-	files, err := d.Files(sources)
-	if err != nil {
-		return nil, err
-	}
+	return d.Files(sources)
+}
+
+// upload stores the files and removes what they replace. It returns the
+// version of each file.
+func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[string]string, error) {
 	names := slices.Sorted(maps.Keys(files))
-	targets := make([]string, len(names))
+	keys, versions := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {
-		targets[i] = objectARN(d.DestinationBucketName, d.Prefix()+name)
-	}
-	if err := d.allowed(ctx, "s3:PutObject", targets...); err != nil {
-		return nil, err
+		keys[i] = d.Prefix() + name
 	}
 	headers, err := d.Headers("")
-	if _, acl := headers["X-Amz-Acl"]; acl {
-		err = d.allowed(ctx, "s3:PutObjectAcl", targets...)
-	}
 	if err != nil {
 		return nil, err
 	}
-	versions := make([]string, len(names))
-	err = parallel(ctx, len(names), func(ctx context.Context, i int) error {
+	actions := []provision.Word{"s3:PutObject"}
+	if _, acl := headers["X-Amz-Acl"]; acl {
+		actions = append(actions, "s3:PutObjectAcl")
+	}
+	err = d.batches(ctx, d.DestinationBucketName, keys, actions, func(ctx context.Context, i int) error {
 		headers, err := d.Headers(names[i])
 		if err != nil {
 			return err
 		}
-		response, err := d.s3(ctx, http.MethodPut, d.DestinationBucketName, d.Prefix()+names[i], nil, headers, files[names[i]])
+		response, err := d.s3(ctx, http.MethodPut, d.DestinationBucketName, keys[i], nil, headers, files[names[i]])
 		if err == nil {
 			versions[i] = response.Header.Get("X-Amz-Version-Id")
 		}
 		if _, status, err := readEmulator(response, err); err != nil || status != http.StatusOK {
-			return fmt.Errorf("cannot write s3://%s/%s%s (HTTP %d)", d.DestinationBucketName, d.Prefix(), names[i], status)
+			return unanswered("s3:PutObject", "DestinationBucketName", status)
 		}
 		return nil
 	})
@@ -175,11 +241,11 @@ func (d deployment) upload(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 	if d.Prune {
-		keys, err := d.list(ctx, d.DestinationBucketName, d.Prefix())
+		objects, err := d.list(ctx, d.DestinationBucketName, d.Prefix())
 		if err != nil {
 			return nil, err
 		}
-		stale, err := d.Stale(keys, files)
+		stale, err := d.Stale(objects, files)
 		if err == nil {
 			err = d.remove(ctx, d.DestinationBucketName, stale)
 		}
@@ -206,7 +272,7 @@ func (d deployment) versions(ctx context.Context, uploaded map[string]string) ([
 			continue
 		}
 		key := d.Prefix() + name
-		if err := d.allowed(ctx, "s3:GetObject", objectARN(d.DestinationBucketName, key)); err != nil {
+		if err := d.allowed(ctx, "s3:GetObject", "DestinationBucketName", objectARN(d.DestinationBucketName, key)); err != nil {
 			return nil, err
 		}
 		response, err := d.s3(ctx, http.MethodHead, d.DestinationBucketName, key, nil, http.Header{}, nil)
@@ -217,7 +283,7 @@ func (d deployment) versions(ctx context.Context, uploaded map[string]string) ([
 		if status == http.StatusNotFound && err == nil {
 			versions[i] = ""
 		} else if err != nil || status != http.StatusOK {
-			return nil, fmt.Errorf("cannot read the version of s3://%s/%s (HTTP %d)", d.DestinationBucketName, key, status)
+			return nil, unanswered("s3:GetObject", "DestinationBucketName", status)
 		}
 	}
 	return versions, nil
@@ -228,118 +294,150 @@ func (d deployment) sources(ctx context.Context, budget int64) ([][]byte, error)
 	sources := make([][]byte, len(d.SourceObjectKeys))
 	for i, key := range d.SourceObjectKeys {
 		bucket := d.SourceBucketNames[i]
-		if err := d.allowed(ctx, "s3:GetObject", objectARN(bucket, key)); err != nil {
+		if err := d.allowed(ctx, "s3:GetObject", "SourceObjectKeys", objectARN(bucket, key)); err != nil {
 			return nil, err
 		}
 		response, err := d.s3(ctx, http.MethodGet, bucket, key, nil, http.Header{}, nil)
 		data, status, err := readEmulatorObject(response, err, budget)
 		if err != nil {
-			return nil, err
+			return nil, provision.NewFault("s3:GetObject", "SourceObjectKeys", "the AWS Emulator gave no usable answer, or the sources exceed 512 MiB")
 		}
 		if status != http.StatusOK {
-			return nil, fmt.Errorf("cannot read s3://%s/%s (HTTP %d)", bucket, key, status)
+			return nil, unanswered("s3:GetObject", "SourceObjectKeys", status)
 		}
 		sources[i], budget = data, budget-int64(len(data))
 	}
 	return sources, nil
 }
 
-func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, error) {
-	if err := d.allowed(ctx, "s3:ListBucket", "arn:aws:s3:::"+bucket); err != nil {
-		return nil, err
-	}
-	var keys []string
+// list returns the objects below prefix. The role is asked again for each page.
+func (d deployment) list(ctx context.Context, bucket, prefix string) ([]provision.Object, error) {
+	const action, field = "s3:ListBucket", "DestinationBucketName"
+	var objects []provision.Object
 	size := 0
 	read := map[string]bool{"": true}
 	for query := (url.Values{"list-type": {"2"}, "prefix": {prefix}}); ; {
+		if err := d.allowed(ctx, action, field, "arn:aws:s3:::"+bucket); err != nil {
+			return nil, err
+		}
 		response, err := d.s3(ctx, http.MethodGet, bucket, "", query, http.Header{}, nil)
 		data, status, err := readEmulator(response, err)
-		if err != nil {
-			return nil, err
+		if err != nil || status != http.StatusOK {
+			return nil, unanswered(action, field, status)
 		}
 		var page struct {
 			XMLName               xml.Name `xml:"ListBucketResult"`
 			IsTruncated           bool
-			Contents              []struct{ Key string }
+			Contents              []provision.Object
 			NextContinuationToken string
 		}
-		if status != http.StatusOK || xml.Unmarshal(data, &page) != nil {
-			return nil, fmt.Errorf("cannot list s3://%s/%s (HTTP %d)", bucket, prefix, status)
+		if xml.Unmarshal(data, &page) != nil {
+			return nil, provision.NewFault(action, field, incomplete)
 		}
+		// The caller can delete every object of the list.
 		for _, object := range page.Contents {
-			keys = append(keys, object.Key)
+			if object.Key == "" || !strings.HasPrefix(object.Key, prefix) {
+				return nil, provision.NewFault(action, field, "the list has an object outside the destination")
+			}
 			size += len(object.Key)
 		}
 		if size > maxListing {
-			return nil, fmt.Errorf("the names of the objects in s3://%s/%s exceed %d MiB", bucket, prefix, maxListing>>20)
+			return nil, provision.NewFault(action, field, "the names of the objects exceed 64 MiB")
 		}
+		objects = append(objects, page.Contents...)
 		more := page.NextContinuationToken
 		if more == "" && !page.IsTruncated {
-			return keys, nil
+			return objects, nil
 		}
 		if read[more] {
-			return nil, fmt.Errorf("the list of s3://%s/%s names no further page", bucket, prefix)
+			return nil, provision.NewFault(action, field, "the list names no further page")
 		}
 		read[more] = true
 		query.Set("continuation-token", more)
 	}
 }
 
-func (d deployment) remove(ctx context.Context, bucket string, keys []string) error {
-	targets := make([]string, len(keys))
-	for i, key := range keys {
-		targets[i] = objectARN(bucket, key)
+func (d deployment) remove(ctx context.Context, bucket string, objects []provision.Object) error {
+	keys := make([]string, len(objects))
+	for i, object := range objects {
+		keys[i] = object.Key
 	}
-	if err := d.allowed(ctx, "s3:DeleteObject", targets...); err != nil {
-		return err
-	}
-	return parallel(ctx, len(keys), func(ctx context.Context, i int) error {
+	return d.batches(ctx, bucket, keys, []provision.Word{"s3:DeleteObject"}, func(ctx context.Context, i int) error {
 		response, err := d.s3(ctx, http.MethodDelete, bucket, keys[i], nil, http.Header{}, nil)
 		if _, status, err := readEmulator(response, err); err != nil || status != http.StatusNoContent {
-			return fmt.Errorf("cannot delete s3://%s/%s (HTTP %d)", bucket, keys[i], status)
+			return unanswered("s3:DeleteObject", "DestinationBucketName", status)
 		}
 		return nil
 	})
 }
 
+// batches runs work for the index of each key. The role is asked about a batch
+// directly before the requests of that batch.
+func (d deployment) batches(ctx context.Context, bucket string, keys []string, actions []provision.Word, work func(ctx context.Context, i int) error) error {
+	targets := make([]string, len(keys))
+	for i, key := range keys {
+		targets[i] = objectARN(bucket, key)
+	}
+	if slices.ContainsFunc(targets, dotSegment) {
+		return provision.NewFault(actions[0], "DestinationBucketName", unsupportedKey)
+	}
+	first := 0
+	for batch := range slices.Chunk(targets, simulatedResources) {
+		for _, action := range actions {
+			if err := d.allowed(ctx, action, "DestinationBucketName", batch...); err != nil {
+				return err
+			}
+		}
+		if err := parallel(ctx, len(batch), func(ctx context.Context, i int) error { return work(ctx, first+i) }); err != nil {
+			return err
+		}
+		first += len(batch)
+	}
+	return nil
+}
+
 // ownedElsewhere reports a tag of CDK that says another deployment still uses
 // the destination.
 func (d deployment) ownedElsewhere(ctx context.Context) (bool, error) {
-	if err := d.allowed(ctx, "s3:GetBucketTagging", "arn:aws:s3:::"+d.DestinationBucketName); err != nil {
+	const action, field = "s3:GetBucketTagging", "DestinationBucketName"
+	if err := d.allowed(ctx, action, field, "arn:aws:s3:::"+d.DestinationBucketName); err != nil {
 		return false, err
 	}
 	response, err := d.s3(ctx, http.MethodGet, d.DestinationBucketName, "", url.Values{"tagging": {""}}, http.Header{}, nil)
 	data, status, err := readEmulator(response, err)
-	if err != nil {
-		return false, err
-	}
-	if status == http.StatusNotFound {
+	if err == nil && status == http.StatusNotFound {
 		return false, nil // The bucket has no tags.
 	}
-	var tags struct {
-		Keys []string `xml:"TagSet>Tag>Key"`
+	if err != nil || status != http.StatusOK {
+		return false, unanswered(action, field, status)
 	}
-	if status != http.StatusOK || xml.Unmarshal(data, &tags) != nil {
-		return false, fmt.Errorf("cannot read the tags of s3://%s (HTTP %d)", d.DestinationBucketName, status)
+	var tags struct {
+		XMLName xml.Name `xml:"Tagging"`
+		Set     *struct {
+			Tags []struct{ Key string } `xml:"Tag"`
+		} `xml:"TagSet"`
+	}
+	if xml.Unmarshal(data, &tags) != nil || tags.Set == nil {
+		return false, provision.NewFault(action, field, incomplete)
 	}
 	owner := ownedBucketTag
 	if d.DestinationBucketKeyPrefix != "" {
 		owner += ":" + d.DestinationBucketKeyPrefix
 	}
-	return slices.ContainsFunc(tags.Keys, func(key string) bool { return strings.HasPrefix(key, owner) }), nil
+	owned := false
+	for _, tag := range tags.Set.Tags {
+		if tag.Key == "" {
+			return false, provision.NewFault(action, field, incomplete)
+		}
+		owned = owned || strings.HasPrefix(tag.Key, owner)
+	}
+	return owned, nil
 }
 
 func (d deployment) invalidate(ctx context.Context, request customRequest) error {
+	const field = "DistributionId"
 	stack := strings.Split(request.StackId, ":")
 	distribution := "arn:aws:cloudfront::" + stack[4] + ":distribution/" + d.DistributionId
-	if err := d.allowed(ctx, "cloudfront:CreateInvalidation", distribution); err != nil {
-		return err
-	}
-	if d.WaitForDistributionInvalidation {
-		if err := d.allowed(ctx, "cloudfront:GetInvalidation", distribution); err != nil {
-			return err
-		}
-	}
 	type paths struct {
 		Quantity int
 		Items    []string `xml:"Items>Path"`
@@ -354,50 +452,63 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 	}
 	location := "/2020-05-31/distribution/" + url.PathEscape(d.DistributionId) + "/invalidation"
 	operator := signer{d.emulator.key, d.emulator.secret, ""}
-	for method, want := http.MethodPost, http.StatusCreated; ; method, want, body = http.MethodGet, http.StatusOK, nil {
+	method, want, action := http.MethodPost, http.StatusCreated, provision.Word("cloudfront:CreateInvalidation")
+	for created := ""; ; {
+		if err := d.allowed(ctx, action, field, distribution); err != nil {
+			return err
+		}
 		headers := http.Header{}
 		if body != nil {
 			headers.Set("Content-Type", "application/xml")
 		}
 		data, status, err := readEmulator(d.emulator.signedWith(ctx, operator, cloudFrontRegion, "cloudfront", method, location, nil, headers, body))
-		if err != nil {
-			return err
+		if err != nil || status != want {
+			return unanswered(action, field, status)
 		}
-		var invalidation struct{ Id, Status string }
-		if status != want || xml.Unmarshal(data, &invalidation) != nil || invalidation.Id == "" {
-			return fmt.Errorf("cannot invalidate the distribution %s (HTTP %d)", d.DistributionId, status)
+		var invalidation struct {
+			XMLName    xml.Name `xml:"Invalidation"`
+			Id, Status string
 		}
-		if invalidation.Status == "Completed" || !bool(d.WaitForDistributionInvalidation) {
+		if xml.Unmarshal(data, &invalidation) != nil || invalidation.Id == "" || created != "" && invalidation.Id != created {
+			return provision.NewFault(action, field, incomplete)
+		}
+		switch invalidation.Status {
+		case "Completed":
 			return nil
+		case "InProgress":
+			if !d.WaitForDistributionInvalidation {
+				return nil
+			}
+		default:
+			return provision.NewFault(action, field, incomplete)
 		}
-		if method == http.MethodPost {
-			location += "/" + url.PathEscape(invalidation.Id)
+		if created == "" {
+			created = invalidation.Id
+			location += "/" + url.PathEscape(created)
+			method, want, action, body = http.MethodGet, http.StatusOK, "cloudfront:GetInvalidation", nil
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("the invalidation did not finish in time")
+			return ctx.Err()
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
 }
 
+const unsupportedKey = "a key with a dot segment is not supported"
+
 // allowed asks the emulator's IAM whether the function's role may perform
 // action on every resource. The session of a function has the function's name.
-func (d deployment) allowed(ctx context.Context, action string, resources ...string) error {
-	for _, resource := range resources {
-		if dotSegment(resource) {
-			return fmt.Errorf("unsupported object key in %s", resource)
-		}
+// field names the property that the resources come from.
+func (d deployment) allowed(ctx context.Context, action, field provision.Word, resources ...string) error {
+	if slices.ContainsFunc(resources, dotSegment) {
+		return provision.NewFault(action, field, unsupportedKey)
 	}
 	region := d.region
-	if strings.HasPrefix(action, "cloudfront:") {
+	if strings.HasPrefix(string(action), "cloudfront:") {
 		region = cloudFrontRegion
 	}
-	refused, err := d.emulator.refusal(ctx, region, rolePrincipal{arn: d.role, session: d.TenkaFunction.Name}, action, resources...)
-	if err == nil && refused != "" {
-		err = fmt.Errorf("%s is not allowed to perform %s on %s", d.role, action, refused)
-	}
-	return err
+	return d.emulator.permit(ctx, region, rolePrincipal{arn: d.role, session: d.TenkaFunction.Name}, "the role of the function", action, field, resources...)
 }
 
 func objectARN(bucket, key string) string { return "arn:aws:s3:::" + bucket + "/" + key }
@@ -447,14 +558,14 @@ func (c *provisionChannel) scaling(ctx context.Context, region, operation string
 func (c *provisionChannel) targetARN(ctx context.Context, region, target string) (string, error) {
 	names := strings.Split(target, "|")
 	if len(names) != 3 {
-		return "", fmt.Errorf("%q is not a scalable target", target)
+		return "", provision.NewFault("DescribeScalableTargets", "Target", "not a scalable target")
 	}
 	var found struct {
 		ScalableTargets []struct{ ScalableTargetARN string }
 	}
 	err := c.scaling(ctx, region, "DescribeScalableTargets", map[string]any{"ServiceNamespace": names[2], "ResourceIds": names[:1], "ScalableDimension": names[1]}, &found)
 	if err == nil && len(found.ScalableTargets) != 1 {
-		err = errors.New("the scalable target is missing")
+		err = provision.NewFault("DescribeScalableTargets", "Target", "the scalable target is missing")
 	}
 	if err != nil {
 		return "", err
@@ -469,7 +580,7 @@ func (c *provisionChannel) targetARN(ctx context.Context, region, target string)
 func (c *provisionChannel) untagTarget(ctx context.Context, region string, request customRequest) error {
 	var managed targetTags
 	if json.Unmarshal(request.ResourceProperties, &managed) != nil {
-		return errors.New("invalid tags")
+		return provision.NewFault("UntagResource", "Tags", "the value has the wrong type")
 	}
 	if len(managed.Tags) == 0 {
 		return nil // Tenka never tagged this target.
@@ -478,7 +589,7 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	if err := c.asks(ctx, region, request, "DELETE_IN_PROGRESS"); errors.Is(err, errForeign) {
 		return nil // No stack sent this request now.
 	} else if err != nil {
-		return fmt.Errorf("the scalable target %w", err)
+		return about("UntagResource", "Target", err)
 	}
 	var target stackResource
 	var answer struct {
@@ -493,7 +604,7 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 		target, err = c.listed(ctx, region, request.StackId, id)
 		return err
 	}); err != nil {
-		return fmt.Errorf("the scalable target %w", err)
+		return about("UntagResource", "Target", err)
 	}
 	source := []byte(answer.Text)
 	if original, ok := provision.Original(source, c.emulator.secret); ok {
@@ -501,7 +612,7 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	}
 	template, err := provision.Parse(source, region)
 	if err != nil {
-		return errors.New("cannot read the template of the stack")
+		return provision.NewFault("UntagResource", "StackId", "the template of the stack cannot be read")
 	}
 	if !template.Untagged(id) || target.Type != provision.TargetType || target.Physical != managed.Target || strings.HasPrefix(target.Status, "DELETE_") {
 		return nil // The target ends, was replaced, or has the tags itself.
@@ -528,7 +639,7 @@ func (c *provisionChannel) retag(ctx context.Context, region string, request cus
 	removed = slices.DeleteFunc(removed, func(key string) bool { _, found := present.Tags[key]; return !found })
 	maps.DeleteFunc(tags, func(key, value string) bool { now, found := present.Tags[key]; return found && now == value })
 	type change struct {
-		operation, field string
+		operation, field provision.Word
 		value            any
 	}
 	var changes []change
@@ -539,12 +650,12 @@ func (c *provisionChannel) retag(ctx context.Context, region string, request cus
 		changes = append(changes, change{"TagResource", "Tags", tags})
 	}
 	for _, change := range changes {
-		if err := c.allow(ctx, region, request, "application-autoscaling:"+change.operation, arn); err != nil {
+		if err := c.allow(ctx, region, request, "application-autoscaling:"+change.operation, change.field, arn); err != nil {
 			return err
 		}
 	}
 	for _, change := range changes {
-		if err := c.scaling(ctx, region, change.operation, map[string]any{"ResourceARN": arn, change.field: change.value}, nil); err != nil {
+		if err := c.scaling(ctx, region, string(change.operation), map[string]any{"ResourceARN": arn, string(change.field): change.value}, nil); err != nil {
 			return err
 		}
 	}
@@ -555,17 +666,17 @@ func (c *provisionChannel) retag(ctx context.Context, region string, request cus
 func (c *provisionChannel) tagTarget(ctx context.Context, region string, request customRequest, status string) (string, error) {
 	var wanted, old targetTags
 	if json.Unmarshal(request.ResourceProperties, &wanted) != nil || len(request.OldResourceProperties) != 0 && json.Unmarshal(request.OldResourceProperties, &old) != nil {
-		return "", errors.New("invalid tags")
+		return "", provision.NewFault("TagResource", "Tags", "the value has the wrong type")
 	}
 	physical := wanted.Target + "|tags"
 	if len(physical) > physicalLimit {
-		return "", errors.New("the ID of the scalable target is too long to have tags")
+		return "", provision.NewFault("TagResource", "Target", "the ID of the scalable target is too long to have tags")
 	}
 	if err := c.asks(ctx, region, request, status); err != nil {
-		return "", fmt.Errorf("the scalable target %w", err)
+		return "", about("TagResource", "Target", err)
 	}
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target); err != nil {
-		return "", fmt.Errorf("the scalable target %w", err)
+		return "", about("TagResource", "Target", err)
 	}
 	arn, err := c.targetARN(ctx, region, wanted.Target)
 	if err != nil {

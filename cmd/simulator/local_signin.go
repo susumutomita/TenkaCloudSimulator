@@ -20,7 +20,7 @@ import (
 const signInFile = "browser-signin"
 
 // signInShutdown is longer than a sign-in needs after its browser has left.
-const signInShutdown = 45 * time.Second
+var signInShutdown = 45 * time.Second
 
 // startFederatedSignIn serves the SAML sign-in on an address of its own. An
 // identity provider on this computer knows a service provider by a numeric

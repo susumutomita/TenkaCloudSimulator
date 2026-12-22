@@ -142,8 +142,8 @@ func (c *roleCalls) call(ctx context.Context, region, service string, caller rol
 	}
 	slices.Sort(resources)
 	refused, err := c.emulator.refusal(ctx, region, rolePrincipal{arn: caller.role, id: caller.id, session: caller.session}, service+":"+operation, slices.Compact(resources)...)
-	if undecided := roleRefusal(""); errors.As(err, &undecided) {
-		return callFailure(http.StatusBadRequest, "AccessDeniedException", "TenkaCloud Simulator refuses this request: "+string(undecided)+".")
+	if undecided := (roleRefusal{}); errors.As(err, &undecided) {
+		return callFailure(http.StatusBadRequest, "AccessDeniedException", "TenkaCloud Simulator refuses this request: "+undecided.reason+".")
 	}
 	if err != nil {
 		return callFailure(http.StatusInternalServerError, "InternalFailure", "TenkaCloud Simulator cannot check the policies of the role.")

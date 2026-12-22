@@ -100,6 +100,9 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 			return nil, errInventory
 		}
 	}
+	// The inventory does not wait while a sign-in has reserved the pools. It
+	// reads only their names and domains, which a sign-in never changes, and one
+	// pool without its MFA requirement must not close every API.
 	pools, err := e.poolOperation(ctx, browserRegion, "ListUserPools", map[string]any{"MaxResults": 32})
 	if err != nil || pools["NextToken"] != nil {
 		return nil, errInventory
@@ -154,6 +157,7 @@ func (b *BrowserEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Pools: b.pools, Receipts: b.receipts,
 		Host: b.emulator.host, Transport: b.emulator.transport, ResponseLimit: routeObjectLimit,
 		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins, SignIn: b.signIn,
+		Admit: b.emulator.pools.read,
 	}
 	h.ServeHTTP(w, r)
 }

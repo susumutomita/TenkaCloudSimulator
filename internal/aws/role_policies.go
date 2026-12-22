@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -39,9 +41,34 @@ type contextEntry struct{ kind, value string }
 
 // roleRefusal says why nobody can decide for this role. The role's caller may
 // read it, unlike other errors.
-type roleRefusal string
+type roleRefusal struct {
+	reason string
+	cause  error
+}
 
-func (r roleRefusal) Error() string { return string(r) }
+func (r roleRefusal) Error() string { return r.reason }
+
+func (r roleRefusal) Unwrap() error { return r.cause }
+
+// errUndetermined is the cause if a policy needs a condition key which Tenka
+// cannot state.
+var errUndetermined = errors.New("TenkaCloud Simulator cannot determine")
+
+// permit refuses what a role may not do. Everybody who may read the events of a
+// stack can read the reason. role describes the role in it, and field names the
+// property that the resources come from.
+func (e *localEmulator) permit(ctx context.Context, region string, principal rolePrincipal, role, action, field provision.Word, resources ...string) error {
+	refused, err := e.refusal(ctx, region, principal, string(action), resources...)
+	switch {
+	case errors.Is(err, errUndetermined):
+		return provision.NewFault(action, field, role+" has a policy with a condition that TenkaCloud Simulator cannot determine")
+	case err != nil:
+		return provision.NewFault(action, field, "the permissions of "+role+" cannot be read")
+	case refused != "":
+		return provision.NewFault(action, field, role+" is not allowed to do this")
+	}
+	return nil
+}
 
 // refusal names the first resource on which the role may not perform action.
 // It is an error if the role changed or if its policies ask for something that
@@ -112,7 +139,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	}
 	// A new role can have the name of a deleted one.
 	if role.ARN != principal.arn || role.ID == "" || principal.id != "" && role.ID != principal.id {
-		return nil, roleRefusal("the role " + principal.arn + " is not the role of this session")
+		return nil, roleRefusal{reason: "the role " + principal.arn + " is not the role of this session"}
 	}
 	keys, err := e.policyKeys(ctx, region, name, role.Boundary, action)
 	if err != nil {
@@ -144,7 +171,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 		// A policy variable can state a default after its key.
 		known, _, _ := strings.Cut(strings.ToLower(key), ",")
 		if _, stated := entries[known]; !stated && !absent(known, action) {
-			return nil, roleRefusal("the policies of " + principal.arn + " depend on " + key + ", which TenkaCloud Simulator cannot determine")
+			return nil, roleRefusal{"the policies of " + principal.arn + " depend on " + key + ", which " + errUndetermined.Error(), errUndetermined}
 		}
 	}
 	return entries, nil

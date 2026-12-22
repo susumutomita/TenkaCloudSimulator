@@ -8,15 +8,15 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
-	"time"
 )
 
 // Explicit, disposable extension of delegated CloudFormation. The backend
 // assigns resource identifiers. Keep the original plan until deletion, and serialize the
 // commit barrier with reads so callers never see partial success.
 type routedStacks struct {
-	mu      sync.RWMutex
+	// mu is held during calls to the backend, so a wait for it ends with the
+	// context of the waiting request. Take it before the lock of the user pools.
+	mu      gate
 	edge    bool
 	poolMFA bool
 	waf     bool
@@ -39,6 +39,7 @@ type routedPlan struct {
 	owned                          []map[string]any
 	created                        string
 	failed                         bool
+	running                        bool // the backend still creates its part
 }
 
 func (rs *routedStacks) lookup(region, stack, change string) (*routedPlan, error) {
@@ -79,7 +80,7 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 				return true
 			}
 		case "ListStacks":
-			if held.failed {
+			if held.failed || held.running {
 				return true
 			}
 		case "DescribeStackResources":
@@ -93,7 +94,7 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 	return false
 }
 
-func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
+func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
 	reject := func(message string) bool { cfnError(w, ssmFailure{"ValidationError", message}); return true }
 	fields, err := url.ParseQuery(string(body))
 	if err != nil || fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
@@ -105,12 +106,14 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 		}
 	}
 	action, stack, change := fields.Get("Action"), fields.Get("StackName"), fields.Get("ChangeSetName")
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		cfnError(w, err)
+	ctx, cancel := context.WithTimeout(caller, relayDeadline)
+	defer cancel()
+	release, err := rs.mu.write(ctx)
+	if err != nil {
+		cfnError(w, ssmFailure{"Throttling", "Another change of a composite stack did not finish in time. Retry later."})
 		return true
 	}
+	defer release()
 	p, err := rs.lookup(region, stack, change)
 	if err != nil {
 		return reject("Stack and change set identities must match.")
@@ -162,10 +165,15 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			return reject("Resource extensions require a new inline creation in a disposable account.")
 		}
 		if rs.render != nil {
-			prepared, err := rs.render(ctx, region, stack, []byte(rest))
+			prepare, done := context.WithTimeout(caller, provisionDeadline)
+			prepared, err := rs.render(prepare, region, stack, []byte(rest))
+			done()
 			if err != nil {
 				return reject(err.Error())
 			}
+			renewed, stop := context.WithTimeout(caller, relayDeadline)
+			defer stop()
+			ctx = renewed
 			if len(prepared) > inlineTemplateLimit {
 				return reject("The prepared template exceeds 51200 bytes.")
 			}
@@ -198,6 +206,14 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 		}
 		if fields.Has("NextToken") || fields.Has("LogicalResourceId") || fields.Has("PhysicalResourceId") {
 			return reject("Filtered or paged composite reads are unsupported.")
+		}
+		if p.running && action != "DescribeStacks" && action != "DescribeStackEvents" && action != "GetTemplate" && action != "DeleteStack" {
+			if refusal := rs.commit(ctx, e, p, false); refusal != "" {
+				return reject(refusal)
+			}
+			if p.running {
+				return reject("The stack is still being created. Wait until DescribeStacks reports CREATE_COMPLETE.")
+			}
 		}
 		switch action {
 		case "CreateStack":
@@ -233,7 +249,7 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			}
 			// Fence native reads before any destructive call, including a
 			// backend-only delete whose acknowledgement might be lost.
-			p.failed = true
+			p.failed, p.running = true, false
 			if err := p.cleanup(ctx, e); err != nil {
 				return reject("Unable to release owned resources.")
 			}
@@ -278,20 +294,8 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			}
 			fallthrough
 		case "ExecuteChangeSet":
-			if provisionErr := rs.provision(ctx, e, p); provisionErr != nil {
-				p.failed = true
-				// Roll back only this CREATE by its immutable backend ID.
-				rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				defer cancel()
-				// A failed verification and cleanup already attempted rollback.
-				// Leave the parent fenced until an explicit DeleteStack can resolve it.
-				if !errors.Is(provisionErr, errRoutedWAFLogPending) && p.cleanup(rollback, e) == nil {
-					if _, err := p.query(rollback, e, "DeleteStack"); err == nil && p.confirmPoolDeletion(rollback, e) {
-						delete(rs.plans, p.id)
-						return reject("Resource provisioning failed (" + provisionErr.Error() + "). Stack rollback requested.")
-					}
-				}
-				return reject("Resource provisioning failed. Stack cleanup remains pending.")
+			if refusal := rs.commit(ctx, e, p, true); refusal != "" {
+				return reject(refusal)
 			}
 		case "DeleteChangeSet", "DeleteStack":
 			if action == "DeleteStack" && !p.confirmPoolDeletion(ctx, e) {
@@ -299,6 +303,11 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			}
 			delete(rs.plans, p.id)
 		case "DescribeStacks", "DescribeChangeSet", "DescribeStackResources", "ListStackResources", "DescribeStackEvents":
+			if p.running && (action != "DescribeStacks" || len(result.Stacks) == 1 && !strings.HasSuffix(result.Stacks[0].Status, "_IN_PROGRESS")) {
+				if refusal := rs.commit(ctx, e, p, false); refusal != "" {
+					return reject(refusal)
+				}
+			}
 			data, err = p.include(action, data, result)
 			if err != nil {
 				cfnError(w, err)
@@ -321,6 +330,12 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 	for _, plan := range rs.plans {
 		if plan.region != region {
 			continue
+		}
+		if plan.running {
+			if refusal := rs.commit(ctx, e, plan, false); refusal != "" {
+				cfnError(w, ssmFailure{"ValidationError", refusal})
+				return
+			}
 		}
 		if plan.failed || plan.id == "" || plan.created == "" || pending[plan.id] != nil {
 			cfnError(w, ssmFailure{"ValidationError", "Composite stack snapshot is unavailable."})

@@ -59,6 +59,7 @@ type provisionChannel struct {
 	hidden   time.Duration // see channelHidden
 
 	opening gate
+	copying gate // held while the files of a bucket deployment are in memory
 	mu      sync.Mutex
 	topics  map[string]string // region to topic ARN while a worker runs
 	drains  map[string]bool   // regions whose queue drain looks for
@@ -102,7 +103,7 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 	}
 	data, status, err := readEmulator(e.invoke(ctx, region, service, http.MethodPost, "/", media, routeTargets[service]+operation, body))
 	if err != nil {
-		return err
+		return publicly(unanswered(provision.Word(operation), "", 0), err)
 	}
 	if status != http.StatusOK {
 		var failure struct {
@@ -116,7 +117,7 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 	if output == nil {
 		return nil
 	}
-	return json.Unmarshal(data, output)
+	return publicly(unanswered(provision.Word(operation), "", status), json.Unmarshal(data, output))
 }
 
 // emulatorFailure is an error that the AWS Emulator reported for one call.
@@ -124,15 +125,17 @@ type emulatorFailure struct{ operation, code, message string }
 
 var failureCode = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9.]{0,99}$`)
 
-// Error leaves the message out. It answers a call of the operator, but whoever
+// Unwrap leaves the message out. It answers a call of the operator, but whoever
 // may read the events of a stack can read the reason of a failure.
-func (e emulatorFailure) Error() string {
-	code := e.code
-	if !failureCode.MatchString(code) {
+func (e emulatorFailure) Unwrap() error {
+	code := provision.Word(e.code)
+	if !failureCode.MatchString(e.code) {
 		code = "unknown error"
 	}
-	return e.operation + " failed: " + code
+	return provision.NewFault(provision.Word(e.operation), "", code)
 }
+
+func (e emulatorFailure) Error() string { return e.Unwrap().Error() }
 
 // resume restarts the worker for a region that already has a queue. An
 // emulator without one has no custom resources of this channel.
@@ -531,10 +534,10 @@ func (c *provisionChannel) work(ctx context.Context, region string, request cust
 	kept := response
 	// The stack must be able to learn how the work ended.
 	if envelope, err := kept.encode(); err != nil || len(request.PhysicalResourceId) > physicalLimit || len(envelope) > answerLimit-reasonLimit {
-		return kept.refuse("the IDs of the request are longer than CloudFormation allows")
+		return kept.refuse(provision.NewFault(answers, "", "the IDs of the request are longer than CloudFormation allows"))
 	}
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < c.pause {
-		return kept.refuse("too little of the ServiceTimeout is left for this change")
+		return kept.refuse(provision.NewFault(answers, "ServiceTimeout", "too little time is left for this change"))
 	}
 	physical, data, err := c.provision(ctx, region, request)
 	if err == nil {
@@ -543,13 +546,13 @@ func (c *provisionChannel) work(ctx context.Context, region string, request cust
 		if failed != nil || len(body) <= answerLimit {
 			return body, failed
 		}
-		err = errors.New("the result is longer than the 4096 bytes that CloudFormation accepts")
+		err = provision.NewFault(answers, "Data", "the result is longer than the 4096 bytes that CloudFormation accepts")
 	}
 	// A change that failed leaves the stack with the resource it had.
 	if request.PhysicalResourceId == "" {
 		kept.PhysicalResourceId = cmp.Or(physical, kept.PhysicalResourceId)
 	}
-	return kept.refuse(err.Error())
+	return kept.refuse(err)
 }
 
 // encode writes an answer without the escapes that HTML would need.
@@ -561,9 +564,16 @@ func (r customResponse) encode() ([]byte, error) {
 	return bytes.TrimSpace(body.Bytes()), err
 }
 
-// refuse returns the answer for a failure. Its reason gets the room that the
-// IDs leave.
-func (r customResponse) refuse(reason string) ([]byte, error) {
+// answers names the work of the channel in the text of a failure.
+const answers = "CustomResource"
+
+// refuse returns the answer for a failure. It shows only a provision.Fault. Any
+// other error can hold a value of the request or a text of another service. The
+// reason gets the room that the IDs leave.
+func (r customResponse) refuse(err error) ([]byte, error) {
+	fault := provision.NewFault(answers, "", "an unexpected error")
+	errors.As(err, &fault)
+	reason := fault.Error()
 	r.Status, r.Data = "FAILED", nil
 	for limit := reasonLimit; limit > 0; limit /= 2 {
 		if len(reason) > limit {
@@ -581,15 +591,15 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS", "Delete": "DELETE_IN_PROGRESS"}[request.RequestType]
 	switch {
 	case status == "":
-		return "", nil, fmt.Errorf("unknown request type %s", request.RequestType)
+		return "", nil, provision.NewFault(answers, "RequestType", "unknown request type")
 	case request.RequestType != "Create" && request.PhysicalResourceId == "":
-		return "", nil, fmt.Errorf("a request of type %s needs a physical resource ID", request.RequestType)
+		return "", nil, provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
-		return "", nil, errors.New("the request does not come from a template that Tenka prepared for this stack")
+		return "", nil, provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request, status)
 	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
-		return "", nil, fmt.Errorf("unknown resource type %s", request.ResourceType)
+		return "", nil, provision.NewFault(answers, "ResourceType", "unknown resource type")
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
 		return request.PhysicalResourceId, nil, c.untagTarget(ctx, region, request)
 	case request.RequestType == "Delete":
@@ -606,38 +616,40 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 func (c *provisionChannel) poolMFA(ctx context.Context, region string, request customRequest, status string) (string, error) {
 	var policy struct{ UserPoolId, MfaConfiguration string }
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
-		return "", errors.New("invalid MFA policy")
+		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
 	if err := c.asks(ctx, region, request, status); err != nil {
-		return "", fmt.Errorf("the user pool %w", err)
+		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId); err != nil {
-		return "", fmt.Errorf("the user pool %w", err)
+		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
 	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration, func() error {
 		account := strings.Split(request.StackId, ":")[4]
-		return c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId)
+		return c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "UserPoolId", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId)
 	})
 }
 
 // allow refuses what the stack itself may not do. CloudFormation works as the
 // service role of the stack, or else in the name of the caller. If several
-// callers are possible, each of them needs the permission.
-func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, resource string) error {
+// callers are possible, each of them needs the permission. field names the
+// property that the resource comes from.
+func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, field provision.Word, resource string) error {
 	var stack struct {
 		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
 		Role   string `xml:"DescribeStacksResult>Stacks>member>RoleARN"`
 	}
 	if c.describe(ctx, region, "DescribeStacks", request.StackId, &stack) != nil || stack.Status == "" {
-		return errors.New("cannot read the service role of the stack")
+		return provision.NewFault(action, field, "the service role of the stack cannot be read")
 	}
 	if stack.Role != "" {
-		return c.permit(ctx, region, rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}, action, resource)
+		return c.emulator.permit(ctx, region, rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}, "the service role of the stack", action, field, resource)
 	}
 	keys, err := c.starters(ctx, region, request.StackId)
 	if err != nil {
-		return err
+		return provision.NewFault(action, field, "the caller that changes the stack cannot be found")
 	}
+	const caller = "the role that changes the stack"
 	for _, key := range keys {
 		if key == c.emulator.key {
 			continue // The operator may do everything.
@@ -645,25 +657,17 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 		grant, _ := c.roles.withKey(key, time.Now())
 		parts := roleSessionID.FindStringSubmatch(grant.session)
 		if parts == nil || grant.limited {
-			return errors.New("cannot evaluate the session that changes the stack. Give the stack a service role, or assume the role through the simulator without session policies, tags and MFA")
+			return provision.NewFault(action, field, "the session that changes the stack cannot be evaluated. Give the stack a service role, or assume the role through the simulator without session policies, tags and MFA")
 		}
 		arn, err := c.emulator.roleWithID(ctx, region, parts[1])
 		if err != nil {
-			return fmt.Errorf("cannot find the role that changes the stack: %w", err)
+			return provision.NewFault(action, field, caller+" cannot be found")
 		}
-		if err := c.permit(ctx, region, rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}, action, resource); err != nil {
+		if err := c.emulator.permit(ctx, region, rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}, caller, action, field, resource); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func (c *provisionChannel) permit(ctx context.Context, region string, principal rolePrincipal, action, resource string) error {
-	refused, err := c.emulator.refusal(ctx, region, principal, action, resource)
-	if err == nil && refused != "" {
-		err = fmt.Errorf("%s is not authorized to perform: %s on resource: %s", principal.arn, action, refused)
-	}
-	return err
 }
 
 type stackResource struct {
@@ -673,12 +677,28 @@ type stackResource struct {
 	Status   string `xml:"ResourceStatus"`
 }
 
+// unproven says why a request may not change a resource.
+type unproven provision.Word
+
+func (u unproven) Error() string { return string(u) }
+
 // errForeign is the answer for a resource that the stack does not have or does
-// not change now. errUnread means that nobody knows.
-var (
-	errForeign = errors.New("does not belong to a stack that is changing it")
-	errUnread  = errors.New("cannot be checked, because the AWS Emulator does not describe its stack")
+// not change now. errMissing is a stack or a resource that CloudFormation does
+// not know. errUnread means that nobody knows.
+const (
+	errForeign unproven = "it does not belong to a stack that is changing it"
+	errMissing unproven = "it does not exist"
+	errUnread  unproven = "it cannot be checked, because the AWS Emulator does not describe its stack"
 )
+
+// about makes the reason of a refusal public.
+func about(operation, field provision.Word, err error) error {
+	var reason unproven
+	if errors.As(err, &reason) {
+		return provision.NewFault(operation, field, provision.Word(reason))
+	}
+	return err
+}
 
 // owns waits for a stack to have a resource with this type and physical ID. The
 // emulator starts a custom resource shortly before it lists the others.
@@ -781,9 +801,6 @@ func (c *provisionChannel) events(ctx context.Context, region, stack string, nex
 	}
 }
 
-// errMissing is a stack or a resource that CloudFormation does not know.
-var errMissing = errors.New("does not exist")
-
 // describe calls CloudFormation. A change set with an ARN needs no stack.
 func (c *provisionChannel) describe(ctx context.Context, region, action, stack string, answer any, pairs ...string) error {
 	query := url.Values{"Action": {action}, "Version": {"2010-05-15"}}
@@ -860,7 +877,7 @@ var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)
 // policy differs. So the rollback of a refused change needs none.
 func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string, allow func() error) (string, error) {
 	if !userPoolID.MatchString(pool) || !strings.HasPrefix(pool, region+"_") || mode != "ON" && mode != "OPTIONAL" && mode != "OFF" {
-		return "", errors.New("invalid MFA policy")
+		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
 	physical := pool + "|mfa"
 	input := map[string]any{"UserPoolId": pool, "MfaConfiguration": mode}
@@ -894,7 +911,7 @@ func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode 
 	}
 	done, err := applied()
 	if err == nil && !done {
-		err = errors.New("the user pool did not keep its MFA policy")
+		err = provision.NewFault("GetUserPoolMfaConfig", "MfaConfiguration", "the user pool did not keep its MFA policy")
 	}
 	return physical, err
 }

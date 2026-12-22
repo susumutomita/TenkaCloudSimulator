@@ -12389,6 +12389,8 @@ REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/routed_edge_plan.go',
     'internal/aws/routed_waf_logging.go',
     'internal/aws/edge_waf_policy.go',
+    'internal/aws/routed_edge_test.go',
+    'internal/aws/routed_stack_wait_test.go',
 }
 
 
@@ -12540,6 +12542,8 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/service_routes.go',
     'internal/aws/sts_signature.go',
     'internal/server/access_sdk.go',
+    'internal/aws/routed_role_wait_test.go',
+    'internal/aws/routed_role_test.go',
 }
 
 
@@ -12626,10 +12630,14 @@ REQUIRED_SOURCE_SCOPES['FederatedPoolSignIn'] = {
     'internal/aws/cognitoidp/hosted_saml.go',
     'internal/aws/delegation_routes.go',
     'internal/aws/provision_channel.go',
+    'internal/aws/routed_federation_test.go',
     'internal/aws/routed_import_test.go',
+    'internal/aws/routed_pool_mfa.go',
     'internal/aws/routed_role.go',
     'internal/aws/routed_signin.go',
     'internal/aws/routed_signin_test.go',
+    'internal/aws/routed_signin_unix_test.go',
+    'internal/aws/routed_stacks.go',
     'internal/aws/service_routes.go',
 }
 
@@ -12666,6 +12674,7 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision/bucket_deployment.go',
     'internal/aws/provision/bucket_deployment_test.go',
     'internal/aws/provision/content_types.txt',
+    'internal/aws/provision/fault.go',
     'internal/aws/provision/node.go',
     'internal/aws/provision/node_compat.cjs',
     'internal/aws/provision/node_test.go',
@@ -12678,11 +12687,15 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision_channel.go',
     'internal/aws/provision_deployment.go',
     'internal/aws/provision_deployment_test.go',
+    'internal/aws/provision_requests_test.go',
     'internal/aws/provision_stacks.go',
     'internal/aws/provision_stacks_test.go',
     'internal/aws/role_policies.go',
     'internal/aws/role_policies_test.go',
     'internal/aws/routed_role.go',
+    'internal/aws/routed_role_test.go',
+    'internal/aws/routed_role_wait_test.go',
+    'internal/aws/routed_stacks.go',
     'internal/aws/service_routes.go',
 }
 

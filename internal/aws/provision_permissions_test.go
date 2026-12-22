@@ -34,12 +34,12 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 		return map[string]any{"Target": surveyTarget, "Tags": list}
 	}
 	work := map[string]struct {
-		kind, logical, action, resource, call string
-		properties, old                       map[string]any
+		kind, logical, action, field, resource, call string
+		properties, old                              map[string]any
 	}{
-		"an MFA policy": {provision.MFAType, "PoolTenkaMfa", "cognito-idp:SetUserPoolMfaConfig", surveyPoolARN, "SetUserPoolMfaConfig", pool, nil},
-		"tags":          {provision.TagsType, "ScaleTenkaTags", "application-autoscaling:TagResource", surveyScale, "TagResource", tags("a"), nil},
-		"removed tags":  {provision.TagsType, "ScaleTenkaTags", "application-autoscaling:UntagResource", surveyScale, "UntagResource", tags("a"), tags("a", "b")},
+		"an MFA policy": {provision.MFAType, "PoolTenkaMfa", "cognito-idp:SetUserPoolMfaConfig", "UserPoolId", surveyPoolARN, "SetUserPoolMfaConfig", pool, nil},
+		"tags":          {provision.TagsType, "ScaleTenkaTags", "application-autoscaling:TagResource", "Tags", surveyScale, "TagResource", tags("a"), nil},
+		"removed tags":  {provision.TagsType, "ScaleTenkaTags", "application-autoscaling:UntagResource", "TagKeys", surveyScale, "UntagResource", tags("a"), tags("a", "b")},
 	}
 	stage := func(t *testing.T) (*fakeEmulator, *provisionChannel) {
 		f := newFakeEmulator(t)
@@ -105,16 +105,16 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 		}{
 			"the operator":                          {"EmulatorOperator", "", nil, ""},
 			"a role with the permission":            {deployKey, "", map[string]fakeRole{"deploy": deploy(true)}, ""},
-			"a role without it":                     {deployKey, "", map[string]fakeRole{"deploy": deploy(false)}, deployRole + " is not authorized to perform: " + test.action + " on resource: " + test.resource},
+			"a role without it":                     {deployKey, "", map[string]fakeRole{"deploy": deploy(false)}, test.action + " failed: " + test.field + ": the role that changes the stack is not allowed to do this"},
 			"a service role with it":                {deployKey, stackRole, map[string]fakeRole{"deploy": deploy(false), "stack": service(true)}, ""},
-			"a service role without it":             {deployKey, stackRole, map[string]fakeRole{"deploy": deploy(true), "stack": service(false)}, stackRole + " is not authorized"},
-			"the operator with a poor service role": {"EmulatorOperator", stackRole, map[string]fakeRole{"stack": service(false)}, stackRole + " is not authorized"},
-			"a limited session":                     {limitedKey, "", map[string]fakeRole{"deploy": deploy(true)}, "cannot evaluate the session"},
+			"a service role without it":             {deployKey, stackRole, map[string]fakeRole{"deploy": deploy(true), "stack": service(false)}, ": the service role of the stack is not allowed to do this"},
+			"the operator with a poor service role": {"EmulatorOperator", stackRole, map[string]fakeRole{"stack": service(false)}, ": the service role of the stack is not allowed to do this"},
+			"a limited session":                     {limitedKey, "", map[string]fakeRole{"deploy": deploy(true)}, "cannot be evaluated. Give the stack a service role"},
 			"a limited session, but a service role": {limitedKey, stackRole, map[string]fakeRole{"stack": service(true)}, ""},
-			"a session of another issuer":           {"ASIAUNKNOWN00001", "", map[string]fakeRole{"deploy": deploy(true)}, "cannot evaluate the session"},
-			"an unknown caller":                     {"", "", nil, "cannot find out who changes the stack"},
-			"a role that is gone":                   {deployKey, "", nil, "cannot find the role"},
-			"a new role with the old name":          {deployKey, "", map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE02"}}, "cannot find the role"},
+			"a session of another issuer":           {"ASIAUNKNOWN00001", "", map[string]fakeRole{"deploy": deploy(true)}, "cannot be evaluated. Give the stack a service role"},
+			"an unknown caller":                     {"", "", nil, "the caller that changes the stack cannot be found"},
+			"a role that is gone":                   {deployKey, "", nil, "the role that changes the stack cannot be found"},
+			"a new role with the old name":          {deployKey, "", map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE02"}}, "the role that changes the stack cannot be found"},
 		} {
 			f, channel := stage(t)
 			f.serviceRole = subject.service
@@ -156,7 +156,7 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 		}
 		return next(w, r, operation, form, body)
 	}
-	if got := ask(t, f, channel, "an MFA policy"); got.Status != "FAILED" || !strings.Contains(got.Reason, "is not the role of this session") || f.called("SetUserPoolMfaConfig") != 0 {
+	if got := ask(t, f, channel, "an MFA policy"); got.Status != "FAILED" || !strings.Contains(got.Reason, "the permissions of the role that changes the stack cannot be read") || f.called("SetUserPoolMfaConfig") != 0 {
 		t.Errorf("a replaced role: %+v, %d calls", got, f.called("SetUserPoolMfaConfig"))
 	}
 	// CloudTrail does not tell which of two callers it was.
@@ -179,7 +179,7 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 	} {
 		f, channel := stage(t)
 		unknown(f)
-		if err := channel.allow(t.Context(), "us-east-1", customRequest{StackId: testStack}, "a:B", "*"); err == nil {
+		if err := channel.allow(t.Context(), "us-east-1", customRequest{StackId: testStack}, "a:B", "Field", "*"); err == nil {
 			t.Errorf("%s: the service role of the stack is unknown, and its work was allowed", name)
 		}
 	}
@@ -217,7 +217,7 @@ func TestARoleNeedsAPermissionToDropTags(t *testing.T) {
 		if err := channel.answer(t.Context(), "us-east-1", time.Now(), message); err != nil || len(f.answers) != 1 {
 			t.Fatalf("%v %v", err, f.answers)
 		}
-		if got := f.answers[0]; (got.Status == "SUCCESS") != allowed || (f.called("UntagResource") == 1) != allowed || !allowed && !strings.Contains(got.Reason, deployRole+" is not authorized to perform: application-autoscaling:UntagResource") {
+		if got := f.answers[0]; (got.Status == "SUCCESS") != allowed || (f.called("UntagResource") == 1) != allowed || !allowed && !strings.Contains(got.Reason, "application-autoscaling:UntagResource failed: TagKeys: the role that changes the stack is not allowed to do this") {
 			t.Errorf("allowed %v: %+v, %d calls", allowed, got, f.called("UntagResource"))
 		}
 	}

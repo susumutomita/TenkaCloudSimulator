@@ -15,27 +15,38 @@ var errUnacceptedUser = refuse("The user pool did not accept the federated user.
 // create adds the user of a first sign-in to the pool. AdminCreateUser would
 // also run a PreSignUp trigger, with a source that Cognito never uses for a
 // federated user. An import runs no trigger, but it takes seconds and accepts
-// a user without a required attribute. create returns the user's sub.
+// a user without a required attribute.
+//
+// create returns the user's sub. Only an answer to this sign-in's own request
+// proves that it made a user: the one that names the sub, or the result of its
+// import job and the look at the user that follows at once. A user that is there
+// after a lost answer can be somebody else's. It stays, and the next sign-in
+// reports it.
 func (f *FederatedSignIn) create(ctx context.Context, pool userPool, trigger string, call triggerCall, attributes map[string]string) (subject string, err error) {
-	start := time.Now()
+	// The proof must not get lost because the browser leaves.
+	detached := func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	}
 	if trigger == "" {
 		var created struct {
 			User struct{ Attributes []poolAttribute }
 		}
+		ctx, cancel := detached()
+		defer cancel()
 		err := f.owner.Pool(ctx, "AdminCreateUser", map[string]any{"UserPoolId": pool.Id, "Username": call.user, "MessageAction": "SUPPRESS", "UserAttributes": attributeList(attributes)}, &created)
-		var refused OwnerFailure
-		switch {
-		case ownerSays(err, "InvalidParameterException"):
+		if ownerSays(err, "InvalidParameterException") {
 			return "", errUnacceptedUser
-		case errors.As(err, &refused) && refused.Code != "InternalErrorException":
+		}
+		if err != nil {
 			return "", err
-		case err != nil:
-			return "", errors.Join(err, f.discard(ctx, call, "", start))
 		}
 		for _, attribute := range created.User.Attributes {
 			if attribute.Name == "sub" {
 				subject = attribute.Value
 			}
+		}
+		if subject == "" {
+			return "", errors.New("the user pool did not identify the user that it created")
 		}
 		return subject, nil
 	}
@@ -56,39 +67,88 @@ func (f *FederatedSignIn) create(ctx context.Context, pool userPool, trigger str
 	if err := csv.NewWriter(&file).WriteAll([][]string{names, values}); err != nil {
 		return "", err
 	}
-	accepted, err := f.owner.Import(ctx, pool.Id, file.Bytes())
+	added, err := f.owner.Import(ctx, pool.Id, file.Bytes())
 	var uncertain UncertainImport
-	if errors.As(err, &uncertain) {
-		return "", errors.Join(err, f.discard(ctx, call, "", start))
-	}
-	if err != nil {
+	switch {
+	case errors.As(err, &uncertain):
+		return "", unfinished{err, f.discardImport(call, uncertain.Job)}
+	case err != nil:
 		return "", err
-	}
-	if !accepted {
+	case !added:
 		return "", errUnacceptedUser
 	}
-	user, err := f.find(ctx, call.pool, call.user)
-	if err != nil || user == nil {
-		return "", errors.Join(err, errors.New("the user pool did not keep the imported user"), f.discard(ctx, call, "", start))
+	look, cancel := detached()
+	defer cancel()
+	if subject, err = f.subject(look, call); err == nil && subject == "" {
+		err = errors.New("the user pool did not keep the imported user")
 	}
-	return user.attributes["sub"], nil
+	return subject, err
 }
 
-// discard removes the user of an unfinished first sign-in. Without its
-// identity the user would look like one of the pool's own and block the next
-// attempt. A user of somebody else stays: subject is the sub of this
-// attempt's user. If it is unknown, the user must be newer than start and
-// have no identity.
-func (f *FederatedSignIn) discard(ctx context.Context, call triggerCall, subject string, start time.Time) error {
+// unfinished is the failure of a first sign-in that can have left its user.
+// Without its identity, that user would block the next sign-in. remove returns
+// nil when nothing of this sign-in is left.
+type unfinished struct {
+	error
+	remove func(context.Context) error
+}
+
+func (e unfinished) Unwrap() error { return e.error }
+
+// undo removes the user of a failed first sign-in, also if the browser has left.
+func undo(ctx context.Context, failure error, remove func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	user, err := f.find(ctx, call.pool, call.user)
-	if err != nil || user == nil {
+	if err := remove(ctx); err != nil {
+		return unfinished{errors.Join(failure, err), remove}
+	}
+	return failure
+}
+
+// discard removes the user that this sign-in made. Its name proves nothing,
+// because somebody else can have replaced it: only its sub does.
+func (f *FederatedSignIn) discard(ctx context.Context, call triggerCall, subject string) error {
+	current, err := f.subject(ctx, call)
+	if err != nil || current != subject {
 		return err
 	}
-	if subject != "" && user.attributes["sub"] != subject ||
-		subject == "" && (user.attributes["identities"] != "" || user.created != 0 && user.created < float64(start.Unix())) {
+	err = f.owner.Pool(ctx, "AdminDeleteUser", map[string]string{"UserPoolId": call.pool, "Username": call.user}, nil)
+	if ownerSays(err, "UserNotFoundException") {
 		return nil
 	}
-	return f.owner.Pool(ctx, "AdminDeleteUser", map[string]string{"UserPoolId": call.pool, "Username": call.user}, nil)
+	return err
+}
+
+// discardImport removes the user of an import whose job can still run. It
+// finds the sub as create does.
+func (f *FederatedSignIn) discardImport(call triggerCall, job string) func(context.Context) error {
+	subject := ""
+	return func(ctx context.Context) error {
+		if subject == "" {
+			added, err := f.owner.EndImport(ctx, call.pool, job)
+			var uncertain UncertainImport
+			if errors.As(err, &uncertain) {
+				return err
+			}
+			if added {
+				subject, _ = f.subject(ctx, call)
+			}
+			if subject == "" {
+				return nil // Nobody can tell whose user has this name now.
+			}
+		}
+		return f.discard(ctx, call, subject)
+	}
+}
+
+// subject returns the sub of the user, or nothing if there is no such user.
+func (f *FederatedSignIn) subject(ctx context.Context, call triggerCall) (string, error) {
+	user, err := f.find(ctx, call.pool, call.user)
+	if ownerSays(err, "ResourceNotFoundException") { // Somebody has deleted the pool.
+		return "", nil
+	}
+	if err != nil || user == nil {
+		return "", err
+	}
+	return user.attributes["sub"], nil
 }

@@ -103,6 +103,7 @@ func TestTheStarterOfAnOperation(t *testing.T) {
 		"a rollback after a failure":      {stack("back", "UPDATE_ROLLBACK_IN_PROGRESS", 9) + stack("up", "UPDATE_FAILED", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{9, trailCall("RollbackStack", "b", `"responseElements":{"operationId":"back"}`)}, own("a", "up")}, "b"},
 		"its caller is not recorded":      {stack("back", "UPDATE_ROLLBACK_IN_PROGRESS", 9) + stack("up", "UPDATE_FAILED", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{own("a", "up")}, ""},
 		"a deletion during an update":     {stack("gone", "DELETE_IN_PROGRESS", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{6, trailCall("DeleteStack", "b", named("s"))}, own("a", "up")}, "b"},
+		"a deletion after a change set":   {stack("gone", "DELETE_IN_PROGRESS", 6) + stack("up", "UPDATE_COMPLETE", 5) + stack("up", "UPDATE_IN_PROGRESS", 4), []trailEvent{{6, trailCall("DeleteStack", "b", named("s"))}, {4, set}}, "b"},
 		"a deletion after another":        {stack("two", "DELETE_IN_PROGRESS", 7) + stack("one", "DELETE_FAILED", 6) + stack("one", "DELETE_IN_PROGRESS", 5), []trailEvent{{5, trailCall("DeleteStack", "a", named("s"))}}, ""},
 		"a deletion without its record":   {stack("gone", "DELETE_IN_PROGRESS", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{5, trailCall("ExecuteChangeSet", "a", named("s"))}}, ""},
 		"a change set, not a deletion":    {stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{6, trailCall("DeleteStack", "b", named("s"))}, {5, trailCall("ExecuteChangeSet", "a", named("s"))}}, "a"},
@@ -139,6 +140,9 @@ func TestTheStarterOfAnOperation(t *testing.T) {
 		}
 		if got, err := who(f, test.want); got != test.want || (err == nil) != (test.want != "") {
 			t.Errorf("%s: %q %v", name, got, err)
+		}
+		if test.events == "" && f.called("LookupEvents") != 0 {
+			t.Errorf("%s: looks for the caller of no operation", name)
 		}
 	}
 	// Two callers change the stack one after the other, and the record of the

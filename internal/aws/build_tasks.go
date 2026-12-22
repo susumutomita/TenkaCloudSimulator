@@ -233,8 +233,8 @@ func (b *buildBridge) build(ctx context.Context, region string, task activityTas
 		return err == nil && refused == "", err
 	}
 	allowed, err := permitted("StartBuild")
-	if undecided := roleRefusal(""); errors.As(err, &undecided) {
-		return taskResult{code: "CodeBuild.AccessDeniedException", cause: "TenkaCloud Simulator refuses this request: " + string(undecided)}, nil
+	if undecided := (roleRefusal{}); errors.As(err, &undecided) {
+		return taskResult{code: "CodeBuild.AccessDeniedException", cause: "TenkaCloud Simulator refuses this request: " + undecided.reason}, nil
 	}
 	if err != nil {
 		return taskResult{}, err

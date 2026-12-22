@@ -98,7 +98,7 @@ func TestARequestWithoutEnoughTimeDoesNoWork(t *testing.T) {
 		s.channel.pause = test.pause
 		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Create", StackId: testStack, RequestId: "r", LogicalResourceId: "Deploy", ResourceType: provision.DeploymentType,
 			ResourceProperties: []byte(`{"ServiceTimeout":"60"}`), sent: time.Now().Add(-test.age)}, []byte(name))
-		if err != nil || !strings.Contains(string(body), "too little of the ServiceTimeout") || len(s.calls) != 0 {
+		if err != nil || !strings.Contains(string(body), "ServiceTimeout: too little time") || len(s.calls) != 0 {
 			t.Errorf("%s: %s %v, calls %v", name, body, err, s.calls)
 		}
 	}
@@ -357,8 +357,8 @@ func TestEveryAnswerFitsWithItsIDs(t *testing.T) {
 		t.Errorf("no room for an answer: %v %v", err, s.answers)
 	}
 	// The reason gets shorter where the IDs need the room.
-	body, err := customResponse{PhysicalResourceId: strings.Repeat(`"`, physicalLimit), RequestId: strings.Repeat("a", 1500)}.refuse(strings.Repeat("é", reasonLimit))
-	if err != nil || len(body) > answerLimit || !strings.Contains(string(body), "Simulator: éé") {
+	body, err := customResponse{PhysicalResourceId: strings.Repeat(`"`, physicalLimit), RequestId: strings.Repeat("a", 1500)}.refuse(provision.NewFault(answers, "", provision.Word(strings.Repeat("é", reasonLimit))))
+	if err != nil || len(body) > answerLimit || !strings.Contains(string(body), "Simulator: CustomResource failed: éé") {
 		t.Errorf("%d bytes, %v", len(body), err)
 	}
 	// A result that is too long leaves the resource with the ID it had.
@@ -489,9 +489,9 @@ func TestALostAnswerStillServesTheQueue(t *testing.T) {
 			if test.role {
 				f.secrets[key] = secret
 				grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-				routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(signer{key, secret, token}, form, time.Now()).WithContext(ctx))
+				routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(ctx, signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now()))
 			} else {
-				routes.Forward(httptest.NewRecorder(), operatorRequest(form).WithContext(context.WithValue(ctx, routedSignatureKey{}, operatorRequest(form).Context().Value(routedSignatureKey{}))))
+				routes.Forward(httptest.NewRecorder(), operatorRequest(ctx, "cloudformation", "", form.Encode()))
 			}
 		}()
 		f.until(t, 5*time.Second, name, func() bool { return len(f.answers) == 1 && f.answers[0].Status == "SUCCESS" && f.mfa == "ON" })
