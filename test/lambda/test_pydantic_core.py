@@ -1330,6 +1330,20 @@ def count_cases():
                 f'the pattern {pattern!r}', 'SchemaError')
 
 
+def midpoint_cases():
+    """A float that is halfway between two shortest texts."""
+    from pydantic_core import PydanticKnownError, to_json
+
+    rng = random.Random(989)
+    exact = [2**50 + .25, 2**50 + .75, 2**49 + .125, 2**52 + .5, 2.0**60, 1e22, 1e23, 5e-324, .1, 100.0, 1e16]
+    drawn = [(rng.getrandbits(53) | 1) * 2.0**rng.randint(-60, 20) for _ in range(300)]
+    drawn += [2.0**rng.randint(44, 56) + rng.randint(0, 64) / 8 for _ in range(300)]
+    for value in exact + drawn:
+        for given in (value, -value):
+            record(f'midpoint {given!r}', lambda: (to_json(complex(given)), to_json(complex(1, given)), to_json(given),
+                                                   PydanticKnownError('greater_than', {'gt': given}).message()))
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1373,7 +1387,7 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases,
+                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases, midpoint_cases,
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()

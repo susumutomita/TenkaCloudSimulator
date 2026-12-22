@@ -293,6 +293,17 @@ _CONTEXT_KINDS = {
 }
 
 
+def _shortest(value):
+    """The shortest digits that read back as the float. Where two are as near to it, Rust takes the one further from
+    zero and `repr` the one with the even digit."""
+    with decimal.localcontext() as context:
+        context.prec = 1100  # every digit of a float
+        chosen = decimal.Decimal(repr(value)).normalize()
+        other = chosen + decimal.Decimal(1).scaleb(chosen.as_tuple().exponent).copy_sign(chosen)
+        halfway = decimal.Decimal(value) * 2 == chosen + other
+    return other if halfway and float(other) == value else chosen
+
+
 def _rust_float(value):
     """A float as Rust writes it: the shortest digits, and never an exponent."""
     if value != value:
@@ -302,7 +313,7 @@ def _rust_float(value):
     whole = int(value)
     if value == whole and abs(whole) < 2**53:
         return f'-{abs(whole)}' if math.copysign(1, value) < 0 else str(whole)
-    return format(decimal.Decimal(repr(value)), 'f')
+    return format(_shortest(value), 'f')
 
 
 def _shown(value):
