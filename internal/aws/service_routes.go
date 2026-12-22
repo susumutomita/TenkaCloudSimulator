@@ -246,7 +246,10 @@ func (r *ServiceRoutes) Close() {
 	}
 }
 
-const routeObjectLimit = 16 << 20
+const (
+	routeObjectLimit = 16 << 20
+	relayDeadline    = 25 * time.Second // for one call to the backend
+)
 
 func routedLimit(service string) int64 {
 	switch service {
@@ -610,16 +613,21 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		}
 		defer release()
 	}
-	if s.service == "cloudformation" && routes.provisioner != nil {
+	if s.service == "cloudformation" && (routes.provisioner != nil || routes.channel != nil) {
 		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
 		defer done()
-		prepared, err := routes.provisioner.prepare(prepare, signer{routes.emulator.key, routes.emulator.secret, ""}, s.region, body)
+		operator := signer{routes.emulator.key, routes.emulator.secret, ""}
+		var err error
+		if routes.provisioner != nil {
+			body, err = routes.provisioner.prepare(prepare, operator, s.region, body)
+		} else if err = routes.emulator.guardUpdate(prepare, operator, s.region, body); err != nil {
+			err = ssmFailure{"ValidationError", err.Error()}
+		}
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
-		body = prepared
-		renewed, stop := context.WithTimeout(r.Context(), 25*time.Second)
+		renewed, stop := context.WithTimeout(r.Context(), relayDeadline)
 		defer stop()
 		ctx = renewed
 	}

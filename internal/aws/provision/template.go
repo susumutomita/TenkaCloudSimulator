@@ -51,6 +51,8 @@ const (
 	// DeploymentType is CDK's bucket deployment, which Tenka performs itself.
 	DeploymentType = deploymentType
 
+	softwareToken = "SOFTWARE_TOKEN_MFA"
+
 	metadataKey = "TenkaProvisioning"
 	maxSource   = 1 << 20
 
@@ -588,6 +590,86 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 	return ids, err
 }
 
+// absent reports a property that a template leaves out.
+func absent(value any) bool { return value == nil || fields(value)["Ref"] == "AWS::NoValue" }
+
+// statesNoMFA reports a pool whose MFA policy an update would reset.
+func statesNoMFA(properties map[string]any) bool {
+	return absent(properties["MfaConfiguration"]) && absent(properties["EnabledMfas"])
+}
+
+// retains reports a bucket deployment that leaves its files when it ends, which
+// is the default.
+func retains(properties map[string]any) bool {
+	value := properties["RetainOnDelete"]
+	return absent(value) || strings.EqualFold(fmt.Sprint(value), "true")
+}
+
+// Succeeds reports whether an update needs Succeed.
+func (t *Template) Succeeds() bool {
+	found := false
+	_ = t.each([]string{poolType, deploymentType}, func(_, kind string, _, properties map[string]any) error {
+		found = found || kind == deploymentType || statesNoMFA(properties)
+		return nil
+	})
+	return found
+}
+
+// Managed reports a prepared template with a resource whose work an update can
+// undo.
+func (t *Template) Managed() bool {
+	found := false
+	_ = t.each([]string{MFAType, deploymentType}, func(_, _ string, _, properties map[string]any) error {
+		found = found || properties[sealProperty] != nil
+		return nil
+	})
+	return found
+}
+
+// Succeed prepares a template to take the place of present, which the stack has
+// now:
+//   - A pool that states no MFA policy any more keeps the one of its helper. The
+//     emulator resets a policy that an update leaves out.
+//   - A bucket deployment changes its owner only if both templates keep the files
+//     of a deployment that ends. The end of the old one could otherwise delete
+//     the files of the new one.
+func (t *Template) Succeed(present []byte, selected []string) error {
+	old, unread := Parse(present, t.region)
+	if unread != nil {
+		old = &Template{} // Render did not write it, so Tenka owns nothing in it.
+	}
+	return t.each([]string{poolType, deploymentType}, func(id, kind string, resource, properties map[string]any) error {
+		owned := slices.Contains(selected, kind)
+		before := fields(old.resources[id])
+		switch {
+		case unread != nil && kind == deploymentType && owned:
+			return fmt.Errorf("cannot read the present template of the stack: %w", unread)
+		case before["Type"] != kind:
+			return nil
+		case kind == deploymentType:
+			before = fields(before["Properties"])
+			if owned != (before[sealProperty] != nil) && !(retains(before) && retains(properties)) {
+				return errors.New("this bucket deployment changes its owner, and its end could delete the new files. Update the stack with RetainOnDelete set to true under the earlier policy first")
+			}
+			return nil
+		}
+		helper := fields(old.resources[id+MFASuffix])
+		if helper["Type"] != MFAType || !statesNoMFA(properties) || properties == nil && resource["Properties"] != nil {
+			return nil
+		}
+		mode, constant := fields(helper["Properties"])["MfaConfiguration"].(string)
+		if !owned || !constant {
+			return errors.New("the template no longer states the MFA policy of this user pool, and the update would reset it. State MfaConfiguration and EnabledMfas, or the MfaConfiguration OFF to end the policy")
+		}
+		if properties == nil {
+			properties = map[string]any{}
+			resource["Properties"] = properties
+		}
+		properties["MfaConfiguration"], properties["EnabledMfas"] = mode, []any{softwareToken}
+		return nil
+	})
+}
+
 // free reports whether the template can hold one more resource with this name.
 // Parameters and resources share their names.
 func (t *Template) free(id string) error {
@@ -633,7 +715,7 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 			if !ok {
 				return errors.New("EnabledMfas must contain constant names")
 			}
-			if name != "SOFTWARE_TOKEN_MFA" {
+			if name != softwareToken {
 				return nil
 			}
 		}

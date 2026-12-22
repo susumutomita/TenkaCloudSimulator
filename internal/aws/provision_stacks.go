@@ -89,7 +89,9 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 		routes.roles.keep = true
 	}
 	if routes.stacks != nil {
-		routes.stacks.render = routes.provisioner.render
+		routes.stacks.render = func(ctx context.Context, region, stack string, source []byte) ([]byte, error) {
+			return routes.provisioner.render(ctx, region, stack, source, false)
+		}
 		// One owner per type: the composite stack extension leaves pools alone.
 		routes.stacks.poolMFA = routes.stacks.poolMFA && !slices.Contains(types, "AWS::Cognito::UserPool")
 	}
@@ -151,7 +153,7 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
 		return body, nil // UsePreviousTemplate, or a template that the emulator refuses
 	}
-	rendered, err := s.render(ctx, region, form.Get("StackName"), source)
+	rendered, err := s.render(ctx, region, stack, source, updatesStack(form))
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
@@ -175,6 +177,12 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	return []byte(form.Encode()), nil
 }
 
+// updatesStack reports a request with a template for a stack that can exist.
+func updatesStack(form url.Values) bool {
+	action := form.Get("Action")
+	return action == "UpdateStack" || action == "CreateChangeSet" && form.Get("ChangeSetType") != "CREATE"
+}
+
 // namedTemplate returns the template of a request, and its object if it is in S3.
 func (e *localEmulator) namedTemplate(ctx context.Context, caller signer, region string, form url.Values) ([]byte, templateObject, error) {
 	location := form.Get("TemplateURL")
@@ -189,8 +197,62 @@ func (e *localEmulator) namedTemplate(ctx context.Context, caller signer, region
 	return source, object, err
 }
 
-// render returns nil when the emulator can use the template as it is.
-func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte) ([]byte, error) {
+// presentTemplate returns the template that a stack has now, or nil if there is
+// no such stack.
+func (e *localEmulator) presentTemplate(ctx context.Context, region, stack string) ([]byte, error) {
+	data, status, err := e.query(ctx, region, "cloudformation", cfnFields("GetTemplate", stack))
+	if err != nil {
+		return nil, err
+	}
+	if status == http.StatusBadRequest && queryErrorCode(data) == "ValidationError" {
+		return nil, nil
+	}
+	var answer struct {
+		Text string `xml:"GetTemplateResult>TemplateBody"`
+	}
+	if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || answer.Text == "" {
+		return nil, fmt.Errorf("cannot read the present template of the stack %s (HTTP %d)", stack, status)
+	}
+	return []byte(answer.Text), nil
+}
+
+// queryErrorCode returns the code of an error in the AWS Query protocol.
+func queryErrorCode(data []byte) string {
+	var failure struct {
+		Code string `xml:"Error>Code"`
+	}
+	_ = xml.Unmarshal(data, &failure)
+	return failure.Code
+}
+
+// guardUpdate refuses an update that would undo what Tenka did for a stack
+// under an earlier policy. It is for a simulator that prepares no template.
+func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region string, body []byte) error {
+	form, err := url.ParseQuery(string(body))
+	if err != nil || !updatesStack(form) || !form.Has("TemplateBody") && !form.Has("TemplateURL") {
+		return nil
+	}
+	present, err := e.presentTemplate(ctx, region, form.Get("StackName"))
+	if err != nil || present == nil {
+		return err
+	}
+	if old, err := provision.Parse(present, region); err != nil || !old.Managed() {
+		return nil
+	}
+	source, _, err := e.namedTemplate(ctx, caller, region, form)
+	if err != nil {
+		return err
+	}
+	template, err := provision.Parse(source, region)
+	if err == nil {
+		err = template.Succeed(present, nil)
+	}
+	return err
+}
+
+// render returns nil when the emulator can use the template as it is. update
+// says that the stack can exist.
+func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte, update bool) ([]byte, error) {
 	template, err := provision.Parse(source, region)
 	if errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported) {
 		return nil, err
@@ -204,6 +266,15 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	}
 	if template.Nested() {
 		return nil, errors.New("tenka cannot provision resources inside a nested stack. Give every resource type to aws or flatten the stack")
+	}
+	if update && template.Succeeds() {
+		present, err := s.emulator.presentTemplate(ctx, region, stack)
+		if err == nil && present != nil {
+			err = template.Succeed(present, s.types)
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	custom, err := template.Custom(s.types)
 	if err != nil {

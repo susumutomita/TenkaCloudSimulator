@@ -1065,6 +1065,139 @@ func TestLayerArchivesHaveTheirLimitWhenRead(t *testing.T) {
 	}
 }
 
+func updateStack(template string) url.Values {
+	form := createStack(template)
+	form.Set("Action", "UpdateStack")
+	return form
+}
+
+// The emulator resets the MFA policy of a pool with each update of the pool.
+func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	pool := func(properties string) string {
+		return testTemplate(`"Pool":{"Type":"AWS::Cognito::UserPool","Properties":{` + properties + `}}`)
+	}
+	send := func(routes *ServiceRoutes, form url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		f.stack = nil
+		w := operatorCall(t, routes, form)
+		if f.stack != nil {
+			f.template = f.stack.Get("TemplateBody")
+		}
+		return w
+	}
+	if w := send(routes, createStack(testTemplate(testPool))); w.Code != http.StatusOK || f.called("GetTemplate") != 0 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	// Without the MFA properties and with another change, then the same once
+	// more, then a third change as a change set.
+	change := url.Values{"Action": {"CreateChangeSet"}, "StackName": {"s"}, "ChangeSetName": {"c"}, "TemplateBody": {pool(`"UserPoolName":"c"`)}}
+	for name, form := range map[string][]url.Values{"a": {updateStack(pool(`"UserPoolName":"a"`)), updateStack(pool(`"UserPoolName":"a"`))}, "c": {change}} {
+		var sent string
+		for _, form := range form {
+			if w := send(routes, form); w.Code != http.StatusOK {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+			properties := object(object(f.sent()["PoolTenkaMfa"])["Properties"])
+			if properties["MfaConfiguration"] != "ON" || object(properties["Pool"])["UserPoolName"] != name || object(object(f.sent()["Pool"])["Properties"])["MfaConfiguration"] != nil {
+				t.Errorf("%s: helper %v", name, properties)
+			}
+			if original, ok := provision.Original([]byte(f.template), "operator-secret"); !ok || string(original) != form.Get("TemplateBody") {
+				t.Errorf("%s: original %s", name, original)
+			}
+			if resources, _ := json.Marshal(f.sent()); sent != "" && sent != string(resources) {
+				t.Errorf("an update without a change sends %s after %s", resources, sent)
+			} else {
+				sent = string(resources)
+			}
+		}
+	}
+	// A policy that no longer gives pools to Tenka cannot keep it.
+	for name, types := range map[string][]string{"another type": {"AWS::IAM::Role"}, "no type": nil} {
+		other := typedRoutes(t, f, types)
+		for _, form := range []url.Values{updateStack(pool(`"UserPoolName":"b"`)), change} {
+			if w := send(other, form); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Pool: the template no longer states the MFA policy") || f.stack != nil {
+				t.Errorf("%s: %d %s", name, w.Code, w.Body)
+			}
+		}
+		prepared := f.template
+		for _, form := range []url.Values{updateStack(pool(`"MfaConfiguration":"OFF"`)), {"Action": {"UpdateStack"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}}} {
+			if w := send(other, form); w.Code != http.StatusOK || f.stack.Encode() != form.Encode() {
+				t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, f.stack)
+			}
+			f.template = prepared
+		}
+		f.set(func() { f.status["GetTemplate"] = http.StatusServiceUnavailable })
+		if w := send(other, updateStack(pool(""))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot read the present template") || f.stack != nil {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+		f.set(func() { delete(f.status, "GetTemplate") })
+	}
+	// The template can come from S3, and a stack that does not exist has none.
+	f.objects["/templates/t.json"] = pool(`"UserPoolName":"b"`)
+	remote := url.Values{"Action": {"UpdateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}}
+	if w := send(typedRoutes(t, f, nil), remote); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "no longer states") || f.stack != nil {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	for code, exists := range map[string]bool{"ValidationError": false, "Throttling": true} {
+		f.set(func() {
+			f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+				if operation == "GetTemplate" {
+					w.WriteHeader(http.StatusBadRequest)
+					fmt.Fprintf(w, "<ErrorResponse><Error><Code>%s</Code></Error></ErrorResponse>", code)
+				}
+				return operation == "GetTemplate"
+			}
+		})
+		if w := send(routes, updateStack(pool(""))); (w.Code == http.StatusOK) == exists || (f.stack == nil) != exists {
+			t.Errorf("%s: %d %s", code, w.Code, w.Body)
+		}
+	}
+	f.set(func() { f.more = nil })
+	// A stack that Tenka never prepared goes to the emulator as before.
+	for _, types := range [][]string{provision.Types, nil} {
+		f.template = pool("")
+		if w := send(typedRoutes(t, f, types), updateStack(pool(`"UserPoolName":"b"`))); w.Code != http.StatusOK || f.stack.Get("TemplateBody") != pool(`"UserPoolName":"b"`) {
+			t.Errorf("%d %s", w.Code, w.Body)
+		}
+	}
+}
+
+func TestADeploymentKeepsItsOwnerIfItsEndDeletesFiles(t *testing.T) {
+	deploy := func(retain string) string {
+		return testTemplate(`"Fn":{"Type":"AWS::Lambda::Function","Properties":{}}`, `"Deploy":{"Type":"Custom::CDKBucketDeployment","Properties":{"ServiceToken":{"Fn::GetAtt":["Fn","Arn"]},"RetainOnDelete":`+retain+`}}`)
+	}
+	f := newFakeEmulator(t)
+	if w := operatorCall(t, provisioningRoutes(t, f), createStack(deploy("false"))); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	byTenka := f.stack.Get("TemplateBody")
+	if w := operatorCall(t, provisioningRoutes(t, f), createStack(deploy("true"))); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	kept := f.stack.Get("TemplateBody")
+	for name, test := range map[string]struct {
+		present, next string
+		types         []string
+		allowed       bool
+	}{
+		"to Tenka":                       {deploy("false"), deploy("false"), provision.Types, false},
+		"to Tenka with the files":        {deploy("true"), deploy("true"), provision.Types, true},
+		"to the emulator":                {byTenka, deploy("false"), []string{"AWS::IAM::Role"}, false},
+		"to the emulator without types":  {byTenka, deploy("false"), nil, false},
+		"to the emulator with the files": {kept, deploy("true"), nil, true},
+		"the same owner":                 {byTenka, deploy("false"), provision.Types, true},
+	} {
+		f := newFakeEmulator(t)
+		f.template = test.present
+		w := operatorCall(t, typedRoutes(t, f, test.types), updateStack(test.next))
+		if (w.Code == http.StatusOK) != test.allowed || (f.stack != nil) != test.allowed || !test.allowed && (!strings.Contains(w.Body.String(), "Deploy: this bucket deployment changes its owner") || len(f.calls) != 1) {
+			t.Errorf("%s: %d %s, calls %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+}
+
 // The owner would refuse these requests. Tenka must not choose one of their
 // values, or store a copy for them, before that.
 func TestProvisioningRefusesAmbiguousRequests(t *testing.T) {

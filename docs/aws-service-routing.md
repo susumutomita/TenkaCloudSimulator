@@ -256,7 +256,11 @@ resolve:
   `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
   of type `Custom::TenkaUserPoolMfa`. If an update removes the MFA properties,
-  the pool keeps its MFA policy. The tags of a scalable target move to
+  the extra resource stays with its last mode, so the pool keeps its MFA policy
+  through this update and later ones. To end the policy, set `MfaConfiguration`
+  to `OFF`. The update is refused if a template function computed the mode, or if
+  the policy file no longer gives user pools to Tenka. State the MFA properties
+  in the template then. The tags of a scalable target move to
   `<logical ID>TenkaTags`, of type `Custom::TenkaScalableTargetTags`. If an
   update removes the tags, Tenka removes them from the target.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
@@ -279,8 +283,17 @@ local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy.
 After you change the owner of a type, the next update of a stack uses the new
-owner. This includes a bucket deployment that already exists. An update with
-`UsePreviousTemplate` keeps the earlier changes.
+owner. An update with `UsePreviousTemplate` keeps the earlier changes.
+A bucket deployment that already exists changes its owner only if
+`RetainOnDelete` is left out or `true` in the present and in the new template.
+Otherwise the end of the old deployment could delete the files of the new one,
+and the update is refused. Set `RetainOnDelete` to `true`, update the stack with
+the earlier policy, and then change the policy.
+To check this and the MFA policy, Tenka reads the present template of the stack
+as the local operator. It does so for an update whose template has a bucket
+deployment or a user pool without MFA properties. A simulator without these
+statements does it for every update that brings a template, but only for calls of
+the local operator.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of
