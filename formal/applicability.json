@@ -122,7 +122,7 @@
     },
     {
       "path": "cmd/simulator/entra_graph_saml_test.go",
-      "sha256": "8fa2a69c5ea218cb10ab5a3f037ec5864756299227fb4423b0182bd75765df7f",
+      "sha256": "f6647d1fce9a489905228ad2d4b16938dc2594d9dda28e17e0b2923f39c0deb8",
       "disposition": "test-support",
       "reason": "Moves the refusal of an assignment to the client that lacks the permission.",
       "models": []
@@ -158,7 +158,7 @@
     },
     {
       "path": "cmd/simulator/entra_graph_signin_test.go",
-      "sha256": "bc0996cddc8d26c0c809901feb272961ef2cdc95a54ea84a2378ae2404077371",
+      "sha256": "c973fa9c1783ccdc5402ca7ee0aea6bb0d05d69ba6868d67d9c1ba6d2d94d53c",
       "disposition": "modeled",
       "reason": "Runs the real command with two applications that a Graph client configures.",
       "models": [
@@ -715,14 +715,14 @@
     },
     {
       "path": "internal/azure/entragraph/saml_test.go",
-      "sha256": "6bf43f352f186eb2bc080aba598af619f74ff102bd9e18984a5a2d69e4bfc2a3",
+      "sha256": "ea9da97e3632a61cf3616652441220a7ca17f338f4fc742281f92f26761d7eae",
       "disposition": "test-support",
       "reason": "Exercises assignment through the second collection and the documented answer to a repeated one.",
       "models": []
     },
     {
       "path": "internal/azure/entragraph/settings.go",
-      "sha256": "aa53997bc66735976ae1eb6bae35c8b27df724421b8c882e5f8aab32e3917517",
+      "sha256": "472643a64d05230272a25a4000aea0a2d0bad7acd87d8dded0cc7a70882fc8fb",
       "disposition": "modeled",
       "reason": "Validates the sign-on settings and refuses members that the directory does not keep.",
       "models": [
@@ -770,7 +770,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "c146a154be10883159b44d4c7eefd9dd766d9191406e97a0cf8452a1786d2e83",
+      "sha256": "73c5142932f8995135a1bb3499505123910397d5b77ff378aaad3435f2ca8085",
       "disposition": "modeled",
       "reason": "Exercises settings, authority, storage, assignment and lookup.",
       "models": [
@@ -1007,7 +1007,7 @@
       "path": "internal/azure/entraidp/fixture_test.go",
       "sha256": "d39cd1b504657832789f23611a43df2770c9475dd85d21ad16df65e5ba759774",
       "disposition": "test-support",
-      "reason": "Checks the one name format in the metadata of the enrolled fixture.",
+      "reason": "Checks the one name format in the metadata of the enrolled fixture, and when a claims policy adds the name claim to its assertion.",
       "models": []
     },
     {
@@ -1053,6 +1053,13 @@
           "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
         }
       ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive_view_test.go",
+      "sha256": "6e4b5f9dd915115a2c0bdbaad5ede0255efc239247a64f4c8b97b1f2cd619004",
+      "disposition": "test-support",
+      "reason": "Pins the text of the enrolled fixture's sign-in form, which shares its page with the directory.",
+      "models": []
     },
     {
       "path": "internal/azure/entraidp/logout.go",
@@ -1228,7 +1235,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "5abfe9f6d28d7f91ff83876387303a7b4d2b5b013463d7dd6a96c351cc65ffef",
+      "sha256": "7a624f2fa6f9f6d29751c61ebad4903e962bfdf3ad4b09e07e807389c70b0ed5",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
