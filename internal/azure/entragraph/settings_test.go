@@ -177,6 +177,10 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	c.call(rw, "PATCH", principal, `{"loginUrl":"https://[2001:db8::1]:65535/潮?x=%e6%BD%ae"}`, 204)
 	c.call(rw, "PATCH", principal, `{"loginUrl":null}`, 204)
 	expect(principal+"?$select=loginUrl", map[string]any{"loginUrl": nil})
+	for _, claims := range []any{"None", "SecurityGroup", "DirectoryRole", "All", "ApplicationGroup", nil} {
+		c.call(rw, "PATCH", object, map[string]any{"groupMembershipClaims": claims}, 204)
+		expect(object+"?$select=groupMembershipClaims", map[string]any{"groupMembershipClaims": claims})
+	}
 
 	// An identifier names one application.
 	other := c.enterprise(rw, "Moon phases")
@@ -216,6 +220,7 @@ func TestSignOnAddresses(t *testing.T) {
 		"urn:tides:one": identifier, "api://client/v1": identifier, "api://host:8080/a:b@c//d%C3?e/f?g#h/?": identifier, "api://\u6f6e/v1": identifier, "api://[2001:db8::1]:1/": identifier,
 		"api:///v1": identifier, "app:/orders//a": identifier, "a+b-c.d:x": identifier, "urn:\u6f6e": identifier, "ftp://tides.example/": identifier,
 		"https://xn--bcher-kva.example/acs": page, "https://a.XN--BCHER-KVA/acs": page, "http://tides.example/acs": page, "https://[2001:db8::1]:65535/": page,
+		"https://tides.example/a!b": page, "https://tides.example/a$b": page, "https://tides.example/a'b": page, "https://tides.example/a(b": page, "https://tides.example/a)b": page, "https://tides.example/a,b": page, "https://tides.example/a;b": page,
 		"https://tides.example/a*b": page, "https://tides.example/#a": page, "https://192.0.2.1/": redirect, "http://127.0.0.1/acs": redirect,
 		"https://tides.example": redirect, "HTTPS://Tides.example:1/a?b=%c3%89&c": redirect, "http://localhost:9000/in": redirect, "http://LocalHost:9000/in": redirect,
 		"urn:" + strings.Repeat("\u6f6e", 252): identifier, "urn:" + strings.Repeat("\u6f6e", 253): none,
@@ -511,6 +516,7 @@ func TestUserAssignmentBothWays(t *testing.T) {
 }
 
 func TestTenantReads(t *testing.T) {
+	const organizationRead = "498476ce-e0fe-48b0-b801-37ba7e2685c6" // From the permission reference of Graph.
 	d, admin := New()
 	c := operator{t, d, admin}
 	client := func(consents ...string) (string, string) {
@@ -524,7 +530,7 @@ func TestTenantReads(t *testing.T) {
 	const domains = "/v1.0/organization?$select=verifiedDomains"
 	user := "/v1.0/users/" + d.user
 	// Each read needs its own consent, and no other consent stands in for it.
-	reads := map[string][]string{OrganizationReadAll: {domains, "/v1.0/organization/" + d.TenantID}, UserReadAll: {user, "/v1.0/users"}, AppRoleAssignmentReadWriteAll: {user + "/appRoleAssignments"}}
+	reads := map[string][]string{organizationRead: {domains, "/v1.0/organization/" + d.TenantID}, UserReadAll: {user, "/v1.0/users"}, AppRoleAssignmentReadWriteAll: {user + "/appRoleAssignments"}}
 	tokens := map[string]string{}
 	for consent := range reads {
 		_, tokens[consent] = client(consent)
@@ -553,7 +559,7 @@ func TestTenantReads(t *testing.T) {
 			c.call(after, "GET", path, nil, 200)
 		}
 	}
-	organization, users, assigner := tokens[OrganizationReadAll], tokens[UserReadAll], tokens[AppRoleAssignmentReadWriteAll]
+	organization, users, assigner := tokens[organizationRead], tokens[UserReadAll], tokens[AppRoleAssignmentReadWriteAll]
 	for _, tc := range []struct {
 		token, path string
 		status      int
@@ -588,12 +594,12 @@ func TestTenantReads(t *testing.T) {
 	if !reflect.DeepEqual(got, []any{map[string]any{"verifiedDomains": []any{map[string]any{"capabilities": "Email", "isDefault": true, "isInitial": true, "name": domain, "type": "Managed"}}}}) {
 		t.Fatal("verified domains", got)
 	}
-	sp, all := client(OrganizationReadAll, UserReadAll, AppRoleAssignmentReadWriteAll)
+	sp, all := client(organizationRead, UserReadAll, AppRoleAssignmentReadWriteAll)
 	seen := map[any]bool{}
 	for _, g := range c.call(all, "GET", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", nil, 200)["value"].([]any) {
 		seen[g.(map[string]any)["appRoleId"]] = true
 	}
-	if len(seen) != 4 || !seen[OrganizationReadAll] {
+	if len(seen) != 4 || !seen[organizationRead] {
 		t.Fatal("permission readback", seen)
 	}
 }
