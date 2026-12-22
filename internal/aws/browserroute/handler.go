@@ -5,6 +5,7 @@ package browserroute
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -78,7 +79,7 @@ func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	b.forward(w, r, dest, bytes.NewReader(nil), false, "")
+	b.forward(w, r, dest, nil, false, "")
 }
 
 // enterSignIn moves the browser to the origin that an identity provider on
@@ -89,10 +90,10 @@ func (b *Handler) enterSignIn(w http.ResponseWriter, dest url.URL) {
 	w.WriteHeader(http.StatusFound)
 }
 
-func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, body *bytes.Reader, exchange bool, bearer string) {
+func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, body []byte, exchange bool, bearer string) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, r.Method, dest.String(), body)
+	req, err := http.NewRequestWithContext(ctx, r.Method, dest.String(), bytes.NewReader(body))
 	if err != nil {
 		w.WriteHeader(400)
 		return
@@ -107,23 +108,25 @@ func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, 
 		// caller has already matched it with a viewer and the return location.
 		req.Header.Del("Origin")
 	}
-	if r.Method == "POST" {
+	if len(body) > 0 {
 		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", bearer)
 	}
-	resp, err := b.Transport.RoundTrip(req)
-	if err != nil {
-		w.WriteHeader(502)
-		return
-	}
-	defer resp.Body.Close()
 	limit := b.ResponseLimit
 	if exchange {
 		limit = min(limit, 64<<10)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	resp, data, err := b.roundTrip(req, limit)
+	if err == nil && req.Header.Get("Origin") != "" && refusedSite(resp, data) {
+		// ServeHTTP has matched the origin with a viewer, and the API has not
+		// seen the request. Its own CORS answer still binds the browser.
+		req = req.Clone(ctx)
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.Header.Del("Origin")
+		resp, data, err = b.roundTrip(req, limit)
+	}
 	if err != nil || int64(len(data)) > limit || resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		w.WriteHeader(502)
 		return
@@ -147,4 +150,25 @@ func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, 
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(data)
+}
+
+func (b *Handler) roundTrip(req *http.Request, limit int64) (*http.Response, []byte, error) {
+	resp, err := b.Transport.RoundTrip(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	return resp, data, err
+}
+
+// refusedSite recognizes the AWS Emulator's refusal of a REST API request from
+// another site. An answer of the API itself carries an API Gateway request ID.
+func refusedSite(resp *http.Response, data []byte) bool {
+	var refusal struct {
+		Message string `json:"message"`
+	}
+	return resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-Amzn-Errortype") == "AccessDenied" &&
+		len(resp.Header.Values("X-Amz-Apigw-Id")) == 0 && json.Unmarshal(data, &refusal) == nil &&
+		refusal.Message == "Requests a browser sends from another site are refused"
 }

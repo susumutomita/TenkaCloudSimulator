@@ -104,3 +104,112 @@ func TestTokenExchangeKeepsTheOriginLocal(t *testing.T) {
 		t.Fatalf("%q, want %q", got, want)
 	}
 }
+
+// The emulator's refusal of another site never reaches the API, so the request
+// may be sent again. Any other answer must be final.
+func TestRefusedSiteIsSentOnceMoreWithoutItsOrigin(t *testing.T) {
+	const api = "books123.execute-api.us-east-1.amazonaws.com"
+	const origin = "https://127.0.0.1:18447"
+	const refusal = `{"__type":"AccessDenied","message":"Requests a browser sends from another site are refused"}`
+	var seen []string
+	var answer http.HandlerFunc
+	emulator := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		seen = append(seen, strings.Join([]string{r.Method, r.URL.Path, r.Header.Get("Origin"), r.Header.Get("Authorization"), r.Header.Get("Content-Type"), string(body)}, "|"))
+		answer(w, r)
+	}))
+	defer emulator.Close()
+	// On a reused connection the transport itself repairs a missing body.
+	transport := emulator.Client().Transport.(*http.Transport)
+	transport.DisableKeepAlives = true
+	h := Handler{Host: strings.TrimPrefix(emulator.URL, "https://"), Transport: transport, ResponseLimit: 1 << 20, Receipts: new(Receipts),
+		Domains: map[string]string{}, Pools: map[string]string{"books": "pool1"}, Origins: map[string]string{"127.0.0.1:18447": "viewer1"}, APIs: map[string]string{api: "books123"}}
+	if !h.record("books", origin, []byte(`{"access_token":"a.b.c","token_type":"Bearer","expires_in":60}`)) {
+		t.Fatal("the token was not recorded")
+	}
+	send := func(method, media, body, bearer, from string) *httptest.ResponseRecorder {
+		seen = nil
+		r := httptest.NewRequest(method, "/books", strings.NewReader(body))
+		r.Host, r.TLS = api, &tls.ConnectionState{ServerName: api}
+		for name, value := range map[string]string{"Origin": from, "Content-Type": media, "Authorization": bearer} {
+			if value != "" {
+				r.Header.Set(name, value)
+			}
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	refuse := func(w http.ResponseWriter, status int, kind, id, body string) {
+		w.Header().Set("X-Amzn-Errortype", kind)
+		if id != "" {
+			w.Header().Set("X-Amz-Apigw-Id", id)
+		}
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}
+	answer = func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != "" {
+			refuse(w, 403, "AccessDenied", "", refusal)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		_, _ = io.WriteString(w, "served")
+	}
+	const path = "/_aws/execute-api/books123/books"
+	for _, tc := range []struct{ method, media, body, bearer string }{
+		{"GET", "", "", ""},
+		{"GET", "", "", "Bearer a.b.c"},
+		{"DELETE", "", "", "Bearer a.b.c"},
+		{"POST", "application/json", `{"n":1}`, "Bearer a.b.c"},
+		{"PUT", "application/json", `{"n":1}`, "Bearer a.b.c"},
+		{"PATCH", "application/json", `{"n":1}`, "Bearer a.b.c"},
+		{"POST", "", "", "Bearer a.b.c"},
+	} {
+		w := send(tc.method, tc.media, tc.body, tc.bearer, origin)
+		rest := "|" + tc.bearer + "|" + tc.media + "|" + tc.body
+		want := tc.method + "|" + path + "|" + origin + rest + "\n" + tc.method + "|" + path + "|" + rest
+		if got := strings.Join(seen, "\n"); w.Code != 200 || w.Body.String() != "served" || w.Header().Get("Access-Control-Allow-Origin") != "*" || got != want {
+			t.Errorf("%v: %d %q, sent\n%s\nwant\n%s", tc, w.Code, w.Body, got, want)
+		}
+	}
+	for name, final := range map[string]http.HandlerFunc{
+		"an answer of the API": func(w http.ResponseWriter, _ *http.Request) { refuse(w, 403, "AccessDenied", "id", refusal) },
+		"another reason": func(w http.ResponseWriter, _ *http.Request) {
+			refuse(w, 403, "AccessDenied", "", `{"message":"Forbidden"}`)
+		},
+		"another error type":    func(w http.ResponseWriter, _ *http.Request) { refuse(w, 403, "ForbiddenException", "", refusal) },
+		"another status":        func(w http.ResponseWriter, _ *http.Request) { refuse(w, 401, "AccessDenied", "", refusal) },
+		"a body without a form": func(w http.ResponseWriter, _ *http.Request) { refuse(w, 403, "AccessDenied", "", "refused") },
+	} {
+		answer = final
+		if w := send("POST", "application/json", "{}", "Bearer a.b.c", origin); len(seen) != 1 || w.Code < 400 {
+			t.Errorf("%s: %d after %d requests", name, w.Code, len(seen))
+		}
+	}
+	answer = func(w http.ResponseWriter, _ *http.Request) { refuse(w, 403, "AccessDenied", "", refusal) }
+	if w := send("GET", "", "", "", origin); w.Code != 403 || len(seen) != 2 {
+		t.Errorf("a second refusal: %d after %d requests", w.Code, len(seen))
+	}
+	if w := send("GET", "", "", "", ""); w.Code != 403 || len(seen) != 1 {
+		t.Errorf("no origin: %d after %d requests", w.Code, len(seen))
+	}
+	for _, tc := range []struct {
+		method, media, body, bearer, from string
+		want                              int
+	}{
+		{"GET", "", "", "", "https://127.0.0.1:18448", 403},
+		{"DELETE", "", "", "Bearer d.e.f", origin, 403},
+		{"DELETE", "", "", "", origin, 405},
+		{"PUT", "application/json", "{}", "", origin, 400},
+		{"DELETE", "application/json", "{}", "Bearer a.b.c", origin, 400},
+		{"GET", "application/json", "{}", "Bearer a.b.c", origin, 400},
+		{"PUT", "text/plain", "{}", "Bearer a.b.c", origin, 400},
+		{"PATCH", "application/json", "{", "Bearer a.b.c", origin, 400},
+		{"TRACE", "", "", "Bearer a.b.c", origin, 400},
+	} {
+		if w := send(tc.method, tc.media, tc.body, tc.bearer, tc.from); w.Code != tc.want || len(seen) != 0 {
+			t.Errorf("%v: %d after %d requests", tc, w.Code, len(seen))
+		}
+	}
+}

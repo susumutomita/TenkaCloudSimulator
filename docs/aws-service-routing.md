@@ -496,9 +496,14 @@ After a successful exchange the listener retains up to 1,024 token digests
 in memory, bound to the viewer origin, distribution, domain and pool for
 the shorter of the returned lifetime and one hour. Restarting loses these
 bindings. Only the originating viewer can forward the issued ID or access
-token as a Bearer header on GET or JSON POST (up to 1 MiB) to an inventoried
-API. The resource server must still validate the token and check tenant
+token as a Bearer header to an inventoried API, on GET and DELETE without a
+body and on POST, PUT and PATCH with JSON (up to 1 MiB) or no body. The resource server must still validate the token and check tenant
 membership and permissions. API CORS policy remains with the API.
+
+The AWS Emulator refuses a REST API request from another site, even when the
+API allows every origin. The listener has already matched the origin with a
+registered viewer, so it sends a request refused for this reason once more
+without the `Origin` header. The API does not see the header in that case.
 
 ## SAML sign-in for emulator pools
 

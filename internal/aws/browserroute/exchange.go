@@ -1,7 +1,6 @@
 package browserroute
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"io"
@@ -128,23 +127,26 @@ func (b *Handler) credentials(w http.ResponseWriter, r *http.Request, dest url.U
 	case domain != "" && r.URL.Path == "/oauth2/token" && r.Method == "POST" && len(auth) == 0 && b.Pools[r.Host] != "" && b.Receipts != nil:
 		body, valid = exchangeBody(r, origin)
 		dest.Path = "/" + domain + "/oauth2/token"
-	case b.APIs[r.Host] != "" && len(auth) == 1 && (r.Method == "GET" || r.Method == "POST"):
+	case b.APIs[r.Host] != "" && len(auth) == 1:
 		if !b.issuedHere(origin, auth[0]) {
 			w.WriteHeader(403)
 			return
 		}
 		bearer = auth[0]
 		dest.Path = "/_aws/execute-api/" + b.APIs[r.Host] + r.URL.Path
-		if r.Method == "GET" {
+		switch r.Method {
+		case "GET", "DELETE":
 			valid = r.ContentLength == 0
-		} else if mediaType(r, "application/json") {
-			body, valid = readPayload(r, 1<<20)
-			valid = valid && json.Valid(body)
+		case "POST", "PUT", "PATCH":
+			if valid = r.ContentLength == 0; !valid && mediaType(r, "application/json") {
+				body, valid = readPayload(r, 1<<20)
+				valid = valid && json.Valid(body)
+			}
 		}
 	}
 	if !valid {
 		w.WriteHeader(400)
 		return
 	}
-	b.forward(w, r, dest, bytes.NewReader(body), domain != "", bearer)
+	b.forward(w, r, dest, body, domain != "", bearer)
 }
