@@ -185,6 +185,24 @@ class ModuleGoTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     runner.listed_tests('\n'.join(names + names[:1]), parts)
 
+    def test_long_server_sweeps_run_alone_without_losing_other_tests(self):
+        prefix = 'TestCompositionRefusesStateWithForeignObjectsInPlaceOfTables'
+        sweeps = [prefix + suffix for suffix in ('', 'Remaining', 'Third', 'Fourth')]
+        for extra in (0, 1, 223):
+            inventory = sorted(sweeps + [f'TestOther{i}' for i in range(extra)])
+            groups = runner.partitions(runner.SERVER, inventory, runner.SERVER_PARTS)
+            self.assertTrue(all(groups))
+            self.assertEqual(sorted(t for group in groups for t in group), inventory)
+            for name in sweeps:
+                self.assertIn([name], groups)
+
+    def test_catalog_partitions_cover_an_uneven_inventory_exactly_once(self):
+        inventory = sorted(f'TestCatalog{i}' for i in range(3509))
+        groups = runner.partitions(runner.CATALOG, inventory, runner.CATALOG_PARTS)
+        self.assertEqual(len(groups), runner.CATALOG_PARTS)
+        self.assertLessEqual(max(map(len, groups)), 600)
+        self.assertEqual(sorted(t for group in groups for t in group), inventory)
+
     def invoke(self, events, expected=('TestA',), code=0):
         payload = '\n'.join(json.dumps({'Package': package, 'Action': action, 'Test': test})
                             for package, action, test in events)
