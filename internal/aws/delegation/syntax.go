@@ -15,9 +15,9 @@ import (
 // condition it accepts has a value for every request.
 //
 //	policy    = { statement }
-//	statement = ( "permit" | "forbid" ) "(" scope "," action "," scope ")"
+//	statement = ( "permit" | "forbid" ) "(" "principal" [ scope ] "," action "," "resource" [ scope ] ")"
 //	            { ( "when" | "unless" ) "{" condition "}" } ";"
-//	scope     = ( "principal" | "resource" ) [ ( "==" | "in" ) entity | "is" type [ "in" entity ] ]
+//	scope     = ( "==" | "in" ) entity | "is" type [ "in" entity ]
 //	action    = "action" [ "==" entity | "in" ( entity | list ) ]
 //	condition = test { ( "&&" | "||" ) test }
 //	test      = [ "!" ] ( "(" condition ")" | list "." "contains" "(" operand ")" )
