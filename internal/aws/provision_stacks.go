@@ -326,6 +326,9 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 		return "", fmt.Errorf("the AWS Emulator does not have the layer %s. Supply its zip file with --aws-lambda-layer", arn)
 	}
 	archive, err := readLayerArchive(path)
+	if err == nil {
+		archive, err = provision.PortablePydantic(archive)
+	}
 	if err != nil {
 		return "", err
 	}

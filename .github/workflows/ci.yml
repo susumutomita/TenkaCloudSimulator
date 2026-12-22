@@ -153,6 +153,12 @@ jobs:
         run: node --test test/console/sns-subscriptions.test.mjs test/console/sns-http-reference.test.mjs test/console/cloudfront-local-reference.test.mjs
       - name: Compare the Node.js APIs added for the AWS Emulator with the originals
         run: node --test test/lambda/node-compat.test.mjs
+      - name: Compare the Python pydantic_core for the AWS Emulator with the native one
+        timeout-minutes: 5
+        run: |
+          python3 -m venv /tmp/simulator-pydantic
+          /tmp/simulator-pydantic/bin/pip install -r test/lambda/requirements.txt
+          /tmp/simulator-pydantic/bin/python test/lambda/test_pydantic_core.py
       - name: Check native input and bounded EC2 console regressions
         run: >-
           node --test test/console/login-native-input.test.mjs test/console/api-reference-json.test.mjs

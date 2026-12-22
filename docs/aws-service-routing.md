@@ -123,6 +123,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, from a layer that `NODE_OPTIONS` loads |
+| `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
 
 ```cedar
@@ -152,6 +153,10 @@ resolve:
   `globalThis.awslambda`. It leaves every API that the runtime already has.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
+- In a layer that you provide, `_pydantic_core.py` takes the place of the native
+  module. It covers the validation and serialization that pydantic models and
+  Powertools for AWS event handlers use, and raises `NotImplementedError` for the
+  rest. A function that carries `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
   of type `Custom::TenkaUserPoolMfa`. The emulator sends its requests to the
   topic and queue named `tenka-provision`. Keep a simulator running until the
