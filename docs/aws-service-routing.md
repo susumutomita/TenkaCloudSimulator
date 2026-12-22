@@ -344,10 +344,9 @@ work without a change to the function. For a host that is not selected, the
 function gets the same error as before. Tenka does not follow a redirect. `fetch`
 in the function follows it, and the new host must be selected too.
 
-The same path can carry a function's SDK requests to an AWS service that Tenka
-serves. Tenka asks the emulator's IAM whether the function's role allows the
-operation on the resource, and refuses the request if not. No service uses this
-yet.
+The same path carries a function's SDK requests to [a service that Tenka serves
+for roles](#services-that-tenka-serves-for-roles). If the policy gives such a
+service to Tenka, it needs no `--aws-lambda-host`.
 
 ### How a request travels
 
@@ -543,11 +542,15 @@ digest of the issued key identifier and session token to the grant expiry.
 The process retains at most 1,024 bindings and no signing keys for these roles.
 Restarting discards the bindings.
 
-[Filling gaps in emulator stacks](#fill-gaps-in-emulator-stacks) is the one
-exception. A role's signature covers the content, so a changed template or user
-attribute needs a new signature. While this feature is on, the process keeps the role's secret
-key in memory until the grant expires. It verifies the caller's signature
-before any other step and signs the changed request again as the same role.
+There are two exceptions. In both, the process keeps the role's secret key in
+memory until the grant expires, and verifies the caller's signature before any
+other step.
+
+- [Filling gaps in emulator stacks](#fill-gaps-in-emulator-stacks). A role's
+  signature covers the content, so a changed template or user attribute needs a
+  new signature. Tenka signs the changed request again as the same role.
+- [A service that Tenka serves for roles](#services-that-tenka-serves-for-roles).
+  The request never reaches the AWS Emulator, so Tenka checks the signature.
 
 A subsequent signed request must use TLS on numeric loopback and a service
 assigned to that emulator. The router forwards the original signed request
@@ -555,6 +558,32 @@ to the pinned issuer for signature verification and IAM evaluation. It never
 signs the forwarded calls as the operator. Mixed identities, expired or unknown
 grants and access to the router's reserved resources are rejected. Calls
 inside the delegated backend still use its own service implementations.
+
+### Services that Tenka serves for roles
+
+A role of the AWS Emulator can use CodeBuild while Tenka owns it. Clients with
+the role's temporary credentials, commands in a [container
+build](aws-codebuild.md#optional-container-builds) and Node.js functions can do
+so. Tenka handles each request in three steps:
+
+1. It finds the role of the session and the resources of the operation. A build
+   belongs to the resource of its project.
+2. It asks the AWS Emulator's IAM whether the role allows the operation on each
+   resource. If not, the answer is `AccessDeniedException`.
+3. It answers in the same way as for the operator.
+
+| Operation | Resource |
+| --- | --- |
+| `StartBuild`, `StopBuild`, `RetryBuild`, `BatchGetBuilds`, `ListBuildsForProject`, `BatchGetProjects` | The project, or the project of each build |
+| `ListBuilds`, `ListProjects` | `*` |
+
+- `CreateProject`, `UpdateProject` and `DeleteProject` go to the AWS Emulator if
+  it owns the project operations. Otherwise, a role cannot use them.
+- IAM evaluates the policies of the role alone. Tenka therefore refuses a session
+  that was requested with a session policy, tags or MFA. A condition on a key of
+  the request, such as `aws:SourceIp`, has no value and does not match.
+- Any other service that Tenka owns, such as `ssm` in the sample policy, still
+  refuses requests that a role signs.
 
 ## CloudFormation resource providers
 
