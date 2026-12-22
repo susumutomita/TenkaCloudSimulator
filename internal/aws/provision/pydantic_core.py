@@ -1140,13 +1140,17 @@ class Url:
 
     @classmethod
     def build(cls, *, scheme, host, username=None, password=None, port=None, path=None, query=None, fragment=None):
-        for text in (scheme, host):
-            _instance(text, str)
-        for text in (username, password, path, query, fragment):
-            if text is not None:
-                _instance(text, str)
-        if port is not None and not 0 <= operator.index(port) < 65536:
-            raise OverflowError('number too large to fit in target type')
+        # The URL is written from what was checked, not from what `str` of an argument gives.
+        scheme, host = _instance(scheme, str), _instance(host, str)
+        username, password, path, query, fragment = (
+            None if text is None else _instance(text, str) for text in (username, password, path, query, fragment))
+        if port is not None:
+            port = operator.index(port)
+            if not _is_word(port):
+                raise OverflowError('Python int too large to convert to C long')
+            if not 0 <= port < 65536:
+                raise OverflowError(f'number too {"small" if port < 0 else "large"} to fit in target type')
+            port = int.__int__(port)
         user = '' if username is None and password is None else (username or '') + ('' if password is None else f':{password}') + '@'
         return cls(f'{scheme}://{user}{host}' + ''.join(
             mark + str(part) for mark, part in ((':', port), ('/', path), ('?', query), ('#', fragment)) if part is not None))

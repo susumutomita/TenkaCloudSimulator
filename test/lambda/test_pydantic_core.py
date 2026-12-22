@@ -1288,6 +1288,38 @@ def stored_cases():
     record('stored alias', lambda: SchemaValidator(alias).validate_python({'b': 1, Told('c'): 2}))
 
 
+def built_url_cases():
+    """A URL is built from the values that were checked."""
+    from pydantic_core import Url
+
+    class Port:
+        def __index__(self):
+            return 8080
+
+        def __str__(self):
+            return '80'
+
+    class Number(int):
+        def __str__(self):
+            return '80'
+
+    class Part(str):
+        def __str__(self):
+            return 'y'
+
+        def __format__(self, spec):
+            return 'y'
+
+        def __bool__(self):
+            return False
+
+    for parts in ({'port': Port()}, {'port': Number(8080)}, {'port': True}, {'port': -1}, {'port': -2**70}, {'port': 65536}, {'port': 2**70}, {'port': '1'},
+                  {'host': Part('x')}, {'scheme': Part('http')}, {'username': Part('u'), 'password': Part('p')}, {'password': Part('')},
+                  {'path': Part('p'), 'query': Part('q'), 'fragment': Part('f')}):
+        record(f'built url {[*parts]} {[str.__str__(v) if isinstance(v, str) else type(v).__name__ for v in parts.values()]} {parts.get("port") if type(parts.get("port")) is int else ""}',
+               lambda: str(Url.build(**{'scheme': 'http', 'host': 'x', **parts})))
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1331,7 +1363,7 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, sibling_cases, reused_cases, stored_cases,
+                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases,
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()
