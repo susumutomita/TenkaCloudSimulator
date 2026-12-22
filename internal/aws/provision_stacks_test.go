@@ -236,12 +236,12 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.policies[form.Get("PolicyArn")] == "" {
 			w.WriteHeader(http.StatusNotFound)
 		}
-		fmt.Fprint(w, "<GetPolicyResponse><GetPolicyResult><Policy><DefaultVersionId>v2</DefaultVersionId></Policy></GetPolicyResult></GetPolicyResponse>")
+		fmt.Fprintf(w, "<GetPolicyResponse><GetPolicyResult><Policy><Arn>%s</Arn><DefaultVersionId>v2</DefaultVersionId></Policy></GetPolicyResult></GetPolicyResponse>", form.Get("PolicyArn"))
 	case "GetPolicyVersion":
 		if form.Get("VersionId") != "v2" {
 			w.WriteHeader(http.StatusNotFound)
 		}
-		fmt.Fprintf(w, "<GetPolicyVersionResponse><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></GetPolicyVersionResponse>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
+		fmt.Fprintf(w, "<GetPolicyVersionResponse><GetPolicyVersionResult><PolicyVersion><Document>%s</Document><VersionId>v2</VersionId></PolicyVersion></GetPolicyVersionResult></GetPolicyVersionResponse>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
 	case "DescribeStackResource", "DescribeEvents":
 		if form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" {
 			w.WriteHeader(http.StatusBadRequest)
@@ -324,7 +324,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /2018-10-31/layers":
 		for _, layer := range f.layers {
 			if layer["LayerVersionArn"] == r.URL.Query().Get("Arn") {
-				answer(map[string]any{"Content": map[string]string{"CodeSha256": layer["sha256"]}})
+				answer(map[string]any{"LayerVersionArn": layer["LayerVersionArn"], "Content": map[string]string{"CodeSha256": layer["sha256"]}})
 				return
 			}
 		}
@@ -340,7 +340,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		digest := sha256.Sum256(archive)
 		f.layers = append(f.layers, map[string]string{"LayerVersionArn": arn, "Description": input["Description"].(string), "sha256": base64.StdEncoding.EncodeToString(digest[:]), "archive": string(archive)})
 		w.WriteHeader(http.StatusCreated)
-		answer(map[string]string{"LayerVersionArn": arn})
+		answer(map[string]any{"LayerVersionArn": arn, "Content": map[string]string{"CodeSha256": f.layers[len(f.layers)-1]["sha256"]}})
 	case "PUT /answer":
 		var response customResponse
 		_ = json.Unmarshal(body, &response)
@@ -589,6 +589,12 @@ func TestOnlyCloudFormationSendsRequests(t *testing.T) {
 	}
 }
 
+// contentHash is a CodeSha256 as Lambda writes it.
+func contentHash(content string) string {
+	digest := sha256.Sum256([]byte(content))
+	return base64.StdEncoding.EncodeToString(digest[:])
+}
+
 func createStack(template string) url.Values {
 	return url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateBody": {template}}
 }
@@ -655,7 +661,7 @@ func TestProvisioningSuppliesWhatTheEmulatorLacks(t *testing.T) {
 		t.Errorf("the layer was published %d times", len(f.layers))
 	}
 	// Neither a name nor a description proves what a copy contains.
-	f.layers[0]["sha256"] = "other"
+	f.layers[0]["sha256"] = contentHash("other")
 	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), createStack(testTemplate(testFunction))); w.Code != http.StatusOK || len(f.layers) != 2 {
 		t.Errorf("a layer with other content was used: %d %v", w.Code, f.layers)
 	}
@@ -757,6 +763,17 @@ func TestProvisioningLeavesSupportedTemplatesAlone(t *testing.T) {
 			t.Errorf("%s: %d %s", name, w.Code, f.stack.Get("TemplateBody"))
 		}
 	}
+	// An answer about another policy says nothing about this one.
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation == "GetPolicy" {
+			_, _ = io.WriteString(w, "<GetPolicyResponse><GetPolicyResult><Policy><Arn>arn:aws:iam::aws:policy/Other</Arn></Policy></GetPolicyResult></GetPolicyResponse>")
+		}
+		return operation == "GetPolicy"
+	}
+	if w := operatorCall(t, routes, createStack(testTemplate(testRole))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot look up "+testInsights) {
+		t.Errorf("an answer about another policy: %d %s", w.Code, w.Body)
+	}
+	f.more = nil
 	const provider = `"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"ProviderDetails":{"IDPInit":%s}}}`
 	if operatorCall(t, routes, createStack(testTemplate(fmt.Sprintf(provider, `"true"`)))); f.stack.Get("TemplateBody") != testTemplate(fmt.Sprintf(provider, `"true"`)) {
 		t.Errorf("text details changed: %s", f.stack.Get("TemplateBody"))
@@ -995,6 +1012,13 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		"no ARN":              {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"Description":"Local copy of ` + testLayer + `"}]}`},
 		"no version":          {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"LayerVersionArn":"arn:aws:lambda:us-east-1:000000000000:layer:Tools"}]}`},
 		"another layer":       {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"LayerVersionArn":"arn:aws:lambda:us-east-1:000000000000:layer:Other:1"}]}`},
+		"another region":      {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"LayerVersionArn":"arn:aws:lambda:eu-west-1:000000000000:layer:Tools:1"}]}`},
+		"another account":     {"GET " + versions, http.StatusOK, `{"LayerVersions":[{"LayerVersionArn":"` + testLayer + `"}]}`},
+		// An unknown layer has an empty list, so this answer is about something else.
+		"a list that is not found": {"GET " + versions, http.StatusNotFound, ""},
+		"a lookup without a layer": {"GET /2018-10-31/layers", http.StatusOK, "{}"},
+		"a lookup of another":      {"GET /2018-10-31/layers", http.StatusOK, `{"LayerVersionArn":"arn:aws:lambda:us-east-1:017000801446:layer:Tools:47","Content":{"CodeSha256":"` + contentHash("other") + `"}}`},
+		"a malformed publication":  {"POST " + versions, http.StatusCreated, "x"},
 		// The account of the ARN is not the one of the emulator, so only the
 		// identity can tell what the refusal means.
 		"an unread account": {"GetCallerIdentity", http.StatusServiceUnavailable, ""},
@@ -1016,14 +1040,20 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		}
 	}
 	// A version with the right description can be the copy, so it has to be read.
+	const copied = "arn:aws:lambda:us-east-1:000000000000:layer:Tools:1"
+	version := func(arn, digest string) string {
+		return `{"LayerVersionArn":"` + arn + `","Content":{"CodeSha256":"` + digest + `"}}`
+	}
 	for name, test := range map[string]struct {
 		status    int
 		body      string
 		published bool
 	}{
 		"throttled": {http.StatusTooManyRequests, "", false}, "failed": {http.StatusServiceUnavailable, "", false}, "forbidden": {http.StatusForbidden, "", false},
-		"malformed": {http.StatusOK, "x", false}, "without a digest": {http.StatusOK, "{}", false},
-		"deleted": {http.StatusNotFound, "", true}, "other content": {http.StatusOK, `{"Content":{"CodeSha256":"b3RoZXI="}}`, true},
+		"malformed": {http.StatusOK, "x", false}, "without a digest": {http.StatusOK, version(copied, ""), false},
+		"with a short digest": {http.StatusOK, version(copied, "b3RoZXI="), false}, "with a digest that is no base64": {http.StatusOK, version(copied, "?"), false},
+		"without its ARN": {http.StatusOK, version("", contentHash("other")), false}, "another version": {http.StatusOK, version(copied+"0", contentHash("other")), false},
+		"deleted": {http.StatusNotFound, "", true}, "other content": {http.StatusOK, version(copied, contentHash("other")), true},
 	} {
 		f := newFakeEmulator(t)
 		archive := testLayer + "=" + zipFile(t)
@@ -1031,16 +1061,67 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		f.stack = nil
 		f.set(func() {
 			f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
-				copied := operation == "GET /2018-10-31/layers" && r.URL.Query().Get("Arn") == f.layers[0]["LayerVersionArn"]
-				if copied {
+				asked := operation == "GET /2018-10-31/layers" && r.URL.Query().Get("Arn") == copied
+				if asked {
 					w.WriteHeader(test.status)
 					_, _ = io.WriteString(w, test.body)
 				}
-				return copied
+				return asked
 			}
 		})
 		if w := operatorCall(t, provisioningRoutes(t, f, archive), source); (w.Code == http.StatusOK) != test.published || (len(f.layers) == 2) != test.published || (f.stack != nil) != test.published {
 			t.Errorf("the copy is %s: %d %s, %d layers", name, w.Code, w.Body, len(f.layers))
+		}
+	}
+	// The copy can be on a page that nobody read.
+	for name, test := range map[string]struct {
+		status int
+		body   string
+	}{
+		"not found": {http.StatusNotFound, ""}, "failed": {http.StatusServiceUnavailable, ""}, "without a list": {http.StatusOK, "{}"}, "with a list of null": {http.StatusOK, `{"LayerVersions":null}`},
+	} {
+		f := newFakeEmulator(t)
+		f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation != "GET "+versions {
+				return false
+			}
+			if r.URL.Query().Get("Marker") == "" {
+				_, _ = io.WriteString(w, `{"NextMarker":"2","LayerVersions":[]}`)
+				return true
+			}
+			w.WriteHeader(test.status)
+			_, _ = io.WriteString(w, test.body)
+			return true
+		}
+		if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), source); w.Code != http.StatusBadRequest || len(f.layers) != 0 || f.called("GET "+versions) != 2 || f.called("CreateStack") != 0 {
+			t.Errorf("the second page is %s: %d %s, %d layers", name, w.Code, w.Body, len(f.layers))
+		}
+	}
+	// Only the version that holds the archive takes the place of the layer.
+	data, err := os.ReadFile(zipFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for body, used := range map[string]bool{
+		version(copied, contentHash(string(data))):                                                     true,
+		version(strings.Replace(copied, "Tools", "Other", 1), contentHash(string(data))):               false,
+		version(strings.Replace(copied, "us-east-1", "eu-west-1", 1), contentHash(string(data))):       false,
+		version(strings.Replace(copied, "000000000000", "017000801446", 1), contentHash(string(data))): false,
+		version(copied+"x", contentHash(string(data))):                                                 false,
+		version(copied, contentHash("other")):                                                          false,
+		`{"LayerVersionArn":"` + copied + `"}`:                                                         false,
+	} {
+		f := newFakeEmulator(t)
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "POST "+versions {
+				w.WriteHeader(http.StatusCreated)
+				_, _ = io.WriteString(w, body)
+			}
+			return operation == "POST "+versions
+		}
+		w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), source)
+		if (w.Code == http.StatusOK) != used || (f.called("CreateStack") == 1) != used || used && layerOf(f) != copied {
+			t.Errorf("published as %s: %d %s", body, w.Code, w.Body)
 		}
 	}
 	// Two pages that name each other have no end, and the copy can be on another.
@@ -1058,10 +1139,12 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 	// Lambda refuses a layer of an account that it does not know. For a layer of
 	// the own account, the same answer says nothing.
 	for arn, supplied := range map[string]bool{testLayer: true, "arn:aws:lambda:us-east-1:000000000000:layer:Tools:46": false} {
-		f := newFakeEmulator(t)
-		f.status["GET /2018-10-31/layers"] = http.StatusForbidden
-		if w := operatorCall(t, provisioningRoutes(t, f, arn+"="+zipFile(t)), createStack(testTemplate(strings.Replace(testFunction, testLayer, arn, 1)))); (w.Code == http.StatusOK) != supplied || (len(f.layers) == 1) != supplied {
-			t.Errorf("%s: %d %s, %d layers", arn, w.Code, w.Body, len(f.layers))
+		for _, status := range []int{http.StatusBadRequest, http.StatusForbidden} {
+			f := newFakeEmulator(t)
+			f.status["GET /2018-10-31/layers"] = status
+			if w := operatorCall(t, provisioningRoutes(t, f, arn+"="+zipFile(t)), createStack(testTemplate(strings.Replace(testFunction, testLayer, arn, 1)))); (w.Code == http.StatusOK) != supplied || (len(f.layers) == 1) != supplied {
+				t.Errorf("%s, HTTP %d: %d %s, %d layers", arn, status, w.Code, w.Body, len(f.layers))
+			}
 		}
 	}
 }
@@ -1120,7 +1203,7 @@ func TestProvisioningComparesItsCopiesOnEveryUpdate(t *testing.T) {
 	}
 	// The emulator gains both originals.
 	f.policies[testInsights] = "{}"
-	f.layers = append(f.layers, map[string]string{"LayerVersionArn": testLayer})
+	f.layers = append(f.layers, map[string]string{"LayerVersionArn": testLayer, "sha256": contentHash("original")})
 	if w := operatorCall(t, routes, source); w.Code != http.StatusOK || f.stack.Get("TemplateBody") != source.Get("TemplateBody") {
 		t.Errorf("the originals were still replaced: %d %s", w.Code, f.stack.Get("TemplateBody"))
 	}

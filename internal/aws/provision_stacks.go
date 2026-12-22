@@ -360,30 +360,48 @@ func (s *stackProvisioner) supply(ctx context.Context, region, arn string) (stri
 	return s.supplyLayer(ctx, region, arn)
 }
 
-// found asks the emulator for a managed policy or a layer version. Lambda also
-// refuses a layer of an account that it does not know. A refusal for the own
-// account says nothing about the layer.
+// found asks the emulator for a managed policy.
 func (s *stackProvisioner) found(ctx context.Context, region, arn string) (bool, error) {
-	var status int
-	var err error
-	if strings.HasPrefix(arn, "arn:aws:iam::") {
-		_, status, err = s.emulator.query(ctx, region, "iam", iamForm("GetPolicy", "PolicyArn", arn))
-	} else {
-		_, status, err = s.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2018-10-31/layers", url.Values{"find": {"LayerVersion"}, "Arn": {arn}}, nil)
+	data, status, err := s.emulator.query(ctx, region, "iam", iamForm("GetPolicy", "PolicyArn", arn))
+	var policy struct {
+		ARN string `xml:"GetPolicyResult>Policy>Arn"`
 	}
 	switch {
 	case err != nil:
 		return false, err
-	case status == http.StatusOK:
-		return true, nil
 	case status == http.StatusNotFound:
 		return false, nil
-	case (status == http.StatusBadRequest || status == http.StatusForbidden) && layerVersionARN.MatchString(arn):
-		if account, err := s.emulator.account(ctx, region); err != nil || account != strings.Split(arn, ":")[4] {
-			return false, err
-		}
+	case status == http.StatusOK && xml.Unmarshal(data, &policy) == nil && policy.ARN == arn:
+		return true, nil
 	}
 	return false, fmt.Errorf("cannot look up %s in the AWS Emulator (HTTP %d)", arn, status)
+}
+
+// layerVersion is what Lambda answers about one version of a layer.
+type layerVersion struct {
+	LayerVersionArn string
+	Content         struct{ CodeSha256 []byte }
+}
+
+// layerDigest returns the SHA-256 of a layer version, or nil if the emulator
+// does not have it. Lambda also refuses a layer of an account that it does not
+// know. A refusal for the own account says nothing about the layer.
+func (s *stackProvisioner) layerDigest(ctx context.Context, region, arn string) ([]byte, error) {
+	data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2018-10-31/layers", url.Values{"find": {"LayerVersion"}, "Arn": {arn}}, nil)
+	var layer layerVersion
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusNotFound:
+		return nil, nil
+	case status == http.StatusOK && json.Unmarshal(data, &layer) == nil && layer.LayerVersionArn == arn && len(layer.Content.CodeSha256) == sha256.Size:
+		return layer.Content.CodeSha256, nil
+	case status == http.StatusBadRequest || status == http.StatusForbidden:
+		if account, err := s.emulator.account(ctx, region); err != nil || account != strings.Split(arn, ":")[4] {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("cannot look up %s in the AWS Emulator (HTTP %d)", arn, status)
 }
 
 func iamForm(action string, pairs ...string) url.Values {
@@ -508,7 +526,7 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 	if name == nil {
 		return "", nil // Not a layer version. The emulator owns the error.
 	}
-	if found, err := s.found(ctx, region, arn); err != nil || found {
+	if digest, err := s.layerDigest(ctx, region, arn); err != nil || digest != nil {
 		return "", err
 	}
 	path := s.layers[arn]
@@ -532,6 +550,13 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 // of source. It reuses a version from an earlier call or start, and publishes
 // only after it has read every version that could be the same.
 func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, source string, archive []byte) (string, error) {
+	account, err := s.emulator.account(ctx, region)
+	if err != nil {
+		return "", err
+	}
+	own := func(arn string) bool {
+		return layerVersionARN.MatchString(arn) && strings.HasPrefix(arn, "arn:aws:lambda:"+region+":"+account+":layer:"+name+":")
+	}
 	digest := sha256.Sum256(archive)
 	description := "Local copy of " + source + " sha256:" + hex.EncodeToString(digest[:8])
 	layerPath := "/2018-10-31/layers/" + name + "/versions"
@@ -541,34 +566,28 @@ func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, sourc
 		if err != nil {
 			return "", err
 		}
-		if status == http.StatusNotFound {
-			break // The layer has no version yet.
-		}
 		var versions struct {
 			NextMarker    string
 			LayerVersions []struct{ LayerVersionArn, Description string }
 		}
-		// A layer without a version has an empty list, not a missing one.
+		// A layer without a version, or an unknown one, has an empty list.
 		if status != http.StatusOK || json.Unmarshal(data, &versions) != nil || versions.LayerVersions == nil {
 			return "", fmt.Errorf("cannot list the versions of the layer %s in the AWS Emulator (HTTP %d)", name, status)
 		}
 		for _, version := range versions.LayerVersions {
-			if listed := layerVersionARN.FindStringSubmatch(version.LayerVersionArn); listed == nil || listed[1] != name {
-				return "", fmt.Errorf("the AWS Emulator lists a version of the layer %s without its ARN", name)
+			if !own(version.LayerVersionArn) {
+				return "", fmt.Errorf("the AWS Emulator lists %q as a version of the layer %s", version.LayerVersionArn, name)
 			}
 			if version.Description != description {
 				continue
 			}
-			// Anyone who may publish layers can copy the description.
-			var layer struct{ Content struct{ CodeSha256 string } }
-			data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2018-10-31/layers", url.Values{"find": {"LayerVersion"}, "Arn": {version.LayerVersionArn}}, nil)
-			switch {
-			case err != nil:
+			// Anyone who may publish layers can copy the description. The version
+			// can also have been deleted since the list was read.
+			content, err := s.layerDigest(ctx, region, version.LayerVersionArn)
+			if err != nil {
 				return "", err
-			case status == http.StatusNotFound: // Deleted since the list was read.
-			case status != http.StatusOK || json.Unmarshal(data, &layer) != nil || layer.Content.CodeSha256 == "":
-				return "", fmt.Errorf("cannot read %s in the AWS Emulator (HTTP %d)", version.LayerVersionArn, status)
-			case layer.Content.CodeSha256 == base64.StdEncoding.EncodeToString(digest[:]):
+			}
+			if bytes.Equal(content, digest[:]) {
 				return version.LayerVersionArn, nil
 			}
 		}
@@ -587,14 +606,14 @@ func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, sourc
 		return "", err
 	}
 	data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodPost, layerPath, nil, body)
-	var published struct{ LayerVersionArn string }
 	if err != nil {
 		return "", err
 	}
 	if status == http.StatusRequestEntityTooLarge {
 		return "", fmt.Errorf("the AWS Emulator refused the archive of the layer %s because it is too large (%d bytes)", source, len(archive))
 	}
-	if status != http.StatusCreated || json.Unmarshal(data, &published) != nil || !layerVersionARN.MatchString(published.LayerVersionArn) {
+	var published layerVersion
+	if status != http.StatusCreated || json.Unmarshal(data, &published) != nil || !own(published.LayerVersionArn) || !bytes.Equal(published.Content.CodeSha256, digest[:]) {
 		return "", fmt.Errorf("cannot publish the layer %s to the AWS Emulator (HTTP %d)", source, status)
 	}
 	return published.LayerVersionArn, nil
