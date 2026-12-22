@@ -72,7 +72,7 @@ func newDeploymentStage(t *testing.T) *deploymentStage {
 		})
 	}}
 	s.channel = provisioningRoutes(t, s.fakeEmulator).provisioner.channel
-	s.channel.patience = 200 * time.Millisecond
+	s.channel.patience = time.Second
 	return s
 }
 
@@ -720,33 +720,36 @@ func TestScalableTargetTags(t *testing.T) {
 		"malformed old":    {"Update", target, map[string]any{"Target": target, "Tags": tag("a", "1")}, map[string]any{"Tags": "a"}, nil},
 		"not a target":     {"Create", "text", map[string]any{"Target": "text", "Tags": tag("a", "1")}, nil, nil},
 	} {
-		s := newDeploymentStage(t)
-		s.resources = map[string]string{"Scale": listed("AWS::ApplicationAutoScaling::ScalableTarget", "CREATE_COMPLETE", test.target), "ScaleTenkaTags": listed(provision.TagsType, strings.ToUpper(test.kind)+"_IN_PROGRESS", "")}
-		request := map[string]any{"RequestType": test.kind, "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags",
-			"ResourceType": provision.TagsType, "ResourceProperties": test.properties}
-		if test.old != nil {
-			request["OldResourceProperties"], request["PhysicalResourceId"] = test.old, "before"
-			s.tagged = map[string]string{"a": "1", "b": "2"}
-		}
-		if got := s.send(t, request); (got.Status == "SUCCESS") != (test.calls != nil) || !slices.Equal(s.scaling, test.calls) || test.calls != nil && got.PhysicalResourceId != target+"|tags" {
-			t.Errorf("%s: %+v %q", name, got, s.scaling)
-		}
-		s.scaling = nil
-		asking := s.resources["ScaleTenkaTags"]
-		s.resources["ScaleTenkaTags"] = listed(provision.TagsType, "CREATE_COMPLETE", "")
-		if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
-			t.Errorf("%s: an idle stack changed tags: %+v", name, got)
-		}
-		s.resources["ScaleTenkaTags"], s.resources["Scale"] = asking, listed("AWS::SNS::Topic", "CREATE_COMPLETE", test.target)
-		if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
-			t.Errorf("%s: another type of resource was tagged: %+v", name, got)
-		}
-		request["RequestType"], request["PhysicalResourceId"] = "Delete", "p"
-		s.resources["ScaleTenkaTags"] = listed(provision.TagsType, "DELETE_IN_PROGRESS", "p")
-		s.status["GetTemplate"] = 500
-		if got := s.send(t, request); (got.Status == "SUCCESS") != untagged(test.properties) || got.PhysicalResourceId != "p" || s.scaling != nil {
-			t.Errorf("%s: delete: %+v", name, got)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newDeploymentStage(t)
+			s.resources = map[string]string{"Scale": listed("AWS::ApplicationAutoScaling::ScalableTarget", "CREATE_COMPLETE", test.target), "ScaleTenkaTags": listed(provision.TagsType, strings.ToUpper(test.kind)+"_IN_PROGRESS", "")}
+			request := map[string]any{"RequestType": test.kind, "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags",
+				"ResourceType": provision.TagsType, "ResourceProperties": test.properties}
+			if test.old != nil {
+				request["OldResourceProperties"], request["PhysicalResourceId"] = test.old, "before"
+				s.tagged = map[string]string{"a": "1", "b": "2"}
+			}
+			if got := s.send(t, request); (got.Status == "SUCCESS") != (test.calls != nil) || !slices.Equal(s.scaling, test.calls) || test.calls != nil && got.PhysicalResourceId != target+"|tags" {
+				t.Errorf("%+v %q", got, s.scaling)
+			}
+			s.scaling = nil
+			asking := s.resources["ScaleTenkaTags"]
+			s.resources["ScaleTenkaTags"] = listed(provision.TagsType, "CREATE_COMPLETE", "")
+			if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
+				t.Errorf("an idle stack changed tags: %+v", got)
+			}
+			s.resources["ScaleTenkaTags"], s.resources["Scale"] = asking, listed("AWS::SNS::Topic", "CREATE_COMPLETE", test.target)
+			if got := s.send(t, request); got.Status != "FAILED" || s.scaling != nil {
+				t.Errorf("another type of resource was tagged: %+v", got)
+			}
+			request["RequestType"], request["PhysicalResourceId"] = "Delete", "p"
+			s.resources["ScaleTenkaTags"] = listed(provision.TagsType, "DELETE_IN_PROGRESS", "p")
+			s.status["GetTemplate"] = 500
+			if got := s.send(t, request); (got.Status == "SUCCESS") != untagged(test.properties) || got.PhysicalResourceId != "p" || s.scaling != nil {
+				t.Errorf("delete: %+v", got)
+			}
+		})
 	}
 	for _, operation := range []string{"DescribeScalableTargets", "ListTagsForResource", "TagResource", "UntagResource"} {
 		s := newDeploymentStage(t)
@@ -946,7 +949,7 @@ func TestAReasonHoldsNoTextOfAnotherService(t *testing.T) {
 			} {
 				s := newDeploymentStage(t)
 				s.during(strings.ToUpper(kind) + "_IN_PROGRESS")
-				s.channel.deadline = 10 * time.Second
+				s.channel.deadline, s.channel.patience = 10*time.Second, 200*time.Millisecond
 				s.instead(operation, func(w http.ResponseWriter, _ *http.Request) bool {
 					w.WriteHeader(answer.status)
 					fmt.Fprint(w, answer.body)

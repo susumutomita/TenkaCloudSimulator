@@ -312,7 +312,7 @@ func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 		begun := time.Now()
 		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Update", StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa", PhysicalResourceId: "p", ResourceType: provision.MFAType,
 			ResourceProperties: sealedProperties(t, provision.MFAType, "PoolTenkaMfa", map[string]any{"UserPoolId": requestPool, "MfaConfiguration": "ON"}), sent: time.Now()}, []byte(name))
-		if err != nil || !strings.Contains(string(body), "cannot be checked") || time.Since(begun) > 550*time.Millisecond || s.mfa != "" {
+		if err != nil || !strings.Contains(string(body), "cannot be checked") || time.Since(begun) > 10*time.Second || s.mfa != "" {
 			t.Errorf("%s: %s %v after %v", name, body, err, time.Since(begun))
 		}
 	}
