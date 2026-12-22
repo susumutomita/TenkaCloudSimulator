@@ -412,8 +412,10 @@ refused.
 These limits belong to this directory and not to Entra. The query of a request
 has at most 8 KiB, and the XML at most 12 KiB. An `ID` has at most 128 ASCII
 characters. An assertion is valid from three seconds before its issue until one
-minute after it, and never longer than the directory or its certificate. The
-local address of an application has at most 384 characters. Its path has only
+minute after it, and never longer than the directory or its certificate. An
+`SPNameQualifier` has no tab and no line break, because XML does not keep them.
+
+The local address of an application has at most 384 characters. Its path has only
 letters, digits and `-._~`, and no dot segment.
 
 | Requested name format | Name identifier |
@@ -454,10 +456,11 @@ runs on this computer needs a mapping. Repeat the option for more hosts.
 ```
 
 The host is an IPv4 address or a host name with at least two labels that a
-redirect URI can have, without a port. The asterisk stands for one label of the
-host name. With this option the
-registered `https://bakery.login.example/saml2/acs` stands for
-`https://127.0.0.1:9443/bakery/saml2/acs`. The registered address must have no
+redirect URI can have, without a port. The asterisk stands for one label of a
+host name, and not for a number of an IPv4 address.
+
+With this option the registered `https://bakery.login.example/saml2/acs` stands
+for `https://127.0.0.1:9443/bakery/saml2/acs`. The registered address must have no
 port and no query. The request can name either address. The browser goes to the
 local one. The response and its assertion name the one that the request used, or
 the registered one if the request has none. If the port is not known yet, leave
