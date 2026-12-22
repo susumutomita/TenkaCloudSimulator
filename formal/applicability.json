@@ -67,6 +67,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -146,6 +148,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -173,6 +177,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -286,7 +292,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "26ed12a0a5a0d8ef2bff4845912116a140d9c2e022a111f0609ca06723893712",
+      "sha256": "e3cde7cb8549c0bd0790992b171f08f8729430ba576a9a37f31b2a0bfe7bf722",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -352,7 +358,7 @@
     },
     {
       "path": "formal/EntraTenantSignIn.cfg",
-      "sha256": "1ee3db7b1aa5edd9c6de484eeaa104335a224bedc851aae231dd40997b08c21c",
+      "sha256": "0187845355290255676f9dc803fc7280e0de04289d08568c075b31afd1a02f16",
       "disposition": "modeled",
       "reason": "Selects the checked invariants.",
       "models": [
@@ -371,6 +377,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -379,7 +387,7 @@
     },
     {
       "path": "formal/EntraTenantSignIn.tla",
-      "sha256": "7eb5295c5104be186676e3e21e0d721d7f7d8173eb633d76b0aebbf082a48e75",
+      "sha256": "e6fd462b6da61c37d42a02cf9013584060e3e8b2600647a0288358dfe31cba39",
       "disposition": "modeled",
       "reason": "Defines directory-wide sign-in.",
       "models": [
@@ -398,6 +406,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -406,7 +416,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "74408d9e1371128c57c708debdb7a7ccac08459490d1a40575b34c61966339a8",
+      "sha256": "c83237ce90fb6dca7eada5aebe0869f236b3b8711577f87ffa8945d610916a1b",
       "disposition": "formal-infrastructure",
       "reason": "Registers the directory-wide sign-in model and the additions to the application grant model.",
       "models": []
@@ -496,6 +506,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -560,6 +572,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -684,6 +698,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -699,7 +715,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings.go",
-      "sha256": "e318a0b93419835b1b04cce194d2e83a386231add5f34b64ab460a1011919101",
+      "sha256": "aa53997bc66735976ae1eb6bae35c8b27df724421b8c882e5f8aab32e3917517",
       "disposition": "modeled",
       "reason": "Validates the sign-on settings and refuses members that the directory does not keep.",
       "models": [
@@ -737,6 +753,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -745,7 +763,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "a0e33ada3652ca811d4c3d80b8095b9a3f5490e389b19fccae8ea156b5e8d840",
+      "sha256": "ab016340531a7c6e32d15205f687879a8c9844bf455947153ecb3cba9cc73f60",
       "disposition": "modeled",
       "reason": "Exercises settings, authority, storage, assignment and lookup.",
       "models": [
@@ -764,6 +782,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -810,6 +830,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -874,6 +896,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -1056,6 +1080,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -1064,7 +1090,7 @@
     },
     {
       "path": "internal/azure/entraidp/reply.go",
-      "sha256": "1aa6f8d8dce00e75750fda5690fbe64ac5d68bda1ed96fb2cf68ab83eaff62bb",
+      "sha256": "84216d54376df72fec063e0426917339a420264e72fb29494f2892409f8ce1db",
       "disposition": "modeled",
       "reason": "Finds the registered reply URL of a request and its local address.",
       "models": [
@@ -1083,6 +1109,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -1176,6 +1204,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -1184,7 +1214,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "095f4d159b3789b9bbb6587125308b96baab96a9f46876bab64cb97d417c00ce",
+      "sha256": "a8ece8b8bf0fe2227dd45ca2ebb17705ba3492ec48ff2c3c7d8dc930836e7e67",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
@@ -1203,6 +1233,8 @@
             "FormConsumed",
             "FormKept",
             "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
             "CodeReplaced"
           ],
           "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
@@ -1211,7 +1243,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "3451f6653f2e05b35d4fd20c99889d20ed7fded2bb765bb18f6ad85550a7464f",
+      "sha256": "5d1e84a57de5a0effc721a820999ee74df71008cb39c6e0d11b28945e092f70a",
       "disposition": "formal-infrastructure",
       "reason": "Requires the models, their invariants and their negative controls.",
       "models": []
