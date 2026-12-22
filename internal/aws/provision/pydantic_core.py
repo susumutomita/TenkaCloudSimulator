@@ -3678,13 +3678,30 @@ def _snapshot(value, made=None):
     return out
 
 
+_TOO_DEEP = object()
+
+
+def _taken(schema):
+    """The snapshot of a schema, or `_TOO_DEEP` for one that is too deep to copy. It is refused when it is used."""
+    try:
+        return _snapshot(schema)
+    except RecursionError:
+        return _TOO_DEEP
+
+
+def _buildable(schema):
+    if schema is _TOO_DEEP:
+        _unsupported('a schema that nests deeper than this interpreter allows')
+    return schema
+
+
 class SchemaValidator:
     def __init__(self, schema, config=None, _use_prebuilt=True):
         if config is not None:
             _instance(config, dict)
         _instance(_use_prebuilt, bool)
         self._given = schema, config  # what the native module pickles
-        self._schema, self._config = _snapshot(schema), _snapshot(config)
+        self._schema, self._config = _taken(schema), _snapshot(config)
         self._built = None
 
     def __reduce__(self):
@@ -3697,7 +3714,7 @@ class SchemaValidator:
     def _node(self):
         if self._built is None:
             config = _check_config(self._config)
-            built = _Compiler().root(self._schema, config)
+            built = _Compiler().root(_buildable(self._schema), config)
             self._hide_input = _option(config, 'hide_input_in_errors', bool, False)
             _check_cache_mode(config.get('cache_strings', True))
             self._title = config['title'] if 'title' in config else built.name
@@ -5363,7 +5380,7 @@ class SchemaSerializer:
     def __init__(self, schema, config=None, _use_prebuilt=True):
         self._given = _instance(schema, dict), config if config is None else _instance(config, dict)
         _instance(_use_prebuilt, bool)
-        self._schema, self._config = _snapshot(schema), _snapshot(config)
+        self._schema, self._config = _taken(schema), _snapshot(config)
         self._built = None
 
     def __reduce__(self):
@@ -5377,7 +5394,7 @@ class SchemaSerializer:
         if self._built is None:
             config = self._config or {}
             _check_config({key: value for key, value in config.items() if key not in _CONFIG_MODES})
-            built = _SerCompiler().root(self._schema, config)
+            built = _SerCompiler().root(_buildable(self._schema), config)
             for key in _CONFIG_MODES:
                 if key in config:
                     _config_mode(key, config[key])

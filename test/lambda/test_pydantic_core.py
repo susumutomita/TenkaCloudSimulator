@@ -1244,6 +1244,12 @@ def reused_cases():
 
     record('reused recursive parts', shared)
 
+    deep = cs.int_schema()
+    for _ in range(1500):
+        deep = cs.list_schema(deep)
+    for key, use in (('validator', lambda: SchemaValidator(deep).title), ('serializer', lambda: SchemaSerializer(deep).to_python([]))):
+        refused(f'reused schema too deep for a {key}', use, 'deeper than this interpreter allows')
+
 
 class Stored(bytes):
     """Bytes whose methods tell of other content than the bytes themselves."""
