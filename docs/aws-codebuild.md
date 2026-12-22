@@ -1,6 +1,6 @@
 # AWS CodeBuild
 
-The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. The worker can send build status to local CloudWatch Logs. Automatic uploads from a buildspec `artifacts` block are unsupported. An authorized worker can explicitly send an object to local S3.
+The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. The default mode runs no shell command. An operator can choose one of two options that run commands. [Container builds](#optional-container-builds) run any shell command of a buildspec as the service role, and upload its artifacts. The [offline Node.js worker](#optional-nodejs-24-worker) runs bounded Node.js jobs. It can send build status to local CloudWatch Logs and does not upload a buildspec `artifacts` block. An authorized worker can explicitly send an object to local S3.
 
 ## Operations
 
@@ -332,6 +332,125 @@ python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" \
   --node-image "$IMAGE_ID"
 ```
 
+## Optional container builds
+
+With `--build-engine` every build runs its buildspec in a container on this
+machine. The commands are ordinary shell commands. The AWS CLI and SDKs in the
+container use the project's service role and reach only this simulator.
+
+Use this option for projects you trust. A build can run any program of its
+image. Use synthetic data and roles.
+
+### Start it
+
+```sh
+dist/tenkacloud-simulator \
+  --listen 127.0.0.1:0 --state :memory: --token-file "$state/operator" \
+  --aws-sdk-dir "$state/sdk" --aws-emulator-dir "$EMULATOR_DIR" \
+  --aws-route '*=aws-emulator' --aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator \
+  --aws-route sts.assumed-roles=aws-emulator \
+  --build-engine /usr/local/bin/docker \
+  --build-image aws/codebuild/standard:7.0=local-build-image:1
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--build-engine <path>` | Absolute path of a Docker-compatible command. Without it no container starts and builds behave as in [the default mode](#default-no_source-build). |
+| `--build-image <name>=<image>` | The local image for one CodeBuild image name. Repeat it for each name. A project whose image has no mapping is refused. |
+| `--build-network <network>` | A network of the container engine. Without it the container has no network. `host` is refused. |
+| `--build-host <host name>=https://127.0.0.1:<port>,<CA file>` | Leads HTTPS requests for one host name to a service on this machine. The CA file certifies that service. Repeat it for each name. |
+
+The option needs CodeBuild builds in Tenka, and IAM, STS and role sessions in
+the same AWS Emulator. It replaces `--codebuild-worker-fd`. The projects can be
+in either store.
+
+The simulator pins the ID of each image when it starts and never pulls one.
+An image must contain `node`, which runs the main process of the container, and
+the shell that the buildspec names. Add the tools that the commands use, such as
+the AWS CLI and `unzip`. The engine must be able to run the architecture of the
+image. The simulator does not compare it with the environment type of the project.
+
+### What a build runs
+
+| Part | Rule |
+| --- | --- |
+| Source | `NO_SOURCE` with an inline buildspec, or a ZIP in `S3`. `buildspec` can be the text or a path in the ZIP. The [limits of an S3 source](#optional-s3-input) apply. |
+| Buildspec | Version 0.2 in YAML or JSON, at most 256 KiB. `phases` with `commands`, `finally` and `on-failure` (`ABORT` or `CONTINUE`). `commands` is a list or one string. `env` with `shell` (`bash` or `/bin/sh`), `variables`, `parameter-store`, `secrets-manager` and `exported-variables`. `artifacts` with `files`, `exclude-paths`, `base-directory`, `discard-paths` and `name`. |
+| Shell | One shell continues from command to command. Variables and the working directory stay. A buildspec that names no shell gets `/bin/sh`. |
+| Phases | `SUBMITTED`, `QUEUED`, `PROVISIONING`, `DOWNLOAD_SOURCE`, `INSTALL`, `PRE_BUILD`, `BUILD`, `POST_BUILD`, `UPLOAD_ARTIFACTS`, `FINALIZING`, `COMPLETED`. A failed `INSTALL` or `PRE_BUILD` ends the commands. A failed `BUILD` still runs `POST_BUILD`. The `finally` commands of a phase run after its commands, also after a failure. |
+| Variables | The request overrides the project, and the project overrides the buildspec. The `CODEBUILD_*` variables that describe the build are set. `PARAMETER_STORE` and `SECRETS_MANAGER` values are read as the service role. They do not appear in the log and cannot be exported. |
+| Result | `BatchGetBuilds` reports `exportedEnvironmentVariables`, the phases with their contexts, and the `artifacts` location. |
+| Artifacts | `NO_ARTIFACTS` or `S3`, as single objects or one ZIP. One object has at most 16 MiB, and one build at most 256 MiB. |
+| Logs | Standard output and standard error go to CloudWatch Logs as the service role. The default group is `/aws/codebuild/<project>`, and the default stream is the part of the build ID after the colon. `logsConfig` can name others or disable the log. |
+| Time | `StartBuild` returns before the build runs. `StopBuild` and the timeout of the project remove the container. |
+
+These settings are accepted without an effect: `privilegedMode`,
+`git-credential-helper`, `runtime-versions` and `computeType`. The log of the build
+says so for the first three. The container always runs without extra
+privileges, and its image decides which runtimes exist.
+
+`StartBuild` refuses everything else with `InvalidInputException` and names the
+member: other sources, secondary sources and artifacts, a VPC, file systems, a
+cache, `s3Logs`, automatic retries, `run-as`, `proxy`, `reports`, `batch`,
+`on-failure` with a retry, and unknown keys of a buildspec. For an S3 source the
+buildspec is known only after the download. An unsupported one then fails
+`DOWNLOAD_SOURCE`. At most 8 container builds run at once. This is a limit of
+the simulator.
+
+### Permissions
+
+The simulator asks the STS service of AWS Emulator for a session of the service
+role. The trust policy of the role must allow the operator principal of the
+simulator, as for every [assumed role](aws-service-routing.md#assumed-roles). A
+role that refuses the session fails `PROVISIONING`. The container gets the session from a credential endpoint
+on its own loopback interface, which renews it during a long build. The
+credentials are not in the environment, in the arguments of the engine or in the
+build history.
+
+Each AWS request of the container is signed as the role. The service that owns the
+request decides about it, with the role policy and, for example, the bucket
+policy. The source, the parameters, the secrets, the artifacts and the log use
+the same role. A role that cannot create the log stream fails `PROVISIONING`.
+
+A command reaches only the services that accept role sessions at the endpoint.
+[Assumed roles](aws-service-routing.md#assumed-roles) describes them.
+
+### Network and cleanup
+
+The container has no host port, no volume and no socket of the engine. Its
+connections to `https://127.0.0.1:<port>`, the address of the SDK endpoint, travel
+through the standard streams of the engine command. This is why a build works
+with the network `none`. The variable `AWS_ENDPOINT_URL` names the endpoint, and
+the usual CA variables name a file with its certificate.
+
+A `--build-host` name resolves to the loopback interface of the container. The
+simulator ends the TLS connection with a certificate that exists for one build,
+and sends the request to the chosen service. The service sees its own address
+in the `Host` header.
+
+The main process of the container ends when its standard input closes, and the
+engine then removes the container. This also happens when the simulator is
+killed. A build that was running then reads `FAULT` after the next start.
+
+### Check it
+
+`internal/aws/catalog/codebuild_container_test.go` runs builds with the shells of
+the test machine. `internal/aws/build_containers_test.go` runs the main process
+of the container behind a stand-in for the engine. One test needs a real engine,
+and is skipped without these variables. It pulls nothing.
+
+```sh
+TENKACLOUD_BUILD_ENGINE=/usr/local/bin/docker TENKACLOUD_BUILD_IMAGE=local-build-image:1 \
+  go test ./cmd/simulator -run TestContainerBuildsWithARealEngine -v
+```
+
+It runs a report job that reads one object, is refused another one, calls a
+mapped host name, exports variables and uploads an artifact. Then it stops a
+build, and stops the simulator during a build.
+
+These parts were not compared with AWS: the text of the phase contexts, the exact
+lines of the log, and the names of artifacts with unusual characters.
+
 ## Default NO_SOURCE build
 
 `StartBuild` runs a build only when all of the following hold. Otherwise it answers `InvalidInputException`, names the member and stores nothing.
@@ -353,7 +472,7 @@ python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" \
 | Rule | Source |
 | --- | --- |
 | Phases run in the order SUBMITTED, INSTALL, PRE_BUILD, BUILD, POST_BUILD, COMPLETED. A failed INSTALL or PRE_BUILD ends the buildspec phases; a failed BUILD still runs POST_BUILD; any failed phase makes the build `FAILED` | user guide, [Build phase transitions](https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html) (the diagram) |
-| QUEUED, PROVISIONING, UPLOAD_ARTIFACTS and FINALIZING are omitted. Only S3 builds report DOWNLOAD_SOURCE. A build is never `FAULT` | simulator |
+| QUEUED, PROVISIONING, UPLOAD_ARTIFACTS and FINALIZING are omitted. Only S3 builds report DOWNLOAD_SOURCE. A build is never `FAULT`. [Container builds](#optional-container-builds) report all phases, and `FAULT` for a build that lost its simulator | simulator |
 | A command that fails ends its phase; the commands after it are skipped ("If any command in a phase fails, the phase fails") | buildspec reference |
 | A failed phase carries the context `COMMAND_EXECUTION_ERROR` with the message `Error while executing command: false. Reason: exit status 1`. This is what AWS builds show; no reference page read for this change states the code or the text | unverified |
 | A finished phase reports `phaseStatus`, `startTime`, `endTime` and `durationInSeconds`; the running phase reports `IN_PROGRESS` and `startTime`; COMPLETED reports only `startTime` | BuildPhase reference for the members; which members each state carries is a simulator choice |
@@ -371,7 +490,7 @@ python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" \
 | `ListBuilds` orders by build ID, descending unless `sortOrder` is `ASCENDING`. `ListBuildsForProject` orders by build number, descending by default, and refuses `sortOrder` for a project with more than 100 builds | API reference; the default order of `ListBuilds` is not documented |
 | An ID that is not `<project-name>:<uuid>` (a build ARN included) is `InvalidInputException` in `BatchGetBuilds`, `BatchDeleteBuilds` and `StopBuild`. `BatchDeleteBuilds` with an ID that names no build answers `InvalidInputException` and deletes nothing, because AWS documents no status code for that case | simulator |
 
-A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime` once it ended, `currentPhase`, `buildStatus`, `buildComplete`, `phases`, `timeoutInMinutes` and the `source` (with the buildspec that ran), `environment`, `logs` (the configured log settings and, for local worker logs, the group and stream names), `serviceRole`, `encryptionKey`, `cache` and `queuedTimeoutInMinutes` it started with. It never reports `artifacts`, `initiator`, `resolvedSourceVersion`, `exportedEnvironmentVariables`, log group, stream or links, `networkInterface`, `reportArns` or `debugSession`.
+A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime` once it ended, `currentPhase`, `buildStatus`, `buildComplete`, `phases`, `timeoutInMinutes` and the `source` (with the buildspec that ran), `environment`, `logs` (the configured log settings and, for local worker logs, the group and stream names), `serviceRole`, `encryptionKey`, `cache` and `queuedTimeoutInMinutes` it started with. A container build also reports `exportedEnvironmentVariables` and `artifacts`. No build reports `initiator`, `resolvedSourceVersion`, links to logs, `networkInterface`, `reportArns` or `debugSession`.
 
 ## Not verified
 
@@ -383,7 +502,7 @@ A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime
 
 ## Storage, upgrade and restart
 
-Projects and report groups are rows of `aws_catalog_resources`, written exactly as the previous release wrote them, so its rows load unchanged. Builds live in `aws_codebuild_builds` and build number counters in `aws_codebuild_numbers`; both tables are created at start-up when missing, and start-up writes no row. A project stored by the previous release is never promoted into the fixture: `StartBuild` checks the stored project every time and says which member keeps it from running (for example `source.type`, the default CloudWatch logs, or a `concurrentBuildLimit` below 1 stored before the limit was validated). A build row whose plan or snapshot is damaged answers an internal error and is left unchanged, and start-up never fails on a stored row. A build stores when it started and what it will do; its status is computed on every read, so a restart changes nothing and no background work exists.
+Projects and report groups are rows of `aws_catalog_resources`, written exactly as the previous release wrote them, so its rows load unchanged. Builds live in `aws_codebuild_builds` and build number counters in `aws_codebuild_numbers`; both tables are created at start-up when missing. Start-up writes no row, except that a container build of an earlier process becomes `FAULT`. A project stored by the previous release is never promoted into the fixture: `StartBuild` checks the stored project every time and says which member keeps it from running (for example `source.type`, the default CloudWatch logs, or a `concurrentBuildLimit` below 1 stored before the limit was validated). A build row whose plan or snapshot is damaged answers an internal error and is left unchanged, and start-up never fails on a stored row. A build stores when it started and what it will do; its status is computed on every read, so a restart changes nothing and no background work exists.
 
 ## Console, finite model and tests
 
