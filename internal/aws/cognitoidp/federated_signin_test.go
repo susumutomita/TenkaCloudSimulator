@@ -36,6 +36,7 @@ const (
 	libraryHome    = "https://127.0.0.1:18447/signed-out"
 	libraryReader  = "OperatorDirectory_reader-1"
 	libraryTrigger = "arn:aws:lambda:us-east-1:000000000000:function:"
+	readerIdentity = `[{"providerName":"OperatorDirectory","userId":"reader-1"}]`
 )
 
 // library is a pool owner without SAML: it refuses a password sign-in while
@@ -227,7 +228,7 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		if user == nil {
 			return OwnerFailure{"UserNotFoundException", "no user"}
 		}
-		answer = map[string]any{"UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
+		answer = map[string]any{"Username": in.Username, "UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
 	case "AdminCreateUser":
 		if triggers, _ := l.pool["LambdaConfig"].(map[string]any); triggers["PreSignUp"] != nil {
 			l.t.Error("the owner would run the PreSignUp trigger again")
@@ -398,15 +399,22 @@ func openReadingDesk(t *testing.T) readingDesk {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(metadata.Certificate())
-	signIn, err := newFederatedSignIn(l, hostedFixtureOrigin, func() (*x509.CertPool, error) { return roots, nil }, func() (*rsa.PrivateKey, *x509.Certificate, error) {
+	return readingDesk{l, idp, nil}.reopen(func() (*x509.CertPool, error) { return roots, nil })
+}
+
+// reopen returns the desk with a new process in front of the same library.
+func (d readingDesk) reopen(roots func() (*x509.CertPool, error)) readingDesk {
+	d.t.Helper()
+	signIn, err := newFederatedSignIn(d.library, hostedFixtureOrigin, roots, func() (*rsa.PrivateKey, *x509.Certificate, error) {
 		signer, err := readingSigner()
 		return signer.key, signer.certificate, err
 	})
 	if err != nil {
-		t.Fatal(err)
+		d.t.Fatal(err)
 	}
-	t.Cleanup(signIn.Close)
-	return readingDesk{l, idp, signIn}
+	d.t.Cleanup(signIn.Close)
+	d.signIn = signIn
+	return d
 }
 
 func (d readingDesk) serve(r *http.Request) *httptest.ResponseRecorder {
@@ -511,7 +519,7 @@ func TestFederatedSignInRecordsTheUserAndReturnsTheOwnersCode(t *testing.T) {
 		t.Fatalf("the owner's page received %v, not %v", d.asked, want)
 	}
 	user := d.users[libraryReader]
-	if user["email"] != "one@example.invalid" || user["identities"] != `[{"providerName":"OperatorDirectory","userId":"reader-1"}]` || user["test:group"] != libraryPool+"_OperatorDirectory" {
+	if user["email"] != "one@example.invalid" || user["identities"] != readerIdentity || user["test:group"] != libraryPool+"_OperatorDirectory" {
 		t.Fatalf("federated user: %v", user)
 	}
 	if want := []string{"guard PreSignUp_ExternalProvider", "welcome PostConfirmation_ConfirmSignUp"}; !slices.Equal(d.sources(), want) {
@@ -991,10 +999,9 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 	}
 }
 
-// Another program can use the owner directly while a sign-in runs. The name of
-// a user never proves who made it.
-// A first sign-in is done once the pool has linked and confirmed the user. A
-// failure after that keeps the user, and the retry is that of a known user.
+// A first sign-in is done once the pool shows the user with the link, which is
+// recorded last. A failure after that keeps the user, and the retry is that of
+// a known user.
 func TestAFailureAfterTheLinkKeepsTheUser(t *testing.T) {
 	for name, tc := range map[string]struct {
 		fail, mend func(d readingDesk)
@@ -1026,6 +1033,42 @@ func TestAFailureAfterTheLinkKeepsTheUser(t *testing.T) {
 	}
 }
 
+// Whatever call was the last one of a process that stopped, a linked user is
+// complete, and an unlinked one gets no code.
+func TestAStoppedSignUpLeavesNoIncompleteUserThatCanSignIn(t *testing.T) {
+	for last, linked := range map[string]bool{"AdminCreateUser": false, "CreateGroup": false, "AdminAddUserToGroup": false, "AdminLinkProviderForUser": true, "AdminSetUserPassword": true} {
+		d := openReadingDesk(t)
+		delete(d.pool["LambdaConfig"].(map[string]any), "PreSignUp")
+		stopped := false
+		d.during = func(operation string) error {
+			if stopped {
+				return errors.New("the simulator has stopped")
+			}
+			stopped = operation == last
+			return nil
+		}
+		d.answer(d.begin(libraryQuery()), nil)
+		d.signIn.Close()
+		if user := d.users[libraryReader]; !stopped || user == nil || (user["identities"] != "") != linked || linked && user["test:group"] == "" {
+			t.Fatalf("after %s: user %v", last, user)
+		}
+		d.during, d.events = nil, nil
+		d = d.reopen(d.signIn.roots)
+		w := d.answer(d.begin(libraryQuery()), nil)
+		if !linked {
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Delete that user if an interrupted first sign-in has left it") {
+				t.Errorf("after %s: status %d %s", last, w.Code, w.Body)
+			}
+			continue
+		}
+		if want := []string{"guard PreAuthentication_Authentication", "log PostAuthentication_Authentication"}; returned(t, w).Get("code") == "" || !slices.Equal(d.sources(), want) {
+			t.Errorf("after %s: ran %v", last, d.sources())
+		}
+	}
+}
+
+// Another program can use the owner directly while a sign-in runs. The name of
+// a user never proves who made it.
 func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
 	failed := errors.New("no answer")
 	on := func(operation string, change func(l *library) error) func(l *library, now string) error {
@@ -1051,18 +1094,23 @@ func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
 			delete(l.users, libraryReader)
 			return failed
 		}), 0},
-		"no answer to the link": {on("AdminAddUserToGroup", func(*library) error { return failed }), 0},
+		"no answer to the link": {on("AdminLinkProviderForUser", func(l *library) error {
+			l.users[libraryReader]["identities"] = readerIdentity
+			return failed
+		}), 0},
 		"no answer to the look at the user": {func(l *library, operation string) error {
-			if user := l.users[libraryReader]; operation == "AdminGetUser" && user["test:group"] != "" {
-				delete(user, "test:group")
+			if user := l.users[libraryReader]; operation == "AdminGetUser" && user["identities"] != "" {
+				delete(user, "identities")
 				return failed
 			}
 			return nil
 		}, 0},
-		"replaced after the link": {on("AdminAddUserToGroup", func(l *library) error {
-			l.users[libraryReader] = map[string]string{"sub": "other", "identities": l.users[libraryReader]["identities"]}
+		"replaced after the link": {func(l *library, operation string) error {
+			if user := l.users[libraryReader]; operation == "AdminGetUser" && user["identities"] != "" {
+				user["sub"] = "other"
+			}
 			return nil
-		}), 1},
+		}, 1},
 		// Somebody else can have made each of these users.
 		"no answer to the creation":         {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, failed)), 1},
 		"an internal error of the creation": {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, OwnerFailure{"InternalErrorException", ""})), 1},
@@ -1134,6 +1182,44 @@ func TestAnUnfinishedUserIsRemovedBeforeTheNextSignIn(t *testing.T) {
 	}
 	if d.signIn.Close(); len(d.signIn.busy) != 0 || len(d.users) != 1 {
 		t.Errorf("after the end: busy %v, users %v", d.signIn.busy, d.users)
+	}
+}
+
+// An answer that does not describe the user says neither that they are gone
+// nor who they are.
+func TestOnlyACompleteDescriptionOfTheUserCounts(t *testing.T) {
+	for name, edit := range map[string]func(answer map[string]any){
+		"nothing": func(answer map[string]any) { clear(answer) },
+		"no sub": func(answer map[string]any) {
+			answer["UserAttributes"] = []poolAttribute{{"identities", readerIdentity}}
+		},
+		"another user": func(answer map[string]any) { answer["Username"] = "OperatorDirectory_reader-2" },
+		"no state":     func(answer map[string]any) { delete(answer, "Enabled") },
+	} {
+		d := openReadingDesk(t)
+		d.pool["LambdaConfig"] = map[string]any{}
+		incomplete := func(operation string, answer map[string]any) {
+			if operation == "AdminGetUser" {
+				edit(answer)
+			}
+		}
+		// It does not end the removal of a user who could not be linked.
+		d.broken["AdminLinkProviderForUser"], d.edits = errors.New("down"), incomplete
+		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.users) != 1 || len(d.signIn.busy) != 1 {
+			t.Fatalf("%s: status %d, users %v, busy %v", name, w.Code, d.users, d.signIn.busy)
+		}
+		d.mu.Lock()
+		clear(d.broken)
+		d.edits = nil
+		d.mu.Unlock()
+		if returned(t, d.answer(d.begin(libraryQuery()), nil)).Get("code") == "" || d.users[libraryReader]["sub"] != "sub-2" {
+			t.Errorf("%s: users %v", name, d.users)
+		}
+		// It decides nothing about a returning user either.
+		d.edits, d.passwords = incomplete, map[string]string{}
+		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.users) != 1 || len(d.passwords) != 0 {
+			t.Errorf("%s: a returning user got %d %s", name, w.Code, w.Body)
+		}
 	}
 }
 

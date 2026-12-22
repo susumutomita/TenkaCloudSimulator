@@ -160,7 +160,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		for name, value := range user {
 			attributes = append(attributes, map[string]string{"Name": name, "Value": value})
 		}
-		answer["UserAttributes"], answer["Enabled"] = attributes, true
+		answer["Username"], answer["UserAttributes"], answer["Enabled"] = in.Username, attributes, true
 	case "AdminDeleteUser":
 		delete(e.users, in.Username)
 	case "AdminLinkProviderForUser":

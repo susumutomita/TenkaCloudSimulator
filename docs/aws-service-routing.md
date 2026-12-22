@@ -769,8 +769,8 @@ After a valid answer from the identity provider, Tenka does the following:
    `PreAuthentication` for a returning one. The trigger can refuse the user.
    Changes in its answer are ignored.
 2. It creates or updates the user `<provider>_<NameID>` with the mapped
-   attributes, links the identity and adds the user to the group
-   `<pool ID>_<provider>`.
+   attributes. A new user joins the group `<pool ID>_<provider>`, and then gets
+   the link to the identity.
 3. It runs `PostConfirmation` for a new user, or `PostAuthentication` for a
    returning one.
 4. It signs that user in at the emulator and returns the emulator's code to
@@ -813,15 +813,17 @@ without this feature. To keep MFA optional in such a pool, remove the tag before
 you start it. That repair at the start gives each page of the pool list and each
 pool one minute, and has no limit for all pools together.
 
-A first sign-in is done once the emulator has shown that the user is confirmed,
-linked to the identity and in the provider's group. If it fails before that,
-Tenka removes the user before the next sign-in of the same user begins, but only
-if an answer of the emulator has shown that this sign-in made it. A failure
-after that point keeps the user, also one of the `PostConfirmation` trigger or
-of the code. The next sign-in is then one of a returning user, so
-`PostConfirmation` does not run again. If an answer is lost, or the simulator
-stops in between, a user without an identity can stay in the pool. Later
-sign-ins with its name are then refused until you delete that user.
+A first sign-in is done once the emulator has accepted the user into the
+provider's group and then shows the user that this sign-in made with the link to
+the identity. If it fails before that, Tenka removes the user before the next
+sign-in of the same user begins, but only if an answer of the emulator has shown
+that this sign-in made it. A failure after that point keeps the user, also one
+of the `PostConfirmation` trigger or of the code. The next sign-in is then one
+of a returning user, so `PostConfirmation` does not run again, also if the
+simulator stopped before it ran. The link is the last step, so every linked user
+is in the group. A lost answer, or a stop of the simulator before the link, can
+leave a user without an identity in the pool. Later sign-ins with its name are
+then refused until you delete that user.
 
 A sign-out reaches the identity provider only while the pool still has the
 provider of the sign-in, with the same metadata address or document. Otherwise
