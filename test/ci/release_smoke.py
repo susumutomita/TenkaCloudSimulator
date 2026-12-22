@@ -118,6 +118,8 @@ def smoke(binary):
         with binary.open('rb') as stream:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         print(f'CLI contract passed: {binary.name} sha256={digest}', flush=True)
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            print(f'::notice title=Verified CLI artifact::SHA-256 {digest}', flush=True)
         with running(binary, directory) as (endpoint, token):
             initial_token = token
             for path in ('/_simulator/', '/_simulator/console/', '/_simulator/docs/'):
