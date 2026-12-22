@@ -337,12 +337,14 @@ rollback, update and deletion of the stack. If the template needs none of
 these changes, the request passes through as it is. When the emulator gains a
 missing feature, delete the two statements.
 
-`GetTemplate` returns your original text. The changed template carries it,
-sealed with the operator's key of the emulator. The requests of a stack have a
-seal of the same key. If you replace that key, `GetTemplate` returns the changed
-template, and Tenka refuses the requests of existing stacks: their resources of
-the three kinds above cannot be updated, rolled back or deleted. Before you
-replace the key, finish or delete these stacks. A template that names content neither
+`GetTemplate` returns your original text of a template that Tenka changed. The
+changed template carries it, sealed with the operator's key of the emulator. A
+template that needed no change comes back as the emulator returns it, with a
+question mark in the place of each character outside ASCII. The requests of a
+stack have a seal of the same key. If you replace that key, `GetTemplate` returns
+the changed template, and Tenka refuses the requests of existing stacks: their
+resources of the three kinds above cannot be updated, rolled back or deleted.
+Before you replace the key, finish or delete these stacks. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
 differently, one whose `Metadata` is not an object, and YAML that has no exact
