@@ -5,10 +5,12 @@ server. This is startup/auth/storage/embedded-asset smoke, not full SDK/browser 
 """
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import signal
 import socket
 import stat
@@ -17,6 +19,32 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+
+
+def check_cli(binary, directory):
+    """Check the actual artifact, without a host installation or live providers."""
+    def help_lines(*command):
+        result = subprocess.run(
+            [str(binary), *command, '--help'], cwd=directory,
+            env={'PATH': '/nonexistent', 'CI': 'true', 'HOME': str(directory)},
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True, timeout=10)
+        return result.stdout.splitlines()
+
+    def require_flags(command, required, takes_value):
+        # Go flag.PrintDefaults puts declarations on their own lines. Descriptions
+        # (including mentions of other options) must not satisfy this contract.
+        lines = help_lines(*command)
+        pattern = r'  -([a-z0-9-]+)' + (r' (?:string|value)' if takes_value else '')
+        declarations = {match[1] for line in lines if (match := re.fullmatch(pattern, line))}
+        missing = required - declarations
+        if missing:
+            raise ValueError(f'{" ".join((*command, "--help"))} missing flags: {", ".join(sorted(missing))}')
+
+    require_flags((), {'aws-route', 'aws-emulator-dir', 'aws-sdk-dir', 'ssm-key-file'}, takes_value=True)
+    if not any(re.fullmatch(r'entra-graph register-application(?: --[a-z0-9-]+ \S+)+', line)
+               for line in help_lines('entra-graph')):
+        raise ValueError('entra-graph --help missing register-application usage')
+    require_flags(('entra-saml',), {'wait-for-sp'}, takes_value=False)
 
 
 def request(endpoint, path, token='', data=None, target=None):
@@ -86,6 +114,10 @@ def smoke(binary):
     binary.chmod(0o700)  # Artifact transport does not retain executable permission.
     with tempfile.TemporaryDirectory(prefix='simulator-release-smoke-') as temporary:
         directory = Path(temporary)
+        check_cli(binary, directory)
+        with binary.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        print(f'CLI contract passed: {binary.name} sha256={digest}', flush=True)
         with running(binary, directory) as (endpoint, token):
             initial_token = token
             for path in ('/_simulator/', '/_simulator/console/', '/_simulator/docs/'):
