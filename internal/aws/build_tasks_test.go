@@ -254,6 +254,11 @@ func TestATaskWithoutTheRightToBuildFails(t *testing.T) {
 		"a task that succeeded": {task: task, pages: []string{event("ActivitySucceeded")}, cause: "does not wait for this task"},
 		"a task that failed":    {task: task, pages: []string{event("ActivityFailed")}, cause: "does not wait for this task"},
 		"a task that timed out": {task: task, pages: []string{event("ActivityTimedOut")}, cause: "does not wait for this task"},
+		"an aborted branch":     {task: task, pages: []string{event("TaskStateAborted")}, cause: "does not wait for this task"},
+		"a finished execution":  {task: task, pages: []string{event("ExecutionSucceeded")}, cause: "has ended"},
+		"a failed execution":    {task: task, pages: []string{event("ExecutionFailed")}, cause: "has ended"},
+		"a late execution":      {task: task, pages: []string{event("ExecutionTimedOut")}, cause: "has ended"},
+		"a stopped execution":   {task: task, pages: []string{event("ExecutionAborted")}, cause: "has ended"},
 		"no history":            {task: task, pages: []string{`{"nextToken":"xxxx","events":[]}`}, cause: "cannot read the history"},
 		"no project":            {task: buildTask(true, `{}`), cause: "needs the name"},
 		"a project elsewhere":   {task: buildTask(true, `{"ProjectName":"arn:aws:codebuild:us-east-1:111111111111:project/archive"}`), cause: "needs the name"},
@@ -282,6 +287,36 @@ func TestATaskWithoutTheRightToBuildFails(t *testing.T) {
 		}
 		b.close()
 	}
+}
+
+func TestACopiedTaskStartsNoSecondBuild(t *testing.T) {
+	task := buildTask(true, `{"ProjectName":"archive"}`)
+	f := newTaskEmulator(t, task)
+	builds := &taskBuilds{looks: 1 << 30}
+	b := bridgeTo(t, f, builds, time.Hour)
+	started := func() (count int) {
+		for _, call := range builds.called() {
+			if call == "StartBuild" {
+				count++
+			}
+		}
+		return count
+	}
+	eventually(t, "the first build", func() bool { return started() == 1 })
+	f.mu.Lock()
+	f.task = task // from another state machine
+	f.mu.Unlock()
+	eventually(t, "the answer to the copy", func() bool { return len(f.answered()) == 1 })
+	if got := f.answered()[0]; !strings.Contains(got["cause"], "does not wait for this task") || started() != 1 {
+		t.Error(got, started())
+	}
+	// Another iteration of a Map state with the same input is a task of its own.
+	f.mu.Lock()
+	f.pages[0] = strings.Replace(f.pages[0], `{"events":[`, `{"events":[{"id":9,"previousEventId":2,"type":"ActivityScheduled","activityScheduledEventDetails":{"resource":"`+flowActivity+`","input":`+quotedJSON(task)+`}},`, 1)
+	f.task = task
+	f.mu.Unlock()
+	eventually(t, "the second build", func() bool { return started() == 2 })
+	b.close()
 }
 
 func TestATaskIsFoundInALongHistory(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,12 +46,13 @@ type buildBridge struct {
 
 	mu         sync.Mutex
 	activities map[string]string // region to an activity with a worker
+	accepted   map[string]bool   // execution and event ID of each task with a build
 	builder    string
 }
 
 func newBuildBridge(emulator *localEmulator, builds functionServer) *buildBridge {
 	ctx, stop := context.WithCancel(context.Background())
-	return &buildBridge{emulator: emulator, builds: builds, ctx: ctx, stop: stop, tasks: make(chan struct{}, buildTasks), poll: time.Second, alive: buildTaskAlive, activities: map[string]string{}}
+	return &buildBridge{emulator: emulator, builds: builds, ctx: ctx, stop: stop, tasks: make(chan struct{}, buildTasks), poll: time.Second, alive: buildTaskAlive, activities: map[string]string{}, accepted: map[string]bool{}}
 }
 
 func (b *buildBridge) close() {
@@ -303,7 +305,8 @@ func buildProject(region, role, name string) (string, error) {
 
 // role returns the role of the execution that a task names. Any state machine
 // can use the activity and write any input, so the history of the execution
-// must show that it waits for a task with this input.
+// must show that it waits for a task with this input. Each task in a history
+// counts once, so a copy of its input cannot repeat the build.
 func (b *buildBridge) role(ctx context.Context, region, activity, execution, input string) (string, error) {
 	var machine struct{ RoleArn string }
 	if err := b.states(ctx, region, "DescribeStateMachineForExecution", map[string]string{"executionArn": execution}, &machine); err != nil || !emulatorRoleARN.MatchString(machine.RoleArn) {
@@ -329,12 +332,14 @@ func (b *buildBridge) role(ctx context.Context, region, activity, execution, inp
 		for _, event := range history.Events {
 			details := event.ActivityScheduledEventDetails
 			switch event.Type {
-			case "ActivitySucceeded", "ActivityFailed", "ActivityTimedOut":
+			case "ExecutionSucceeded", "ExecutionFailed", "ExecutionTimedOut", "ExecutionAborted":
+				return "", errors.New("the execution has ended")
+			case "ActivitySucceeded", "ActivityFailed", "ActivityTimedOut", "TaskStateAborted":
 				ended[event.PreviousEventID] = true
 			case "ActivityStarted":
 				ended[event.PreviousEventID] = ended[event.ID]
 			case "ActivityScheduled":
-				if details.Resource == activity && details.Input == input && !ended[event.ID] {
+				if details.Resource == activity && details.Input == input && !ended[event.ID] && b.accept(execution, event.ID) {
 					return machine.RoleArn, nil
 				}
 			}
@@ -343,6 +348,18 @@ func (b *buildBridge) role(ctx context.Context, region, activity, execution, inp
 			return "", errors.New("the execution does not wait for this task")
 		}
 	}
+}
+
+// accept reports the first use of a task in the history of an execution.
+func (b *buildBridge) accept(execution string, event int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	key := execution + "#" + strconv.FormatInt(event, 10)
+	if b.accepted[key] {
+		return false
+	}
+	b.accepted[key] = true
+	return true
 }
 
 // call returns the build in the answer of one CodeBuild operation, or how the
