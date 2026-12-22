@@ -321,9 +321,11 @@ Otherwise the end of the old deployment could delete the files of the new one,
 and the update is refused. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
-as the local operator. It does so for an update whose template has a bucket
-deployment or a user pool without MFA properties. A simulator without these
-statements does it for every update that brings a template.
+as the local operator. It does so for an update whose template generates
+resources, or has a bucket deployment or a user pool that can lack an MFA
+property. A simulator without these statements does it for every update that
+brings a template. Only the answer that the stack does not exist means that there
+is no such template. After any other error the update is refused.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of

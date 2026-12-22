@@ -1192,18 +1192,32 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 	if w := send(typedRoutes(t, f, nil), remote); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "no longer states") || f.stack != nil {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	for code, exists := range map[string]bool{"ValidationError": false, "Throttling": true} {
+	// Only an answer about the stack itself says that there is none.
+	for _, test := range []struct {
+		code, message string
+		missing       bool
+	}{
+		{"ValidationError", "Stack with id s does not exist", true},
+		{"ValidationError", "Stack 's' does not exist", true},
+		{"ValidationError", "The request is invalid", false},
+		{"ValidationError", "", false},
+		{"ValidationError", "Template does not exist for stack [s] in CREATE_FAILED state", false},
+		{"Throttling", "Stack with id s does not exist", false},
+	} {
 		f.set(func() {
 			f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
 				if operation == "GetTemplate" {
 					w.WriteHeader(http.StatusBadRequest)
-					fmt.Fprintf(w, "<ErrorResponse><Error><Code>%s</Code></Error></ErrorResponse>", code)
+					fmt.Fprintf(w, "<ErrorResponse><Error><Code>%s</Code><Message>%s</Message></Error></ErrorResponse>", test.code, test.message)
 				}
 				return operation == "GetTemplate"
 			}
 		})
-		if w := send(routes, updateStack(pool(""))); (w.Code == http.StatusOK) == exists || (f.stack == nil) != exists {
-			t.Errorf("%s: %d %s", code, w.Code, w.Body)
+		for name, types := range map[string][]string{"every type": provision.Types, "no type": nil} {
+			w := send(typedRoutes(t, f, types), updateStack(pool("")))
+			if (w.Code == http.StatusOK) != test.missing || (f.stack != nil) != test.missing || !test.missing && !strings.Contains(w.Body.String(), "cannot read the present template") {
+				t.Errorf("%s, %s %q: %d %s", name, test.code, test.message, w.Code, w.Body)
+			}
 		}
 	}
 	f.set(func() { f.more = nil })

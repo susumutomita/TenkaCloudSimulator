@@ -204,7 +204,7 @@ func (e *localEmulator) presentTemplate(ctx context.Context, region, stack strin
 	if err != nil {
 		return nil, err
 	}
-	if status == http.StatusBadRequest && queryErrorCode(data) == "ValidationError" {
+	if unknownToStacks(status, data) {
 		return nil, nil
 	}
 	var answer struct {
@@ -216,13 +216,25 @@ func (e *localEmulator) presentTemplate(ctx context.Context, region, stack strin
 	return []byte(answer.Text), nil
 }
 
-// queryErrorCode returns the code of an error in the AWS Query protocol.
-func queryErrorCode(data []byte) string {
+// queryError returns the code and the message of an error in the AWS Query
+// protocol.
+func queryError(data []byte) (code, message string) {
 	var failure struct {
-		Code string `xml:"Error>Code"`
+		Code    string `xml:"Error>Code"`
+		Message string `xml:"Error>Message"`
 	}
 	_ = xml.Unmarshal(data, &failure)
-	return failure.Code
+	return failure.Code, failure.Message
+}
+
+// stackUnknown matches what CloudFormation says about a stack, or a resource of
+// a stack, that it does not know. Every other text can be about a stack that
+// exists, such as "Template does not exist for stack [s] in CREATE_FAILED state".
+var stackUnknown = regexp.MustCompile(`^(Stack|Resource) .+ does not exist`)
+
+func unknownToStacks(status int, data []byte) bool {
+	code, message := queryError(data)
+	return status == http.StatusBadRequest && code == "ValidationError" && stackUnknown.MatchString(message)
 }
 
 // guardUpdate refuses an update that would undo what Tenka did for a stack

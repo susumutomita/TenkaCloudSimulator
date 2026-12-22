@@ -181,9 +181,14 @@ var (
 	errStackRunning = errors.New("the delegated stack is still being created")
 )
 
+func throttled(response []byte) bool {
+	code, _ := queryError(response)
+	return strings.HasPrefix(code, "Throttling")
+}
+
 func (p *routedPlan) query(ctx context.Context, e *localEmulator, action string) (*routedResult, error) {
 	response, status, err := e.stackQuery(ctx, p.region, cfnFields(action, p.id))
-	if err != nil || status >= 500 || status == http.StatusTooManyRequests || status == http.StatusBadRequest && strings.HasPrefix(queryErrorCode(response), "Throttling") {
+	if err != nil || status >= 500 || status == http.StatusTooManyRequests || status == http.StatusBadRequest && throttled(response) {
 		return nil, errStackUnread
 	}
 	if status != 200 {
