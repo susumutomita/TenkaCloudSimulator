@@ -549,6 +549,26 @@ const cases = load => {
       return [await failure(piped(one, last)), one.destroyed];
     },
 
+    "a pipeline whose source closes before its end": async () => {
+      const result = [];
+      for (const full of [true, false]) {
+        const list = [], one = new Readable({read() {}}), target = slow(list, {highWaterMark: 1});
+        one.push("a");
+        one.push("b");
+        if (full) one.push(null);
+        const over = failure(promises.pipeline(one, target));
+        await wait();
+        one.destroy();
+        result.push([await over, list]);
+      }
+      const late = new Readable({read() {}}), list = [];
+      late.push("a");
+      late.push(null);
+      const over = failure(promises.pipeline(late, slow(list)));
+      late.on("data", () => late.destroy());
+      return [...result, await Promise.race([over, wait(30)]), list];
+    },
+
     // ---- finished
     "finished for streams that are over": async () => {
       const list = [], last = sink([]), one = source("a"), broken = new PassThrough(), closed = new PassThrough();
@@ -1173,6 +1193,28 @@ const cases = load => {
     "helpers give their function a signal": async () => { const list = []; await source(1).map((value, {signal}) => list.push(signal.aborted)).toArray(); await source(1).forEach((value, {signal}) => list.push(signal.aborted)); await source(1).reduce((sum, value, {signal}) => list.push(signal.aborted), 0); return list; },
     "toArray joins bytes": async () => (await bytes("a", "b").toArray()).map(String),
 
+    "Readable.from that is destroyed": async () => {
+      const list = [];
+      const iterable = methods => ({[Symbol.asyncIterator]: () => ({next: async () => ({value: "a", done: false}), ...methods})});
+      const kinds = {
+        plain: iterable({}), returns: iterable({async return() { list.push("return"); return {}; }}), throws: iterable({async throw(error) { list.push(["throw", show(error)]); return {done: true}; }, async return() { list.push("return"); return {}; }}),
+        open: iterable({async throw() { list.push("throw"); return {done: false}; }, async return() { list.push("return"); return {}; }}), fails: iterable({async return() { throw fails("return"); }}),
+      };
+      for (const [kind, values] of Object.entries(kinds)) {
+        for (const error of [undefined, fails("d")]) {
+          const one = follow(list, Readable.from(values), `${kind} `);
+          one.read();
+          await wait();
+          one.destroy(error);
+          await wait();
+        }
+      }
+      const own = follow(list, Readable.from(["a"], {destroy(error, done) { done(fails("own")); }}));
+      own.destroy();
+      await wait();
+      return list;
+    },
+
     // ---- compose, Duplex.from and addAbortSignal
     "compose with functions": async () => {
       const one = stream.compose(async function* (input) { for await (const chunk of input) yield String(chunk).toUpperCase(); }, async function* (input) { for await (const chunk of input) yield `${chunk}.`; });
@@ -1380,6 +1422,29 @@ const cases = load => {
       for (let at = 0; at < 3; at++) list.push((await values.next()).value);
       await values.return();
       return [list, await failure((async () => events.on(one, "x", {highWaterMark: 0}))())];
+    },
+    "events.on holds its source back again": async () => {
+      const one = new events.EventEmitter(), list = [];
+      Object.assign(one, {pause() { list.push("pause"); }, resume() { list.push("resume"); }});
+      const values = events.on(one, "x", {highWaterMark: 1});
+      for (const round of [1, 2]) {
+        for (const value of ["a", "b", "c"]) {
+          one.emit("x", value + round);
+          list.push(value);
+        }
+        for (let at = 0; at < 3; at++) list.push((await values.next()).value[0]);
+      }
+      await values.return();
+      return list;
+    },
+    "events.on and events.once of errors": async () => {
+      const one = new events.EventEmitter(), values = events.on(one, "x"), errors = events.on(one, "error"), first = events.once(one, "error");
+      one.emit("error", fails("e"));
+      const list = [await failure(values.next()), await values.next(), (await errors.next()).value.map(show), (await first).map(show)];
+      await errors.return();
+      const target = new EventTarget(), heard = events.once(target, "y");
+      target.dispatchEvent(new Event("y"));
+      return [...list, (await heard).map(event => event.type), one.listenerCount("error")];
     },
     "events.on that is stopped": async () => {
       const one = new events.EventEmitter(), values = events.on(one, "x"), next = values.next();

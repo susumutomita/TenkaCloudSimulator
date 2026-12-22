@@ -67,6 +67,7 @@
 "pipeline through a duplex": "[a][b]",
 "pipeline gives chunks one by one": [["a","b","c"],["abc"]],
 "pipeline ends with premature close": ["Error ERR_STREAM_PREMATURE_CLOSE",true],
+"a pipeline whose source closes before its end": [[["value","undefined"],["a","b"]],["Error ERR_STREAM_PREMATURE_CLOSE",["a","b"]],["value","undefined"],["a"]],
 "finished for streams that are over": [["value","undefined"],["value","undefined"],"RangeError broken","Error ERR_STREAM_PREMATURE_CLOSE"],
 "finished waits for both sides": ["write","-","read","both"],
 "finished stops after its cleanup": [[],[0,0,0,0],[0,0,0,0]],
@@ -159,6 +160,7 @@
 "helpers with a signal": [["map","AbortError ABORT_ERR"],["filter","AbortError ABORT_ERR"],["take","AbortError ABORT_ERR"],["drop","AbortError ABORT_ERR"],["flatMap","AbortError ABORT_ERR"],["toArray","AbortError ABORT_ERR"],["forEach","AbortError ABORT_ERR"],["some","AbortError ABORT_ERR"],["every","AbortError ABORT_ERR"],["find","AbortError ABORT_ERR"],["reduce","AbortError ABORT_ERR"]],
 "helpers give their function a signal": [false,false,false],
 "toArray joins bytes": ["ab"],
+"Readable.from that is destroyed": ["plain close","plain error d","plain close","return","returns close","return","returns error d","returns close","return","throws close",["throw","RangeError d"],"throws error d","throws close","return","open close","throw","return","open error d","open close","fails error return","fails close","fails error return","fails close","error own","close"],
 "compose with functions": ["A.","B."],
 "compose passes an error on": "RangeError c",
 "compose of a source and of a sink": [[false,true,true,false],"AB",["X"]],
@@ -193,5 +195,7 @@
 "events.on with a signal": [["AbortError ABORT_ERR"],0,"AbortError ABORT_ERR"],
 "events.on with a closing event": [1],
 "events.on holds its source back": [["pause",[1],[2],"resume",[3]],"RangeError ERR_OUT_OF_RANGE"],
+"events.on holds its source back again": ["a","pause","b","c","a1","b1","resume","c1","a","pause","b","c","a2","b2","resume","c2"],
+"events.on and events.once of errors": ["RangeError e",{"value":"undefined","done":true},["RangeError e"],["RangeError e"],["y"],0],
 "events.on that is stopped": [{"value":"undefined","done":true},{"value":"undefined","done":true},0,"RangeError t","TypeError ERR_INVALID_ARG_TYPE"]
 }
