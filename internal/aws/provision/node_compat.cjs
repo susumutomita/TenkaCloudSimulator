@@ -171,9 +171,10 @@ function power(base, exponent, modulus) {
   return result;
 }
 
-// The caller can change its buffer later.
+// The caller can change its buffer later. Like Node.js, a text in an unknown
+// encoding is read as UTF-8.
 function copy(data, encoding) {
-  if (typeof data === "string") return Buffer.from(data, encoding);
+  if (typeof data === "string") return Buffer.from(data, Buffer.isEncoding(encoding) ? encoding : "utf8");
   if (!ArrayBuffer.isView(data)) throw invalid("data", "of type string or an instance of Buffer, TypedArray, or DataView");
   return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
 }
@@ -191,21 +192,42 @@ function sign(algorithm, data, input) {
   return Buffer.from((low + high * key.q).toString(16).padStart(key.size * 2, "0"), "hex");
 }
 
+const unknownEncoding = encoding => Object.assign(new TypeError(`Unknown encoding: ${encoding}`), {code: "ERR_UNKNOWN_ENCODING"});
+
+// Of the stream options, only the encoding of written text changes a signature.
+function writtenEncoding(options) {
+  if (typeof options !== "object" || options === null) return "utf8";
+  for (const name in options) {
+    if (name !== "defaultEncoding") throw unsupported(`the option ${name} of a signature stream`);
+  }
+  const encoding = options.defaultEncoding ?? "utf8";
+  if (!Buffer.isEncoding(encoding)) throw unknownEncoding(encoding);
+  return encoding;
+}
+
 add(crypto, "sign", (algorithm, data, key, callback) => {
   if (callback !== undefined && typeof callback !== "function") throw invalid("callback", "of type function");
   const signature = sign(algorithm, copy(data), key);
   if (callback === undefined) return signature;
   setTimeout(callback, 0, null, signature);
 });
-add(crypto, "createSign", algorithm => {
+add(crypto, "createSign", (algorithm, options) => {
+  const written = writtenEncoding(options);
   let parts = [];
   let ended = false;
   const state = () => {
     if (parts === undefined) throw Object.assign(new Error("Not initialised"), {code: "ERR_CRYPTO_INVALID_STATE"});
   };
-  const streamed = values => {
+  // What `write` and `end` do with a chunk, apart from `update`.
+  const push = (values, signer) => {
     if (values.some(value => typeof value === "function")) throw unsupported("a callback of a signature stream");
     if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
+    const [data, encoding] = values;
+    const chosen = encoding || written;
+    // "buffer" names the encoding of bytes, not of a text.
+    if (!Buffer.isEncoding(chosen) && (chosen !== "buffer" || typeof data === "string")) throw unknownEncoding(chosen);
+    if (data === null) throw Object.assign(new TypeError("May not write null values to stream"), {code: "ERR_STREAM_NULL_VALUES"});
+    signer.update(data, chosen);
   };
   return {
     update(data, encoding) {
@@ -214,15 +236,11 @@ add(crypto, "createSign", algorithm => {
       return this;
     },
     write(...values) {
-      streamed(values);
-      this.update(...values);
+      push(values, this);
       return true;
     },
     end(...values) {
-      if (values[0] !== undefined) {
-        streamed(values);
-        this.update(...values);
-      }
+      if (values[0] !== undefined && values[0] !== null) push(values, this);
       ended = true;
       return this;
     },

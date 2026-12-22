@@ -139,6 +139,37 @@ test("finishes a signature once like Node.js", async () => {
   assert.throws(() => crypto.sign(undefined, "x", key), TypeError);
 });
 
+test("reads written text in the encoding of the stream like Node.js", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  const writes = [
+    signer => signer.end("é1"),
+    signer => { signer.write("é1"); },
+    signer => signer.update("é1"),
+    signer => signer.end("é1", "utf8"),
+    signer => signer.end("é1", ""),
+    signer => signer.end(Buffer.from("é1")),
+    signer => signer.end(null),
+    signer => signer.write(null),
+    ...["buffer", "bogus", "UCS2", "latin1", "hex", 5].flatMap(encoding => [
+      signer => signer.update("é1", encoding), signer => { signer.write("é1", encoding); }, signer => signer.end("é1", encoding),
+    ]),
+  ];
+  const streams = [undefined, null, {}, "latin1", {defaultEncoding: null}, ...["latin1", "ucs2", "hex", "utf8", "buffer", "bogus", "", 5].map(defaultEncoding => ({defaultEncoding}))];
+  for (const options of streams) {
+    for (const write of writes) {
+      const [actual, expected] = [crypto, native].map(({createSign}) => outcome(() => {
+        const signer = createSign("sha256", options);
+        write(signer);
+        return signer.sign(key, "hex");
+      }));
+      assert.deepEqual(actual, expected, `${JSON.stringify(options)} ${write}`);
+    }
+  }
+  for (const name of ["decodeStrings", "objectMode", "write"]) {
+    assert.throws(() => crypto.createSign("sha256", {[name]: false}), new RegExp(`does not support the option ${name} of a signature stream`));
+  }
+});
+
 test("aborts after a timeout", async () => {
   const signal = AbortSignal.timeout(20);
   assert.equal(signal.aborted, false);

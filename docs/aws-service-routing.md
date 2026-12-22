@@ -241,7 +241,9 @@ resolve:
   `globalThis.awslambda`. It leaves every API that the runtime already has.
   Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
-  combined signal must abort before the listeners of its sources run.
+  combined signal must abort before the listeners of its sources run. Of the
+  stream options of `crypto.createSign`, the layer takes `defaultEncoding` and
+  refuses the others by name.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
 - A path parameter in a permission is replaced in plain text and in the text that
