@@ -483,8 +483,32 @@ The token endpoint, Graph and the federation metadata then answer at their
 official addresses. An `@odata.id` with `https://graph.microsoft.com` works
 without a change. The metadata names the local sign-in address, because a
 browser opens it. The issuer in the metadata and in the assertions is a local
-address too. The simulator contains no such forwarder, also
-not for its CodeBuild builds and Lambda functions.
+address too.
+
+The AWS simulator is this forwarder for two of its own kinds of programs. Any
+other program needs a separate one.
+
+| Program | Option of the AWS simulator for each host name |
+| --- | --- |
+| A CodeBuild build [in a container](aws-codebuild.md#optional-container-builds) | `--build-host` |
+| A Node.js function [in the AWS Emulator](aws-service-routing.md#let-functions-reach-selected-hosts) | `--aws-lambda-host` |
+
+Start the directory first, because its address and its certificate change with
+each start. Then add these options to the command that starts the AWS simulator.
+
+```sh
+directory=$(cat "$workspace/directory/endpoint")
+ca="$workspace/directory/ca.pem"
+hosts=(--aws-lambda-host-ca "$ca")
+for name in graph.microsoft.com login.microsoftonline.com; do
+  hosts+=(--build-host "$name=$directory,$ca" --aws-lambda-host "$name=$directory")
+done
+dist/tenkacloud-simulator "${hosts[@]}" ...
+```
+
+The programs keep their code and the official addresses. A build or a function
+that needs only one of the two names gets only that one. After a restart of the
+directory, start the AWS simulator again with the new address.
 
 ## Bind SAML access in a native integration
 
