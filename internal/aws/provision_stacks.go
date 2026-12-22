@@ -160,6 +160,9 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 // render returns nil when the emulator can use the template as it is.
 func (s *stackProvisioner) render(ctx context.Context, region string, source []byte) ([]byte, error) {
 	template, err := provision.Parse(source, region)
+	if errors.Is(err, provision.ErrDuplicate) {
+		return nil, err
+	}
 	if err != nil {
 		// The emulator owns template errors.
 		return nil, nil
@@ -184,7 +187,7 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			replacements[arn] = local
 		}
 	}
-	if len(pools) == 0 && len(replacements) == 0 {
+	if text := template.TextDetails(s.types); !text && len(pools) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""

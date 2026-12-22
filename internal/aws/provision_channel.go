@@ -224,33 +224,44 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
 		return "", errors.New("invalid MFA policy")
 	}
-	// Any caller who may create stacks can address this topic, so accept only
-	// the pool that this resource's own stack created.
-	if err := c.ownsPool(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), policy.UserPoolId); err != nil {
-		return "", err
+	// Any caller who may create stacks or publish messages can address this
+	// topic. Accept a change only while a stack is making it to its own pool.
+	owns := func(resource stackResource) bool {
+		return resource.Type == "AWS::Cognito::UserPool" && resource.Physical == policy.UserPoolId && policy.UserPoolId != ""
+	}
+	asks := func(resource stackResource) bool {
+		return resource.Type == provision.MFAType && strings.HasSuffix(resource.Status, "_IN_PROGRESS")
+	}
+	if !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+		return "", errors.New("the user pool does not belong to a stack that is changing it")
 	}
 	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration)
 }
 
-// ownsPool waits, because the emulator starts the custom resource shortly
-// before it lists the pool that the resource refers to.
-func (c *provisionChannel) ownsPool(ctx context.Context, region, stack, logical, pool string) error {
+type stackResource struct {
+	Physical string `xml:"PhysicalResourceId"`
+	Type     string `xml:"ResourceType"`
+	Status   string `xml:"ResourceStatus"`
+}
+
+// confirm waits for a resource of a stack to satisfy accept. The emulator
+// starts a custom resource shortly before it lists the resources involved.
+func (c *provisionChannel) confirm(ctx context.Context, region, stack, logical string, accept func(stackResource) bool) bool {
 	query := url.Values{"Action": {"DescribeStackResource"}, "Version": {"2010-05-15"}, "StackName": {stack}, "LogicalResourceId": {logical}}
 	for deadline := time.Now().Add(c.patience); ; {
 		data, status, err := c.emulator.query(ctx, region, "cloudformation", query)
-		var resource struct {
-			Physical string `xml:"DescribeStackResourceResult>StackResourceDetail>PhysicalResourceId"`
-			Type     string `xml:"DescribeStackResourceResult>StackResourceDetail>ResourceType"`
+		var answer struct {
+			Resource stackResource `xml:"DescribeStackResourceResult>StackResourceDetail"`
 		}
-		if err == nil && status == http.StatusOK && xml.Unmarshal(data, &resource) == nil && resource.Type == "AWS::Cognito::UserPool" && pool != "" && resource.Physical == pool {
-			return nil
+		if err == nil && status == http.StatusOK && xml.Unmarshal(data, &answer) == nil && accept(answer.Resource) {
+			return true
 		}
 		if time.Now().After(deadline) {
-			return errors.New("the user pool does not belong to this stack")
+			return false
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return false
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

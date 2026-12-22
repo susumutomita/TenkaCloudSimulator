@@ -44,20 +44,21 @@ type fakeEmulator struct {
 	t      *testing.T
 	server *httptest.Server
 
-	mu       sync.Mutex
-	calls    []string          // "<access key> <operation>"
-	policies map[string]string // ARN to document
-	layers   []map[string]string
-	objects  map[string]string
-	stack    url.Values
-	template string
-	messages []string
-	answers  []customResponse
-	mfa      string
-	ignored  bool // accept an MFA policy without keeping it
-	polls    int
-	unlisted int            // how many times the pool is not listed yet
-	status   map[string]int // operation to a forced failure
+	mu        sync.Mutex
+	calls     []string          // "<access key> <operation>"
+	policies  map[string]string // ARN to document
+	layers    []map[string]string
+	objects   map[string]string
+	stack     url.Values
+	template  string
+	messages  []string
+	answers   []customResponse
+	mfa       string
+	ignored   bool // accept an MFA policy without keeping it
+	polls     int
+	resources map[string]string
+	unlisted  int            // how many times the pool is not listed yet
+	status    map[string]int // operation to a forced failure
 }
 
 func newFakeEmulator(t *testing.T) *fakeEmulator {
@@ -103,11 +104,11 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(w, "<R><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></R>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
 	case "DescribeStackResource":
-		if f.unlisted--; f.unlisted >= 0 || form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" || form.Get("LogicalResourceId") != "Pool" {
+		if f.unlisted--; f.unlisted >= 0 || form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" || f.resources[form.Get("LogicalResourceId")] == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		fmt.Fprint(w, "<R><DescribeStackResourceResult><StackResourceDetail><PhysicalResourceId>us-east-1_Abc123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType></StackResourceDetail></DescribeStackResourceResult></R>")
+		fmt.Fprintf(w, "<R><DescribeStackResourceResult><StackResourceDetail>%s</StackResourceDetail></DescribeStackResourceResult></R>", f.resources[form.Get("LogicalResourceId")])
 	case "CreatePolicy":
 		arn := "arn:aws:iam::000000000000:policy" + form.Get("Path") + form.Get("PolicyName")
 		if f.policies[arn] != "" {
@@ -324,6 +325,13 @@ func TestProvisioningLeavesSupportedTemplatesAlone(t *testing.T) {
 			t.Errorf("%s: %d %s", name, w.Code, f.stack.Get("TemplateBody"))
 		}
 	}
+	const provider = `"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"ProviderDetails":{"IDPInit":%s}}}`
+	if operatorCall(t, routes, createStack(testTemplate(fmt.Sprintf(provider, `"true"`)))); f.stack.Get("TemplateBody") != testTemplate(fmt.Sprintf(provider, `"true"`)) {
+		t.Errorf("text details changed: %s", f.stack.Get("TemplateBody"))
+	}
+	if operatorCall(t, routes, createStack(testTemplate(fmt.Sprintf(provider, "true")))); object(object(object(f.sent()["P"])["Properties"])["ProviderDetails"])["IDPInit"] != "true" {
+		t.Errorf("a boolean detail was not written as text: %s", f.stack.Get("TemplateBody"))
+	}
 	f.template = "<plain>"
 	if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}}); !strings.Contains(w.Body.String(), xmlText(f.template)) {
 		t.Errorf("a plain template changed: %s", w.Body)
@@ -341,6 +349,7 @@ func TestProvisioningRefusesBeforeTheStackExists(t *testing.T) {
 		"reserved name":      {testTemplate(testPool, `"PoolTenkaMfa":{"Type":"AWS::SNS::Topic"}`), "is reserved", nil},
 		"too large":          {testTemplate(testRole, `"Pad":{"Type":"X","Properties":{"V":"`+strings.Repeat("x", 51000)+`"}}`), "TemplateURL", nil},
 		"reserved metadata":  {`{"Metadata":{"TenkaProvisioning":{}},"Resources":{}}`, "reserved metadata", nil},
+		"duplicate key":      {`{"Metadata":{"\u0054enkaProvisioning":{}},"Metadata":{},"Resources":{}}`, "duplicate key", nil},
 		"lookup failure":     {testTemplate(testRole), "cannot look up", map[string]int{"GetPolicy": 500}},
 		"copy failure":       {testTemplate(testRole), "cannot copy", map[string]int{"CreatePolicy": 500}},
 		"queue failure":      {testTemplate(testPool), "provisioning queue", map[string]int{"Subscribe": 500}},
@@ -456,6 +465,8 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	routes := provisioningRoutes(t, f)
 	channel := routes.provisioner.channel
 	channel.patience = 300 * time.Millisecond
+	const asking = "<ResourceType>Custom::TenkaUserPoolMfa</ResourceType><ResourceStatus>CREATE_IN_PROGRESS</ResourceStatus>"
+	f.resources = map[string]string{"Pool": "<PhysicalResourceId>us-east-1_Abc123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType>", "PoolTenkaMfa": asking}
 	home := "https://" + f.server.Listener.Addr().String() + "/answer"
 	request := func(change func(map[string]any)) []byte {
 		value := map[string]any{"RequestType": "Create", "ResponseURL": home, "StackId": "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1", "RequestId": "r", "LogicalResourceId": "PoolTenkaMfa",
@@ -500,6 +511,13 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		}
 	}
 	before := f.called("SetUserPoolMfaConfig")
+	for _, idle := range []string{strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), strings.Replace(asking, "Custom::TenkaUserPoolMfa", "Custom::Other", 1)} {
+		f.answers, f.resources["PoolTenkaMfa"] = nil, idle
+		if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
+			t.Errorf("a message that no stack sent changed a pool: %v %+v", err, f.answers)
+		}
+	}
+	f.resources["PoolTenkaMfa"] = asking
 	f.answers = nil
 	if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(r map[string]any) { r["RequestType"], r["PhysicalResourceId"] = "Delete", "p" })); err != nil || len(f.answers) != 1 || f.answers[0].Status != "SUCCESS" || f.answers[0].PhysicalResourceId != "p" || f.called("SetUserPoolMfaConfig") != before {
 		t.Errorf("delete changed a pool: %v %+v", err, f.answers)

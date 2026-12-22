@@ -87,14 +87,14 @@
     },
     {
       "path": "docs/aws-delegation.cedar",
-      "sha256": "40a9e23fb1e200cf675927b39676d5c27b738a076a16dd4a199ee73fefcd00cc",
+      "sha256": "08601cded6bca7ddc9c925a9ae628800f910ecd8eb0e696f789056c1a4d2beae",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "4d0e6c476c60416eccc11997d4b778470360bc1dcf787b40871ba2c77e7247d2",
+      "sha256": "16ac2d18cd1e9679c575773afdf3d153d0d06d86305bac6dfa4ae07cd385dc35",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -323,7 +323,7 @@
     },
     {
       "path": "internal/aws/provision/template.go",
-      "sha256": "adacc91631c6f3ba5948287c819d7104e423ffcb201b89d92ecdb9bb4cac629c",
+      "sha256": "32a079084b996f6c9f73f909c68989086a75862ca1e9537535b771997136ec71",
       "disposition": "modeled",
       "reason": "Reads a template and changes only the references the emulator cannot resolve.",
       "models": [
@@ -347,7 +347,7 @@
     },
     {
       "path": "internal/aws/provision/template_test.go",
-      "sha256": "155379df3db4465e3953b870bf1a49fea57977238c91e2559ac584a78fe02eb1",
+      "sha256": "e4a7de78da5dede84b109f10b96a7006f9d53173c8c6714ada5f7f2912fe5635",
       "disposition": "modeled",
       "reason": "Exercises template parsing, selection and restoration.",
       "models": [
@@ -371,7 +371,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "1f486cc56e244bae35ee6363ee1f426a0239d00f66b911d37a6dc9df8f1e28e1",
+      "sha256": "47376c294d600d1f994a21bce24c8cd69146760b3026ddd706a5f9d41690dc4c",
       "disposition": "modeled",
       "reason": "Answers custom resource requests from the pinned emulator after confirming the change.",
       "models": [
@@ -395,7 +395,7 @@
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "cf6ff0ea20ec33d766dfd2168beb920001ab7a4af2778d077d5daf5882d14f62",
+      "sha256": "95d3db72e8ffdee7050296f7d2d7e2997349543038cc7286811367aa9607bdb0",
       "disposition": "modeled",
       "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
       "models": [
@@ -419,7 +419,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "47c797a86fd0a588b5c1e2c93223b17ddc3b8f9777d83cd23098a7745a60f9a0",
+      "sha256": "78a2888445f5c3e591453c13e42226348c00c6f0b62be7b06fa5c47e58c334b9",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [

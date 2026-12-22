@@ -2,6 +2,7 @@ package provision
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -74,6 +75,19 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
+func TestParseReportsDuplicateKeys(t *testing.T) {
+	for source, duplicate := range map[string]bool{
+		`{"Resources":{},"Resources":{}}`:                         true,
+		`{"Resources":{"R":{"P":[1,{"a":1,"\u0061":2}]}}}`:        true,
+		"Resources:\n  R: {Type: A}\n  R: {Type: B}":              true,
+		`{"Resources":{"A":{"x":1},"B":{"x":[{"x":1},{"x":2}]}}}`: false,
+	} {
+		if _, err := Parse([]byte(source), "us-east-1"); errors.Is(err, ErrDuplicate) != duplicate || err != nil && !duplicate {
+			t.Errorf("%s: %v", source, err)
+		}
+	}
+}
+
 func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 	template := parse(t, `{"Resources":{
 	 "Join":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Join":["",["arn:",{"Ref":"AWS::Partition"},":iam::aws:policy/CloudWatchLambdaInsightsExecutionRolePolicy"]]},{"Ref":"Own"},{"Fn::Join":["",["arn:",{"Ref":"Own"}]]}]}},
@@ -90,6 +104,32 @@ func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 	}
 	if got := template.External([]string{poolType}); len(got) != 0 {
 		t.Errorf("pools have no external ARN: %v", got)
+	}
+}
+
+func TestTextDetails(t *testing.T) {
+	const source = `{"Resources":{"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"UserPoolId":{"Ref":"U"},"AttributeMapping":{"x":true},
+	 "ProviderDetails":{"IDPSignout":true,"IDPInit":false,"n":1.50,"url":"https://x","ref":{"Ref":"R"},"if":{"Fn::If":["C",true,{"Fn::If":["D","t",2]}]},"join":{"Fn::Join":["",["a",1]]}}}},
+	 "Other":{"Type":"AWS::Cognito::UserPoolClient","Properties":{"ProviderDetails":{"x":true}}}}}`
+	template := parse(t, source)
+	if template.TextDetails([]string{poolType}) {
+		t.Error("an unselected type changed")
+	}
+	if !template.TextDetails(Types) || template.TextDetails(Types) {
+		t.Error("a change was not reported once")
+	}
+	rendered, err := template.Render(Types, nil, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resources := decoded(t, rendered)["Resources"]
+	want := map[string]any{"IDPSignout": "true", "IDPInit": "false", "n": "1.50", "url": "https://x", "ref": map[string]any{"Ref": "R"},
+		"if": map[string]any{"Fn::If": []any{"C", "true", map[string]any{"Fn::If": []any{"D", "t", "2"}}}}, "join": map[string]any{"Fn::Join": []any{"", []any{"a", 1.0}}}}
+	if got := at(resources, "P", "Properties", "ProviderDetails"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if at(resources, "P", "Properties", "AttributeMapping", "x") != true || at(resources, "Other", "Properties", "ProviderDetails", "x") != true {
+		t.Error("unrelated values changed")
 	}
 }
 
@@ -161,8 +201,14 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 	}
 }
 
+func TestOriginalReadsOnlyItsOwnRecord(t *testing.T) {
+	if original, ok := Original([]byte(`{"Metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`)); !ok || string(original) != "test" {
+		t.Fatalf("%v %q", ok, original)
+	}
+}
+
 func TestOriginalRejectsForeignMetadata(t *testing.T) {
-	for _, text := range []string{"", "text", `{"Metadata":{}}`, `{"Metadata":{"TenkaProvisioning":"x"}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"!"}}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"eA=="}}}`} {
+	for _, text := range []string{"", "text", `{"metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`, `{"Metadata":{"tenkaprovisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`, `{"Metadata":{}}`, `{"Metadata":{"TenkaProvisioning":"x"}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"!"}}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"eA=="}}}`} {
 		if original, ok := Original([]byte(text)); ok {
 			t.Errorf("%s: returned %q", text, original)
 		}

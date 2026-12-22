@@ -13,18 +13,20 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType}
+var Types = []string{roleType, functionType, poolType, providerType}
 
 const (
 	roleType     = "AWS::IAM::Role"
 	functionType = "AWS::Lambda::Function"
 	poolType     = "AWS::Cognito::UserPool"
+	providerType = "AWS::Cognito::UserPoolIdentityProvider"
 
 	// MFAType is the resource that applies a software token policy to a pool.
 	MFAType = "Custom::TenkaUserPoolMfa"
@@ -42,6 +44,9 @@ type Template struct {
 	resources map[string]any
 	region    string
 }
+
+// ErrDuplicate reports a key that two parsers could read differently.
+var ErrDuplicate = errors.New("duplicate key in template")
 
 // Replacements maps an ARN the emulator lacks to a local equivalent.
 type Replacements map[string]string
@@ -71,6 +76,9 @@ func decode(source []byte) (map[string]any, error) {
 			if _, err := decoder.Token(); err != io.EOF {
 				return nil, errors.New("template has trailing data")
 			}
+			if duplicateKey(json.NewDecoder(bytes.NewReader(source))) {
+				return nil, ErrDuplicate
+			}
 			return document, nil
 		}
 	}
@@ -87,6 +95,28 @@ func decode(source []byte) (map[string]any, error) {
 		return nil, errors.New("template is not an object")
 	}
 	return document, nil
+}
+
+// duplicateKey reads one valid JSON value.
+func duplicateKey(decoder *json.Decoder) bool {
+	token, _ := decoder.Token()
+	seen := map[json.Token]bool{}
+	for open := token == json.Delim('{'); (open || token == json.Delim('[')) && decoder.More(); {
+		if open {
+			key, _ := decoder.Token()
+			if seen[key] {
+				return true
+			}
+			seen[key] = true
+		}
+		if duplicateKey(decoder) {
+			return true
+		}
+	}
+	if token == json.Delim('{') || token == json.Delim('[') {
+		_, _ = decoder.Token()
+	}
+	return false
 }
 
 // fromYAML produces the JSON form of a template. Unquoted dates stay strings,
@@ -120,7 +150,7 @@ func yamlValue(node *yaml.Node) (any, error) {
 		for i := 0; i < len(node.Content); i += 2 {
 			key := node.Content[i].Value
 			if _, duplicate := result[key]; duplicate {
-				return nil, fmt.Errorf("duplicate key %q in template", key)
+				return nil, ErrDuplicate
 			}
 			value, err := fromYAML(node.Content[i+1])
 			if err != nil {
@@ -275,6 +305,38 @@ func (t *Template) constant(value any) (string, bool) {
 	return strings.Join(texts, separator), true
 }
 
+// TextDetails writes the booleans and numbers of an identity provider's
+// details as text, which is what Cognito stores. It reports any change.
+func (t *Template) TextDetails(selected []string) bool {
+	changed := false
+	var text func(value any) any
+	text = func(value any) any {
+		switch v := value.(type) {
+		case bool:
+			changed = true
+			return strconv.FormatBool(v)
+		case json.Number:
+			changed = true
+			return v.String()
+		case map[string]any:
+			if branches, ok := v["Fn::If"].([]any); ok && len(v) == 1 && len(branches) == 3 {
+				branches[1], branches[2] = text(branches[1]), text(branches[2])
+			}
+		}
+		return value
+	}
+	if slices.Contains(selected, providerType) {
+		_ = t.each([]string{providerType}, func(_, _ string, _, properties map[string]any) error {
+			details := fields(properties["ProviderDetails"])
+			for name, value := range details {
+				details[name] = text(value)
+			}
+			return nil
+		})
+	}
+	return changed
+}
+
 // SoftwareTokenPools returns the pools that ask only for software tokens.
 // CreateUserPool reads MfaConfiguration as SMS and needs an SNS role for it.
 func (t *Template) SoftwareTokenPools(selected []string) ([]string, error) {
@@ -369,11 +431,10 @@ func (t *Template) Render(selected []string, replacements Replacements, pools []
 // Original returns the text that Render started from. ok is false for a
 // template that was never rendered.
 func Original(rendered []byte) (source []byte, ok bool) {
-	var document struct {
-		Metadata map[string]json.RawMessage
-	}
+	// Maps compare names exactly. Struct fields would also match "metadata".
+	var document, metadata map[string]json.RawMessage
 	var record struct{ Source string }
-	if json.Unmarshal(rendered, &document) != nil || json.Unmarshal(document.Metadata[metadataKey], &record) != nil {
+	if json.Unmarshal(rendered, &document) != nil || json.Unmarshal(document["Metadata"], &metadata) != nil || json.Unmarshal(metadata[metadataKey], &record) != nil {
 		return nil, false
 	}
 	packed, err := base64.StdEncoding.DecodeString(record.Source)

@@ -28,13 +28,15 @@ forbid (principal == Emulator::"aws", action == Action::"serve", resource == Ser
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");
 
 // The AWS Emulator creates CloudFormation stacks. Tenka fills in what it lacks
-// for these types: an AWS managed policy, a public Lambda layer and MFA that
-// allows only software tokens.
+// for these types: an AWS managed policy, a public Lambda layer, MFA that allows
+// only software tokens and booleans in identity provider details.
 forbid (principal == Emulator::"aws", action == Action::"provision", resource)
 when {
-  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool"].contains(resource)
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider"].contains(resource)
 };
 permit (principal == Emulator::"tenka", action == Action::"provision", resource)
 when {
-  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool"].contains(resource)
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider"].contains(resource)
 };

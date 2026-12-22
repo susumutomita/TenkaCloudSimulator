@@ -106,7 +106,7 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
 - The five CodeBuild project operations move together. No other operation can
   leave its service.
 - The owner of CloudFormation creates the resources in its stacks. The policy
-  can give three types to Tenka while the AWS Emulator owns the stack. See
+  can give four types to Tenka while the AWS Emulator owns the stack. See
   [Fill gaps in emulator stacks](#fill-gaps-in-emulator-stacks). Any other
   split of `provision` fails at startup.
 - The file is read once. A failed request stays with its owner. The file
@@ -122,6 +122,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::IAM::Role` | An AWS managed policy that the emulator does not have, copied from Tenka's own list |
 | `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
+| `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
