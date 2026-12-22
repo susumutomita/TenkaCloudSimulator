@@ -50,6 +50,7 @@ type library struct {
 	broken    map[string]error  // operation to its failure
 	reserved  bool
 	modes     []string
+	home      string // the pool that answers for the domain
 	page      func(target *url.URL) *url.URL
 }
 
@@ -70,6 +71,7 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		UserAttributeNames, TagKeys                                                                              []string
 		Tags                                                                                                     map[string]string
 		DestinationUser, SourceUser                                                                              map[string]string
+		MessageAction                                                                                            string
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
@@ -85,7 +87,7 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 	switch operation {
 	case "DescribeUserPoolDomain":
 		if in.Domain == "library" {
-			answer = map[string]any{"DomainDescription": map[string]string{"UserPoolId": libraryPool}}
+			answer = map[string]any{"DomainDescription": map[string]string{"UserPoolId": l.home}}
 		}
 	case "DescribeUserPool":
 		answer = map[string]any{"UserPool": l.pool}
@@ -108,6 +110,9 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		}
 		answer = map[string]any{"UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
 	case "AdminCreateUser":
+		if in.MessageAction != "SUPPRESS" {
+			l.t.Error("a federated user would get an invitation")
+		}
 		l.users[in.Username] = map[string]string{"sub": "sub-1"}
 		for _, a := range in.UserAttributes {
 			l.users[in.Username][a.Name] = a.Value
@@ -222,7 +227,7 @@ func openReadingDesk(t *testing.T) readingDesk {
 		_, _ = io.WriteString(w, withFixtureLogoutMetadata(idp.meta, fixtureSAMLLogoutBinding(federationSAMLRedirect, fixtureSignedSLO)))
 	}))
 	t.Cleanup(metadata.Close)
-	l := &library{t: t, mfa: "ON", tags: map[string]string{}, users: map[string]map[string]string{}, disabled: map[string]bool{},
+	l := &library{t: t, home: libraryPool, mfa: "ON", tags: map[string]string{}, users: map[string]map[string]string{}, disabled: map[string]bool{},
 		passwords: map[string]string{}, answers: map[string]string{}, broken: map[string]error{},
 		pool: map[string]any{"Id": libraryPool, "Arn": "arn:aws:cognito-idp:us-east-1:000000000000:userpool/" + libraryPool, "LambdaConfig": map[string]any{
 			"PreSignUp": libraryTrigger + "guard", "PostConfirmation": libraryTrigger + "welcome", "PreAuthentication": libraryTrigger + "guard", "PostAuthentication": libraryTrigger + "log"}},
@@ -482,6 +487,7 @@ func TestFederatedSignInAcceptsOneValidAnswer(t *testing.T) {
 	}{
 		"another browser":       {request: func(r *http.Request) { r.Header.Del("Cookie") }, reusable: true},
 		"cookie of another tab": {request: func(r *http.Request) { r.Header.Set("Cookie", r.Header.Get("Cookie")+"x") }, reusable: true},
+		"two cookies":           {request: func(r *http.Request) { r.Header.Set("Cookie", r.Header.Get("Cookie")+"; "+r.Header.Get("Cookie")) }, reusable: true},
 		"another relay state":   {form: func(v url.Values) { v.Set("RelayState", hostedRandom()) }, reusable: true},
 		"extra field":           {form: func(v url.Values) { v.Set("code", "x") }, reusable: true},
 		"not base64":            {form: func(v url.Values) { v.Set("SAMLResponse", "%%%") }},
@@ -496,6 +502,8 @@ func TestFederatedSignInAcceptsOneValidAnswer(t *testing.T) {
 		"expired":                  {assertion: func(a *saml.Assertion) { later(a, -10*time.Minute) }},
 		"valid for too long":       {assertion: func(a *saml.Assertion) { later(a, time.Hour) }},
 		"no usable name":           {assertion: func(a *saml.Assertion) { a.Subject.NameID.Value = "two words" }},
+		"name with an alias":       {assertion: func(a *saml.Assertion) { a.Subject.NameID.SPProvidedID = "reader-2" }},
+		"name of another provider": {assertion: func(a *saml.Assertion) { a.Subject.NameID.NameQualifier = "urn:other" }},
 		"name for another service": {assertion: func(a *saml.Assertion) { a.Subject.NameID.SPNameQualifier = "urn:other" }},
 		"changed after signing": {form: func(v url.Values) {
 			raw, _ := base64.StdEncoding.DecodeString(v.Get("SAMLResponse"))
@@ -506,7 +514,13 @@ func TestFederatedSignInAcceptsOneValidAnswer(t *testing.T) {
 		"client withdrawn":        {change: func(d readingDesk) { d.client.SupportedIdentityProviders = nil }},
 		"provider replaced":       {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] += "?" }},
 		"metadata document added": {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataFile"] = "<EntityDescriptor/>" }},
-		"trigger added":           {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
+		"domain moved to another pool": {
+			change: func(d readingDesk) { d.home, d.pool["Id"] = "us-east-1_archive", "us-east-1_archive" },
+			assertion: func(a *saml.Assertion) {
+				a.Conditions.AudienceRestrictions[0].Audience.Value = "urn:amazon:cognito:sp:us-east-1_archive"
+			},
+		},
+		"trigger added": {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := openReadingDesk(t)
@@ -576,18 +590,35 @@ func TestFederatedSignInReportsATriggersRefusal(t *testing.T) {
 				returned(t, d.answer(d.begin(libraryQuery()), nil))
 			}
 			d.passwords, d.answers[source] = map[string]string{}, answer
-			w := d.answer(d.begin(libraryQuery()), nil, mailbox("two@example.invalid"))
+			w := d.answer(d.begin(libraryQuery()), withSession, mailbox("two@example.invalid"))
 			q := returned(t, w)
 			if q.Has("code") || q.Get("error") != "invalid_request" || q.Get("error_description") != trigger+" failed with error "+message+"." || len(d.passwords) != 0 {
 				t.Errorf("%s: %v", source, q)
 			}
-			if len(w.Result().Cookies()) != 1 || len(d.signIn.sessions) > 1 {
+			if len(w.Result().Cookies()) != 1 || len(d.signIn.sessions) != 0 {
 				t.Errorf("%s: a refused sign-in started a session", source)
 			}
 			if trigger == "PreSignUp" && len(d.users) != 0 || trigger == "PreAuthentication" && d.users[libraryReader]["email"] != "" {
 				t.Errorf("%s: a refused sign-in changed the user", source)
 			}
 		}
+	}
+}
+
+func TestFederatedSignInShortensATriggersMessage(t *testing.T) {
+	d := openReadingDesk(t)
+	d.answers["PreSignUp_ExternalProvider"] = `{"errorMessage":"` + strings.Repeat("あ", 300) + `"}`
+	q := returned(t, d.answer(d.begin(libraryQuery()), nil))
+	if want := "PreSignUp failed with error " + strings.Repeat("あ", 170) + "."; q.Get("error_description") != want {
+		t.Fatalf("%d bytes: %s", len(q.Get("error_description")), q.Get("error_description"))
+	}
+}
+
+func TestFederatedSignInAcceptsAnEmptyTriggerSetting(t *testing.T) {
+	d := openReadingDesk(t)
+	d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = ""
+	if returned(t, d.answer(d.begin(libraryQuery()), nil)).Get("code") == "" {
+		t.Fatal("no code")
 	}
 }
 
@@ -675,6 +706,7 @@ func TestPoolAttributesFollowsTheMapping(t *testing.T) {
 		return a
 	}
 	a := &saml.Assertion{AttributeStatements: []saml.AttributeStatement{{Attributes: []saml.Attribute{
+		{Name: "person", Values: []saml.AttributeValue{{NameID: &saml.NameID{Value: "reader-1"}}}},
 		values("mail", "a@example.invalid"), values("groups", "R&D ~", "b.c-d*e_f"), values("blank", ""), values("long", strings.Repeat("x", 2049)), values("nested", "x"), values("ok", "true"),
 	}}}}
 	for name, tc := range map[string]struct {
@@ -682,19 +714,20 @@ func TestPoolAttributesFollowsTheMapping(t *testing.T) {
 		writable      []string
 		refused       bool
 	}{
-		"one value":            {mapping: map[string]string{"email": "mail"}, want: map[string]string{"email": "a@example.invalid"}},
-		"several values":       {mapping: map[string]string{"profile": "groups"}, want: map[string]string{"profile": "[R%26D+%7E,b.c-d*e_f]"}},
-		"blank value":          {mapping: map[string]string{"name": "blank"}, want: map[string]string{"name": ""}},
-		"value not sent":       {mapping: map[string]string{"name": "other"}, want: map[string]string{}},
-		"custom not writable":  {mapping: map[string]string{"custom:team": "mail"}, want: map[string]string{}},
-		"custom writable":      {mapping: map[string]string{"custom:team": "mail"}, writable: []string{"custom:team"}, want: map[string]string{"custom:team": "a@example.invalid"}},
-		"standard not listed":  {mapping: map[string]string{"email": "mail"}, writable: []string{"name"}, want: map[string]string{}},
-		"verified with email":  {mapping: map[string]string{"email_verified": "ok"}, writable: []string{"email"}, want: map[string]string{"email_verified": "true"}},
-		"too long":             {mapping: map[string]string{"name": "long"}, refused: true},
-		"value with elements":  {mapping: map[string]string{"name": "nested"}, refused: true},
-		"name of the user":     {mapping: map[string]string{"username": "mail"}, refused: true},
-		"subject of the user":  {mapping: map[string]string{"sub": "mail"}, writable: []string{"sub"}, refused: true},
-		"identity of the user": {mapping: map[string]string{"identities": "mail"}, refused: true},
+		"one value":             {mapping: map[string]string{"email": "mail"}, want: map[string]string{"email": "a@example.invalid"}},
+		"several values":        {mapping: map[string]string{"profile": "groups"}, want: map[string]string{"profile": "[R%26D+%7E,b.c-d*e_f]"}},
+		"blank value":           {mapping: map[string]string{"name": "blank"}, want: map[string]string{"name": ""}},
+		"value not sent":        {mapping: map[string]string{"name": "other"}, want: map[string]string{}},
+		"custom not writable":   {mapping: map[string]string{"custom:team": "mail"}, want: map[string]string{}},
+		"custom writable":       {mapping: map[string]string{"custom:team": "mail"}, writable: []string{"custom:team"}, want: map[string]string{"custom:team": "a@example.invalid"}},
+		"standard not listed":   {mapping: map[string]string{"email": "mail"}, writable: []string{"name"}, want: map[string]string{}},
+		"verified with email":   {mapping: map[string]string{"email_verified": "ok"}, writable: []string{"email"}, want: map[string]string{"email_verified": "true"}},
+		"too long":              {mapping: map[string]string{"name": "long"}, refused: true},
+		"value with elements":   {mapping: map[string]string{"name": "nested"}, refused: true},
+		"value naming a person": {mapping: map[string]string{"name": "person"}, refused: true},
+		"name of the user":      {mapping: map[string]string{"username": "mail"}, refused: true},
+		"subject of the user":   {mapping: map[string]string{"sub": "mail"}, writable: []string{"sub"}, refused: true},
+		"identity of the user":  {mapping: map[string]string{"identities": "mail"}, refused: true},
 	} {
 		got, err := poolAttributes(a, tc.mapping, tc.writable, map[string]bool{"nested": true})
 		if (err != nil) != tc.refused || !tc.refused && !maps.Equal(got, tc.want) {
@@ -703,8 +736,9 @@ func TestPoolAttributesFollowsTheMapping(t *testing.T) {
 	}
 }
 
+func withSession(a *saml.Assertion) { a.AuthnStatements[0].SessionIndex = "session-1" }
+
 func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
-	withSession := func(a *saml.Assertion) { a.AuthnStatements[0].SessionIndex = "session-1" }
 	begin := func(d readingDesk) (*http.Cookie, string) {
 		w := d.answer(d.begin(libraryQuery()), withSession)
 		returned(t, w)
@@ -776,6 +810,12 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 	}
 	if w := answer(request.ID, saml.StatusSuccess, pending); w.Code != http.StatusBadRequest {
 		t.Fatalf("a repeated answer got %d", w.Code)
+	}
+	other := openReadingDesk(t)
+	other.provider.ProviderDetails["IDPSignout"] = "false"
+	returned(t, other.answer(other.begin(libraryQuery()), withSession))
+	if len(other.signIn.sessions) != 0 {
+		t.Fatal("kept a session that no sign-out can use")
 	}
 	// A provider that left the pool or the profile is not asked.
 	session, path = begin(d)

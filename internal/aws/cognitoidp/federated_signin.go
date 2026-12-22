@@ -481,7 +481,7 @@ func returnToApplication(w http.ResponseWriter, title string, target *url.URL) e
 // federatedSubject returns the NameID, from which Cognito derives the user.
 func federatedSubject(a *saml.Assertion, issuer, audience string) (string, error) {
 	n := a.Subject.NameID
-	if !printableNonSpace(n.Value, 128) || n.SPProvidedID != "" || n.NameQualifier != "" && n.NameQualifier != issuer ||
+	if !printableNonSpace(n.Value, 128) || n.NameQualifier != "" && n.NameQualifier != issuer ||
 		n.SPNameQualifier != "" && n.SPNameQualifier != audience {
 		return "", refuse("The SAML response names no usable user.")
 	}
