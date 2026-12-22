@@ -495,6 +495,7 @@ func TestAGateLetsOneWriterIn(t *testing.T) {
 }
 
 func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
+	form, want := "", ""
 	pools := emulatorPools{signInEmulator(t, func(w http.ResponseWriter, r *http.Request, target, body string) {
 		switch {
 		case target == "AdminGetUser":
@@ -507,7 +508,9 @@ func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
 			_, _ = io.WriteString(w, `{"errorMessage":"no"}`)
 		case r.URL.Path == "/2015-03-31/functions/gone/invocations":
 			w.WriteHeader(http.StatusNotFound)
-		case r.URL.Path == "/books/login" && r.URL.RawQuery == "client_id=c" && body == "password=p&username=u" && r.Header.Get("Authorization") == "":
+		case r.URL.Path == "/books/login" && r.Method == http.MethodGet && r.URL.RawQuery == "client_id=c" && r.Header.Get("Content-Type") == "":
+			_, _ = io.WriteString(w, form)
+		case r.URL.Path == "/books/login" && r.URL.RawQuery == "client_id=c" && body == want && r.Header.Get("Content-Type") == "application/x-www-form-urlencoded" && r.Header.Get("Authorization") == "":
 			http.Redirect(w, r, "https://127.0.0.1:1/cb?code=x", http.StatusFound)
 		default:
 			_, _ = io.WriteString(w, "the page again")
@@ -529,13 +532,26 @@ func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
 			t.Errorf("ran %s", function)
 		}
 	}
-	form := url.Values{"username": {"u"}, "password": {"p"}}
+	filled := url.Values{"username": {"u"}, "password": {"p"}}
 	page := reservedPools(pools)
-	if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, form); err != nil || u.Query().Get("code") != "x" {
-		t.Fatalf("%v %v", u, err)
+	const plain = "password=p&username=u"
+	for shown, sent := range map[string]string{
+		"": plain,
+		`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sign in</title></head><body><form method="post" action="/x?a=1&amp;b=2">
+<input type="hidden" name="_csrf" value="a&amp;b"><input name="username" type="text"><INPUT TYPE=HIDDEN NAME=step><br></form></body></html>`: "_csrf=a%26b&" + "password=p&step=&username=u",
+		`<input type="hidden" name="username" value="other"><input type="hidden" value="x"><input name="lang" value="en">`: plain,
+		`<input type="hidden" name="_csrf" value="1"><script>if (1 < 2) {}</script`:                                        "_csrf=1&" + plain,
+	} {
+		form, want = shown, sent
+		if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled); err != nil || u.Query().Get("code") != "x" {
+			t.Errorf("%s: %v %v", shown, u, err)
+		}
 	}
-	if u, err := page.SignIn(t.Context(), "books", nil, form); err == nil {
+	if u, err := page.SignIn(t.Context(), "books", nil, filled); err == nil {
 		t.Fatalf("a page without a code gave %v", u)
+	}
+	if len(filled) != 2 {
+		t.Errorf("the caller's form changed: %v", filled)
 	}
 }
 

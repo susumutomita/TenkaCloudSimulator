@@ -87,6 +87,12 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case strings.HasPrefix(path, "/2015-03-31/functions/"):
 		_, _ = io.WriteString(w, body)
 		return
+	case path == "/readers/login" && r.Method == http.MethodGet:
+		_, _ = io.WriteString(w, `<form method="post"><input type="hidden" name="_csrf" value="once"><input name="username"></form>`)
+		return
+	case path == "/readers/login" && form.Get("_csrf") != "once":
+		_, _ = io.WriteString(w, "This sign-in form has expired.")
+		return
 	case path == "/readers/login":
 		e.calls = append(e.calls, "page")
 		target := r.URL.Query().Get("redirect_uri") + "?" + url.Values{"code": {"code-of-" + form.Get("username")}, "state": {r.URL.Query().Get("state")}}.Encode()
