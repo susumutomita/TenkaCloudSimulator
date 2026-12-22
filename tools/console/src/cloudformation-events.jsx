@@ -22,7 +22,7 @@ export function CloudFormationLookup({onOpen}) {
   const [name, setName] = useState('');
   return <Container header={<Header variant="h2">{t('Open stack history','スタック履歴を開く')}</Header>}>
     <form onSubmit={event => {event.preventDefault(); if (name.trim()) onOpen(name.trim());}}>
-      <Form actions={<Button variant="primary" formAction="submit" disabled={!name.trim()}>{t('Open stack history','スタック履歴を開く')}</Button>}>
+      <Form actions={<Button formAction="submit" disabled={!name.trim()}>{t('Open stack history','スタック履歴を開く')}</Button>}>
         <FormField label={t('Stack name or ID','スタック名またはID')} description={t('Use an exact stack ID for deleted stacks. The selected region and your existing permissions apply.','削除済みスタックには正確なスタックIDを指定してください。選択中のリージョンと現在の権限が適用されます。')}>
           <Input value={name} onChange={({detail}) => setName(detail.value)}/>
         </FormField>

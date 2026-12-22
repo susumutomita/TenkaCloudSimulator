@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
+  "base_sha": "56029d192221755ec0e01dcbc8aec0acaef74d64",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "51b89d5de10ac33cc227e1bcd9e28bde74e93a65b05cc70a502db0d1757976fb",
+      "sha256": "df20513cb2a1e3d06bfb4a43836c14b7ba0a95e3730d375d5453efdd54311c7b",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -65,7 +65,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "025ffc953039e37b58b88c1f6ba6b05196f4d3e8dd3c97cf433c82a05de62fb9",
+      "sha256": "759c8638f0632ddabbff772cc81224c74a695f7112c370ae00dd311a71a61e6c",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
