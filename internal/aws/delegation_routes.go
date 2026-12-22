@@ -28,14 +28,13 @@ var routeFeatures = map[string]delegation.Owner{
 var routeBackends = map[delegation.Owner]string{delegation.AWS: "aws-emulator", delegation.Tenka: "tenka"}
 
 func delegationUniverse() delegation.Universe {
-	services := []string{"s3", "lambda"}
-	services = slices.AppendSeq(services, maps.Keys(routeTargets))
-	services = slices.AppendSeq(services, maps.Keys(routeVersions))
+	services := knownServices()
+	others := slices.DeleteFunc(slices.Clone(signingNames), func(name string) bool { return slices.Contains(services, name) })
 	operations := make(map[string][]string)
 	for _, group := range routeGroups {
 		operations[group.service] = slices.AppendSeq(operations[group.service], maps.Keys(group.operations))
 	}
-	return delegation.Universe{Services: services, Operations: operations, Features: routeFeatures}
+	return delegation.Universe{Services: services, Others: others, Operations: operations, Features: routeFeatures}
 }
 
 // LoadDelegation reads one operator-supplied Cedar document. Every decision

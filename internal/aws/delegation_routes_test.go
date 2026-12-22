@@ -143,7 +143,6 @@ func expandedRoutes(flags []string) []string {
 		exact[name] = owner
 	}
 	if owner, ok := exact["*"]; ok {
-		delete(exact, "*")
 		for _, service := range delegationUniverse().Services {
 			if exact[service] == "" {
 				exact[service] = owner
@@ -171,8 +170,61 @@ func TestDelegationPolicySelectsNativeOwners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !maps.Equal(r.external, wildcard.external) || r.browser || r.viewers {
+	if !maps.Equal(r.external, wildcard.external) || r.others || wildcard.others || r.browser || r.viewers {
 		t.Fatalf("routes %v, want %v", r.external, wildcard.external)
+	}
+}
+
+func TestThePolicyDecidesServicesThatTenkaDoesNotKnow(t *testing.T) {
+	native := `permit (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision"], resource);`
+	for name, tc := range map[string]struct {
+		document string
+		want     map[string]bool
+	}{
+		"the default is aws": {delegateAll + move("ssm") + move("kms"), map[string]bool{"monitoring": true, "newer-service": true, "ssm": false, "kms": false, "s3": true}},
+		"one is with aws": {native + `forbid (principal == Emulator::"tenka", action, resource == Service::"monitoring");
+permit (principal == Emulator::"aws", action, resource == Service::"monitoring");`, map[string]bool{"monitoring": true, "newer-service": false, "sns": false, "kms": false, "s3": false}},
+	} {
+		flags, err := policyRoutes(t, tc.document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		routes, err := assignRoutes(flags)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for service, want := range tc.want {
+			if got := routes.delegated(service); got != want {
+				t.Errorf("%s: %s delegated: %v", name, service, got)
+			}
+			// Tenka's own key operations have no route.
+			if got := routes.enabled(service); got != (want || routable(service)) {
+				t.Errorf("%s: %s enabled: %v", name, service, got)
+			}
+		}
+		for _, service := range []string{"", "*", "a/b", "sts.assumed-roles", strings.Repeat("a", 65)} {
+			if routes.delegated(service) || routes.enabled(service) {
+				t.Errorf("%s: %q has an owner", name, service)
+			}
+		}
+	}
+	if (*ServiceRoutes)(nil).delegated("s3") {
+		t.Error("no routes delegate s3")
+	}
+	for flag, message := range map[string]string{"monitering=aws-emulator": "invalid --aws-route", "monitoring=tenka": "tenka does not serve signed monitoring requests"} {
+		if _, err := assignRoutes([]string{flag}); err == nil || !strings.Contains(err.Error(), message) {
+			t.Errorf("%s: %v", flag, err)
+		}
+	}
+	flags, err := policyRoutes(t, delegateAll+move("monitoring"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckServiceRoutes(flags); err == nil || err.Error() != "tenka does not serve signed monitoring requests" {
+		t.Errorf("a policy gives tenka a service it lacks: %v", err)
+	}
+	if _, err := assignRoutes([]string{"monitoring=aws-emulator", "monitoring=aws-emulator"}); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Errorf("a repeated route: %v", err)
 	}
 }
 

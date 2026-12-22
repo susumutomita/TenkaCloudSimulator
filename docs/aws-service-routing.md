@@ -110,9 +110,15 @@ forbid (principal == Emulator::"aws", action == Action::"serve", resource == Ser
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"ssm");
 ```
 
-- Startup evaluates every supported service and operation group, each
-  namespace and resource type named in the file, and all other types together
-  (`provision *` in the printed list). Each needs exactly one owner.
+- Startup evaluates every service that Tenka can serve, each operation group,
+  and each other service, namespace and resource type named in the file. It
+  evaluates all remaining services together (`serve *` in the printed list),
+  and all remaining types together (`provision *`). Each needs exactly one
+  owner.
+- You can also name a service that Tenka cannot serve, such as
+  `Service::"monitoring"` for CloudWatch. Only the AWS Emulator can own it. If
+  the file gives it to Tenka, startup fails. If `serve *` belongs to Tenka,
+  requests for a service that Tenka cannot serve are refused.
 - Optional routes stay off until the emulator that implements them is
   permitted to `expose` them. Their names equal the `--aws-route` names in the
   sections below, and they keep the same requirements.
@@ -464,8 +470,10 @@ Only the selected native backend uses the key.
 - `--aws-route` accepts one assignment per signing service. Exact assignments
   take precedence over `*` in either order. An omitted service retains its
   usual native behavior. Unknown names and repeated assignments fail startup.
-- The wildcard covers the supported signing names below. This describes
-  routing support. Each destination determines the operations it implements.
+- `*=aws-emulator` covers every signing name, including services that this
+  simulator does not know. `*=tenka` covers the names in the table below.
+  Tenka refuses signed requests for any other name. Each destination
+  determines the operations it implements.
 - `X-Simulator-AWS-Backend` identifies the selected destination on an
   authenticated routed response. A failed operation stays with that destination.
   The router rejects redirects and returns HTTP 502 on a transport failure.
@@ -482,9 +490,12 @@ Only the selected native backend uses the key.
   and CA. Neither the host credential chain nor environment proxy settings are
   used. Restart the router when replacing that profile or CA.
 
-| Protocol | Signing names that you can assign |
+Either owner can serve these names. You can assign any other AWS signing name,
+such as `monitoring`, to `aws-emulator` only.
+
+| Protocol | Signing names |
 | --- | --- |
-| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
+| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `kms`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
 | REST | `lambda`, `s3` |
 

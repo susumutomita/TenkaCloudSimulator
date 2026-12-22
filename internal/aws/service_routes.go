@@ -10,11 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,10 +28,12 @@ import (
 )
 
 // A service has one owner unless an explicit, provider-defined operation
-// group is delegated. Wildcards select services only, never operation groups.
+// group is delegated. A wildcard selects services only, never operation groups.
+// It includes services that this simulator does not know.
 type ServiceRoutes struct {
 	browserReceipts browserroute.Receipts
 	external        map[string]bool
+	others          bool // the AWS Emulator answers for every name that is not in external
 	emulator        *localEmulator
 	stacks          *routedStacks
 	roles           *emulatorRoleGrants
@@ -74,12 +78,34 @@ var routeVersions = map[string]string{
 	"iam": "2010-05-08", "sts": "2011-06-15", "cloudformation": "2010-05-15", "ec2": "2016-11-15",
 }
 
+// knownServices are the signing names that either owner can serve.
+func knownServices() []string {
+	return slices.Concat([]string{"s3", "lambda"}, NativeSDKServices, slices.Collect(maps.Keys(routeTargets)), slices.Collect(maps.Keys(routeVersions)))
+}
+
+// routable services have a route in this simulator, whoever owns them.
+func routable(service string) bool {
+	return service == "s3" || service == "lambda" || routeTargets[service] != "" || routeVersions[service] != ""
+}
+
+// delegated reports whether the AWS Emulator answers for a signing name.
+func (r *ServiceRoutes) delegated(service string) bool {
+	if r == nil || !signingName.MatchString(service) {
+		return false
+	}
+	if external, assigned := r.external[service]; assigned {
+		return external
+	}
+	return r.others
+}
+
+// enabled reports whether a service has a route to either owner.
 func (r *ServiceRoutes) enabled(service string) bool {
 	if r == nil {
 		return false
 	}
-	_, ok := r.external[service]
-	return ok
+	_, assigned := r.external[service]
+	return assigned && routable(service) || r.delegated(service)
 }
 
 func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
@@ -90,15 +116,11 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, external := range r.external {
-		if external {
-			e, err := openLocalEmulator(dir)
-			if err != nil {
-				return nil, err
-			}
-			r.emulator = e
-			return r, nil
+	if r.others || slices.Contains(slices.Collect(maps.Values(r.external)), true) {
+		if r.emulator, err = openLocalEmulator(dir); err != nil {
+			return nil, err
 		}
+		return r, nil
 	}
 	if dir != "" {
 		return nil, errors.New("--aws-emulator-dir requires an aws-emulator route")
@@ -164,30 +186,25 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 		if group && backend != "aws-emulator" {
 			return nil, fmt.Errorf("unsupported route group owner for %s", service)
 		}
-		if !ok || (!group && service != "*" && service != "s3" && service != "lambda" && routeTargets[service] == "" && routeVersions[service] == "") ||
-			(backend != "tenka" && backend != "aws-emulator") {
+		if !ok || !group && service != "*" && !slices.Contains(knownServices(), service) && !slices.Contains(signingNames, service) || backend != "tenka" && backend != "aws-emulator" {
 			return nil, errors.New("invalid --aws-route signing service or backend")
 		}
-		if r.enabled(service) {
+		if backend == "tenka" && service != "*" && !slices.Contains(knownServices(), service) {
+			return nil, fmt.Errorf("tenka does not serve signed %s requests", service)
+		}
+		if _, assigned := r.external[service]; assigned {
 			return nil, fmt.Errorf("duplicate --aws-route for %s", service)
 		}
 		r.external[service] = backend == "aws-emulator"
 	}
 	if backend, ok := r.external["*"]; ok {
 		delete(r.external, "*")
-		add := func(s string) {
-			if !r.enabled(s) {
+		r.others = backend
+		for _, s := range knownServices() {
+			if _, assigned := r.external[s]; !assigned {
 				r.external[s] = backend
 			}
 		}
-		for s := range routeTargets {
-			add(s)
-		}
-		for s := range routeVersions {
-			add(s)
-		}
-		add("s3")
-		add("lambda")
 	}
 	if r.browser && (!r.viewers || !r.external["cognito-idp"]) {
 		return nil, errors.New("browser endpoints require delegated viewers and Cognito")
@@ -478,7 +495,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if !ok {
 		return false
 	}
-	delegate := routes.external[s.service]
+	delegate := routes.delegated(s.service)
 	for name, group := range routeGroups {
 		if s.service != group.service || !routes.external[name] {
 			continue

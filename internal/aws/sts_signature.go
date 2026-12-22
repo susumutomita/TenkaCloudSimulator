@@ -70,7 +70,7 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 	for _, service := range NativeSDKServices {
 		serviceSupported = serviceSupported || service == parts[3]
 	}
-	forwarded := routes != nil && routes.external[parts[3]] && (parts[0] == "TCSIMOPERATOR" || emulatorRole)
+	forwarded := routes.delegated(parts[3]) && (parts[0] == "TCSIMOPERATOR" || emulatorRole)
 	routed := forwarded || routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
 	if r.URL.RawQuery != "" && parts[3] != "s3" && !forwarded && serviceSupported {
 		return fail()
@@ -100,7 +100,7 @@ func sdkHMAC(key []byte, value string) []byte {
 
 func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now time.Time, routes *ServiceRoutes) error {
 	fail := func() error { return fmt.Errorf("local SigV4 signature verification failed") }
-	if routes != nil && routes.external[s.service] {
+	if routes.delegated(s.service) {
 		return verifyRelayed(r, s, secret, now)
 	}
 	handoff := (r.URL.Path == "/_simulator/v1/console-handoffs" || r.URL.Path == "/_simulator/v1/terminal-handoffs") && s.service == "sts"

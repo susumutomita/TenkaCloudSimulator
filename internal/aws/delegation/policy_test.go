@@ -11,6 +11,7 @@ import (
 
 var universe = Universe{
 	Services:   []string{"codebuild", "dynamodb", "ec2", "iam", "s3"},
+	Others:     []string{"monitoring", "sns"},
 	Operations: map[string][]string{"codebuild": {"CreateProject", "ListProjects"}},
 	Features:   map[string]Owner{"browser.endpoints": AWS, "cloudfront.viewers": AWS, "stack.extension": Tenka},
 }
@@ -72,8 +73,8 @@ permit (principal == Emulator::"tenka", action, resource == Service::"codebuild"
 	if got, err := p.ServeOperation("codebuild", "CreateProject"); got != AWS || err != nil {
 		t.Errorf("project operation: %q %v", got, err)
 	}
-	if _, err := p.Serve("sns"); err == nil {
-		t.Error("accepted a service that cannot be routed")
+	if _, err := p.Serve("sms"); err == nil {
+		t.Error("accepted an unknown service")
 	}
 	if _, err := p.ServeOperation("codebuild", "StartBuild"); err == nil {
 		t.Error("accepted an operation that cannot be routed separately")
@@ -240,7 +241,7 @@ func TestErrorsNeverQuoteAnUnrelatedFile(t *testing.T) {
 }
 
 func TestPolicyKeepsItsOwnUniverse(t *testing.T) {
-	shared := Universe{Services: slices.Clone(universe.Services), Operations: map[string][]string{"codebuild": {"CreateProject", "ListProjects"}}, Features: maps.Clone(universe.Features)}
+	shared := Universe{Services: slices.Clone(universe.Services), Others: slices.Clone(universe.Others), Operations: map[string][]string{"codebuild": {"CreateProject", "ListProjects"}}, Features: maps.Clone(universe.Features)}
 	p, err := Parse("test.cedar", []byte(base), shared)
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +250,7 @@ func TestPolicyKeepsItsOwnUniverse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared.Services[0], shared.Operations["codebuild"][0] = "sns", "StartBuild"
+	shared.Services[0], shared.Others[0], shared.Operations["codebuild"][0] = "sns", "oam", "StartBuild"
 	delete(shared.Operations, "codebuild")
 	clear(shared.Features)
 	if after, err := p.Table(); err != nil || !slices.Equal(after, before) {
@@ -257,6 +258,30 @@ func TestPolicyKeepsItsOwnUniverse(t *testing.T) {
 	}
 	if _, err := p.Exposed("browser.endpoints"); err != nil {
 		t.Error(err)
+	}
+	if _, err := p.Serve("monitoring"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestFurtherServicesFollowTheDocument(t *testing.T) {
+	p := parse(t, base+strings.ReplaceAll(ec2, `Service::"ec2"`, `Service::"monitoring"`))
+	rows, err := p.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Row{{"serve", "*", AWS}, {"serve", "monitoring", Tenka}, {"serve", "ec2", AWS}} {
+		if !slices.Contains(rows, want) {
+			t.Errorf("missing %v in %v", want, rows)
+		}
+	}
+	if slices.ContainsFunc(rows, func(row Row) bool { return row.Resource == "sns" }) {
+		t.Errorf("a service without a statement has a row in %v", rows)
+	}
+	for service, want := range map[string]Owner{"monitoring": Tenka, "sns": AWS} {
+		if owner, err := p.Serve(service); owner != want || err != nil {
+			t.Errorf("%s: %s %v, want %s", service, owner, err, want)
+		}
 	}
 }
 
@@ -279,14 +304,14 @@ permit (principal == Emulator::"aws", action == Action::"expose", resource == Fe
 		t.Fatal(err)
 	}
 	for _, want := range []Row{
-		{"serve", "ec2", Tenka}, {"serve", "s3", AWS}, {"serve", "codebuild:CreateProject", AWS},
+		{"serve", "*", AWS}, {"serve", "ec2", Tenka}, {"serve", "s3", AWS}, {"serve", "codebuild:CreateProject", AWS},
 		{"provision", "*", AWS}, {"provision", "AWS::EC2::*", Tenka}, {"provision", "AWS::S3::*", AWS}, {"provision", "AWS::IAM::Role", AWS}, {"expose", "cloudfront.viewers", AWS},
 	} {
 		if !slices.Contains(rows, want) {
 			t.Errorf("missing %v in %v", want, rows)
 		}
 	}
-	if len(rows) != len(universe.Services)+2+1+len(signingNames)+2 {
+	if len(rows) != 1+len(universe.Services)+2+1+len(signingNames)+2 {
 		t.Errorf("unexpected rows %v", rows)
 	}
 }

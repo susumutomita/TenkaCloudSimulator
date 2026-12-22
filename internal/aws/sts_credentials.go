@@ -200,7 +200,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	}
 	ctx := context.WithValue(r.Context(), stsAuthorityContextKey{}, a)
 	if routes.enabled(signature.service) {
-		if routes.external[signature.service] && signature.key != "TCSIMOPERATOR" {
+		if routes.delegated(signature.service) && signature.key != "TCSIMOPERATOR" {
 			return nil, SDKIdentity{}, fmt.Errorf("local roles cannot be delegated")
 		}
 		ctx = context.WithValue(ctx, routedSignatureKey{}, signature)

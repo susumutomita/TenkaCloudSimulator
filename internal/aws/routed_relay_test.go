@@ -416,7 +416,7 @@ func TestARestoredTemplateHasItsOwnLength(t *testing.T) {
 
 func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
-	front, routes, _, seen := relayFront(t, []string{"s3", "ssm", "cognito-idp"}, nil)
+	front, routes, operator, seen := relayFront(t, []string{"s3", "ssm", "cognito-idp"}, nil)
 	grant := fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
 		key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
 	if !routes.roles.remember(grant, time.Now()) {
@@ -459,7 +459,20 @@ func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	if status, _, _ := deliver(t, front, forged); status != http.StatusForbidden || len(seen()) != count {
 		t.Error("the simulator acted on a forged signature", status)
 	}
-	if _, status, answer := send("sns", "POST", "/", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, "Action=ListTopics"); status != 400 || !strings.Contains(answer, "does not serve signed sns") {
+	list := func() (int, string) {
+		_, status, answer := send("sns", "POST", "/", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, "Action=ListTopics")
+		return status, answer
+	}
+	if status, answer := list(); status != 400 || !strings.Contains(answer, "does not serve signed sns") || len(seen()) != count {
+		t.Error(status, answer)
+	}
+	routes.others = true
+	if status, answer := list(); status != 200 || len(seen()) != count+1 || seen()[count].body != "Action=ListTopics" {
+		t.Error(status, answer)
+	}
+	// The default for services that nobody named holds for the operator as well.
+	r := signedAs("TCSIMOPERATOR", operator, "monitoring", "POST", "/", "/", "", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, []byte("Action=ListMetrics"))
+	if status, _, answer := deliver(t, front, r); status != 200 || seen()[len(seen())-1].body != "Action=ListMetrics" {
 		t.Error(status, answer)
 	}
 }

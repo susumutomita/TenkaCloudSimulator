@@ -63,13 +63,14 @@ var signingNames = map[string]string{
 var resourceType = regexp.MustCompile(`^(?:AWS::[A-Za-z0-9]{1,64}::[A-Za-z0-9]{1,64}|Custom::[A-Za-z0-9_@-]{1,60})$`)
 var namespaceName = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}$`)
 
-// AnyOther stands for every resource type outside the namespaces in Table.
+// AnyOther stands for every service or resource type that Table does not name.
 // "*" cannot appear in a document, so no statement can name it.
 const AnyOther = "*"
 
 // Universe lists what this simulator can route. The policy cannot extend it.
 type Universe struct {
-	Services   []string            // signing names a request can carry
+	Services   []string            // signing names that either owner can serve
+	Others     []string            // further signing names a policy may single out
 	Operations map[string][]string // operations that may leave their service's owner
 	Features   map[string]Owner    // optional routes and the only owner that implements each
 }
@@ -79,6 +80,7 @@ type Universe struct {
 type Policy struct {
 	set      *cedar.PolicySet
 	universe Universe
+	named    []string        // services the document names
 	types    []string        // resource types the document names
 	spaces   []string        // namespaces the document names
 	entities cedar.EntityMap // every known resource with its parents
@@ -131,7 +133,7 @@ func (u Universe) clone() Universe {
 	for service, names := range u.Operations {
 		operations[service] = slices.Clone(names)
 	}
-	return Universe{Services: slices.Clone(u.Services), Operations: operations, Features: maps.Clone(u.Features)}
+	return Universe{Services: slices.Clone(u.Services), Others: slices.Clone(u.Others), Operations: operations, Features: maps.Clone(u.Features)}
 }
 
 // listed joins the first problems, so that one mistake cannot flood the log.
@@ -150,7 +152,7 @@ func entity(kind, id string) cedar.EntityUID {
 // Serve returns the owner of every operation in a service that no
 // Operation statement moves elsewhere.
 func (p *Policy) Serve(service string) (Owner, error) {
-	if !slices.Contains(p.universe.Services, service) {
+	if !slices.Contains(p.universe.Services, service) && !slices.Contains(p.universe.Others, service) {
 		return "", fmt.Errorf("unknown service %q", service)
 	}
 	return p.owner(Serve, entity("Service", service))
@@ -267,16 +269,18 @@ type decision struct {
 }
 
 // decisions lists all that the simulator can be asked to decide: every
-// service, separately routable operation and feature, each type or namespace
-// that the document or a signing name singles out, and one stand-in for all
-// other types. A type outside this list has the owner of its namespace or of
-// the stand-in, because no statement can tell them apart.
+// service, separately routable operation and feature, each further service,
+// type or namespace that the document or a signing name singles out, and one
+// stand-in each for all other services and types. A type outside this list has
+// the owner of its namespace or of the stand-in, and a service has the owner
+// of its stand-in, because no statement can tell them apart.
 func (p *Policy) decisions() []decision {
 	var result []decision
 	add := func(action, kind, name string) {
 		result = append(result, decision{action, entity(kind, name), name})
 	}
-	for _, service := range sorted(p.universe.Services) {
+	add(Serve, "Service", AnyOther)
+	for _, service := range sorted(slices.Concat(p.universe.Services, p.named)) {
 		add(Serve, "Service", service)
 		for _, operation := range sorted(p.universe.Operations[service]) {
 			add(Serve, "Operation", service+":"+operation)
@@ -376,6 +380,8 @@ func (p *Policy) checkNames(statements cedar.PolicyList) error {
 					p.types = append(p.types, id)
 				case kind == "Service" && namespaceName.MatchString(id):
 					p.spaces = append(p.spaces, id)
+				case kind == "Service":
+					p.named = append(p.named, id)
 				}
 			}, func(kind string) {
 				switch {
@@ -419,7 +425,7 @@ func (p *Policy) known(kind, id string) bool {
 	case "Action":
 		return id == Serve || id == Provision || id == Expose
 	case "Service":
-		return slices.Contains(p.universe.Services, id) || namespaceName.MatchString(id)
+		return slices.Contains(p.universe.Services, id) || slices.Contains(p.universe.Others, id) || namespaceName.MatchString(id)
 	case "Operation":
 		service, operation, _ := strings.Cut(id, ":")
 		return slices.Contains(p.universe.Operations[service], operation)
