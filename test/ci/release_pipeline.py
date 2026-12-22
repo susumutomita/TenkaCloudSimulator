@@ -220,6 +220,12 @@ class WorkflowTests(unittest.TestCase):
         r'git diff --exit-code --( [\w./-]+)+',
         r'node --test( (test/console|tools/console/tests?)/[\w.*-]+\.test\.mjs)+',
         r'python3 test/ci/release_pipeline\.py',
+        r'node --test test/lambda/node-compat\.test\.mjs',
+        r'python3 test/lambda/test_pkgutil\.py',
+        # The native pydantic_core to compare with; its versions are pinned.
+        r'python3 -m venv /tmp/simulator-pydantic',
+        r'/tmp/simulator-pydantic/bin/pip install -r test/lambda/requirements\.txt',
+        r'/tmp/simulator-pydantic/bin/python test/lambda/test_pydantic_core\.py',
         r'make verify-assets',
         r"python3 -m unittest discover -s (scripts/verification|test/battle/image) -p 'test_\*\.py'",
         r'python3 scripts/smithy-contracts\.py --check',

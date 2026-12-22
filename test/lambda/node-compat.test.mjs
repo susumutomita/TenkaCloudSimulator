@@ -8,7 +8,7 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 const path = "../../internal/aws/provision/node_compat.cjs";
 const crypto = require("node:crypto");
-const native = {sign: crypto.sign, createSign: crypto.createSign, any: AbortSignal.any, timeout: AbortSignal.timeout, canParse: URL.canParse};
+const native = {sign: crypto.sign, createSign: crypto.createSign, any: AbortSignal.any, timeout: AbortSignal.timeout, canParse: URL.canParse, encodeInto: TextEncoder.prototype.encodeInto};
 const pairs = {
   pkcs8: crypto.generateKeyPairSync("rsa", {modulusLength: 2048}),
   odd: crypto.generateKeyPairSync("rsa", {modulusLength: 1031}),
@@ -16,10 +16,10 @@ const pairs = {
 
 globalThis.awslambda = Object.freeze({streamifyResponse: () => "kept"});
 require(path);
-const kept = crypto.createSign === native.createSign && AbortSignal.any === native.any && URL.canParse === native.canParse;
+const kept = crypto.createSign === native.createSign && AbortSignal.any === native.any && URL.canParse === native.canParse && TextEncoder.prototype.encodeInto === native.encodeInto;
 test("leaves the APIs that the runtime has", () => assert.ok(kept));
 
-for (const [owner, names] of [[crypto, ["sign", "createSign"]], [AbortSignal, ["any", "timeout", "abort"]], [URL, ["canParse", "parse"]]]) {
+for (const [owner, names] of [[crypto, ["sign", "createSign"]], [AbortSignal, ["any", "timeout", "abort"]], [URL, ["canParse", "parse"]], [TextEncoder.prototype, ["encodeInto"]]]) {
   for (const name of names) Object.defineProperty(owner, name, {value: undefined, writable: true, configurable: true});
 }
 delete require.cache[require.resolve(path)];
@@ -35,6 +35,20 @@ test("lets a bundled SDK extend the frozen awslambda object", () => {
   const own = {};
   globalThis.awslambda = own;
   assert.equal(globalThis.awslambda, own);
+});
+
+test("encodes text into a buffer like Node.js", () => {
+  assert.notEqual(TextEncoder.prototype.encodeInto, native.encodeInto);
+  const encoder = new TextEncoder();
+  for (const text of ["", "plain", "é", "日本語", "a😀b", "\ud83d", "x\ude00y"]) {
+    for (let size = 0; size < 14; size++) {
+      const [actual, expected] = [new Uint8Array(size).fill(7), new Uint8Array(size).fill(7)];
+      assert.deepEqual({...encoder.encodeInto(text, actual)}, {...native.encodeInto.call(encoder, text, expected)}, `${text} in ${size}`);
+      assert.deepEqual(actual, expected, `${text} in ${size}`);
+    }
+  }
+  for (const source of [undefined, 1, null]) assert.throws(() => encoder.encodeInto(source, new Uint8Array(4)), TypeError);
+  for (const destination of [[], new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
 });
 
 test("signs like Node.js", () => {
