@@ -1,39 +1,421 @@
 {
   "version": 1,
-  "base_sha": "2c130c595e3142145997b58e37b03f30921b571b",
+  "base_sha": "d0ffd1cf7e01a97650adcc5af6bc6d8e29fea2eb",
   "changes": [
     {
-      "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "c38e7d0ad0d1ce4f38f9fc2a5a880c4c1ae1b10745776050eef6e9cd68e06b20",
+      "path": "README.md",
+      "sha256": "06b319e0c7fdf865511a7b406b66305393cf149059bf36ad4b5de78bad6c369d",
+      "disposition": "documentation",
+      "reason": "Documents the invitation permission and its refusals. No behaviour changes.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/entra_graph_invitation_test.go",
+      "sha256": "00c786c5157e3120e30ab315d4989fa56f85e0dad76013b936f6f2014356ccae",
       "disposition": "modeled",
-      "reason": "Give fixtures that create organizations or hold expiring tasks through restart their own teams. Keep all original IAM, isolation, persistence and cleanup assertions. No service transition changes.",
+      "reason": "Tests the grant through the registration command and the flow from the invitation to the role assignment.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "EntraApplicationGrant",
           "properties": [
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt"
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
           ],
-          "limits": "Membership transitions cover team isolation and directory state. The Python runner, selection of processes and Serverless Application Repository policies require SDK tests. The timing of SWF decision tasks across a restart is exercised by the SDK fixture, outside this model."
-        },
-        {
-          "id": "FirewallManagerShieldPolicy",
-          "properties": [
-            "NoInheritedPolicy",
-            "DisassociationClears"
-          ],
-          "limits": "FMS administration is modeled within a team. The model does not schedule fixtures or start simulators."
-        },
-        {
-          "id": "ShieldProtectionGroups",
-          "properties": [
-            "ProtectionsNeedSubscription",
-            "RefusedFrame"
-          ],
-          "limits": "The subscription model does not exercise a shared test database or the order of multiple boto3 clients."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
         }
       ]
+    },
+    {
+      "path": "cmd/simulator/entra_graph_register.go",
+      "sha256": "187a9d29cae19163a4e3d79d4be976533ef3260352f8fbc5c360b49fddd5f2df",
+      "disposition": "modeled",
+      "reason": "Lets the operator grant a registered client the permission to invite, beside the permission to read users.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "docs/azure-entra-graph.md",
+      "sha256": "2b22f37bee17e1f8f408dc6cfa16f7eeb006f3b9bfc174fba1839c1454b78ff0",
+      "disposition": "documentation",
+      "reason": "Documents the invitation permission and its refusals. No behaviour changes.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "06b66a3b8863fcaf17cf6abc7479a5fe7dfe36133ace53af6e6f461b8da1da56",
+      "disposition": "documentation",
+      "reason": "Documents the invitation permission and its refusals. No behaviour changes.",
+      "models": []
+    },
+    {
+      "path": "formal/EntraApplicationGrant.tla",
+      "sha256": "0c48559e16b587880a93c4682d9a16731a5c12f1779aaa4f48d14c6bc77fb756",
+      "disposition": "modeled",
+      "reason": "Adds invitations to the operations that need their own consent.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "97b0229dea935c6f617930ea26621e8a311ff5500ce6da411634a3715373851e",
+      "disposition": "formal-infrastructure",
+      "reason": "Binds the invitation files to the model and states its limits.",
+      "models": []
+    },
+    {
+      "path": "internal/azure/entragraph/directory.go",
+      "sha256": "f2f085729f368f7cf42578859194e0e40db6ddea5636dabc5684ee8de49936e6",
+      "disposition": "modeled",
+      "reason": "Keeps the grant of the invitation permission and copies it into a token when the token is issued.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/graph.go",
+      "sha256": "1411738a81cb55657d6b3069870ad3fdc91cb499071acaf50e33998bdbf27282",
+      "disposition": "modeled",
+      "reason": "Routes invitations of clients and accepts the grant of their permission once. An operation that takes JSON or form data accepts it only with exactly one Content-Type header of the form in RFC 9110; before, the first header or a part of it counted. Sign-in and the other permissions are unchanged.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/graph_test.go",
+      "sha256": "bb9891c126264ec12c75ecdbf3b888bab87970875c1aa5dd4b108c50486ed341",
+      "disposition": "test-support",
+      "reason": "Checks the ID of the one base permission that a client is granted during the life of an application. No invitation takes part.",
+      "models": []
+    },
+    {
+      "path": "internal/azure/entragraph/invitations.go",
+      "sha256": "53a373272d8634cb29e3dee6644f85e42aab445e33e962bdc24709b9cf18c723",
+      "disposition": "modeled",
+      "reason": "Refuses a token without the invitation permission, and refuses every invitation without changing the directory.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/invitations_test.go",
+      "sha256": "dd694e112cb8482848772db520435b9bf5455a99b2699be4cdd3ffd24926a3b5",
+      "disposition": "modeled",
+      "reason": "Tests which tokens can ask for an invitation, the three answers, that nothing changes, and that each operation accepts a body only with its own media type.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/principals.go",
+      "sha256": "b2129f23cde7dc50c64b58886bf117c750c0ca385f118c373116fb10e33ce846",
+      "disposition": "modeled",
+      "reason": "Lists the invitation permission of a client with its other grants.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/settings_test.go",
+      "sha256": "0053b3c886f4cba2f5381ff5b07c18724ff79d33b471493c0a5a07b073942103",
+      "disposition": "modeled",
+      "reason": "Tests that a client gets the invitation permission only after a permission for applications, and that a listed permission has its own ID. The model has one base grant and a set of further consents (BoundReaderGrant, DiscardAuthority); the order of two grants is tested here only.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "c6892c788e8bdd43bfa7da74dfed74882dcdee38a2e36d742f0e201e5a5a7559",
+      "disposition": "formal-infrastructure",
+      "reason": "Requires the control for the consent to invite and the larger source scope of the grant model.",
+      "models": []
     }
   ]
 }
