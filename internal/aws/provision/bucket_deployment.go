@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -32,7 +34,7 @@ const maxPart = 16 << 20
 // Parts of the text of a failure.
 const (
 	deploys          = "BucketDeployment"
-	unsupportedValue = "a value has a character other than printable ASCII"
+	unsupportedValue = "a value has a character other than printable ASCII, or a space at one of its ends"
 )
 
 var errTooLarge = NewFault(deploys, "SourceObjectKeys", "the files exceed 512 MiB")
@@ -176,6 +178,8 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 			}
 			name, folder := entryName(file.Name), strings.HasSuffix(file.Name, "/")
 			switch {
+			case !exactName(file):
+				return nil, NewFault(deploys, "SourceObjectKeys", "a source has a name that is not ASCII and not marked as UTF-8, or that is stated twice")
 			case name == "" && folder:
 				continue
 			case name == "":
@@ -187,8 +191,6 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 				return nil, NewFault(deploys, "SourceObjectKeys", "a source with markers has a path that changes on extraction")
 			case folder:
 				continue
-			case !utf8.ValidString(name):
-				return nil, NewFault(deploys, "SourceObjectKeys", "a file name in a source is not UTF-8")
 			}
 			content, err := readEntry(file, budget)
 			if err != nil {
@@ -238,6 +240,22 @@ func (a archive) ReadAt(data []byte, offset int64) (int, error) {
 		return 0, err
 	}
 	return a.Reader.ReadAt(data, offset)
+}
+
+// exactName reports whether the function reads the name of an entry as this
+// package does. Python takes a name without the flag for UTF-8 as code page 437.
+// It ends a name before a NUL, and prefers another name in an extra field.
+func exactName(file *zip.File) bool {
+	const inUTF8, anotherName = 0x800, 0x7075
+	for extra := file.Extra; len(extra) >= 4; {
+		end := 4 + int(binary.LittleEndian.Uint16(extra[2:]))
+		if end > len(extra) || binary.LittleEndian.Uint16(extra) == anotherName {
+			return false
+		}
+		extra = extra[end:]
+	}
+	ascii := strings.IndexFunc(file.Name, func(char rune) bool { return char >= utf8.RuneSelf }) < 0
+	return (ascii || file.Flags&inUTF8 != 0 && utf8.ValidString(file.Name)) && !strings.Contains(file.Name, "\x00")
 }
 
 // claim records the folders of an entry. It reports false if a path would be
@@ -590,10 +608,10 @@ var systemHeaders = map[string]string{
 }
 
 // A header has a token of HTTP as its name. The AWS CLI sends only ASCII in a
-// value, and HTTP allows no control character but the tab.
+// value, and HTTP drops a space at its ends.
 var (
 	headerName  = regexp.MustCompile("^[0-9A-Za-z!#$%&'*+.^_`|~-]+$")
-	headerValue = regexp.MustCompile(`^[\t -~]*$`)
+	headerValue = regexp.MustCompile(`^([!-~]([ -~]*[!-~])?)?$`)
 )
 
 // Headers returns the headers that store a file with its metadata.
@@ -610,6 +628,10 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 		}
 		if !headerValue.MatchString(value) {
 			return nil, NewFault(deploys, "SystemMetadata", unsupportedValue)
+		}
+		// The AWS CLI rewrites a time in any other form.
+		if when, _ := time.Parse(http.TimeFormat, value); header == "Expires" && when.Format(http.TimeFormat) != value {
+			return nil, NewFault(deploys, "SystemMetadata", "expires is not a date of HTTP, such as Thu, 01 Jan 2099 00:00:00 GMT")
 		}
 		// Two spellings of one key would leave its value to the order of the map.
 		if seen[header] {

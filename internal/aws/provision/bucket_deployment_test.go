@@ -144,8 +144,43 @@ func TestDeploymentFiles(t *testing.T) {
 	if _, err := d.Files(t.Context(), [][]byte{[]byte("text")}); err == nil {
 		t.Error("accepted text as an archive")
 	}
-	if _, err := d.Files(t.Context(), [][]byte{site(t, "a\xff.txt", "")}); err == nil {
-		t.Error("accepted a name that is not UTF-8")
+}
+
+// The function reads the names in an archive with Python's zipfile, which
+// decodes them in its own way. Any name that it can read as another one is
+// refused, even the name of a folder or of a file that no upload has.
+func TestAnArchiveNamesItsFilesExactly(t *testing.T) {
+	extra := func(id byte, content string) []byte {
+		return append([]byte{id, 0x70, byte(len(content)), 0}, content...)
+	}
+	for name, test := range map[string]struct {
+		header zip.FileHeader
+		want   string // or nothing for a refusal
+	}{
+		"ASCII":                          {zip.FileHeader{Name: "a~\\b.txt"}, "a~\\b.txt"},
+		"marked as UTF-8":                {zip.FileHeader{Name: "é.txt"}, "é.txt"},
+		"not marked":                     {zip.FileHeader{Name: "é.txt", NonUTF8: true}, ""},
+		"not marked, a folder":           {zip.FileHeader{Name: "é/", NonUTF8: true}, ""},
+		"another encoding":               {zip.FileHeader{Name: "\xe9.txt"}, ""},
+		"marked, but another encoding":   {zip.FileHeader{Name: "\xe9.txt", Flags: 0x800}, ""},
+		"a NUL":                          {zip.FileHeader{Name: "a\x00b.txt"}, ""},
+		"an extra field":                 {zip.FileHeader{Name: "a", Extra: extra(0x76, "abcde")}, "a"},
+		"another name":                   {zip.FileHeader{Name: "a", Extra: extra(0x75, "abcde")}, ""},
+		"another name in a second field": {zip.FileHeader{Name: "a", Extra: append(extra(0x76, "abcde"), extra(0x75, "")...)}, ""},
+		"an extra field that is cut off": {zip.FileHeader{Name: "a", Extra: extra(0x76, "abcde")[:8]}, ""},
+	} {
+		var archive bytes.Buffer
+		writer := zip.NewWriter(&archive)
+		if _, err := writer.CreateHeader(&test.header); err != nil {
+			t.Fatal(name, err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(name, err)
+		}
+		files, err := deploymentOf(t, "").Files(t.Context(), [][]byte{archive.Bytes()})
+		if names := slices.Collect(maps.Keys(files)); (err == nil) != (test.want != "") || err == nil && !slices.Equal(names, []string{test.want}) || err != nil && !strings.Contains(err.Error(), "has a name that is not ASCII") {
+			t.Errorf("%s: %q, %v", name, names, err)
+		}
 	}
 }
 
@@ -519,6 +554,8 @@ func TestDeploymentHeaders(t *testing.T) {
 		t.Errorf("one of two spellings was chosen: %v", headers)
 	}
 	for name, wrong := range map[string][2]map[string]string{
+		"a space at the start": {nil, {"a": " b"}}, "a space at the end": {{"cache-control": "no-cache "}, nil}, "only a space": {nil, {"a": " "}}, "a tab": {nil, {"a": "b\tc"}},
+		"another form of a time": {{"expires": "2099-01-01T00:00:00Z"}, nil}, "another day of the week": {{"Expires": "Mon, 01 Jan 2099 00:00:00 GMT"}, nil}, "no time": {{"expires": ""}, nil},
 		"a space in a name": {nil, {"bad key": "v"}}, "a colon in a name": {nil, {"a:b": "v"}}, "a name of another alphabet": {nil, {"é": "v"}}, "no name": {nil, {"": "v"}},
 		"a line break": {nil, {"a": "b\r\nc: d"}}, "a control character": {nil, {"a": "\x00"}}, "a line break at the end": {{"cache-control": "no-cache\n"}, nil}, "another alphabet": {{"content-disposition": "é"}, nil},
 	} {
@@ -527,8 +564,8 @@ func TestDeploymentHeaders(t *testing.T) {
 			t.Errorf("%s: %q", name, headers)
 		}
 	}
-	d.SystemMetadata, d.UserMetadata = map[string]string{"cache-control": ""}, map[string]string{"a_b.c-1": "x\ty ~"}
-	if headers, err := d.Headers(""); err != nil || headers.Get("X-Amz-Meta-A_b.c-1") != "x\ty ~" {
+	d.SystemMetadata, d.UserMetadata = map[string]string{"cache-control": "", "expires": "Thu, 01 Jan 2099 00:00:00 GMT"}, map[string]string{"a_b.c-1": "x  y ~", "one": "x"}
+	if headers, err := d.Headers(""); err != nil || headers.Get("X-Amz-Meta-A_b.c-1") != "x  y ~" || headers.Get("X-Amz-Meta-One") != "x" || headers.Get("Expires") != "Thu, 01 Jan 2099 00:00:00 GMT" {
 		t.Errorf("%q %v", headers, err)
 	}
 	d.UserMetadata, d.SystemMetadata = nil, map[string]string{"grants": "all"}

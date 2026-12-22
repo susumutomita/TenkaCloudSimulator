@@ -314,9 +314,13 @@ resolve:
     `false`. The function of AWS CDK reads `"True"` as true for some flags and as
     false for others.
   - A key with a dot segment or with more than 1,024 bytes.
+  - A name in a zip file that is not ASCII and not marked as UTF-8, that contains
+    a NUL, or that has another form in a Unicode path field. The function would
+    give such a file another key.
   - A line of more than 16 MiB in a source with markers.
-  - Metadata whose name HTTP does not allow, or whose value is not printable
-    ASCII.
+  - Metadata whose name HTTP does not allow, or whose value is not printable ASCII
+    or has a space at one of its ends. An `expires` must have the form
+    `Thu, 01 Jan 2099 00:00:00 GMT`.
 - A bucket deployment with `RetainOnDelete` set to `false` removes the files of
   a place that it leaves only if Tenka knows that it wrote there. Its physical ID
   names the place where its creation stored files, and no other place counts:
