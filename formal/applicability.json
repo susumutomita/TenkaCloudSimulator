@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "5e0575edd97a33b884ad78fab8da08d2be4fc6d3",
+  "base_sha": "fb90437fa1176ac5b8f434856391185a27257301",
   "changes": [
     {
       "path": "README.md",
@@ -261,7 +261,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "9c43cb7be65082e80329916c86c0145bfc0fe1fba24ba7471531bf55b8f1b383",
+      "sha256": "85f2c5df6f0b579240fb9b2c629c08296121da8153982b04c9ceb6057470cef6",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -1095,7 +1095,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant.go",
-      "sha256": "d4ce602049d357dd3569bdfd03ea41acdb2d68e8321ed807f0311bdd63939810",
+      "sha256": "f348b5af6524ac23913b0a11327a6759cccaa631ef05e3843ac00fbe1776fd7a",
       "disposition": "modeled",
       "reason": "Decides each sign-in with the application's current settings, when the form opens and when the code arrives. No form opens on a used code.",
       "models": [
@@ -1121,7 +1121,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "d45314ebef7388b885c2b94ad5fb1553ea977e876a6097a0ba0bc9ba0be2ad08",
+      "sha256": "6936fd75d49f4cb364b590cf8831e5792afca54573abbbbbab99ebb447773f48",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
