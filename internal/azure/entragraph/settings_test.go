@@ -775,6 +775,13 @@ func TestSlowClientsLeaveTheDirectoryFree(t *testing.T) {
 		if p.busy || p.Code != tc.status || (p.Body.Len() == 0) != (tc.status == 204) {
 			t.Fatal(tc.method, tc.path, p.Code, p.Body, "directory busy:", p.busy)
 		}
+		media := "application/json"
+		if tc.status == 204 {
+			media = ""
+		}
+		if h := p.Result().Header; h.Get("Content-Type") != media || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Cache-Control") != "no-store" {
+			t.Fatal(tc.method, tc.path, h)
+		}
 	}
 }
 

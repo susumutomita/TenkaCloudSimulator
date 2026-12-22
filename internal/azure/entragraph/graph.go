@@ -106,14 +106,17 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, 400)
 		return
 	}
-	response := &answer{header: w.Header()}
+	response := &answer{header: http.Header{}}
 	d.answer(response, r, body)
-	w.WriteHeader(response.status)
-	_, _ = w.Write(response.body.Bytes())
+	if response.body.Len() == 0 {
+		w.WriteHeader(response.status)
+		return
+	}
+	respond(w, response.status, json.RawMessage(response.body.Bytes()))
 }
 
 // An answer is complete before it is sent. A client that reads slowly must not
-// hold the lock, which every sign-in needs too.
+// hold the lock, which every sign-in needs too. It has a status and JSON only.
 type answer struct {
 	header http.Header
 	status int
