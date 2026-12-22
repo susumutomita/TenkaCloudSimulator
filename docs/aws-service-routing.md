@@ -427,8 +427,8 @@ emulator creates anything.
 In the stack, a small Node.js function takes the place of the image. It keeps
 the name, role, variables, memory, timeout, permissions, triggers and log group
 of your function. For each event it asks Tenka, which starts the image and
-returns its answer, its error and its log. The tags `tenka:image` and
-`tenka:image-config` record what to run. `Code`, `PackageType` and `ImageConfig`
+returns its answer, its error and its log. The first line of its code names the
+image and the `ImageConfig`. `Code`, `PackageType` and `ImageConfig`
 can depend on a condition of the template. Tenka evaluates the condition, or
 leaves it to the emulator if it depends on the stack.
 
@@ -453,8 +453,14 @@ is killed.
   `CreateFunction` or `UpdateFunctionCode` fails as before.
 - `GetFunction` describes the Node.js function. Published versions and aliases
   run the image of the unpublished function.
-- A principal that may tag the function can choose the image that it runs. The
-  repository policy is not evaluated.
+- A principal that may update the code of the function can choose the image that
+  it runs. The repository policy is not evaluated.
+- The simulator checks and copies the image with its own credentials, before the
+  emulator decides whether the caller may change the stack. A role that cannot
+  deploy can therefore learn whether an image exists, but not read it.
+- A variable of the function must have one line. The engine cannot take others.
+- A function has up to 64 events that wait or run, and all functions together
+  have up to 256. Further events fail.
 - Response streaming, the Telemetry API and the `SHUTDOWN` event are not
   supported. A container keeps running between two events, and Lambda would
   freeze it.

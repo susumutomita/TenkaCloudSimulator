@@ -2,12 +2,17 @@ package aws
 
 import (
 	"archive/tar"
+	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +21,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -72,8 +78,7 @@ create)
   name=$(after --name "$@"); name=${name%-code}
   [ -e "$dir/gone" ] && { echo "No such image" >&2; exit 1; }
   printf '%s\n' "$@" > "$dir/$name/create"
-  cp "$(after --env-file "$@")" "$dir/$name/variables"
-  printf %s "$LINES_OF_TIDE" > "$dir/$name/lines" ;;
+  cp "$(after --env-file "$@")" "$dir/$name/variables" ;;
 cp)
   [ -d "$dir/extensions" ] || { echo "no such directory" >&2; exit 1; }
   COPYFILE_DISABLE=1 tar -C "$dir" -cf - extensions ;;
@@ -130,23 +135,59 @@ type tideCloud struct {
 	*fakeEmulator
 	image    *tideImageFiles
 	function map[string]any // the Configuration
-	tags     map[string]string
-	pulls    int // of manifests by tag
+	code     string         // of the function
+	location string         // where it is, if elsewhere
+	pulls    int            // of manifests by tag
+	reads    int            // of the code
 }
 
 func newTideCloud(t *testing.T) *tideCloud {
 	c := &tideCloud{fakeEmulator: newFakeEmulator(t), image: newTideImage("arm64")}
-	c.function = map[string]any{"FunctionName": "high-tide", "FunctionArn": tideARN, "Role": tideRole, "Version": "$LATEST", "RevisionId": "one", "MemorySize": 512, "Architectures": []string{"arm64"},
-		"Environment": map[string]any{"Variables": map[string]string{"TIDE_NAME": "spring", "TIDE_KEY": "hidden value", "LINES_OF_TIDE": "a\nb", "AWS_REGION": "nowhere"}}}
-	c.tags = map[string]string{provision.ImageTag: tideURI}
+	c.function = map[string]any{"FunctionName": "high-tide", "FunctionArn": tideARN, "Role": tideRole, "Version": "$LATEST", "RevisionId": "one", "MemorySize": 512, "Timeout": 60, "Architectures": []string{"arm64"},
+		"Environment": map[string]any{"Variables": map[string]string{"TIDE_NAME": "spring", "TIDE_KEY": "hidden value", "AWS_REGION": "nowhere"}}}
+	c.code = standInLine(`{}`)
 	c.more = c.serve
 	return c
+}
+
+// standInLine starts the code of a function that stands in for the image.
+func standInLine(config string) string {
+	return "// tenka-image " + base64.StdEncoding.EncodeToString([]byte(config)) + " " + tideURI + "\nexports.handler = 1"
+}
+
+// archive returns the code of the function as Lambda keeps it, and its digest.
+func (c *tideCloud) archive() ([]byte, string) {
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	file, err := writer.Create("index.js")
+	if err == nil {
+		_, err = io.WriteString(file, c.code)
+	}
+	if err = errors.Join(err, writer.Close()); err != nil {
+		c.t.Fatal(err)
+	}
+	sum := sha256.Sum256(archive.Bytes())
+	return archive.Bytes(), base64.StdEncoding.EncodeToString(sum[:])
 }
 
 func (c *tideCloud) serve(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
 	switch {
 	case operation == "GET /2015-03-31/functions/high-tide":
-		return json.NewEncoder(w).Encode(map[string]any{"Configuration": c.function, "Tags": c.tags}) == nil
+		configuration := maps.Clone(c.function)
+		if configuration["CodeSha256"] == nil {
+			_, configuration["CodeSha256"] = c.archive()
+		}
+		location := c.location
+		if location == "" {
+			location = c.server.URL + "/code/high-tide?signature=tide"
+		}
+		return json.NewEncoder(w).Encode(map[string]any{"Configuration": configuration, "Code": map[string]string{"Location": location}}) == nil
+	case operation == "GET /code/high-tide":
+		if c.reads++; r.URL.RawQuery != "signature=tide" || r.Header.Get("Authorization") != "" {
+			w.WriteHeader(http.StatusForbidden)
+		}
+		data, _ := c.archive()
+		_, _ = w.Write(data)
 	case operation == "GetCallerIdentity":
 		_, credential, _ := strings.Cut(r.Header.Get("Authorization"), "Credential=")
 		user := map[bool]string{true: tideSession, false: "AROAOTHERROLE001:other"}[strings.HasPrefix(credential, "EMULATORTIDE/") && r.Header.Get("X-Amz-Security-Token") == "tide-session"]
@@ -236,7 +277,7 @@ func fileText(t *testing.T, parts ...string) string {
 
 func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	cloud := newTideCloud(t)
-	cloud.tags[provision.ImageConfigTag] = "eyJDb21tYW5kIjpbImZyb20gdGFnIl0sIldvcmtpbmdEaXJlY3RvcnkiOiIvc2VhIn0=" // {"Command":["from tag"],"WorkingDirectory":"/sea"}
+	cloud.code = standInLine(`{"Command":["from code"],"WorkingDirectory":"/sea"}`)
 	c, dir := tideContainers(t, cloud)
 	first := ask(t, c, 20*time.Second, `{"tide":1.50}`)
 	var payload struct {
@@ -266,7 +307,7 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	}
 	if want := []string{"create", "--rm", "--pull=never", "--name", names[0] + "-code", "--platform", "linux/arm64", "--network", "container:" + names[0], "--pid", "container:" + names[0], "--volumes-from", names[0] + ":ro",
 		"--read-only", "--tmpfs", "/tmp:rw,exec,mode=1777,size=512m", "--user", "993:990", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "1024", "--memory", "768m", "--memory-swap", "768m",
-		"--no-healthcheck", "--log-driver", "none", "--env", "LINES_OF_TIDE", "--workdir=/sea", "--entrypoint=/bin/tide", "tenkacloud-function:" + digest, "-v", "from tag"}; !slices.Equal(create, want) {
+		"--no-healthcheck", "--log-driver", "none", "--workdir=/sea", "--entrypoint=/bin/tide", "tenkacloud-function:" + digest, "-v", "from code"}; !slices.Equal(create, want) {
 		t.Errorf("the function: %q", create)
 	}
 	variables := strings.Split(fileText(t, dir, names[0], "variables"), "\n")
@@ -278,9 +319,6 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(variables, "\n"), "\nAWS_ENDPOINT_URL=https://127.0.0.1:") {
 		t.Error("the function does not know the endpoint")
-	}
-	if fileText(t, dir, names[0], "lines") != "a\nb" {
-		t.Error("a value with two lines did not arrive")
 	}
 	if _, live := c.routes.roles.find("EMULATORTIDE", "tide-session", time.Now()); !live {
 		t.Error("the endpoint does not know the credentials of the function")
@@ -309,6 +347,9 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	cloud.change(func() { cloud.function["RevisionId"] = "two" })
 	if updated := ask(t, c, 20*time.Second, `{}`); updated.Log != "start of spring\nevent 1\n" || slices.Equal(environmentNames(c), old) {
 		t.Errorf("%+v", updated)
+	}
+	if cloud.reads != 2 {
+		t.Errorf("%d reads of the code, one for each version", cloud.reads)
 	}
 	if cloud.pulls != 2 || strings.Count(fileText(t, dir, "calls"), "load ") != 1 {
 		t.Errorf("%d lookups of the tag, one for each version, and %s", cloud.pulls, fileText(t, dir, "calls"))
@@ -367,6 +408,21 @@ func TestAnImageThatDoesNotStart(t *testing.T) {
 		"TenkaCloudSimulator.ContainerError: TenkaCloud Simulator: the function high-tide is not the stand-in of a container image": {func(cloud *tideCloud, _ *FunctionContainers, _ string) {
 			cloud.function["Role"] = "arn:aws:iam::000000000000:role/other"
 		}, ""},
+		"TenkaCloudSimulator.ContainerError: TenkaCloud Simulator: the function high-tide is not the stand-in of a container image ": {func(cloud *tideCloud, _ *FunctionContainers, _ string) {
+			cloud.code = "exports.handler = 1"
+		}, ""},
+		"TenkaCloudSimulator.ContainerError: TenkaCloud Simulator: the function high-tide changed while the simulator read it": {func(cloud *tideCloud, _ *FunctionContainers, _ string) {
+			cloud.function["CodeSha256"] = "b3RoZXI="
+		}, ""},
+		"TenkaCloudSimulator.ContainerError: TenkaCloud Simulator: the function high-tide has code that the simulator cannot read": {func(cloud *tideCloud, _ *FunctionContainers, _ string) {
+			cloud.location = cloud.server.URL + "/code/high-tide"
+		}, ""},
+		"TenkaCloudSimulator.ContainerError: TenkaCloud Simulator: the function high-tide has code that the simulator cannot read ": {func(cloud *tideCloud, _ *FunctionContainers, _ string) {
+			cloud.location = "https://localhost:1/code/high-tide?signature=tide"
+		}, ""},
+		"TenkaCloudSimulator.ContainerError: TenkaCloud Simulator: the container does not start: the variable TIDE_KEY has more than one line, which the container engine cannot take": {func(cloud *tideCloud, _ *FunctionContainers, _ string) {
+			cloud.function["Environment"] = map[string]any{"Variables": map[string]string{"TIDE_KEY": "a\nb"}}
+		}, ""},
 	} {
 		t.Run(want, func(t *testing.T) {
 			t.Parallel()
@@ -376,7 +432,7 @@ func TestAnImageThatDoesNotStart(t *testing.T) {
 			body := fmt.Sprintf(`{"id":"ID","event":{},"deadline":%d,"credentials":{"key":"EMULATORTIDE","secret":"s","token":"tide-session"}}`, time.Now().Add(20*time.Second).UnixMilli())
 			reply := c.serve(t.Context(), "us-east-1", tideCaller, functionRequest{Method: "POST", Body: []byte(body)}, "/invoke")
 			var answer imageAnswer
-			if json.Unmarshal(reply.Body, &answer) != nil || answer.Error == nil || answer.Error.Error() != want || answer.Log != test.log {
+			if json.Unmarshal(reply.Body, &answer) != nil || answer.Error == nil || answer.Error.Error() != strings.TrimSpace(want) || answer.Log != test.log {
 				t.Fatalf("%s", reply.Body)
 			}
 			if names := environmentNames(c); len(names) != 0 {
@@ -503,6 +559,51 @@ func TestAnEventThatWaitsForAContainer(t *testing.T) {
 	}
 }
 
+func TestTheTimeOfAnEvent(t *testing.T) {
+	cloud := newTideCloud(t)
+	c, _ := tideContainers(t, cloud)
+	cloud.function["Timeout"] = 2
+	if answer := ask(t, c, time.Hour, `{"wait":20000}`); !answer.Expired {
+		t.Errorf("an event lasts longer than the timeout of its function: %+v", answer)
+	}
+	cloud.change(func() { cloud.function["Timeout"], cloud.function["RevisionId"] = 1_000_000, "two" })
+	answer := ask(t, c, 24*time.Hour, `{}`)
+	var payload struct{ Headers map[string]string }
+	if answer.Error != nil || json.Unmarshal(answer.Payload, &payload) != nil {
+		t.Fatalf("%+v, %v", answer, answer.Error)
+	}
+	deadline, err := strconv.ParseInt(payload.Headers["lambda-runtime-deadline-ms"], 10, 64)
+	if left := time.Until(time.UnixMilli(deadline)); err != nil || left > imageEventTime || left < imageEventTime-time.Minute {
+		t.Errorf("%v are left, %v", left, err)
+	}
+}
+
+func TestTheNumberOfEvents(t *testing.T) {
+	c := &FunctionContainers{change: make(chan struct{}), calls: map[string]*imageCall{}}
+	c.ctx, c.stop = context.WithCancel(t.Context())
+	done := make(chan struct{})
+	close(done)
+	other := tideCaller
+	other.session = "high-tide-2"
+	for i := range eventsPerFunction {
+		c.calls[fmt.Sprintf("us-east-1 %s high-tide %d", tideCaller.id, i)] = &imageCall{done: done}
+	}
+	event := func(caller roleCaller, id string) functionReply {
+		return c.serve(t.Context(), "us-east-1", caller, functionRequest{Method: "POST", Body: []byte(`{"id":"` + id + `"}`)}, "/wait")
+	}
+	invoke := functionRequest{Method: "POST", Body: []byte(`{"id":"more"}`)}
+	if reply := c.serve(t.Context(), "us-east-1", tideCaller, invoke, "/invoke"); reply.Refused != "failed" || !strings.Contains(fmt.Sprint(reply), "64 events of this container image wait already") {
+		t.Errorf("%+v", reply)
+	}
+	if reply := event(other, "0"); reply.Refused != "failed" {
+		t.Errorf("another function read an answer: %+v", reply)
+	}
+	// An answer is delivered once and makes room.
+	if first, second := event(tideCaller, "0"), event(tideCaller, "0"); first.Status != http.StatusOK || second.Refused != "failed" || len(c.calls) != eventsPerFunction-1 {
+		t.Errorf("%+v, %+v, %d answers", first, second, len(c.calls))
+	}
+}
+
 // parkedEnvironments adds environments without containers.
 func parkedEnvironments(c *FunctionContainers, state environmentState, arns ...string) {
 	for i, arn := range arns {
@@ -619,13 +720,12 @@ func TestFunctionContainerOptions(t *testing.T) {
 }
 
 func TestVariablesForTheEngine(t *testing.T) {
-	file, args, client, err := engineVariables(map[string]string{"B": "two words = #", "A": "", "PEM_OF_TIDE": "a\nb", "CR": "x\r"})
-	if string(file) != "A=\nB=two words = #\n" || !slices.Equal(args, []string{"--env", "CR", "--env", "PEM_OF_TIDE"}) || !slices.Equal(client, []string{"CR=x\r", "PEM_OF_TIDE=a\nb"}) || err != nil {
-		t.Errorf("%q %q %q %v", file, args, client, err)
+	if file, err := engineVariables(map[string]string{"B": "two words = #", "A": "", "PATH": "/srv"}); string(file) != "A=\nB=two words = #\nPATH=/srv\n" || err != nil {
+		t.Errorf("%q %v", file, err)
 	}
-	for _, name := range []string{"PATH", "DOCKER_HOST", "https_proxy", "A B", "1A", "A=B"} {
-		if _, _, _, err := engineVariables(map[string]string{name: "a\nb"}); err == nil {
-			t.Errorf("%s was accepted", name)
+	for name, value := range map[string]string{"A B": "", "1A": "", "A=B": "", "": "", "LF": "a\nPATH=b", "CR": "x\r"} {
+		if file, err := engineVariables(map[string]string{name: value}); err == nil {
+			t.Errorf("%s=%q was accepted: %q", name, value, file)
 		}
 	}
 	image := &functionImage{entrypoint: []string{"start"}, command: []string{"image"}}
@@ -727,8 +827,8 @@ func TestAStackWithAContainerImage(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	properties := object(object(cloud.sent()["High"])["Properties"])
-	tags, _ := json.Marshal(properties["Tags"])
-	if properties["PackageType"] != nil || properties["Handler"] != "index.handler" || object(properties["Code"])["ImageUri"] != nil || string(tags) != `[{"Key":"tenka:image","Value":{"Fn::Sub":"${Repository}:low"}}]` {
+	code, _ := json.Marshal(properties["Code"])
+	if properties["PackageType"] != nil || properties["Handler"] != "index.handler" || !strings.HasPrefix(string(code), `{"ZipFile":{"Fn::Join":["",["// tenka-image `) || !strings.Contains(string(code), `",{"Fn::Sub":"${Repository}:low"},"\n`) {
 		t.Errorf("%v", properties)
 	}
 	if layers, _ := properties["Layers"].([]any); len(layers) != 1 || !strings.Contains(fmt.Sprint(layers[0]), ":layer:"+provision.EgressLayer) {
@@ -751,6 +851,16 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	}))
 	if reply := egress.reply(tideSession, testEnvironment); reply.Status != http.StatusOK || !strings.Contains(string(reply.Body), `"event":{"tide":1}`) {
 		t.Errorf("%+v %s", reply, reply.Body)
+	}
+	// Events of images do not take the places of other requests, and have a limit.
+	for cap(c.slots) > len(c.slots) {
+		c.slots <- struct{}{}
+	}
+	egress.deliver(tideSession, testMessage(func(m map[string]any) {
+		m["method"], m["url"], m["body"] = "POST", "https://"+provision.ImageHost+"/invoke", []byte(event)
+	}))
+	if reply := egress.reply(tideSession, testEnvironment); reply.Refused != "failed" || !strings.Contains(fmt.Sprint(reply), "256 events of container images wait already") {
+		t.Errorf("%+v", reply)
 	}
 	// Without an engine the reason is clear, unless a condition decides later.
 	routes.provisioner.images = nil

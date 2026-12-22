@@ -1,11 +1,16 @@
 package aws
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -28,6 +33,11 @@ const (
 	// imageMargin is what an answer needs to reach the function before Lambda
 	// ends it.
 	imageMargin = 700 * time.Millisecond
+	// imageEventTime is the longest timeout of a function in Lambda.
+	imageEventTime    = 15 * time.Minute
+	eventsPerFunction = 64 // at once
+	eventsInAll       = 256
+	standInLimit      = 1 << 20
 )
 
 // FunctionOptions is the operator's choice to run Lambda functions with a
@@ -64,8 +74,16 @@ type FunctionContainers struct {
 	change       chan struct{} // closed when an environment changes its state
 	environments []*functionEnvironment
 	calls        map[string]*imageCall
-	resolved     map[string]resolvedImage // by the ARN of the function
+	slots        chan struct{}            // for events
+	standIns     map[string]standIn       // by the ARN of the function
+	resolved     map[string]resolvedImage // likewise
 	copies       map[string]*imageCopy    // by digest
+}
+
+// standIn is what the code of a function says.
+type standIn struct {
+	key, image string
+	config     provision.ImageConfig
 }
 
 type resolvedImage struct {
@@ -86,6 +104,7 @@ type hostedFunction struct {
 	architecture, image                       string
 	config                                    provision.ImageConfig
 	memory, storage                           int // MiB
+	timeout                                   time.Duration
 	variables                                 map[string]string
 	key                                       string // changes with every update
 }
@@ -109,7 +128,7 @@ func NewFunctionContainers(options FunctionOptions, routes *ServiceRoutes) (*Fun
 		return nil, errors.New("--aws-lambda-engine requires --aws-lambda-agent-image, a local image with node")
 	}
 	c := &FunctionContainers{engine: options.Engine, network: "none", routes: routes, runtimePort: 9001, tools: "/usr/bin/", change: make(chan struct{}),
-		calls: map[string]*imageCall{}, resolved: map[string]resolvedImage{}, copies: map[string]*imageCopy{}}
+		calls: map[string]*imageCall{}, slots: make(chan struct{}, eventsInAll), standIns: map[string]standIn{}, resolved: map[string]resolvedImage{}, copies: map[string]*imageCopy{}}
 	if options.Network != "" {
 		if !containerNetwork(options.Network) {
 			return nil, errors.New("--aws-lambda-network must name a network of the container engine other than host")
@@ -221,10 +240,21 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 	if request.Method != http.MethodPost || path != "/invoke" && path != "/wait" || json.Unmarshal(request.Body, &in) != nil || in.ID == "" {
 		return refusedReply("failed", "invalid request for a container image")
 	}
-	key := strings.Join([]string{region, caller.id, caller.session, in.ID}, " ")
+	function := strings.Join([]string{region, caller.id, caller.session, ""}, " ")
+	key := function + in.ID
 	c.mu.Lock()
 	call := c.calls[key]
 	if call == nil && path == "/invoke" && c.ctx.Err() == nil {
+		waiting := 0
+		for other := range c.calls {
+			if strings.HasPrefix(other, function) {
+				waiting++
+			}
+		}
+		if waiting >= eventsPerFunction {
+			c.mu.Unlock()
+			return refusedReply("failed", "%d events of this container image wait already", waiting)
+		}
 		call = &imageCall{done: make(chan struct{})}
 		c.calls[key] = call
 		c.workers.Go(func() {
@@ -235,7 +265,9 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 			}
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			delete(c.calls, key)
+			if c.calls[key] == call {
+				delete(c.calls, key)
+			}
 		})
 	}
 	c.mu.Unlock()
@@ -248,6 +280,9 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 	select {
 	case <-call.done:
 		answer = call.answer
+		c.mu.Lock()
+		delete(c.calls, key)
+		c.mu.Unlock()
 	case <-wait.C:
 	case <-ctx.Done():
 	}
@@ -261,13 +296,23 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 // run handles one event.
 func (c *FunctionContainers) run(call *imageCall, region string, caller roleCaller, in imageInvocation) {
 	defer close(call.done)
-	ctx, cancel := context.WithDeadline(c.ctx, time.UnixMilli(in.Deadline).Add(-imageMargin))
+	begun := time.Now()
+	limit := func(longest time.Duration) (context.Context, context.CancelFunc) {
+		// The image has the credentials of the stand-in, and could state any time.
+		if latest := begun.Add(longest).UnixMilli(); in.Deadline > latest {
+			in.Deadline = latest
+		}
+		return context.WithDeadline(c.ctx, time.UnixMilli(in.Deadline).Add(-imageMargin))
+	}
+	ctx, cancel := limit(imageEventTime)
 	defer cancel()
 	function, err := c.lookup(ctx, region, caller)
 	if err != nil {
 		call.answer.Error = containerFault("%v", err).of(in.ID)
 		return
 	}
+	ctx, cancel = limit(function.timeout)
+	defer cancel()
 	e, failed := c.take(ctx, function, caller, in)
 	if failed != nil {
 		call.answer = imageAnswer{Error: failed.fault.of(in.ID), Log: failed.log.take()}
@@ -319,29 +364,73 @@ func (c *FunctionContainers) lookup(ctx context.Context, region string, caller r
 	}
 	var out struct {
 		Configuration struct {
-			FunctionName, FunctionArn, Role, Version, RevisionId string
-			MemorySize                                           int
-			Architectures                                        []string
-			EphemeralStorage                                     struct{ Size int }
-			Environment                                          struct{ Variables map[string]string }
+			FunctionName, FunctionArn, Role, Version string
+			RevisionId, CodeSha256                   string
+			MemorySize, Timeout                      int
+			Architectures                            []string
+			EphemeralStorage                         struct{ Size int }
+			Environment                              struct{ Variables map[string]string }
 		}
-		Tags map[string]string
+		Code struct{ Location string }
 	}
 	if status != http.StatusOK || json.Unmarshal(data, &out) != nil {
 		return none, errors.New("the AWS Emulator does not describe the function " + caller.session)
 	}
 	f := out.Configuration
-	image := out.Tags[provision.ImageTag]
-	if f.Role != caller.role || image == "" || len(f.Architectures) != 1 || f.MemorySize <= 0 {
+	if f.Role != caller.role || len(f.Architectures) != 1 || f.MemorySize <= 0 || f.Timeout <= 0 {
 		return none, errors.New("the function " + caller.session + " is not the stand-in of a container image")
 	}
-	config, err := provision.ParseImageConfig(out.Tags[provision.ImageConfigTag])
-	if err != nil {
-		return none, errors.New("the tag " + provision.ImageConfigTag + " of the function is damaged")
+	key := strings.Join([]string{f.FunctionArn, f.RevisionId, f.CodeSha256}, " ")
+	c.mu.Lock()
+	code := c.standIns[f.FunctionArn]
+	c.mu.Unlock()
+	if code.key != key {
+		if code, err = c.routes.emulator.standIn(ctx, out.Code.Location, f.CodeSha256); err != nil {
+			return none, fmt.Errorf("the function %s %w", caller.session, err)
+		}
+		code.key = key
+		c.mu.Lock()
+		c.standIns[f.FunctionArn] = code
+		c.mu.Unlock()
 	}
 	return hostedFunction{region: region, account: caller.account, name: f.FunctionName, version: f.Version, arn: f.FunctionArn, role: f.Role, architecture: f.Architectures[0],
-		image: image, config: config, memory: f.MemorySize, storage: max(512, f.EphemeralStorage.Size), variables: f.Environment.Variables,
-		key: strings.Join([]string{f.FunctionArn, f.RevisionId, image, out.Tags[provision.ImageConfigTag]}, " ")}, nil
+		image: code.image, config: code.config, memory: f.MemorySize, storage: max(512, f.EphemeralStorage.Size), timeout: time.Duration(f.Timeout) * time.Second, variables: f.Environment.Variables, key: key}, nil
+}
+
+// standIn reads the image from the code of a function. location is a signed
+// address in the emulator.
+func (e *localEmulator) standIn(ctx context.Context, location, digest string) (standIn, error) {
+	unreadable := errors.New("has code that the simulator cannot read")
+	target, err := url.Parse(location)
+	if err != nil || target.Scheme != "https" || target.Host != e.host || target.User != nil {
+		return standIn{}, unreadable
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
+	if err != nil {
+		return standIn{}, unreadable
+	}
+	response, err := e.transport.RoundTrip(request)
+	data, status, err := readEmulatorObject(response, err, standInLimit)
+	if err != nil || status != http.StatusOK {
+		return standIn{}, unreadable
+	}
+	if sum := sha256.Sum256(data); base64.StdEncoding.EncodeToString(sum[:]) != digest {
+		return standIn{}, errors.New("changed while the simulator read it")
+	}
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return standIn{}, unreadable
+	}
+	var code []byte
+	if file, err := archive.Open("index.js"); err == nil {
+		code, _ = io.ReadAll(io.LimitReader(file, standInLimit))
+		_ = file.Close()
+	}
+	image, config, ok := provision.ParseStandIn(string(code))
+	if !ok {
+		return standIn{}, errors.New("is not the stand-in of a container image")
+	}
+	return standIn{image: image, config: config}, nil
 }
 
 // take returns an environment for one event. It returns the environment that

@@ -6,19 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
+	"strings"
 )
 
 // ImageHost is the host name that a stand-in for a container image calls.
 const ImageHost = "function-images.tenka.internal"
 
-// Tags that tell Tenka what a stand-in runs. Only a principal that may tag the
-// function can change them. The function itself cannot.
-const (
-	ImageTag       = "tenka:image"
-	ImageConfigTag = "tenka:image-config"
-	maxTagValue    = 256
-)
+// imageMark starts the code of a stand-in. Its line tells Tenka what to run, so
+// that only a principal who may change the code can change the image.
+const imageMark = "// tenka-image "
 
 //go:embed function_image.cjs
 var functionImage string
@@ -82,11 +78,6 @@ func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunc
 				f.Architecture, _ = values.text(list[0])
 			}
 		}
-		if tags := properties["Tags"]; tags != nil {
-			if _, ok := tags.([]any); !ok {
-				return errors.New("the Tags of a function with a container image must be a list")
-			}
-		}
 		var err error
 		f.config, err = f.imageConfig(values)
 		found = append(found, f)
@@ -126,13 +117,9 @@ func (f ImageFunction) pick(value any) any {
 	return image
 }
 
-// imageConfig returns the text of ImageConfigTag, or "". The characters of a
-// tag do not suffice for a command, so the text is encoded.
+// imageConfig returns the configuration as one word.
 func (f ImageFunction) imageConfig(values Values) (string, error) {
 	source := f.pick(f.properties["ImageConfig"])
-	if source == nil {
-		return "", nil
-	}
 	var config ImageConfig
 	list := func(name string) ([]string, error) {
 		var texts []string
@@ -163,23 +150,22 @@ func (f ImageFunction) imageConfig(values Values) (string, error) {
 		}
 	}
 	text, err := json.Marshal(config)
-	encoded := base64.StdEncoding.EncodeToString(text)
-	if len(encoded) > maxTagValue {
-		return "", fmt.Errorf("the ImageConfig has more than %d bytes", maxTagValue*3/4)
-	}
-	return encoded, err
+	return base64.StdEncoding.EncodeToString(text), err
 }
 
-// ParseImageConfig reads the text of ImageConfigTag.
-func ParseImageConfig(text string) (config ImageConfig, err error) {
-	if text == "" {
-		return config, nil
+// ParseStandIn reads the image and its configuration from the code of a
+// stand-in. ok is false for the code of another function.
+func ParseStandIn(code string) (uri string, config ImageConfig, ok bool) {
+	line, _, _ := strings.Cut(code, "\n")
+	words := strings.Split(strings.TrimPrefix(line, imageMark), " ")
+	if !strings.HasPrefix(line, imageMark) || len(words) != 2 || words[1] == "" {
+		return "", config, false
 	}
-	data, err := base64.StdEncoding.DecodeString(text)
-	if err == nil {
-		err = json.Unmarshal(data, &config)
+	data, err := base64.StdEncoding.DecodeString(words[0])
+	if err != nil || json.Unmarshal(data, &config) != nil {
+		return "", ImageConfig{}, false
 	}
-	return config, err
+	return words[1], config, true
 }
 
 // StandIn replaces the image by a function that asks Tenka to run it. layer is
@@ -210,23 +196,10 @@ func (f ImageFunction) StandIn(layer string) {
 	}
 	set("PackageType", nil)
 	set("ImageConfig", nil)
-	set("Code", map[string]any{"ZipFile": functionImage})
+	set("Code", map[string]any{"ZipFile": map[string]any{"Fn::Join": []any{"", []any{imageMark + f.config + " ", f.uri, "\n" + functionImage}}}})
 	set("Runtime", "nodejs24.x")
 	set("Handler", "index.handler")
 	set("Layers", []any{layer})
-	tags, _ := f.properties["Tags"].([]any)
-	tags = slices.Clone(tags)
-	for _, tag := range [][2]any{{ImageTag, f.uri}, {ImageConfigTag, f.config}} {
-		if tag[1] == "" {
-			continue
-		}
-		var added any = map[string]any{"Key": tag[0], "Value": tag[1]}
-		if f.condition != "" {
-			added = f.under(added, none)
-		}
-		tags = append(tags, added)
-	}
-	f.properties["Tags"] = tags
 }
 
 // under returns value for the image and other for the other kind of code.

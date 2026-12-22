@@ -37,6 +37,7 @@ const (
 	// to translate the instructions of another architecture, and counts /tmp.
 	functionReserve = 256
 	maxExtensions   = 10
+	extensionsLimit = 2 << 30 // bytes
 )
 
 // functionEnvironment is one execution environment. It consists of two
@@ -189,29 +190,26 @@ func (e *functionEnvironment) environment(endpoint, runtime int) map[string]stri
 
 var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// engineVariables divides variables into a file for the engine and, for values
-// with several lines, the environment of the engine's client. A command line
-// would show the values to every user of this machine.
-func engineVariables(variables map[string]string) (file []byte, args, client []string, err error) {
+// engineVariables writes the variables as a file for the engine. A command line
+// would show the values to every user of this machine, and the environment of
+// the engine's client would let a function change how that client works.
+func engineVariables(variables map[string]string) ([]byte, error) {
+	var file []byte
 	for _, name := range slices.Sorted(maps.Keys(variables)) {
 		value := variables[name]
 		if !variableName.MatchString(name) {
-			return nil, nil, nil, errors.New("the function has a variable with an invalid name")
+			return nil, errors.New("the function has a variable with an invalid name")
 		}
-		if !strings.ContainsAny(value, "\r\n") {
-			file = append(file, name+"="+value+"\n"...)
-			continue
+		if strings.ContainsAny(value, "\r\n") {
+			return nil, fmt.Errorf("the variable %s has more than one line, which the container engine cannot take", name)
 		}
-		if _, own := os.LookupEnv(name); own || strings.HasPrefix(name, "DOCKER_") || strings.HasSuffix(strings.ToUpper(name), "_PROXY") {
-			return nil, nil, nil, fmt.Errorf("the variable %s cannot have a value with several lines, because the container engine uses the name", name)
-		}
-		args, client = append(args, "--env", name), append(client, name+"="+value)
+		file = append(file, name+"="+value+"\n"...)
 	}
-	return file, args, client, nil
+	return file, nil
 }
 
 func (e *functionEnvironment) create(ctx context.Context, image *functionImage, command []string, variables map[string]string) error {
-	content, args, client, err := engineVariables(variables)
+	content, err := engineVariables(variables)
 	if err != nil {
 		return err
 	}
@@ -225,47 +223,52 @@ func (e *functionEnvironment) create(ctx context.Context, image *functionImage, 
 		return errors.New("cannot pass the variables of the function")
 	}
 	memory := strconv.Itoa(e.function.memory+functionReserve) + "m"
-	args = append([]string{"create", "--rm", "--pull=never", "--name", e.code(), "--platform", "linux/" + image.architecture,
+	args := []string{"create", "--rm", "--pull=never", "--name", e.code(), "--platform", "linux/" + image.architecture,
 		"--network", "container:" + e.name, "--pid", "container:" + e.name, "--volumes-from", e.name + ":ro",
 		"--read-only", "--tmpfs", "/tmp:rw,exec,mode=1777,size=" + strconv.Itoa(e.function.storage) + "m", "--user", functionUser,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "1024", "--memory", memory, "--memory-swap", memory,
-		"--no-healthcheck", "--log-driver", "none", "--env-file", file.Name()}, args...)
+		"--no-healthcheck", "--log-driver", "none", "--env-file", file.Name()}
 	if directory := e.function.config.WorkingDirectory; directory != "" {
 		args = append(args, "--workdir="+directory)
 	}
 	args = append(append(args, "--entrypoint="+command[0], image.name()), command[1:]...)
-	process := exec.CommandContext(ctx, e.owner.engine, args...)
-	process.Env = append(os.Environ(), client...)
-	var reason tailWriter
-	process.Stderr = &reason
-	if err := process.Run(); err != nil {
-		return errors.New(reason.String())
-	}
-	return nil
+	_, err = e.owner.command(ctx, args...)
+	return err
 }
 
 // extensions lists the external extensions of the image.
 func (e *functionEnvironment) extensions(ctx context.Context) ([]string, error) {
-	archive, err := e.owner.command(ctx, "cp", e.code()+":/opt/extensions", "-")
-	if err != nil {
-		return nil, nil // The image has no such directory.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	process := exec.CommandContext(ctx, e.owner.engine, "cp", e.code()+":/opt/extensions", "-")
+	archive, err := process.StdoutPipe()
+	if err == nil {
+		err = process.Start()
 	}
+	if err != nil {
+		return nil, errors.New("the container engine does not start")
+	}
+	defer func() {
+		cancel()
+		_ = process.Wait()
+	}()
 	var names []string
-	for reader := tar.NewReader(strings.NewReader(archive)); ; {
+	// The image chooses the size of the files. Only their names stay in memory.
+	limited := &io.LimitedReader{R: archive, N: extensionsLimit}
+	for reader := tar.NewReader(limited); ; {
 		entry, err := reader.Next()
-		if err == io.EOF {
-			break
+		if err == io.EOF && limited.N > 0 {
+			break // Also for an image without such a directory.
 		}
 		if err != nil {
 			return nil, errors.New("the container engine cannot read the extensions of the image")
 		}
 		directory, name := path.Split(path.Clean(entry.Name))
 		if directory == "extensions/" && entry.Typeflag != tar.TypeDir && (entry.Mode&0o111 != 0 || entry.Typeflag == tar.TypeSymlink) {
-			names = append(names, name)
+			if names = append(names, name); len(names) > maxExtensions {
+				return nil, fmt.Errorf("the image has more than %d extensions", maxExtensions)
+			}
 		}
-	}
-	if len(names) > maxExtensions {
-		return nil, fmt.Errorf("the image has more than %d extensions", maxExtensions)
 	}
 	return names, nil
 }

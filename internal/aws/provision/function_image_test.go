@@ -82,23 +82,32 @@ func TestAnImageFunctionGetsAStandIn(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(properties)); !slices.Equal(got, []string{"Architectures", "Code", "FunctionName", "Handler", "Layers", "MemorySize", "Runtime", "Tags"}) {
 		t.Errorf("properties %v", got)
 	}
-	if properties["Runtime"] != "nodejs24.x" || properties["Handler"] != "index.handler" || !reflect.DeepEqual(properties["Layers"], []any{"layer:1"}) || !reflect.DeepEqual(properties["Code"], map[string]any{"ZipFile": functionImage}) {
+	if properties["Runtime"] != "nodejs24.x" || properties["Handler"] != "index.handler" || !reflect.DeepEqual(properties["Layers"], []any{"layer:1"}) {
 		t.Errorf("%v", properties)
 	}
-	tags := properties["Tags"].([]any)
-	if len(tags) != 3 || !reflect.DeepEqual(tags[1], map[string]any{"Key": ImageTag, "Value": map[string]any{"Fn::Sub": "${Uri}"}}) || fields(tags[2])["Key"] != ImageConfigTag {
-		t.Fatalf("%v", tags)
+	code, uri := standInCode(t, properties, tideImage)
+	if !reflect.DeepEqual(uri, map[string]any{"Fn::Sub": "${Uri}"}) || !strings.HasSuffix(code, "\n"+functionImage) {
+		t.Errorf("%v, %s", uri, code)
 	}
-	config, err := ParseImageConfig(fields(tags[2])["Value"].(string))
-	if want := (ImageConfig{EntryPoint: []string{"/bin/start", "fast"}, Command: []string{"app.handler"}, WorkingDirectory: "/srv"}); err != nil || !reflect.DeepEqual(config, want) {
-		t.Errorf("%+v, %v", config, err)
+	image, config, ok := ParseStandIn(code)
+	if want := (ImageConfig{EntryPoint: []string{"/bin/start", "fast"}, Command: []string{"app.handler"}, WorkingDirectory: "/srv"}); !ok || image != tideImage || !reflect.DeepEqual(config, want) {
+		t.Errorf("%s %+v, %v", image, config, ok)
 	}
 	if fields(fields(template.resources["Role"])["Properties"])["Runtime"] != nil {
 		t.Error("another resource changed")
 	}
-	if len(functionImage) > 4096 { // The limit of the emulator and of older tools for ZipFile.
-		t.Errorf("the stand-in has %d bytes", len(functionImage))
+}
+
+// standInCode returns the code of a stand-in for an image, and the value in the
+// template that becomes the name of the image.
+func standInCode(t *testing.T, properties map[string]any, image string) (code string, uri any) {
+	t.Helper()
+	join, _ := fields(fields(properties["Code"])["ZipFile"])["Fn::Join"].([]any)
+	if len(join) != 2 || join[0] != "" {
+		t.Fatalf("the code of the stand-in: %v", properties["Code"])
 	}
+	parts := join[1].([]any)
+	return parts[0].(string) + image + parts[2].(string), parts[1]
 }
 
 func TestAConditionChoosesTheImage(t *testing.T) {
@@ -134,18 +143,17 @@ func TestAConditionChoosesTheImage(t *testing.T) {
 				first bool
 				want  string
 			}{
-				{true, `{"Architectures":["x86_64"],"Code":"stand-in","Handler":"index.handler","Layers":["layer:1"],"Runtime":"nodejs24.x","Tags":["tenka:image","tenka:image-config"]}`},
-				{false, `{"Architectures":["arm64"],"Code":{"S3Bucket":"code","S3Key":"tides.zip"},"Handler":"app.handler","Layers":["own:1"],"Runtime":"nodejs22.x","Tags":[]}`},
+				{true, `{"Architectures":["x86_64"],"Code":"stand-in","Handler":"index.handler","Layers":["layer:1"],"Runtime":"nodejs24.x"}`},
+				{false, `{"Architectures":["arm64"],"Code":{"S3Bucket":"code","S3Key":"tides.zip"},"Handler":"app.handler","Layers":["own:1"],"Runtime":"nodejs22.x"}`},
 			} {
 				got := resolve(properties, side.first == (name == "first")).(map[string]any)
-				if fields(got["Code"])["ZipFile"] == functionImage {
+				if fields(got["Code"])["ZipFile"] != nil {
+					code, _ := standInCode(t, got, tideImage)
+					if image, config, ok := ParseStandIn(code); !ok || image != tideImage || !slices.Equal(config.Command, []string{"a"}) {
+						t.Errorf("%s %+v", image, config)
+					}
 					got["Code"] = "stand-in"
 				}
-				names := []any{}
-				for _, tag := range got["Tags"].([]any) {
-					names = append(names, fields(tag)["Key"])
-				}
-				got["Tags"] = names
 				if text, _ := json.Marshal(got); string(text) != side.want {
 					t.Errorf("image %v:\n%s\nwant\n%s", side.first, text, side.want)
 				}
@@ -187,12 +195,10 @@ func TestImageFunctionsThatCannotBeReplaced(t *testing.T) {
 	const image = `"Code":{"ImageUri":"a"}`
 	for want, properties := range map[string]string{
 		"both kinds of code":        `{"Code":{"Fn::If":["Image",{"ImageUri":"a"},{"ImageUri":"b"}]}}`,
-		"must be a list":            `{` + image + `,"Tags":{"Fn::If":["Image",[],[]]}}`,
 		"list as its Command":       `{` + image + `,"ImageConfig":{"Command":"a"}}`,
 		"list as its EntryPoint":    `{` + image + `,"ImageConfig":{"EntryPoint":"a"}}`,
 		"Command in ImageConfig":    `{` + image + `,"ImageConfig":{"Command":[{"Ref":"Bucket"}]}}`,
 		"WorkingDirectory in Image": `{` + image + `,"ImageConfig":{"WorkingDirectory":{"Ref":"Bucket"}}}`,
-		"more than 192 bytes":       `{` + image + `,"ImageConfig":{"Command":["` + strings.Repeat("a", 180) + `"]}}`,
 	} {
 		template := parseTemplate(t, functionTemplate(properties))
 		if _, err := template.ImageFunctions(Types, template.Values(nil, nil)); err == nil || !strings.Contains(err.Error(), want) || !strings.HasPrefix(err.Error(), "Tides: ") {
@@ -203,9 +209,12 @@ func TestImageFunctionsThatCannotBeReplaced(t *testing.T) {
 	if found, err := template.ImageFunctions(Types, template.Values(nil, nil)); err != nil || len(found) != 0 {
 		t.Errorf("a function without an image: %v, %v", found, err)
 	}
-	for text, ok := range map[string]bool{"": true, "!": false, "bm90IGpzb24=": false} {
-		if _, err := ParseImageConfig(text); (err == nil) != ok {
-			t.Errorf("%q: %v", text, err)
+	for code, want := range map[string]string{
+		imageMark + "e30= a:1\ncode": "a:1", imageMark + "e30= a:1": "a:1", "e30= a:1\n": "", "": "", "\n" + imageMark + "e30= a:1": "", imageMark + "e30= \n": "", imageMark + "e30=\n": "",
+		imageMark + "e30= a:1 b\n": "", imageMark + "! a:1\n": "", imageMark + "bm90IGpzb24= a:1\n": "",
+	} {
+		if image, _, ok := ParseStandIn(code); image != want || ok != (want != "") {
+			t.Errorf("%q: %q, %v", code, image, ok)
 		}
 	}
 }

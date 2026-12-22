@@ -407,15 +407,22 @@ func (e *functionEgress) serve(region, queue string) {
 				continue
 			}
 			// A container image may call other functions. Its own function would
-			// hold a slot that they need.
-			slot := slots
-			if target, err := url.Parse(request.URL); err == nil && target.Hostname() == provision.ImageHost {
-				slot = make(chan struct{}, 1)
+			// hold a slot that they need, so events of images have their own.
+			slot, taken := slots, false
+			if target, err := url.Parse(request.URL); err == nil && e.images != nil && target.Hostname() == provision.ImageHost {
+				select {
+				case e.images.slots <- struct{}{}:
+					slot, taken = e.images.slots, true
+				default:
+					request.crowded = true
+				}
 			}
-			select {
-			case <-e.ctx.Done():
-				return
-			case slot <- struct{}{}:
+			if !taken {
+				select {
+				case <-e.ctx.Done():
+					return
+				case slot <- struct{}{}:
+				}
 			}
 			e.workers.Go(func() {
 				stored := e.answer(region, message.Attributes.SenderId, request)
@@ -454,6 +461,7 @@ type functionRequest struct {
 	Headers     [][2]string `json:"headers"`
 	Body        []byte      `json:"body"`
 	Stored      bool        `json:"stored"`
+	crowded     bool        // too many events of container images wait
 }
 
 // functionReply has the form that the Lambda runtime expects from its host.
@@ -567,6 +575,9 @@ func (e *functionEgress) send(ctx context.Context, region string, caller roleCal
 		return e.call(ctx, region, service, caller, request)
 	}
 	if e.images != nil && target.Hostname() == provision.ImageHost {
+		if request.crowded {
+			return refusedReply("failed", "%d events of container images wait already", cap(e.images.slots))
+		}
 		return e.images.serve(ctx, region, caller, request, target.Path)
 	}
 	host, ok := e.hosts[target.Hostname()]
