@@ -12668,6 +12668,7 @@ BASE_INVARIANTS['FederatedPoolSignIn'] = {
     'ChoiceStays',
 }
 REQUIRED_MUTANTS['FederatedPoolSignIn'] = {
+    'CountCodeBeforeRestore',
     'GiveUpRestore',
     'UnmarkFailedRecovery',
     'AcceptInvalidAnswer',
@@ -12725,6 +12726,7 @@ BASE_INVARIANTS['StackPreparation'] = {
     'OwnPoolOnly',
 }
 REQUIRED_MUTANTS['StackPreparation'] = {
+    'ForgetVerification',
     'AnswerRemovalUnconfirmed',
     'SkipVerification',
     'ReadAsOperator',
@@ -12813,6 +12815,7 @@ BASE_INVARIANTS['LocalBrowserAdmission'] = {
     'EnrolledSigner',
 }
 REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'LogoutWithoutSignIn',
     'DropDelete',
     'DropPatch',
     'RequireBody',

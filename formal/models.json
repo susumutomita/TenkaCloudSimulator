@@ -61174,7 +61174,7 @@
       "id": "LocalBrowserAdmission",
       "model": "formal/LocalBrowserAdmission.tla",
       "config": "formal/LocalBrowserAdmission.cfg",
-      "bounds": "Two eligible service providers, one deferred enrollment, fourteen classified requests and two opt-in states. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Seven credential operation classes, four body classes and five Boolean admission conditions.",
+      "bounds": "Two eligible service providers, one deferred enrollment, fifteen classified requests and two opt-ins, one for the browser and one for the federated sign-in. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Seven credential operation classes, four body classes and five Boolean admission conditions.",
       "properties": [
         "TypeOK",
         "OneBinding",
@@ -61380,6 +61380,17 @@
             }
           ],
           "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "LogoutWithoutSignIn",
+          "edits": [
+            {
+              "old": "enabled /\\ signin /\\ request'",
+              "new": "enabled /\\ request'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedNavigation"
         }
       ]
     },
@@ -76141,6 +76152,17 @@
             }
           ],
           "expect_invariant": "LiftIsMarked"
+        },
+        {
+          "id": "CountCodeBeforeRestore",
+          "edits": [
+            {
+              "old": "/\\ phase' \\in {\"signed\", \"failed\"}\n  /\\ UNCHANGED <<pending, answer, deliveries, codes, pool, up>>",
+              "new": "/\\ phase' \\in {\"signed\", \"failed\"} /\\ codes' = 1\n  /\\ UNCHANGED <<pending, answer, deliveries, pool, up>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeAfterRestore"
         }
       ]
     },
@@ -76324,6 +76346,17 @@
             }
           ],
           "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "ForgetVerification",
+          "edits": [
+            {
+              "old": "verified' = SignatureAccepted",
+              "new": "verified' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedFirst"
         }
       ]
     }

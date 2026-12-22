@@ -104,7 +104,7 @@ OwnBrowserOnly == answer # NoAnswer => answer.own
 TriggerObeyed == Granted => answer.allowed
 OneUse == codes <= 1 /\ (phase \notin {"waiting", "lost"} => ~pending)
 LiftIsMarked == mfa = "OPTIONAL" => mark
-CodeAfterRestore == phase = "done" => mfa # "OPTIONAL"
+CodeAfterRestore == phase = "done" \/ codes > 0 => phase = "done" /\ mfa # "OPTIONAL"
 RefusedAfterRestore == phase = "refused" => mfa # "OPTIONAL"
 ChoiceStays == choice = "OFF" => mfa = "OFF"
 ======================================================================

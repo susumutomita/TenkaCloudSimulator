@@ -87,7 +87,7 @@ TypeOK ==
   /\ stack \in {"none", "original", "prepared"} /\ readback \in {"none", "original", "prepared"}
   /\ applied \in {"no", "confirmed", "failed"} /\ answer \in {"none", "success", "failed"}
   /\ {verified, copied, acknowledged} \subseteq BOOLEAN
-VerifiedFirst == reader # "none" \/ copied \/ stack # "none" => caller.signature = "valid"
+VerifiedFirst == reader # "none" \/ copied \/ stack # "none" => verified /\ caller.signature = "valid"
 CallerReads == reader # "none" => /\ reader = caller.identity
                                   /\ template.stored => caller.identity = "operator" \/ caller.mayRead
 CallerSigns == stack # "none" => signer = caller.identity
