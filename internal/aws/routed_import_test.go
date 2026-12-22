@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -165,9 +166,14 @@ func TestAnImportStopsWhenNobodyWaits(t *testing.T) {
 }
 
 func TestAnImportSendsUsersOnlyToTheEmulator(t *testing.T) {
+	others := 0
+	other := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { others++ })
+	secure, plain := httptest.NewTLSServer(other), httptest.NewServer(other)
+	defer secure.Close()
+	defer plain.Close()
 	for name, address := range map[string]func(host string) string{
-		"another host":     func(string) string { return "https://imports.invalid" },
-		"another protocol": func(host string) string { return "http://" + host },
+		"another host":     func(string) string { return secure.URL },
+		"another protocol": func(string) string { return plain.URL },
 		"credentials":      func(host string) string { return "https://a:b@" + host },
 		"no address":       func(string) string { return "%zz" },
 	} {
@@ -176,5 +182,14 @@ func TestAnImportSendsUsersOnlyToTheEmulator(t *testing.T) {
 		if accepted, err := d.add(t.Context()); err == nil || accepted || slices.Contains(d.calls, "upload") {
 			t.Errorf("%s: %v %v, calls %v", name, accepted, err, d.calls)
 		}
+	}
+	if others != 0 {
+		t.Error("another server received the file")
+	}
+	// The same address without TLS is not the emulator either.
+	d := openImportDesk(t)
+	d.pools.emulator.host = plain.Listener.Addr().String()
+	if err := d.pools.upload(t.Context(), plain.URL, nil); err == nil || others != 0 {
+		t.Errorf("sent a file without TLS: %v", err)
 	}
 }

@@ -11,12 +11,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -68,14 +70,26 @@ type fakeEmulator struct {
 }
 
 type fakeRole struct {
+	inline            string   // its inline policy; without one, the policy asks for keys
+	attached          []string // its managed policies
 	arn, id, boundary string
 	tags              map[string]string
 	keys              []string // condition keys of its policies
 	allowed           func(action, resource string, stated map[string]string) bool
 }
 
-// answerRole answers what IAM knows about roles. The document of a policy is
-// a list of condition keys.
+// askingFor is a policy whose only statement asks for condition keys.
+func askingFor(action string, keys ...string) string {
+	asked := map[string]string{}
+	for _, key := range keys {
+		asked[key] = "true"
+	}
+	document, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": map[string]any{
+		"Effect": "Allow", "Action": action, "Resource": "*", "Condition": map[string]any{"Null": asked}}})
+	return string(document)
+}
+
+// answerRole answers what IAM knows about roles.
 func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form url.Values) {
 	name := form.Get("RoleName")
 	if arn := form.Get("PolicySourceArn"); arn != "" {
@@ -100,10 +114,40 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 			fmt.Fprintf(w, "<member><Key>%s</Key><Value>%s</Value></member>", key, value)
 		}
 		fmt.Fprint(w, "</Tags></Role>")
-	case "GetContextKeysForPrincipalPolicy":
-		fmt.Fprint(w, list(role.keys))
+	case "ListRolePolicies":
+		fmt.Fprint(w, "<PolicyNames><member>keys</member></PolicyNames>")
+	case "GetRolePolicy":
+		if form.Get("PolicyName") != "keys" {
+			f.t.Errorf("asked for the policy %q", form.Get("PolicyName"))
+		}
+		document := role.inline
+		if document == "" {
+			document = askingFor("*", role.keys...)
+		}
+		fmt.Fprintf(w, "<PolicyDocument>%s</PolicyDocument>", url.PathEscape(document))
+	case "ListAttachedRolePolicies":
+		fmt.Fprint(w, "<AttachedPolicies>")
+		for _, arn := range role.attached {
+			fmt.Fprintf(w, "<member><PolicyArn>%s</PolicyArn></member>", arn)
+		}
+		fmt.Fprint(w, "</AttachedPolicies>")
 	case "GetContextKeysForCustomPolicy":
-		fmt.Fprint(w, list(strings.Fields(form.Get("PolicyInputList.member.1"))))
+		if !form.Has("PolicyInputList.member.1") {
+			f.t.Error("asked for the keys of no policy")
+		}
+		var keys []string
+		for i := 1; form.Has(fmt.Sprintf("PolicyInputList.member.%d", i)); i++ {
+			var policy struct {
+				Statement []struct{ Condition map[string]map[string]string }
+			}
+			if err := json.Unmarshal([]byte(form.Get(fmt.Sprintf("PolicyInputList.member.%d", i))), &policy); err != nil {
+				f.t.Error(err)
+			}
+			for _, statement := range policy.Statement {
+				keys = slices.AppendSeq(keys, maps.Keys(statement.Condition["Null"]))
+			}
+		}
+		fmt.Fprint(w, list(keys))
 	case "SimulatePrincipalPolicy":
 		stated := map[string]string{}
 		for i := 1; form.Has(fmt.Sprintf("ContextEntries.member.%d.ContextKeyName", i)); i++ {
@@ -159,7 +203,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(body, &input)
 	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
 	switch operation {
-	case "GetRole", "GetContextKeysForPrincipalPolicy", "GetContextKeysForCustomPolicy", "SimulatePrincipalPolicy":
+	case "GetRole", "ListRolePolicies", "GetRolePolicy", "ListAttachedRolePolicies", "GetContextKeysForCustomPolicy", "SimulatePrincipalPolicy":
 		f.answerRole(w, operation, form)
 	case "GetPolicy":
 		if f.policies[form.Get("PolicyArn")] == "" {

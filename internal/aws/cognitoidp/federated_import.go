@@ -61,9 +61,5 @@ func (f *FederatedSignIn) create(ctx context.Context, pool userPool, trigger str
 func (f *FederatedSignIn) discard(ctx context.Context, call triggerCall) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	err := f.owner.Pool(ctx, "AdminDeleteUser", map[string]string{"UserPoolId": call.pool, "Username": call.user}, nil)
-	if ownerSays(err, "UserNotFoundException") {
-		return nil
-	}
-	return err
+	return f.owner.Pool(ctx, "AdminDeleteUser", map[string]string{"UserPoolId": call.pool, "Username": call.user}, nil)
 }

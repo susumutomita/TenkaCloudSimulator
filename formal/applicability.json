@@ -1,541 +1,1531 @@
 {
   "version": 1,
-  "base_sha": "04ed05ed2ff29805778c724f9b8472e7e4be5720",
+  "base_sha": "5e0575edd97a33b884ad78fab8da08d2be4fc6d3",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "ee04b648dfe810d611852956bab11eaf99d478998d70bb2ced4a8d5639908639",
+      "sha256": "45839418dc32ed80e17d0229b269f64f20947685b49cfe0aa43c8ce0067e111d",
       "disposition": "formal-infrastructure",
-      "reason": "Split the race detector inventories across four server jobs and three AWS catalog jobs. Keep the full module coverage flags, package timeout, result aggregation and failure conditions.",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
-      "path": "internal/server/server_poisoned_state_test.go",
-      "sha256": "9fbe8df0b4086ca6f79e55ebe62f7a87c21b893b4220890b1c48e6c8be785bcb",
-      "disposition": "test-support",
-      "reason": "Partition the same table sweep four ways and conserve the minimum refusal count for each former parity group. This changes test scheduling only.",
+      "path": "README.md",
+      "sha256": "4c8d7281202579deed9d9597592173caadb404fb24021595b9074ee258f00abe",
+      "disposition": "documentation",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
-      "path": "scripts/test-coverage-gate.py",
-      "sha256": "cc2249972ff72699a8c19b7f9b4259f047f7c68aa2a6af53ceb9d01bb8535d0d",
-      "disposition": "validation-tooling",
-      "reason": "Exercise the minimum distinct inventory separately for server and AWS catalog shards and reject duplicate names even at sufficient size.",
-      "models": []
-    },
-    {
-      "path": "test/ci/run_module_go_tests.py",
-      "sha256": "88921643576b7a57a50b079fa69dd143140ba1a63b3ac3d032f3aacde18db434",
-      "disposition": "test-support",
-      "reason": "Use the corresponding server and catalog partitions for local test execution and verify each partition against its inventory before merging coverage.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "01a444f5acdf05dbde9f93edd2c4653468b0e90eab7692ab7520f87fca32ba41",
-      "disposition": "test-support",
-      "reason": "Exercise Amazon MQ broker reads and reboots through the broker panel and configuration reads and writes through the published Scalar operations, checking the same state through boto3.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "273bf85aeb1bc9306bf81895209bdbc2cbc3e7da0cdc19af044723d3efa4f1a7",
+      "path": "cmd/simulator/delegation_test.go",
+      "sha256": "c1e3f33ae5e566fd61b4c0f57e417dcfa88e776469a84f4106b65f980d3dffd3",
       "disposition": "modeled",
-      "reason": "Give the Config recorder its own pair of teams so it inventories only the resources of its lifecycle. Preserve existing service fixtures, restart, cleanup and isolation checks.",
+      "reason": "Exercises startup refusals and the printed owner table.",
       "models": [
         {
-          "id": "MigrationHubTracking",
+          "id": "AWSDelegationPolicy",
           "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
           ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "TypeOK",
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "XRayTraceStore",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "FullFrame",
-            "StoredDocument",
-            "RegionFrame",
-            "SegmentCap",
-            "TraceCap",
-            "NoExpiredRead",
-            "PrivateRead",
-            "RegionRead",
-            "DefaultRule",
-            "RuleCap"
-          ],
-          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "GlacierArchiveJobs",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "OutputOnlyFromHeldJob",
-            "PopulatedVaultKept",
-            "RetrievalNeedsArchive",
-            "JobsKeepTheirCopy",
-            "IdempotentCreate",
-            "InventoryCurrent",
-            "DeletedVaultIsEmpty",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "CodeArtifactPackages",
-          "properties": [
-            "TypeOK",
-            "ServedExactlyStored",
-            "PublishFrame",
-            "DisposedHasNoAssets",
-            "DisposedStays",
-            "UnfinishedOnlyPublishes",
-            "NeverBackToUnfinished",
-            "RevisionTracksChange"
-          ],
-          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ShieldProtectionGroups",
-          "properties": [
-            "TypeOK",
-            "ProtectionsNeedSubscription",
-            "CreatedOnlyForExisting",
-            "MembersAreProtected",
-            "DeletedOnlyAfterTerm",
-            "AutoRenewOnlyInWindow",
-            "RefusedFrame",
-            "ChangedOnlyWhileActive"
-          ],
-          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ACMCertificates",
-          "properties": [
-            "TypeOK",
-            "KeyIffIssued",
-            "PrivateNeedsActiveAuthority",
-            "PublicNeverIssued",
-            "ImportChecked",
-            "GetOnlyIssued",
-            "ExportOnlyPrivate",
-            "DeleteRemovesKey",
-            "RefusalFrame",
-            "RenewOnlyExported",
-            "RevokeOnlyExported",
-            "NoRenewAfterRevoke",
-            "ExportNeverRevoked"
-          ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "EventBridgeRouting",
-          "properties": [
-            "TypeOK",
-            "TargetCap",
-            "NoOrphanTargets",
-            "QueueHoldsDelivered",
-            "RecordsCoverAttempts",
-            "FailedNeverDelivered",
-            "OnlyEnabledRoutes",
-            "OnlyMatchingRoutes"
-          ],
-          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "SavingsPlanPurchase",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogOfferings",
-            "TokenOnce",
-            "DeletedBeforeStart",
-            "ReturnWindow",
-            "ReturnLimit",
-            "StoredStateOnlyByRequests"
-          ],
-          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ManagedBlockchainFabric",
-          "properties": [
-            "TypeOK",
-            "NodeLimit",
-            "NoOrphans",
-            "FailedWriteFrame",
-            "CascadeDelete",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "LaunchWizardDeployments",
-          "properties": [
-            "TypeOK",
-            "ActiveQuotaPerRegion",
-            "OnlyValidSpecifications",
-            "OnlyAuthorizedWrites",
-            "DryRunStoresNothing",
-            "NeverProvisioned",
-            "CleanupRemovesEvents",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ControlTowerEnabledControls",
-          "properties": [
-            "TypeOK",
-            "OnlyCatalogControls",
-            "OnlyLiveUnits",
-            "OnePerPair",
-            "RegionIsolation",
-            "EnabledLimit",
-            "OperationRetention"
-          ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "HealthEventVisibility",
-          "properties": [
-            "TypeOK",
-            "VisibleOnlyToAffected",
-            "EntitiesOfOwnAccount",
-            "StatusFollowsClock",
-            "RetentionBound",
-            "DeniedDisclosesNothing"
-          ],
-          "limits": "The finite model checks that a read discloses an ACCOUNT_SPECIFIC event only to an affected account, an entity only to its own account and only under a disclosed event, a status derived from the clock at the time of the read, no closed event after its retention period, and nothing at all when the read is denied. It abstracts the HTTP wire, the file format and its validation, filters, sorting, pagination tokens, IAM resource names, locales and Regions, which native Go tests and the SDK fixture exercise, and it does not prove the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "TrustedAdvisorAuthoredState",
-          "properties": [
-            "TypeOK",
-            "DocumentedTransitions",
-            "PriorityOnlyLifecycle",
-            "StandardOnlyExclusion",
-            "BatchLimit",
-            "RefusalFrame",
-            "StatusFromIncluded",
-            "StaleStageHidden",
-            "NoPruneWithoutFile"
-          ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "EVSEnvironments",
-          "properties": [
-            "TypeOK",
-            "RegionQuota",
-            "UniqueHostNames",
-            "HostOwnership",
-            "RefusedFrame",
-            "AuthorizedDisclosure",
-            "RegionIsolation",
-            "NeverDeployed"
-          ],
-          "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "TypeOK",
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "FirewallManagerShieldPolicy",
-          "properties": [
-            "TypeOK",
-            "RefusedWriteFrame",
-            "NoInheritedPolicy",
-            "DisassociationClears",
-            "RemediationProtects",
-            "OnlyScopedRemediationProtects",
-            "ComplianceOnRead"
-          ],
-          "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ArtifactDocumentCatalog",
-          "properties": [
-            "TypeOK",
-            "NoRepeat",
-            "NoSkip",
-            "TokenBound",
-            "DeniedLearnsNothing",
-            "DetailNeedsAllow",
-            "HeldVersionOnly"
-          ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ServiceCatalogProvisioning",
-          "properties": [
-            "TypeOK",
-            "RefusalFrame",
-            "LaunchRequiresAccess",
-            "AvailableHasStack",
-            "FailedProvisionNoStack",
-            "InterruptedCanTerminate",
-            "TerminationRemovesStack",
-            "FailedTerminationKeepsProduct",
-            "PortfolioDeleteGuard"
-          ],
-          "limits": "The finite model checks the reservation, stack request and outcome steps of provisioning and termination, refusals without change, launch access through associations, the on-read ERROR of an interrupted request and the portfolio deletion guard. It abstracts the HTTP wire, SQLite, the CloudFormation compiler, pagination, quotas and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script. It is not a proof of the Go code. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "DevOpsGuruInsights",
-          "properties": [
-            "TypeOK",
-            "RefusedFrame",
-            "RegionFrame",
-            "NotFoundFrame",
-            "FeedbackOnLiveInsight",
-            "StatusFromClock",
-            "ReadVisibility",
-            "OneKind",
-            "NewCustomerGate",
-            "EndOfSupportRefusal"
-          ],
-          "limits": "The finite model checks that a denied or failed call changes nothing, that a call changes nothing outside its Region, that deleting or giving feedback on a deleted or not yet started insight changes nothing, that deletion removes the insight's feedback, that a read reports the status the clock gives at the read and not-found for deleted, future and foreign insights, that a Region's collection holds stacks or one tag key and never both, that without the operator file no first resource collection is created at or after the new-customer cutoff, and that every call is refused from the end of support. It abstracts the HTTP wire, the operator file's validation, SQLite transactions, IAM policy evaluation, filters, pagination, the tag key prefix and the console, which are exercised by native Go tests, the boto3 fixture and workflow script and the console unit tests. Bounded model checking is not an implementation proof. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "ComprehendClassification",
-          "properties": [
-            "TypeOK",
-            "TrainedHasModel",
-            "CreateNeedsPassRole",
-            "InUseChangesNothing",
-            "DeniedStartFrame",
-            "RefusedStartFrame",
-            "CompletedWritesOneObject",
-            "FailedJobWritesNothing",
-            "JobsUseTrainedOwnRegion",
-            "JobCap",
-            "JobsAuthorized"
-          ],
-          "limits": "The finite model checks that a classifier refused for authorization or iam:PassRole reads and stores nothing, that a name in use trains nothing, that exactly the TRAINED classifiers hold a model (also after delete), that a denied StartDocumentClassificationJob looks nothing up and every stored job was authorized, that a refused job reads and writes nothing, that a completed job writes exactly one object and a failed one none, that jobs only use a TRAINED classifier of their own Region, and that the per-Region job cap holds. The implementation checks admission in a read-only snapshot, computes outside any transaction and checks admission again in the write transaction; the model treats each request as one atomic step, so a create that loses a race for the same name (it read the data, stores nothing) is not modeled. It does not check the 90-day job retention, client-token replay, list paging or tags, which only the Go tests cover, and it abstracts CSV parsing, the naive Bayes model, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "PersonalizePopularity",
-          "properties": [
-            "TypeOK",
-            "DistinctUserRanking",
-            "TrainingMinimum",
-            "FailedTrainingKeepsNoRanking",
-            "RefusalFrame",
-            "IncrementalAfterFull",
-            "RowCap",
-            "CampaignNeedsSolution",
-            "DeployedIsActive",
-            "AnswerFromDeployedVersion"
-          ],
-          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "StorageGatewayAppliance",
-          "properties": [
-            "TypeOK",
-            "KeySingleUse",
-            "KeyFreshAndRegional",
-            "TapesNeedCachedVTL",
-            "TapeRegion",
-            "BarcodeOnce",
-            "NoOrphanTapes",
-            "ShutdownTakesNoWrite",
-            "FileGatewayNeverShutDown",
-            "DeniedChangesNothing"
-          ],
-          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "BraketQuantumTasks",
-          "properties": [
-            "TypeOK",
-            "DeniedCreateFrame",
-            "RefusedCreateFrame",
-            "EveryTaskHasResult",
-            "CreatedWritesOneResult",
-            "TasksOnServedSV1",
-            "TasksAuthorized",
-            "CancelChangesNothing",
-            "TaskCap"
-          ],
-          "limits": "The finite model checks that a denied CreateQuantumTask simulates and stores nothing, that a refused one (invalid program, another device, an unserved Region, the cap, or a refused result write) stores neither a task nor a result, that a created task stores exactly one result file and every stored task has one, that tasks exist only for SV1 in a served Region and only when authorized, that CancelQuantumTask on a finished task changes nothing, and that the per-Region cap holds. It does not check the OpenQASM parser, the state-vector arithmetic, sampling, the 90-day retention, client-token replay, search filters or tags, which the Go tests cover, and it abstracts IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "LexDialogLifecycle",
-          "properties": [
-            "TypeOK",
-            "DeniedFrame",
-            "AliasTarget",
-            "NeverFulfilled",
-            "ElicitNext",
-            "CloseComplete",
-            "RetryBound",
-            "GuardedChange"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (a version copies only a finished successful build, no build starts while one is running, the runtime needs an alias with a version, an expired session cannot be deleted), that an alias never names a missing version and its version cannot be deleted under it, and the dialog rules: the elicited slot is the next required slot without a value, an intent closes only with every required slot, a prompt is repeated at most MaxRetries times before the fallback intent, and no intent is ever reported Fulfilled. It abstracts utterance matching, slot types, values, messages, locales, quotas, IAM resources, the REST wire, SQLite and the console; the Go tests in internal/aws/catalog/lex_test.go, the boto3 fixtures and the console test exercise those. A finite model is not a proof of the implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "GameLiftAnywhereHosting",
-          "properties": [
-            "TypeOK",
-            "NoOrphanComputes",
-            "FleetQuota",
-            "ComputeQuota",
-            "ReadableBuildsOnly",
-            "DeniedChangesNothing",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "AuroraClusterData",
-          "properties": [
-            "TypeOK",
-            "AuthorizationGate",
-            "RefusalFrame",
-            "PeerFrame",
-            "DataGate",
-            "DeleteGate",
-            "DataWithCluster",
-            "SnapshotGate",
-            "LegacyStays",
-            "InstanceBound"
-          ],
-          "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "TNBPackageOnboarding",
-          "properties": [
-            "TypeOK",
-            "EnabledOnboarded",
-            "UniqueVNFD",
-            "RefsResolved",
-            "FunctionUsage",
-            "NetworkUsage",
-            "InstanceTarget",
-            "InstanceQuota",
-            "DeletedClean"
-          ],
-          "limits": "Finite single-request abstraction of the package and instance state rules, not Go or SQLite refinement. It models onboarding as atomic success with refusal as no change, and does not model the CSAR, YAML or TOSCA parsing, the descriptor rules, IAM, Regions other than one, tags, pagination, the wire, storage faults, concurrent requests or crash recovery; the Go tests, the boto3 fixture and the console script provide separate implementation evidence. Instances never leave NOT_INSTANTIATED because instantiation is not served. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "HealthImagingImports",
-          "properties": [
-            "TypeOK",
-            "DeletedDatastoreEmpty",
-            "ImageSetsNeedActive",
-            "ImageSetLimit",
-            "LiveHasVersions",
-            "FailedImportLeavesNothing",
-            "ResultsOnlyFromCompleted",
-            "TokenOneJob",
-            "OptimisticVersions",
-            "ProtectedNeedsForce",
-            "NonPrimaryImportedOnce",
-            "RevertCopiesTarget"
-          ],
-          "limits": "The finite model checks that imports run only on an ACTIVE data store and that a failed job leaves no image set version and no result files, that a client token names one job, the image set limit, that every version is based on the latest one (a stale latestVersionId is refused), that a protected attribute of a non-primary image set changes only with force, that later imports reach only primary image sets, that a revert copies the named version, that a deleted image set keeps no versions and that a data store is deleted only without image sets. It abstracts DICOM parsing and grouping, metadata contents, search, the S3 and IAM bridges, the token lifetime and purge, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "M2ApplicationVersions",
-          "properties": [
-            "TypeOK",
-            "RegionIsolation",
-            "WithinQuota",
-            "VersionsKept",
-            "DefinitionsImmutable",
-            "UpdateStoresDefinition",
-            "UniqueEnvNames",
-            "RefusedFrame"
-          ],
-          "limits": "The finite model checks two Regions, two applications, two environments, one environment name, two definitions, two versions and a per-Region quota of one: every version up to the latest keeps its definition and a deleted application keeps none, stored definitions never change, an update stores the new definition or copies the previous one, environment names are unique within the account across Regions, applications and environments stay in their Region and within the quota, and a denied request, a stale current version or an unresolved network changes nothing. It abstracts the HTTP wire, JSON validation of definitions, tags, client tokens, page tokens, the version cap of 25, maintenance windows, high availability capacity, SQLite, native EC2 and the console, which are exercised by the Go tests in internal/aws/catalog/m2_test.go and internal/aws/m2_references_test.go, the console unit test, the SDK fixture and the boto3 script. Bounded model checking is not a proof of the implementation. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "SiteWiseAssets",
-          "properties": [
-            "TypeOK",
-            "FailedWriteFrame",
-            "AssetModelExists",
-            "HierarchyChildExists",
-            "AssociationValid",
-            "Acyclic",
-            "ValuesOfLiveAssets",
-            "TimestampWindow",
-            "ActiveOnly",
-            "RegionFrame"
-          ],
-          "limits": "The finite model checks atomic refusal, model and asset deletion guards, hierarchy references, valid and acyclic associations, removal of a deleted asset's values, the ingestion timestamp window, the ACTIVE-state rules and Region isolation. It abstracts the HTTP wire, SQLite, value types and ranges, duplicate timestamps, per-second and per-property quotas, per-entry authorization, pagination, client tokens, tags and the console, which are exercised by the native Go tests, the storage-fault sweep and the boto3 fixture and workflow. Bounded model checking is not an implementation proof. The shared test runner also controls process grouping, which this finite model does not verify."
-        },
-        {
-          "id": "DataZoneSubscriptions",
-          "properties": [
-            "TypeOK",
-            "AcceptedHasSubscription",
-            "DecidedByPublisher",
-            "RevokedByPublisher",
-            "FreshAcceptance",
-            "NoSelfSubscription",
-            "RequesterOwnsSubscriber",
-            "OnePendingPerProject",
-            "OneApprovedPerProject",
-            "RevokeBeforeDelete",
-            "NoOrphans",
-            "AuthorizedChange"
-          ],
-          "limits": "The finite model checks that only the owner of the publishing project accepts, rejects and revokes, that an accepted request and its subscription are written together and only for the listing revision requested, that a requester owns the subscribing project, which differs from the publishing one, that a project holds at most one pending request and one approved subscription per listing, that the requester who owns both projects is approved at once, that an asset is deleted only after its subscriptions are revoked and pending requests decided, with its listing and history, and that only authorized writes change state. It abstracts the HTTP wire, SQLite, asset types, asset revisions beyond the listed one, search, pagination, client tokens, Region isolation, limits and the console, which native Go tests and the boto3 script exercise. It is not a proof of the Go implementation. The shared test runner also controls process grouping, which this finite model does not verify."
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
         }
       ]
     },
     {
-      "path": "test/e2e/gcp_catalog_console.py",
-      "sha256": "6e66ef4a99a6de0433a161ff7df1751a9d513bc2aa6c83c348b9da931290b958",
-      "disposition": "test-support",
-      "reason": "Check the initial Compute collection against the served descriptor and select networks explicitly before exercising network creation.",
+      "path": "cmd/simulator/local_browser.go",
+      "sha256": "303ce74db96bc2e5434e4c768b4174c20166f8c743469b5b52c59da78588713b",
+      "disposition": "modeled",
+      "reason": "Gives the sign-in its own pinned address beside the browser gateway. The gateway's admission is unchanged.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_browser_test.go",
+      "sha256": "4ff448fcfb673a7a2555c58a858038404d69cd8c91335b4390e99cbd175f463d",
+      "disposition": "modeled",
+      "reason": "Checks that only the sign-in's own origin is served and pinned.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_signin.go",
+      "sha256": "714e5cbc3018f05c51662251904d8b68c43420195a594d618d3e28d744bab4d8",
+      "disposition": "modeled",
+      "reason": "Serves the SAML sign-in on one loopback listener.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "e894d09f2d1e7dd5e61e5bf44ac28883ab17e7de5d713b98587a3e371342a5eb",
+      "disposition": "modeled",
+      "reason": "Accepts one policy file, checks its route assignments before printing or starting, and passes on the resource types Tenka prepares and the authorities of SAML metadata.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main_test.go",
+      "sha256": "58f2bef9a6cf22be361beb5a6953386d84785360669df80c3d82ed94929a9f3b",
+      "disposition": "modeled",
+      "reason": "Shares the fake emulator directory between startup tests.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "docs/aws-delegation.cedar",
+      "sha256": "bea4bbf33fffbbfa7d0b50ca9d3ab61eb1684d1e860665d6fa8a3e80b5ece81c",
+      "disposition": "documentation",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
-      "path": "test/e2e/resource_groups_scalar.py",
-      "sha256": "0fe3a88156970f4ab9d607b0228004325789da06817036bc75320f35251cfc00",
+      "path": "docs/aws-service-routing.md",
+      "sha256": "90c9a64a783fa6c97ee5f1da8c8ec839a741c47daa50c6c3115fecf58c9e85c4",
+      "disposition": "documentation",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "c6ce1c0ca56b3adf135eb477712a17a83e90fd7f0dd2d0bca9fbd030bf10b3ab",
+      "disposition": "documentation",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "models": []
+    },
+    {
+      "path": "formal/AWSDelegationPolicy.tla",
+      "sha256": "df19ec543b39c5c7787bd544f3bf2797d1729e79082d19777df7a4b8cfcd9285",
+      "disposition": "modeled",
+      "reason": "Defines policy admission and owner selection.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "formal/FederatedPoolSignIn.cfg",
+      "sha256": "c37070b292c937dfbe2c8b63bce4e38331a79a7f0a2ef37cea14f227f564962e",
+      "disposition": "modeled",
+      "reason": "Selects the checked invariants.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "formal/FederatedPoolSignIn.tla",
+      "sha256": "7628c9ed24c7e74bae8122a8a7e4931c510e83dd4ecd64e3fa653d97099d14f8",
+      "disposition": "modeled",
+      "reason": "Defines the sign-in's admission, triggers and MFA restoration.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "formal/StackPreparation.cfg",
+      "sha256": "9d8dbc85941b562ca72a8c7d171f22e566b81daed69fca321314e475fc10ea3d",
+      "disposition": "modeled",
+      "reason": "Selects the checked invariants.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "formal/StackPreparation.tla",
+      "sha256": "e72ca6fa25b399f0719e4859fde594d408abaf8841fa5c2dfb7fdde579f47561",
+      "disposition": "modeled",
+      "reason": "Defines stack preparation and the custom resource exchange.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "b930bd5bb591d40bdc376315bf1d4f2e97add50849f83919347895ce91b9feea",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers the policy admission, stack preparation and federated sign-in models.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/browser_endpoints.go",
+      "sha256": "9b92de72fc9411bb1f25f1f3f800b903aaa109b2d62d890a3d390038201270e9",
+      "disposition": "modeled",
+      "reason": "Restores a lifted MFA requirement before the inventory is served and passes the sign-in's origin on.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/browserroute/exchange.go",
+      "sha256": "c2652f42e2adf0bb0371107d6475b67301d5539ea4bd0dd2189f8d19f1b0fe16",
+      "disposition": "modeled",
+      "reason": "Forwards more methods of an API and requests without a body. The token of an application is checked as before.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/browserroute/handler.go",
+      "sha256": "fda325b95a2d99c4f32a95d0023dfbd7beeea4b879936c119d35cd46b8d854af",
+      "disposition": "modeled",
+      "reason": "Moves a browser that names an identity provider to the sign-in's origin and keeps the browser's origin out of the token request. Admission is unchanged.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/browserroute/handler_test.go",
+      "sha256": "9b06ab080cdb44f1f0ed64216cba3591101528b31b5a20b2ac28586ac343c01f",
+      "disposition": "modeled",
+      "reason": "Checks that the token request carries no origin and that an API request still does.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_import.go",
+      "sha256": "f652bc61dc935002557d7681ee4d4a090191871541db57a944e2925976d01261",
+      "disposition": "modeled",
+      "reason": "Adds the user of a first sign-in to the pool after the sign-up trigger has allowed it, and removes the user if the sign-in cannot finish.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_import_test.go",
+      "sha256": "601f9065284d90712c439a579d96dc7cca19ef0dc970c2b2563e1d94cf425c53",
+      "disposition": "modeled",
+      "reason": "Exercises the single trigger run, required attributes and the removal after a failure.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_logout.go",
+      "sha256": "7cda85132332368322872f1a9b28b4099caf044cb69cccbddee531af4b4ba8d9",
+      "disposition": "modeled",
+      "reason": "Ends the provider's session of the same browser and pool.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_signin.go",
+      "sha256": "5caa106d0b9856b43b946014b6b150e068133a97f86f62810b49457c4ba5f236",
+      "disposition": "modeled",
+      "reason": "Accepts one valid answer from the browser that began the sign-in.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_signin_test.go",
+      "sha256": "0106543ef3c7b258bc150366e39c8bc3a63c14b03a5ba8d8c517fb5ee1712313",
+      "disposition": "modeled",
+      "reason": "Exercises refusals, reuse, limits, triggers and MFA restoration.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_user.go",
+      "sha256": "0d1c2491fb92365eabbd626589fbb87b01696b285d87f8a13e65197ac72dff2e",
+      "disposition": "modeled",
+      "reason": "Obeys the pool's triggers, marks a lifted MFA requirement and restores it before a code leaves.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_metadata.go",
+      "sha256": "c8727b53b4950c20b9ddf3cb0191a5f85df782201a1c37455790751ca941943f",
+      "disposition": "modeled",
+      "reason": "Shares one existing check with the new sign-in. The hosted sign-in keeps the same checks in the same order.",
+      "models": [
+        {
+          "id": "CognitoFederationConfiguration",
+          "properties": [
+            "NoDanglingClient",
+            "AuthorityFrame",
+            "ExactBinding",
+            "MutationFrame"
+          ],
+          "limits": "No signature/IAM implementation, browser, issuer proof, real callback, PKCE verifier, XML schema compatibility, concrete quotas or retry/refinement proof. Model checks private configuration frames; native SQLite and Go validation are checked separately."
+        },
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        },
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_browser.go",
+      "sha256": "073e07f71e9b68984a02ba56c305065d4f7c831c2c25ef2025d43f40757ec27a",
+      "disposition": "modeled",
+      "reason": "Shares one existing check with the new sign-in. The hosted sign-in keeps the same checks in the same order.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ExactNativeAdmission",
+            "ProviderListRefusal",
+            "NativeProjection",
+            "CanonicalFrame",
+            "DormantCommit",
+            "UpdateCommit",
+            "ExactClientView",
+            "ExactResaveOutcome",
+            "ExactResaveView",
+            "HostedCaptureGate",
+            "HostedRevisionFence"
+          ],
+          "limits": "The one-slot allocation abstracts random client IDs and quotas. An explicit empty provider list saves a complete dormant profile and projects [] (not null). First same-client attachment uses a current registered provider from the same row, changing only the binding and fresh revision. A provider resave reads one authorized, existing registered provider with a current pin and identical effective issuer, redirect, certificate, metadata expiry and mapping; it projects only the stored supported view and preserves the entire row, revision and logical pending eligibility while that binding remains live. Fresh ordinals abstract distinct application revisions despite otherwise identical metadata. This is not proof of physical write absence, real time expiry, complete wire parsing, SigV4, IAM, cryptographic pins, SQL isolation, concurrency or Go refinement. Hosted eligibility is not proof of physical pending removal, launcher, authentication, SAML, ACS, PKCE, JWT or browser behavior."
+        },
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        },
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_completion.go",
+      "sha256": "5c1ce4d0919871215c455d6a4c600aa54b00830ba4d23523a01349a4811badc8",
+      "disposition": "modeled",
+      "reason": "Gives the completion page a title from its caller. The hosted sign-in's page is unchanged.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_logout.go",
+      "sha256": "2f15155fc52585846618eaa59002a7eaecadf9104ecbda4a66fd1dee6f28bee7",
+      "disposition": "modeled",
+      "reason": "Shares one existing check with the new sign-in. The hosted sign-in keeps the same checks in the same order.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_saml.go",
+      "sha256": "df3d27a463bbd60af42a25f8f4a72f65bd28ca7be05684e22be6b256e2c585da",
+      "disposition": "modeled",
+      "reason": "Shares one existing check with the new sign-in. The hosted sign-in keeps the same checks in the same order.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation/policy.go",
+      "sha256": "5b7f461e9e5c3943ec560e17d9aad85168af4ae9c65b62426f53204901881e72",
+      "disposition": "modeled",
+      "reason": "Accepts a policy only when every service and resource type has exactly one owner, an optional route has its implementer or none, and every statement can apply.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation/policy_test.go",
+      "sha256": "f78eef92e8f521fc921322925deec7ec5e0e95c3c686013f6787faaee96120ea",
+      "disposition": "modeled",
+      "reason": "Exercises owner selection and refusals.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation/syntax.go",
+      "sha256": "a22fd2e05e7fe6ee27350cf13ac1df14952bfaed72169b5997557cff5668699c",
+      "disposition": "modeled",
+      "reason": "Corrects the grammar in a comment. The parser is unchanged.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_routes.go",
+      "sha256": "2f1dae0062de024be5dd941361304fbdece712b680113a3069c52979b012fcae",
+      "disposition": "modeled",
+      "reason": "Rejects splits neither emulator can represent and names the resource types Tenka prepares.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_routes_test.go",
+      "sha256": "acf7048ad0bbf0a67cdd63c88c4eef220b151d8792891386c833e1a2d556973c",
+      "disposition": "modeled",
+      "reason": "Compares policy decisions with the equivalent route flags.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/bucket_deployment.go",
+      "sha256": "90819bc0b7d463a0d58ffded6e00636600ab02c3a8e5e916350339a8660733d1",
+      "disposition": "modeled",
+      "reason": "Computes the files, headers and removals of one bucket deployment without network access.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/bucket_deployment_test.go",
+      "sha256": "811bf8a99523f77da65a8a3eee5be1ce3525cfd602992e16cfae7f76c8bfff04",
+      "disposition": "modeled",
+      "reason": "Exercises extraction, markers, filters, removal and metadata.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/content_types.txt",
+      "sha256": "299e1ba5deb22c924ef49e5c255831010595da7bf9b13009d511a8c4c10a7362",
+      "disposition": "modeled",
+      "reason": "Lists the media types that the AWS CLI stores for a file extension.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/node.go",
+      "sha256": "bead6cb216626d4b4bb2d9a6a490e166ccb9a42d4a2c83288e9c0ad7db8dbd31",
+      "disposition": "modeled",
+      "reason": "Adds one layer to the Node.js and Python functions of a prepared stack, and one option to those of Node.js. Admission, signing and answers are unchanged.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/node_compat.cjs",
+      "sha256": "8e239105f4631a2fa1d2ca671fd1b6f13f62fb0841ec7086eef987c5fb99931e",
+      "disposition": "modeled",
+      "reason": "Runs inside the emulator's functions and adds APIs that their runtime lacks. It holds no simulator state.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/node_test.go",
+      "sha256": "2aa90b14e7f3e7bd78224236f570410f47b79e550489c717bc7e8aa5cdd87d85",
+      "disposition": "modeled",
+      "reason": "Exercises the added layer, the option and the functions that stay as they are.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/pydantic_core.py",
+      "sha256": "c64c85d309ff653adae0645b176b04c55ed5a0f9312103fa79f7b940fd68cbbb",
+      "disposition": "modeled",
+      "reason": "Implements the pydantic_core module that the emulator's Lambda loads in place of the native one.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python.go",
+      "sha256": "efdbc4c6ee1b841ee19142220f9cd512d03a81375ec61bc2759e7d6a4e743678",
+      "disposition": "modeled",
+      "reason": "Replaces the native pydantic_core module in a supplied layer archive.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python_pkgutil.py",
+      "sha256": "4f46ab5790bbff22f3ed131f80f5672ae118bebbe2a261a4656b925554800375",
+      "disposition": "modeled",
+      "reason": "Runs inside the emulator's functions and lets pkgutil read package files. It holds no simulator state.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python_test.go",
+      "sha256": "728214453d0e632e09fed2a36e1e9ab4a9f4ac3a6c0864db3aa71eb86a48f378",
+      "disposition": "modeled",
+      "reason": "Exercises the archive rewrite and archives that stay unchanged.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/template.go",
+      "sha256": "bcee28afa65fb9af0ab373de72e80610fe2736e586171578244aff0b461b1413",
+      "disposition": "modeled",
+      "reason": "Reads a template and changes only the references the emulator cannot resolve.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/template_test.go",
+      "sha256": "f3cbbc8fa356c1aa268ac13796d93feba5f838b51c24c7f27614a469dea66dea",
+      "disposition": "modeled",
+      "reason": "Exercises template parsing, selection and restoration.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_channel.go",
+      "sha256": "db29774988759972747b7366321f1cf4ec95ede12e9fed13ac47ea210ce40e61",
+      "disposition": "modeled",
+      "reason": "Answers custom resource requests from the pinned emulator after confirming the change.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_deployment.go",
+      "sha256": "f3a2306931c83c872314a3d46b7905a07bc3cf85465726d974a7274f923c700d",
+      "disposition": "modeled",
+      "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_deployment_test.go",
+      "sha256": "2d67108265f067776ff79a38589af05e1873348f8df40178e914f6a04c2fa1d4",
+      "disposition": "modeled",
+      "reason": "Exercises deployments, refusals and tags against a fake emulator.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_stacks.go",
+      "sha256": "bb26f9a60fa948e97f4bd438a6865c6474968cc136241529ca43c9ae60e2c806",
+      "disposition": "modeled",
+      "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_stacks_test.go",
+      "sha256": "39f142e507d652edb01844dddb45dcb7eb1d2c66a2d39af73c7f34a5c7843787",
+      "disposition": "modeled",
+      "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/role_policies.go",
+      "sha256": "7e186203ad7c0f8f8822ca0229cbba50a83f7519492b0f4fdc82332bda9531d9",
+      "disposition": "modeled",
+      "reason": "Asks the emulator's IAM whether a role may act on a resource, and refuses policies whose conditions it cannot state.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/role_policies_test.go",
+      "sha256": "aa0e33ad8facbc2b5bd8ec23ae2d4139e328ac95f06e0b6219aeaf70b340ae1a",
+      "disposition": "modeled",
+      "reason": "Exercises the stated context, unknown conditions, the permissions boundary and a replaced role.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_import_test.go",
+      "sha256": "34209a947f5bea7b1f7e785537f377b19d0d804ae8b7429152f2165e2b74b3a8",
+      "disposition": "modeled",
+      "reason": "Exercises the emulator's import job, its outcomes and its failures.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_role.go",
+      "sha256": "d8b7a4b341a7ee5a02e7736712280aeaff68713f1aee64d3bdc8cac4bee195b5",
+      "disposition": "modeled",
+      "reason": "Keeps a role's signing key only while stack preparation is on, and signs a changed request as the same role. Role requests wait while a sign-in has changed a pool.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_signin.go",
+      "sha256": "fad0f52268101c302ee9936590a7f0d48202811fc527bf547ed78e34f08c8563",
+      "disposition": "modeled",
+      "reason": "Lets the sign-in reach the emulator's pools and triggers with the operator's identity, and holds other pool calls back meanwhile.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_signin_test.go",
+      "sha256": "156725db1298b11c2f3501adc1b4843008c705750f853b0189efe725f02e9982",
+      "disposition": "modeled",
+      "reason": "Exercises the policy, the redirect, the waiting calls and the restoration at startup.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/service_routes.go",
+      "sha256": "f1696415c09aa429d3f9f084bafb10c413891e68fc84a003019fde5e4e0c72b6",
+      "disposition": "modeled",
+      "reason": "Separates the checks of the route assignments from opening the emulator. Prepares operator stack requests before they are sent and restores the original template on readback.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "ae0167f51b7af4a2cd744b8040590d6c703abd61bc74522ebe5a50a94f11c083",
+      "disposition": "formal-infrastructure",
+      "reason": "Requires the three models, their invariants and their negative controls.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "10426c5fb42e85861c289b248464143bf748aa4c52a06d5d5e09aea576c0eba5",
+      "disposition": "formal-infrastructure",
+      "reason": "Names the three models in the independent inventory.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/node-compat.test.mjs",
+      "sha256": "adc507ee6b705f4ac96be31d54399adf456e69588bcec0a7e64d957665c49e31",
       "disposition": "test-support",
-      "reason": "Require the exact management history append for each read and denial, preserve all previous records and compare all application tables. Check the peer before its own audited read.",
+      "reason": "Compares the added Node.js APIs with the originals.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/requirements.txt",
+      "sha256": "f3c16b0b9d000792a135917a95d09911fa99213db7775252ae0f0afadebb029e",
+      "disposition": "test-support",
+      "reason": "Pins the original library for the comparison test.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/test_pkgutil.py",
+      "sha256": "170ffc979077c92a6343d22863deaeb58e4c50d13408793d8fe46ed60de34e4b",
+      "disposition": "test-support",
+      "reason": "Compares the added pkgutil with the original module.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/test_pydantic_core.py",
+      "sha256": "b9dd66ee9047c9d9d34f686fecaa752e4c5a1b48954c51ae1bd562c704fd5614",
+      "disposition": "test-support",
+      "reason": "Compares the Python replacement with the original module.",
       "models": []
     }
   ]
