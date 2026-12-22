@@ -258,6 +258,8 @@ resolve:
   combined signal must abort before the listeners of its sources run.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
+- The same layer gives a Node.js function [the Fetch API](#the-fetch-api-in-nodejs-functions)
+  if the `Response` of the runtime has no `body`.
 - A path parameter in a permission is replaced in plain text and in the text that
   `Fn::Join`, `Fn::Sub` and `Fn::If` return. The arguments of other functions and
   dynamic references such as `{{resolve:ssm:ApiId}}` stay as they are.
@@ -442,6 +444,40 @@ it cannot deploy. The copies hold only Tenka's policy documents, your zip files
 and the template the role just read.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
+
+## The Fetch API in Node.js functions
+
+In the Lambda runtime of the AWS Emulator, `Response` has no `body`. Code such as
+`new Response(response.body, response)` then sends an empty body, and no error
+tells you. The layer `tenka-node-compat` replaces the API with one that behaves
+like Node.js 24. It changes nothing in a runtime whose `Response` has a `body`.
+
+The layer adds:
+
+- `ReadableStream` with its default reader, `for await`, `tee`, `cancel` and
+  `ReadableStream.from`. A source is asked for more only while the queue has
+  room. `CountQueuingStrategy` and `ByteLengthQueuingStrategy` are there too.
+- `Request`, `Response`, `Headers` and `FormData`, with the checks and the
+  `Content-Type` of Node.js. A body can be read once, and `clone` copies it.
+- `fetch` with redirects, `gzip`, `deflate` and `br` bodies, and `signal`.
+- `Blob.stream`, `Readable.toWeb`, `Readable.fromWeb` and the module
+  `node:stream/web` with these classes.
+
+These raise an error that names them:
+
+- `pipeThrough`, `pipeTo`, `"byob"` readers and `autoAllocateChunkSize` of a
+  stream.
+- The options `integrity` and `referrer` of `fetch`, and an answer in the encoding
+  `zstd`.
+
+These differ from Node.js:
+
+- There is no `WritableStream` and no `TransformStream`.
+- `fetch` reads the whole request body before it sends it. It returns when the
+  whole answer is there, so an answer that never ends gives no response. If an
+  answer breaks off, `fetch` itself fails and not only the reading of the body.
+- Bytes that are not UTF-8 can give more replacement characters.
+- `console.log(response)` shows no fields.
 
 ## Let functions reach selected hosts
 
