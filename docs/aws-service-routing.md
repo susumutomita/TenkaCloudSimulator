@@ -843,9 +843,9 @@ rules follow from that:
   its ID. If the stack changes during the evaluation, the request fails. Send it
   again.
 - Tenka leaves requests alone that give a template of more than 51,200 bytes by
-  URL, and requests that two readers could understand in different ways, for
-  example with the same field, parameter or tag twice, or a list with a gap. To use a large template,
-  create a change set and execute it.
+  URL. To use such a template, create a change set and execute it.
+- Tenka leaves requests alone that two readers could understand in different ways,
+  for example with the same field, parameter or tag twice, or a list with a gap.
 - IAM limits the inline policies of a role to 10,240 bytes together. If the
   statements do not fit next to those of the caller's role, the request fails and
   the log names the reason.
