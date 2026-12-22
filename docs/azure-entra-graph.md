@@ -40,13 +40,17 @@ two local object identifiers, and an operator token. Use the same base URL
 for `/{tenant-id}/oauth2/v2.0/token` and `/v1.0/applications`. The Graph
 scope string is an identifier only. No client can promote itself to operator.
 The API supports fetching one application and listing applications with
-optional display-name equality and `$select=id,appId,displayName`.
+one equality filter on `displayName` or `appId` and a `$select` list.
+A refusal has the JSON form of Graph, with an `error.code` such as
+`Request_BadRequest`, `Authorization_RequestDenied` or `Request_ResourceNotFound`.
 Token lifetime is ten minutes. The directory holds at most 64 applications
 and 256 active grants. Its lifetime is bounded to eight hours.
 
 Separate Graph and SAML processes do not share state. Registration
-alone establishes no browser session. B2B invitations and routing applications
-configured with fixed public Graph endpoints are outside this implementation.
+alone establishes no browser session. Groups, group membership, B2B
+invitations and deleting the user are not supported. Programs with the fixed
+addresses of Microsoft can reach this directory through a
+[host mapping](#use-the-public-host-names).
 
 ## List directory users
 
@@ -63,6 +67,7 @@ Send `GET /v1.0/users` to the same local listener. The default fields are
 fields, including `userType`, `accountEnabled` and `otherMails`. The directory
 has one enabled Member with no aliases. Its object ID and email match
 the account of the same directory's SAML issuer, regardless of assignment.
+`GET /v1.0/users/{id}` accepts the object ID or the user principal name.
 
 The bounded `$filter` subset accepts equality with quoted strings or
 booleans, `otherMails/any(m:m eq 'address')`, `and`, `or` and up to eight
@@ -72,6 +77,15 @@ permission returns 403. Missing, expired and foreign tokens return 401.
 Queries do not create or invite users, grant application roles or establish
 a login session.
 
+## Read the organization
+
+Add `--tenant-id UUID --organization-permission Organization.Read.All` to the
+registration command to
+[read the organization](https://learn.microsoft.com/graph/api/organization-get?view=graph-rest-1.0).
+`GET /v1.0/organization?$select=verifiedDomains` returns one tenant with one
+domain. It is the initial and default domain, and the synthetic user's address
+ends with it.
+
 ## Instantiate a non-gallery application
 
 The operator must choose one base application permission per registration. The example above
@@ -80,7 +94,9 @@ To test template creation, register a separate client with
 `--permission Application.ReadWrite.All` and a new output path. The
 [Graph application permission](https://learn.microsoft.com/en-us/graph/permissions-reference#applicationreadwriteall)
 is scoped to this synthetic directory. The supported client writes under
-this permission cover template creation, SAML settings and signing certificates.
+this permission cover template creation, SAML settings, signing certificates
+and deletion of the applications that came from the template. Only the operator
+deletes a registration that holds credentials or Graph permissions.
 
 Send a [template request](https://learn.microsoft.com/en-us/graph/api/applicationtemplate-instantiate?view=graph-rest-1.0)
 to the same listener with a current client token and JSON content type.
@@ -95,9 +111,7 @@ Content-Type: application/json
 HTTP 201 returns an `application` and a `servicePrincipal` with distinct
 object IDs and a shared `appId`. Retrieve them using their respective
 object IDs. For example, poll `GET /v1.0/applications/{id}?$select=id`
-and `GET /v1.0/servicePrincipals/{id}?$select=id,appRoles`. A single
-application supports selecting any subset of `id`, `appId`, `displayName`,
-`applicationTemplateId` and `appRoles`.
+and `GET /v1.0/servicePrincipals/{id}?$select=id,appRoles`.
 Neither a password nor a Graph permission is issued by this
 operation. Only the operator can grant Graph permissions and add passwords.
 
@@ -112,17 +126,55 @@ application only appears after its service principal has been created.
 Use the returned principal ID for
 [one principal](https://learn.microsoft.com/en-us/graph/api/serviceprincipal-get?view=graph-rest-1.0)
 at `GET /v1.0/servicePrincipals/{id}`. Both reads return `id`, `appId` and
-`displayName` by default. With `$select`, request a subset or include
-`appRoles`, `preferredTokenSigningKeyThumbprint` and `keyCredentials`.
+`displayName`. With `$select`, request a subset or include `appRoles`,
+`preferredTokenSigningKeyThumbprint` and `keyCredentials`. The
+[sign-on settings](#configure-an-application) can be selected too. An
+application from the template shows them by default.
 The non-gallery template supplies the default `msiam_access` role. Other
 registrations have no resource roles.
 
 [Outgoing assignments](https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list-approleassignments?view=graph-rest-1.0)
 at `GET /v1.0/servicePrincipals/{id}/appRoleAssignments` show the Graph
 permission granted to this principal. The assignment ID matches the one
-returned at creation. This operation accepts no query options. It does
-not enumerate users assigned to an application. Deleting the application
+returned at creation. This operation accepts no query options. As in Graph,
+it does not show the users assigned to the application, because the principal
+of their assignments is the user. Read those at `appRoleAssignedTo` or at
+`GET /v1.0/users/{id}/appRoleAssignments`. Deleting the application
 removes its principal and assignment from this disposable directory.
+
+## Configure an application
+
+An application from the template takes its sign-on settings through two
+updates. Both need operator access or `Application.ReadWrite.All`, and both
+return 204. Members can be sent together or one by one. An absent member keeps
+its value.
+
+[Update the application](https://learn.microsoft.com/graph/api/application-update?view=graph-rest-1.0)
+at `PATCH /v1.0/applications/{id}`.
+
+| Member | Values |
+| --- | --- |
+| `displayName` | The name of the application and its service principal. |
+| `identifierUris` | Absolute URIs. Each one belongs to one application of the directory. |
+| `groupMembershipClaims` | `None`, `SecurityGroup`, `DirectoryRole`, `ApplicationGroup`, `All` or null. Stored and returned. There are no groups, so an assertion never holds a group claim. |
+| `api.requestedAccessTokenVersion` | 1, 2 or null. Stored and returned. The directory issues tokens for Graph only. |
+| `web.redirectUris` | HTTPS addresses. HTTP is accepted for `localhost` and `127.0.0.1`. |
+| `web.homePageUrl` | An HTTP or HTTPS address, or null. |
+
+[Update the service principal](https://learn.microsoft.com/graph/api/serviceprincipal-update?view=graph-rest-1.0)
+at `PATCH /v1.0/servicePrincipals/{id}`.
+
+| Member | Values |
+| --- | --- |
+| `preferredSingleSignOnMode` | `saml`. |
+| `appRoleAssignmentRequired` | `true`. |
+| `preferredTokenSigningKeyThumbprint` | The thumbprint of an [issued certificate](#select-a-signing-certificate). |
+| `replyUrls` | The same addresses as `web.redirectUris` of the application, in any order. A different list is a `Request_BadRequest`. |
+| `loginUrl` | An HTTP or HTTPS address, or null. |
+
+Both updates refuse any other member and change nothing then. This includes
+`web.logoutUrl`. `servicePrincipalNames` holds the application's
+`identifierUris` and its client ID.
 
 ## Select a signing certificate
 
@@ -135,7 +187,8 @@ and select its process-local certificates.
 2. [Issue a certificate](https://learn.microsoft.com/en-us/graph/api/serviceprincipal-addtokensigningcertificate?view=graph-rest-1.0)
    with `POST /v1.0/servicePrincipals/{id}/addTokenSigningCertificate`
    and `{"displayName":"CN=Museum guide"}`. Optional `endDateTime` is an
-   ISO 8601 timestamp up to three years ahead. The default is three years.
+   ISO 8601 timestamp up to three years ahead, with five minutes of tolerance for
+   a different clock. The default is three years.
    HTTP 200 returns the public certificate and its thumbprint. The local
    directory allows up to four unexpired certificates per principal.
 3. Send `PATCH /v1.0/servicePrincipals/{id}` with
@@ -224,8 +277,7 @@ dist/tenkacloud-simulator entra-graph rename-saml-application \
   --principal-id "$principal" --display-name "Museum guide (East)"
 ```
 
-The underlying `PATCH /v1.0/applications/{id}` accepts only `displayName`
-on non-gallery objects with operator access or `Application.ReadWrite.All`.
+The command uses the [application update](#configure-an-application).
 The simulator projects that label on both objects. Graph allows duplicate
 labels. The CLI checks uniqueness only at the time of this operation.
 
@@ -241,6 +293,117 @@ The assignment targets one application role. The command returns the
 assignment ID. A mismatched resource, role, user or repeated grant fails.
 Neither operation changes an application's Graph permissions.
 
+## Sign in to every enterprise application
+
+Use `--saml-applications` instead of `--saml` when programs configure the
+applications through Graph. Every application from the template can then sign
+in, without another command or a handoff file. The two flags exclude each other.
+
+```sh
+dist/tenkacloud-simulator entra-graph serve \
+  --directory "$workspace/directory" --saml-applications &
+```
+
+SAML and Graph share one listener. The command prints two lines when it is
+ready: the address, and one JSON record. The same record is in `saml.json` in
+the private directory.
+
+| Member | Meaning |
+| --- | --- |
+| `tenantId` | The tenant of the directory |
+| `subject`, `email` | Object ID and address of the synthetic user |
+| `issuer` | The issuer of every assertion, and the entity ID in the metadata |
+| `signInUrl` | The address for sign-in and sign-out requests |
+| `metadataUrl` | The federation metadata, without its `appid` query |
+| `tlsPin` | SHA-256 pin of the listener's public key, for a browser that a script starts |
+| `loginCodeFile` | The file with the current login code, readable by the owner only |
+
+1. Register a client that has `Application.ReadWrite.All`,
+   `AppRoleAssignment.ReadWrite.All` and the read permissions it needs.
+2. With that client, instantiate an application, issue and select its
+   certificate, and [configure](#configure-an-application) it. The mode must be
+   `saml`, and assignment must be required.
+3. Assign the user as described [below](#bind-saml-access-in-a-native-integration).
+4. Give `<metadataUrl>?appid=<client ID>` to the application. It holds the
+   certificate that the application selected, and no other.
+5. Sign in from the application. The page names the application and asks for
+   the login code. Read it from the file. The code changes after each use.
+
+### How a request is decided
+
+The directory looks at the settings when the request arrives and again when the
+code is entered.
+
+| Condition | Result |
+| --- | --- |
+| The `Issuer` is an `identifierUris` value of an application, character for character | Otherwise 400 |
+| The assertion consumer address is one of its reply URLs. A request without one uses the first reply URL. | Otherwise 400 |
+| The application has a valid selected certificate | Otherwise 400 |
+| The mode is `saml`, assignment is required, and the user is assigned | Otherwise 403 after the code |
+
+No refusal sends a SAML response. Several applications can sign in at the same
+time in one browser. A form is valid for five minutes and accepts six codes.
+`RelayState` comes back unchanged. A value with a control character is refused,
+because an HTML form cannot carry it.
+
+A signature on a request is not checked. Entra
+[does the same](https://learn.microsoft.com/entra/identity/enterprise-apps/howto-enforce-signed-saml-authentication)
+unless an application requires verification certificates, which this directory
+does not support. A signed request, a wrong signature and an unsigned request
+therefore have the same result, and none of them counts as verified. Only the
+registered reply URLs protect the response.
+
+The [request rules](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol)
+of Entra apply. The name formats are persistent, email address, unspecified and
+transient. The persistent identifier is the object ID. The assertion holds the
+object ID, the tenant, the email address and the name, which is the user
+principal name. [Claims mapping policies](#claims-mapping-policies) apply. The
+directory keeps no browser session, so each sign-in asks for a code, and
+`IsPassive="true"` is refused. A requested authentication context and `Scoping`
+are refused too. Sign-in that starts at the directory is not supported.
+
+A sign-out request goes to `signInUrl` with the redirect binding. It ends at a
+page of the directory. The application gets no `LogoutResponse`, because
+`web.logoutUrl` cannot be registered here.
+
+### Public reply URLs
+
+A browser goes only to `https://127.0.0.1` after a sign-in. An application that
+is registered with a public reply URL but runs on this computer needs a mapping.
+Repeat the option for more hosts.
+
+```sh
+--local-reply 'https://*.login.example=https://127.0.0.1:9443/*'
+```
+
+The asterisk stands for one label of the host name. With this option the
+registered `https://bakery.login.example/saml2/acs` stands for
+`https://127.0.0.1:9443/bakery/saml2/acs`. The request can name either address.
+The assertion names the one that the request used. If the port is not known
+yet, leave it out: the request must then name the local address, and its port
+is used.
+
+### Use the public host names
+
+Programs often have `graph.microsoft.com` and `login.microsoftonline.com` built
+in. The simulator can lead both names to this directory for
+[CodeBuild builds](aws-codebuild.md) and [Lambda functions](aws-service-routing.md).
+`$address` is the listener's address, for example `https://127.0.0.1:50123`.
+
+```sh
+--build-host "graph.microsoft.com=$address,$workspace/directory/ca.pem" \
+--build-host "login.microsoftonline.com=$address,$workspace/directory/ca.pem"
+
+--aws-lambda-host "graph.microsoft.com=$address" \
+--aws-lambda-host "login.microsoftonline.com=$address" \
+--aws-lambda-host-ca "$workspace/directory/ca.pem"
+```
+
+The token endpoint, Graph and the federation metadata then answer at their
+official addresses. An `@odata.id` with `https://graph.microsoft.com` works
+without a change. The metadata and the assertions name the local addresses,
+because a browser opens them.
+
 ## Bind SAML access in a native integration
 
 A trusted launcher can use `entragraph.Open(db)` with its own private SQLite
@@ -254,7 +417,6 @@ The default `entra-graph serve` command still runs an ephemeral directory.
    [update the service principal](https://learn.microsoft.com/en-us/graph/api/serviceprincipal-update?view=graph-rest-1.0).
    Send `PATCH /v1.0/servicePrincipals/{id}` with
    `{"preferredSingleSignOnMode":"saml","appRoleAssignmentRequired":true}`.
-   The simulator accepts either supported field separately and returns 204.
    Other modes, disabling assignment checks and unknown fields are refused.
    Read back both settings with `$select`. This profile does not implement
    ownership-scoped `Application.ReadWrite.OwnedBy` or delegated user roles.
@@ -278,10 +440,12 @@ The default `entra-graph serve` command still runs an ephemeral directory.
    with `POST /v1.0/servicePrincipals/{id}/appRoleAssignedTo`. Use the
    synthetic user's object ID as `principalId`, the same service principal ID
    as `resourceId` and its template role ID as `appRoleId`. A successful
-   response returns 201 and an assignment ID. GET the same collection to
-   inspect assignments. DELETE the collection path with `/{assignmentId}`
-   appended to revoke access. The outgoing Graph permission endpoint does
-   not assign users.
+   response returns 201 and an assignment ID. `principalType` is optional and
+   must be `User`. The same body is accepted at
+   `POST /v1.0/servicePrincipals/{id}/appRoleAssignments`. A repeated
+   assignment is a 400. GET `appRoleAssignedTo` to
+   inspect assignments. DELETE that path with `/{assignmentId}`
+   appended to revoke access. No client can grant a Graph permission this way.
 5. At sign-in the IdP consumes the single-use code and checks the current
    directory owner, subject, SAML configuration and active assignment before
    signing. A missing or revoked assignment yields 403 with no assertion.
