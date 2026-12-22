@@ -2,6 +2,7 @@ package aws
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // Tenka does some work in the name of a role of the AWS Emulator, which never
@@ -91,25 +94,17 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 		Boundary string                        `xml:"GetRoleResult>Role>PermissionsBoundary>PermissionsBoundaryArn"`
 		Tags     []struct{ Key, Value string } `xml:"GetRoleResult>Role>Tags>member"`
 	}
-	if err := e.iam(ctx, region, iamForm("GetRole", "RoleName", principal.arn[strings.LastIndex(principal.arn, "/")+1:]), &role); err != nil {
+	name := principal.arn[strings.LastIndex(principal.arn, "/")+1:]
+	if err := e.iam(ctx, region, iamForm("GetRole", "RoleName", name), &role); err != nil {
 		return nil, fmt.Errorf("cannot read the role %s: %w", principal.arn, err)
 	}
 	// A new role can have the name of a deleted one.
 	if role.ARN != principal.arn || role.ID == "" || principal.id != "" && role.ID != principal.id {
 		return nil, fmt.Errorf("the role %s is not the role of this session", principal.arn)
 	}
-	var used struct {
-		Keys []string `xml:"GetContextKeysForPrincipalPolicyResult>ContextKeyNames>member"`
-	}
-	if err := e.iam(ctx, region, iamForm("GetContextKeysForPrincipalPolicy", "PolicySourceArn", principal.arn), &used); err != nil {
+	keys, err := e.policyKeys(ctx, region, name, role.Boundary, action)
+	if err != nil {
 		return nil, fmt.Errorf("cannot read the condition keys of %s: %w", principal.arn, err)
-	}
-	if role.Boundary != "" {
-		keys, err := e.policyKeys(ctx, region, role.Boundary)
-		if err != nil {
-			return nil, fmt.Errorf("cannot read the permissions boundary of %s: %w", principal.arn, err)
-		}
-		used.Keys = append(used.Keys, keys...)
 	}
 	now, account := time.Now().UTC(), strings.Split(principal.arn, ":")[4]
 	entries := map[string]contextEntry{
@@ -131,9 +126,9 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	for _, tag := range role.Tags {
 		entries[principalTag+strings.ToLower(tag.Key)] = contextEntry{"string", tag.Value}
 	}
-	for _, key := range used.Keys {
-		name := strings.ToLower(key)
-		if _, stated := entries[name]; !stated && !absent(name, action) {
+	for _, key := range keys {
+		known := strings.ToLower(key)
+		if _, stated := entries[known]; !stated && !absent(known, action) {
 			return nil, fmt.Errorf("the policies of %s depend on %s, which TenkaCloud Simulator cannot determine", principal.arn, key)
 		}
 	}
@@ -156,29 +151,140 @@ func absent(key, action string) bool {
 	return !slices.Contains([]string{"glue", "identitystore", "saml", "sts"}, service)
 }
 
-// policyKeys returns the condition keys of a managed policy.
-func (e *localEmulator) policyKeys(ctx context.Context, region, arn string) ([]string, error) {
-	var policy struct {
-		Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
-	}
-	if err := e.iam(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
+// policyKeys returns the condition keys of the statements that can apply to
+// action. The conditions of all others have no part in its decision.
+func (e *localEmulator) policyKeys(ctx context.Context, region, role, boundary, action string) ([]string, error) {
+	documents, err := e.policyDocuments(ctx, region, role, boundary)
+	if err != nil {
 		return nil, err
 	}
-	var version struct {
-		Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
+	form := iamForm("GetContextKeysForCustomPolicy")
+	asked := 0
+	for _, document := range documents {
+		statements, err := applicableStatements(document, action)
+		if err != nil {
+			return nil, err
+		}
+		if statements != "" {
+			asked++
+			form.Set("PolicyInputList.member."+strconv.Itoa(asked), statements)
+		}
 	}
-	if err := e.iam(ctx, region, iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version), &version); err != nil {
-		return nil, err
-	}
-	document, err := url.PathUnescape(version.Document)
-	if err != nil || document == "" {
-		return nil, fmt.Errorf("the policy %s has no readable document", arn)
+	if asked == 0 {
+		return nil, nil
 	}
 	var used struct {
 		Keys []string `xml:"GetContextKeysForCustomPolicyResult>ContextKeyNames>member"`
 	}
-	err = e.iam(ctx, region, iamForm("GetContextKeysForCustomPolicy", "PolicyInputList.member.1", document), &used)
+	err = e.iam(ctx, region, form, &used)
 	return used.Keys, err
+}
+
+// policyDocuments reads every policy that decides what a role may do.
+func (e *localEmulator) policyDocuments(ctx context.Context, region, role, boundary string) ([]string, error) {
+	const most = "1000"
+	var inline struct {
+		Names []string `xml:"ListRolePoliciesResult>PolicyNames>member"`
+		More  bool     `xml:"ListRolePoliciesResult>IsTruncated"`
+	}
+	if err := e.iam(ctx, region, iamForm("ListRolePolicies", "RoleName", role, "MaxItems", most), &inline); err != nil {
+		return nil, err
+	}
+	var attached struct {
+		ARNs []string `xml:"ListAttachedRolePoliciesResult>AttachedPolicies>member>PolicyArn"`
+		More bool     `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
+	}
+	if err := e.iam(ctx, region, iamForm("ListAttachedRolePolicies", "RoleName", role, "MaxItems", most), &attached); err != nil {
+		return nil, err
+	}
+	if inline.More || attached.More {
+		return nil, fmt.Errorf("the role has more than %s policies", most)
+	}
+	var documents []string
+	add := func(name, encoded string) error {
+		document, err := url.PathUnescape(encoded)
+		if err != nil || document == "" {
+			return fmt.Errorf("the policy %s has no readable document", name)
+		}
+		documents = append(documents, document)
+		return nil
+	}
+	for _, name := range inline.Names {
+		var policy struct {
+			Document string `xml:"GetRolePolicyResult>PolicyDocument"`
+		}
+		if err := e.iam(ctx, region, iamForm("GetRolePolicy", "RoleName", role, "PolicyName", name), &policy); err != nil {
+			return nil, err
+		}
+		if err := add(name, policy.Document); err != nil {
+			return nil, err
+		}
+	}
+	managed := attached.ARNs
+	if boundary != "" {
+		managed = append(managed, boundary)
+	}
+	for _, arn := range managed {
+		var policy struct {
+			Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
+		}
+		if err := e.iam(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
+			return nil, err
+		}
+		var version struct {
+			Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
+		}
+		if err := e.iam(ctx, region, iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version), &version); err != nil {
+			return nil, err
+		}
+		if err := add(arn, version.Document); err != nil {
+			return nil, err
+		}
+	}
+	return documents, nil
+}
+
+// applicableStatements returns a policy document with the statements that can
+// apply to action, or nothing if there are none.
+func applicableStatements(document, action string) (string, error) {
+	var policy struct {
+		Version   string `json:",omitempty"`
+		Statement json.RawMessage
+	}
+	if err := json.Unmarshal([]byte(document), &policy); err != nil {
+		return "", fmt.Errorf("cannot read a policy document: %w", err)
+	}
+	var statements, kept []json.RawMessage
+	if json.Unmarshal(policy.Statement, &statements) != nil {
+		statements = []json.RawMessage{policy.Statement} // One statement needs no list.
+	}
+	for _, statement := range statements {
+		var names struct{ Action, NotAction core.StringList }
+		if err := json.Unmarshal(statement, &names); err != nil {
+			return "", fmt.Errorf("cannot read a policy statement: %w", err)
+		}
+		if len(names.Action) > 0 && !namesAction(names.Action, action) || len(names.NotAction) > 0 && namesAction(names.NotAction, action) {
+			continue
+		}
+		kept = append(kept, statement)
+	}
+	if len(kept) == 0 {
+		return "", nil
+	}
+	var err error
+	if policy.Statement, err = json.Marshal(kept); err != nil {
+		return "", err
+	}
+	result, err := json.Marshal(policy)
+	return string(result), err
+}
+
+// namesAction compares as IAM does: without regard to case, and with * and ?.
+func namesAction(patterns []string, action string) bool {
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		expression := strings.NewReplacer(`\*`, ".*", `\?`, ".").Replace(regexp.QuoteMeta(pattern))
+		return regexp.MustCompile("(?i)^" + expression + "$").MatchString(action)
+	})
 }
 
 // iam reads one answer. The answer must be the one to the operation, because a

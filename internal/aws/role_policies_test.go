@@ -12,7 +12,7 @@ const reportsRole = "arn:aws:iam::000000000000:role/team/reports"
 func TestARoleIsAskedAboutTheRequest(t *testing.T) {
 	f := newFakeEmulator(t)
 	emulator := provisioningRoutes(t, f).emulator
-	f.policies["arn:aws:iam::000000000000:policy/limits"] = "aws:RequestedRegion"
+	f.policies["arn:aws:iam::000000000000:policy/limits"] = askingFor("*", "aws:RequestedRegion")
 	stated := map[string]string{}
 	role := fakeRole{arn: reportsRole, id: "AROAREPORTS00001", boundary: "arn:aws:iam::000000000000:policy/limits", tags: map[string]string{"Team": "a", "stage": ""},
 		keys: []string{"aws:SecureTransport", "AWS:PrincipalTag/team", "aws:PrincipalTag/unset", "aws:username", "aws:CurrentTime", "kms:ViaService", "aws:userid"},
@@ -50,30 +50,36 @@ func TestARoleIsAskedAboutTheRequest(t *testing.T) {
 		status    string // the operation that fails
 		reason    string
 	}{
-		"an unknown key":            {func(r *fakeRole) { r.keys = append(r.keys, "aws:SourceIp") }, principal, "", "depend on aws:SourceIp"},
-		"a key of the service":      {func(r *fakeRole) { r.keys = append(r.keys, "S3:prefix") }, principal, "", "depend on S3:prefix"},
-		"the source of a session":   {func(r *fakeRole) { r.keys = append(r.keys, "lambda:SourceFunctionArn") }, principal, "", "depend on lambda:SourceFunctionArn"},
-		"an identity provider":      {func(r *fakeRole) { r.keys = append(r.keys, "id.example.com:sub") }, principal, "", "depend on id.example.com:sub"},
-		"a federated session":       {func(r *fakeRole) { r.keys = append(r.keys, "saml:aud") }, principal, "", "depend on saml:aud"},
-		"an unnamed session":        {nil, rolePrincipal{arn: reportsRole}, "", "depend on aws:userid"},
-		"a key of the boundary":     {func(r *fakeRole) { r.boundary = "arn:aws:iam::000000000000:policy/odd" }, principal, "", "depend on aws:SourceVpc"},
-		"an unknown boundary":       {func(r *fakeRole) { r.boundary = "arn:aws:iam::000000000000:policy/none" }, principal, "", "cannot read the permissions boundary"},
-		"an unreadable boundary":    {nil, principal, "GetPolicyVersion", "cannot read the permissions boundary"},
-		"no keys of the boundary":   {nil, principal, "GetContextKeysForCustomPolicy", "cannot read the permissions boundary"},
-		"no keys":                   {nil, principal, "GetContextKeysForPrincipalPolicy", "cannot read the condition keys"},
-		"no role":                   {nil, principal, "GetRole", "cannot read the role"},
-		"no simulation":             {nil, principal, "SimulatePrincipalPolicy", "cannot check the permissions"},
-		"a new role with this name": {func(r *fakeRole) { r.id = "AROAREPORTS00002" }, principal, "", "is not the role of this session"},
-		"a role in another path":    {func(r *fakeRole) { r.arn = "arn:aws:iam::000000000000:role/reports" }, principal, "", "is not the role of this session"},
-		"a role without an ID":      {func(r *fakeRole) { r.id = "" }, rolePrincipal{arn: reportsRole, session: "nightly"}, "", "is not the role of this session"},
-		"a user":                    {nil, rolePrincipal{arn: "arn:aws:iam::000000000000:user/reports"}, "", "is not a role"},
+		"an unknown key":             {func(r *fakeRole) { r.keys = append(r.keys, "aws:SourceIp") }, principal, "", "depend on aws:SourceIp"},
+		"a key of the service":       {func(r *fakeRole) { r.keys = append(r.keys, "S3:prefix") }, principal, "", "depend on S3:prefix"},
+		"the source of a session":    {func(r *fakeRole) { r.keys = append(r.keys, "lambda:SourceFunctionArn") }, principal, "", "depend on lambda:SourceFunctionArn"},
+		"an identity provider":       {func(r *fakeRole) { r.keys = append(r.keys, "id.example.com:sub") }, principal, "", "depend on id.example.com:sub"},
+		"a federated session":        {func(r *fakeRole) { r.keys = append(r.keys, "saml:aud") }, principal, "", "depend on saml:aud"},
+		"an unnamed session":         {nil, rolePrincipal{arn: reportsRole}, "", "depend on aws:userid"},
+		"a key of the boundary":      {func(r *fakeRole) { r.boundary = "arn:aws:iam::000000000000:policy/odd" }, principal, "", "depend on aws:SourceVpc"},
+		"an unknown boundary":        {func(r *fakeRole) { r.boundary = "arn:aws:iam::000000000000:policy/none" }, principal, "", "cannot read the condition keys"},
+		"a key of a managed policy":  {func(r *fakeRole) { r.attached = []string{"arn:aws:iam::000000000000:policy/odd"} }, principal, "", "depend on aws:SourceVpc"},
+		"an unknown managed policy":  {func(r *fakeRole) { r.attached = []string{"arn:aws:iam::000000000000:policy/none"} }, principal, "", "cannot read the condition keys"},
+		"a document of another kind": {func(r *fakeRole) { r.inline = `{"Statement":["s3:*"]}` }, principal, "", "cannot read a policy statement"},
+		"a document that is no JSON": {func(r *fakeRole) { r.inline = "Allow" }, principal, "", "cannot read a policy document"},
+		"an unreadable boundary":     {nil, principal, "GetPolicyVersion", "cannot read the condition keys"},
+		"no keys":                    {nil, principal, "GetContextKeysForCustomPolicy", "cannot read the condition keys"},
+		"no list of policies":        {nil, principal, "ListRolePolicies", "cannot read the condition keys"},
+		"no list of attachments":     {nil, principal, "ListAttachedRolePolicies", "cannot read the condition keys"},
+		"no inline policy":           {nil, principal, "GetRolePolicy", "cannot read the condition keys"},
+		"no role":                    {nil, principal, "GetRole", "cannot read the role"},
+		"no simulation":              {nil, principal, "SimulatePrincipalPolicy", "cannot check the permissions"},
+		"a new role with this name":  {func(r *fakeRole) { r.id = "AROAREPORTS00002" }, principal, "", "is not the role of this session"},
+		"a role in another path":     {func(r *fakeRole) { r.arn = "arn:aws:iam::000000000000:role/reports" }, principal, "", "is not the role of this session"},
+		"a role without an ID":       {func(r *fakeRole) { r.id = "" }, rolePrincipal{arn: reportsRole, session: "nightly"}, "", "is not the role of this session"},
+		"a user":                     {nil, rolePrincipal{arn: "arn:aws:iam::000000000000:user/reports"}, "", "is not a role"},
 	} {
 		changed := role
 		if test.change != nil {
 			test.change(&changed)
 		}
 		f.mu.Lock()
-		f.policies["arn:aws:iam::000000000000:policy/odd"] = "aws:RequestedRegion aws:SourceVpc"
+		f.policies["arn:aws:iam::000000000000:policy/odd"] = askingFor("s3:Get*", "aws:RequestedRegion", "aws:SourceVpc")
 		f.roles["reports"] = changed
 		clear(f.status)
 		if test.status != "" {
@@ -86,6 +92,46 @@ func TestARoleIsAskedAboutTheRequest(t *testing.T) {
 	}
 }
 
+// Only a statement that can apply to the action may ask for a key that nobody
+// can state.
+func TestOtherActionsConditionsDoNotMatter(t *testing.T) {
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	const limits, extra = "arn:aws:iam::000000000000:policy/limits", "arn:aws:iam::000000000000:policy/extra"
+	statement := func(rest string) string {
+		return `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"books:List","Resource":"*"},{"Resource":"*","Condition":{"Null":{"aws:ResourceTag/shelf":"false"}},` + rest + `}]}`
+	}
+	for rest, applies := range map[string]bool{
+		`"Effect":"Allow","Action":"films:Update"`:             false,
+		`"Effect":"Deny","Action":["films:*","books:Lis"]`:     false,
+		`"Effect":"Allow","Action":"books.List"`:               false,
+		`"Effect":"Allow","Action":"*books:List?"`:             false,
+		`"Effect":"Deny","NotAction":["films:*","BOOKS:l?st"]`: false,
+		`"Effect":"Allow","Action":"books:List"`:               true,
+		`"Effect":"Deny","Action":["films:Update","BOOKS:l*"]`: true,
+		`"Effect":"Deny","Action":"*"`:                         true,
+		`"Effect":"Deny","Action":"book?:List"`:                true,
+		`"Effect":"Deny","NotAction":"films:*"`:                true,
+		`"Effect":"Deny"`:                                      true,
+	} {
+		for place, role := range map[string]fakeRole{
+			"inline":   {inline: statement(rest)},
+			"managed":  {attached: []string{extra}},
+			"boundary": {boundary: limits},
+		} {
+			role.arn, role.id = reportsRole, "AROAREPORTS00001"
+			role.allowed = func(action, _ string, _ map[string]string) bool { return action == "books:List" }
+			f.mu.Lock()
+			f.roles["reports"], f.policies[limits], f.policies[extra] = role, statement(rest), statement(rest)
+			f.mu.Unlock()
+			refused, err := emulator.refusal(t.Context(), "us-east-1", rolePrincipal{arn: reportsRole}, "books:List", "*")
+			if applies != (err != nil && strings.Contains(err.Error(), "depend on aws:ResourceTag/shelf")) || !applies && err != nil || refused != "" {
+				t.Errorf("%s policy with %s: %q %v", place, rest, refused, err)
+			}
+		}
+	}
+}
+
 // An answer to another operation, or a shorter one, must not look like a role
 // without conditions.
 func TestAnAnswerBelongsToItsOperation(t *testing.T) {
@@ -94,9 +140,11 @@ func TestAnAnswerBelongsToItsOperation(t *testing.T) {
 	f.roles["reports"] = fakeRole{arn: reportsRole, id: "AROAREPORTS00001", allowed: func(string, string, map[string]string) bool { return true }}
 	principal := rolePrincipal{arn: reportsRole}
 	for operation, body := range map[string]string{
-		"GetContextKeysForPrincipalPolicy": "<ErrorResponse/>",
-		"GetRole":                          "not XML",
-		"SimulatePrincipalPolicy":          "<ErrorResponse/>",
+		"GetContextKeysForCustomPolicy": "<ErrorResponse/>",
+		"ListRolePolicies":              "<ErrorResponse/>",
+		"ListAttachedRolePolicies":      "<ErrorResponse/>",
+		"GetRole":                       "not XML",
+		"SimulatePrincipalPolicy":       "<ErrorResponse/>",
 	} {
 		f.more = func(w http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
 			if asked == operation {
