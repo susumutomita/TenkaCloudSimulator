@@ -161,6 +161,7 @@ func TestContainerBuildOptions(t *testing.T) {
 		routes  *ServiceRoutes
 	}{
 		"require --build-engine":      {BuildOptions{Images: image}, routed},
+		"--build-privileged require":  {BuildOptions{Privileged: true}, routed},
 		"absolute path":               {BuildOptions{Engine: "engine", Images: image}, routed},
 		"at least one --build-image":  {BuildOptions{Engine: engine}, routed},
 		"No such image: other:2":      {BuildOptions{Engine: engine, Images: []string{"a=other:2"}}, routed},
@@ -294,7 +295,7 @@ func TestBuildHostRunsCommandsForTheRole(t *testing.T) {
 		t.Errorf("copied %s", source)
 	}
 	h.Close()
-	if removed, _ := os.ReadFile(filepath.Join(dir, "rm")); string(removed) != "rm --force tenkacloud-build-1f0c\n" {
+	if removed, _ := os.ReadFile(filepath.Join(dir, "rm")); string(removed) != "rm --force --volumes tenkacloud-build-1f0c\n" {
 		t.Errorf("removed %q", removed)
 	}
 	select {

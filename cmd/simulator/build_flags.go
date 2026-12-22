@@ -21,6 +21,7 @@ func registerBuildFlags(flags *flag.FlagSet) *aws.BuildOptions {
 		options.Hosts = append(options.Hosts, v)
 		return nil
 	})
+	flags.BoolVar(&options.Privileged, "build-privileged", false, "Run a project in privileged mode in a privileged container, for docker build; such a build controls the host of the container engine")
 	return options
 }
 

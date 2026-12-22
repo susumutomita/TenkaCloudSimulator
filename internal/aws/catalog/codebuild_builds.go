@@ -532,7 +532,7 @@ func cbFixture(project, input map[string]any, allowS3, workerLogs bool) (*cbSett
 // builds or for none, so the same project never runs in two ways.
 func (q *request) cbSettle(project map[string]any) (*cbSettings, error) {
 	if containers := q.e.cfg.BuildContainers; containers != nil {
-		return cbContainerBuild(project, q.input, containers.images)
+		return cbContainerBuild(project, q.input, containers)
 	}
 	if _, override := q.input["environmentVariablesOverride"]; override && q.e.cfg.BuildRunner == nil {
 		return nil, cbInvalid("environmentVariablesOverride is not supported without a configured worker.")

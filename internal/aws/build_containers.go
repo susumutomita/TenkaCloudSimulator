@@ -36,6 +36,9 @@ type BuildOptions struct {
 	Network string
 	// Hosts holds <host name>=https://127.0.0.1:<port>,<CA file>.
 	Hosts []string
+	// Privileged gives the container of a project in privileged mode control
+	// over the host of the engine.
+	Privileged bool
 }
 
 type buildHostTarget struct{ address, ca string }
@@ -63,8 +66,8 @@ var (
 // returns nil when no engine is named.
 func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*ContainerBuilds, error) {
 	if options.Engine == "" {
-		if len(options.Images) != 0 || len(options.Hosts) != 0 || options.Network != "" {
-			return nil, errors.New("--build-image, --build-network and --build-host require --build-engine")
+		if len(options.Images) != 0 || len(options.Hosts) != 0 || options.Network != "" || options.Privileged {
+			return nil, errors.New("--build-image, --build-network, --build-host and --build-privileged require --build-engine")
 		}
 		return nil, nil
 	}
@@ -110,6 +113,7 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 		b.images[name] = id
 	}
 	b.catalog = catalog.NewBuildContainers(slices.Sorted(maps.Keys(b.images)), b.open)
+	b.catalog.Privileged = options.Privileged
 	return b, nil
 }
 

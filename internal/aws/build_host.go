@@ -140,19 +140,39 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	targets := []agentTarget{h.builds.dial, h.serve(h.credentials(token), nil)}
 	ca := h.builds.ca
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", h.name, "--network", h.builds.network, "--user", "0"}
-	if len(h.builds.hosts) != 0 {
+	names := h.builds.hostNames()
+	services := map[int]http.Handler{} // by the port that the container calls
+	if len(names) != 0 {
 		proxy, err := h.builds.hostProxy()
 		if err != nil {
 			return nil, err
 		}
-		authority, certificate, err := hostCertificate(h.builds.hostNames(), time.Now())
+		services[443] = proxy
+	}
+	if h.order.Privileged {
+		args = append(args, "--privileged", "--volume", "/var/lib/docker")
+		if h.builds.routes.delegated("ecr") {
+			registry, err := h.builds.routes.emulator.registry(ctx, h.order.Region)
+			if err != nil {
+				return nil, &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: err.Error()}
+			}
+			if registry != nil {
+				names = append(names, registry.name)
+				services[registry.port] = registry
+			}
+		}
+	}
+	if len(services) != 0 {
+		authority, certificate, err := hostCertificate(names, time.Now())
 		if err != nil {
 			return nil, err
 		}
 		ca += authority
-		ports = append(ports, 443)
-		targets = append(targets, h.serve(proxy, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}))
-		for _, name := range h.builds.hostNames() {
+		for port, service := range services {
+			ports = append(ports, port)
+			targets = append(targets, h.serve(service, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}))
+		}
+		for _, name := range names {
 			args = append(args, "--add-host", name+":127.0.0.1")
 		}
 	}
@@ -166,6 +186,11 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if h.order.Privileged {
+		if err := h.startDocker(ctx); err != nil {
+			return nil, err
+		}
+	}
 	env := map[string]string{
 		"AWS_REGION": h.order.Region, "AWS_DEFAULT_REGION": h.order.Region, "AWS_ENDPOINT_URL": "https://127.0.0.1:" + strconv.Itoa(h.builds.port),
 		"AWS_CONTAINER_CREDENTIALS_FULL_URI": "http://127.0.0.1:" + strconv.Itoa(open[1]) + "/role", "AWS_CONTAINER_AUTHORIZATION_TOKEN": token,
@@ -177,6 +202,31 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		env[name] = agentCABundle
 	}
 	return env, nil
+}
+
+// startDocker starts the Docker daemon of the image, as the images of CodeBuild
+// do in privileged mode.
+func (h *buildHost) startDocker(ctx context.Context) error {
+	const script = `command -v dockerd > /dev/null || exit 3
+log=${0%/*}/docker.log
+dockerd > "$log" 2>&1 &
+for second in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+  docker version > /dev/null 2>&1 && exit 0
+  sleep 1
+done
+tail -n 5 "$log" >&2
+exit 1
+`
+	code, err := h.agent.run(ctx, agentCommand{"/bin/sh", script, map[string]string{"SSL_CERT_FILE": agentCABundle}}, nil)
+	switch {
+	case err != nil:
+		return err
+	case code == 3:
+		h.log.line("[Container] The local image has no Docker daemon")
+	case code != 0:
+		return &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: "the Docker daemon of the build image does not start"}
+	}
+	return nil
 }
 
 // credentials is the container credential endpoint that AWS SDKs read.
@@ -287,7 +337,7 @@ func (h *buildHost) Close() {
 			ctx, cancel := context.WithTimeout(context.Background(), buildEngineWait)
 			defer cancel()
 			h.agent.close()
-			_ = exec.CommandContext(ctx, h.builds.engine, "rm", "--force", h.name).Run()
+			_ = exec.CommandContext(ctx, h.builds.engine, "rm", "--force", "--volumes", h.name).Run()
 			select {
 			case <-h.agent.done:
 			case <-ctx.Done():

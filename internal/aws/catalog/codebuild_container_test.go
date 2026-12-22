@@ -536,8 +536,16 @@ func TestContainerBuildAdmission(t *testing.T) {
 	if c.run("quiet", nil); h.order.LogGroup != "" {
 		t.Errorf("disabled logs went to %s", h.order.LogGroup)
 	}
-	if !h.said("privilegedMode has no effect") {
+	if !h.said("privilegedMode has no effect") || h.order.Privileged {
 		t.Error("the log hides that the container is not privileged")
+	}
+	c.engine.cfg.BuildContainers.Privileged = true
+	h.lines = nil
+	if c.run("quiet", nil); !h.order.Privileged || h.said("privilegedMode") {
+		t.Error("the project does not use its privileged mode")
+	}
+	if c.run("logged", named); h.order.Privileged {
+		t.Error("another project is privileged")
 	}
 	h.refuse = &BuildFailure{"ACCESS_DENIED", "the role is not available"}
 	if got := statuses(c.run("quiet", nil)); got != "FAILED: SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED PROVISIONING=FAILED COMPLETED=" {

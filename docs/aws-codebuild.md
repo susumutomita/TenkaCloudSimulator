@@ -359,6 +359,7 @@ dist/tenkacloud-simulator \
 | `--build-image <name>=<image>` | The local image for one CodeBuild image name. Repeat it for each name. A project whose image has no mapping is refused. |
 | `--build-network <network>` | A network of the container engine. Without it the container has no network. `host` is refused. |
 | `--build-host <host name>=https://127.0.0.1:<port>,<CA file>` | Leads HTTPS requests for one host name to a service on this machine. The CA file certifies that service. Repeat it for each name. |
+| `--build-privileged` | Runs a project in privileged mode in a [privileged container](#build-container-images). |
 
 The option needs CodeBuild builds in Tenka, and IAM, STS and role sessions in
 the same AWS Emulator. It replaces `--codebuild-worker-fd`. The projects can be
@@ -384,10 +385,11 @@ image. The simulator does not compare it with the environment type of the projec
 | Logs | Standard output and standard error go to CloudWatch Logs as the service role. The default group is `/aws/codebuild/<project>`, and the default stream is the part of the build ID after the colon. `logsConfig` can name others or disable the log. |
 | Time | `StartBuild` returns before the build runs. `StopBuild` and the timeout of the project remove the container. |
 
-These settings are accepted without an effect: `privilegedMode`,
-`git-credential-helper`, `runtime-versions` and `computeType`. The log of the build
-says so for the first three. The container always runs without extra
-privileges, and its image decides which runtimes exist.
+These settings are accepted without an effect: `git-credential-helper`,
+`runtime-versions` and `computeType`. The log of the build says so for the first
+two. The image decides which runtimes exist. `privilegedMode` has an effect only
+with `--build-privileged`. Otherwise the container runs without extra privileges,
+and the log says so.
 
 `StartBuild` refuses everything else with `InvalidInputException` and names the
 member: other sources, secondary sources and artifacts, a VPC, file systems, a
@@ -396,6 +398,35 @@ cache, `s3Logs`, automatic retries, `run-as`, `proxy`, `reports`, `batch`,
 buildspec is known only after the download. An unsupported one then fails
 `DOWNLOAD_SOURCE`. At most 8 build containers exist at once. This is a
 limit of the simulator, and a stopped build counts until its container is gone.
+
+### Build container images
+
+A project with `privilegedMode` can run `docker build` and push the image to
+Amazon ECR. Start the simulator with `--build-privileged`, and use a build image
+that contains `docker` and `dockerd`. As in CodeBuild, the Docker daemon runs
+before the first command. Its images and layers are in a volume that disappears
+with the container.
+
+A privileged container controls the host of the container engine. Use this option
+only for builds that may do so. A project without `privilegedMode` still runs
+without extra privileges.
+
+The registry of the AWS Emulator listens on a port that exists only where the
+emulator runs. When the emulator serves `ecr`, the build reaches that registry
+under the host and port of its repository URIs, in the Region of the build. The
+Region needs a repository before the build starts. The simulator passes these
+requests to the main endpoint of the emulator. They carry the token of
+`GetAuthorizationToken`, and the emulator checks it. Layers of any size pass,
+because the simulator sends them in parts.
+
+```sh
+aws ecr get-login-password | docker login --username AWS --password-stdin "${REPOSITORY_URI%%/*}"
+docker build --tag "$REPOSITORY_URI:one" .
+docker push "$REPOSITORY_URI:one"
+```
+
+Base images come from the internet, so such a build usually needs
+`--build-network`.
 
 ### Permissions
 
@@ -423,7 +454,7 @@ A command reaches only the services that accept role sessions at the endpoint.
 
 ### Network and cleanup
 
-The container has no host port, no volume and no socket of the engine. Its
+The container has no host port, no files of the host and no socket of the engine. Its
 connections to `https://127.0.0.1:<port>`, the address of the SDK endpoint, travel
 through the standard streams of the engine command. This is why a build works
 with the network `none`. The variable `AWS_ENDPOINT_URL` names the endpoint, and

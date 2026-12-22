@@ -36,6 +36,9 @@ type BuildOrder struct {
 	Image string
 	// LogGroup is empty when the build has no CloudWatch Logs.
 	LogGroup, LogStream string
+	// Privileged is set for a project in privileged mode if the operator
+	// allows it.
+	Privileged bool
 }
 
 // BuildFile is a file or a directory for the build container.
@@ -83,6 +86,10 @@ var (
 
 // BuildContainers runs admitted builds until Close.
 type BuildContainers struct {
+	// Privileged lets a project use its privileged mode. Set it before the
+	// first build.
+	Privileged bool
+
 	images map[string]bool
 	host   func(BuildOrder) BuildHost
 	mu     sync.Mutex
@@ -255,19 +262,20 @@ func cbAbandon(db *sql.DB, now int64) error {
 type cbVariable struct{ name, value, kind string }
 
 type cbContainerJob struct {
-	image     string
-	bucket    string
-	key       string
-	buildspec string
-	spec      *cbBuildspec
-	variables []cbVariable
-	artifacts map[string]any
-	notices   []string
+	image      string
+	privileged bool
+	bucket     string
+	key        string
+	buildspec  string
+	spec       *cbBuildspec
+	variables  []cbVariable
+	artifacts  map[string]any
+	notices    []string
 }
 
 // cbContainerBuild checks that a container can run a build of the project and
 // returns its settings. A member that would have no effect is refused.
-func cbContainerBuild(project, input map[string]any, images map[string]bool) (*cbSettings, error) {
+func cbContainerBuild(project, input map[string]any, containers *BuildContainers) (*cbSettings, error) {
 	refuse := func(member, reason string) (*cbSettings, error) {
 		return nil, cbInvalid("The simulator cannot run a build of this project: %s %s.", member, reason)
 	}
@@ -284,10 +292,11 @@ func cbContainerBuild(project, input map[string]any, images map[string]bool) (*c
 		}
 	}
 	job := &cbContainerJob{image: dataText(environment["image"])}
-	if environment["privilegedMode"] == true {
-		job.notices = append(job.notices, "privilegedMode has no effect: the simulator never gives a build container more privileges")
+	job.privileged = environment["privilegedMode"] == true && containers.Privileged
+	if environment["privilegedMode"] == true && !job.privileged {
+		job.notices = append(job.notices, "privilegedMode has no effect: the simulator was started without --build-privileged")
 	}
-	if !images[job.image] {
+	if !containers.images[job.image] {
 		return refuse("environment.image", strconv.Quote(job.image)+" has no local image; start the simulator with --build-image "+job.image+"=<local image>")
 	}
 	for _, raw := range []any{environment["environmentVariables"], input["environmentVariablesOverride"]} {
@@ -391,7 +400,7 @@ func (q *request) cbLaunch(b *cbBuild, job *cbContainerJob) {
 	run := &cbContainerRun{q: &request{e: q.e, region: q.region, ctx: context.Background()}, job: job, id: b.id, end: b.end, state: *b.run,
 		number: b.number, project: b.project, arn: q.cbBuildARN(b.id), projectARN: q.cbProjectARN(b.project),
 		host: containers.host(BuildOrder{Region: q.region, Role: dataText(b.snapshot["serviceRole"]), Project: b.project, ID: b.id, ARN: q.cbBuildARN(b.id),
-			Image: job.image, LogGroup: dataText(logs["groupName"]), LogStream: dataText(logs["streamName"])}),
+			Image: job.image, LogGroup: dataText(logs["groupName"]), LogStream: dataText(logs["streamName"]), Privileged: job.privileged}),
 		start: b.start, encryptionKey: dataText(b.snapshot["encryptionKey"]), logStream: dataText(logs["streamName"])}
 	containers.launch(b.id, time.Duration(b.timeout)*time.Minute, run.main)
 }
