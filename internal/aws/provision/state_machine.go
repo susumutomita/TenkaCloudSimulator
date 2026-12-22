@@ -271,9 +271,6 @@ func (w *workflow) visit(value any, inPayload bool) {
 // startBuild changes a task that starts a build.
 func (w *workflow) startBuild(state map[string]any) {
 	resource, _ := w.template.constant(state["Resource"])
-	if state["Type"] != "Task" || !strings.HasPrefix(resource, "arn:") {
-		return
-	}
 	wait := strings.HasSuffix(resource, buildAndWait)
 	if !wait && !strings.HasSuffix(resource, buildTask) {
 		return

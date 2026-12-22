@@ -163,7 +163,7 @@ func TestDefinitionsTheOwnerCanRunStayAsTheyAre(t *testing.T) {
 		"other tasks":            {flow(`"DefinitionString":` + quoted(other)), Types},
 		"a file":                 {flow(`"DefinitionS3Location":{"Bucket":"b","Key":"k"}`), Types},
 		"text that is not JSON":  {flow(`"DefinitionString":"{"`), Types},
-		"data after the machine": {flow(`"DefinitionString":` + quoted(other+"{}")), Types},
+		"data after the machine": {flow(`"DefinitionString":` + quoted(strings.Replace(other, "'c'", "c", 1)+"{}")), Types},
 		"the owner's own type":   {flow(`"DefinitionString":` + quoted(taskHead+"aws"+taskTail+"archive"+taskEnd)), []string{roleType}},
 	} {
 		template := parse(t, tc.source)
@@ -173,6 +173,47 @@ func TestDefinitionsTheOwnerCanRunStayAsTheyAre(t *testing.T) {
 		if want := parse(t, tc.source).resources; !reflect.DeepEqual(template.resources, want) {
 			t.Errorf("%s changed to %v", name, template.resources)
 		}
+	}
+}
+
+func TestOnlyStateMachinesAndRolesChange(t *testing.T) {
+	source := `{"Resources":{"Other":{"Type":"AWS::Lambda::Function","Properties":{"RoleArn":"r","DefinitionString":` + quoted(taskHead+"aws"+taskTail+"archive"+taskEnd) + `,
+		"AssumeRolePolicyDocument":{"Statement":[{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"}}]}}}}}`
+	template := parse(t, source)
+	if changed, err := template.AdaptStateMachines(Types, noQueue); changed || err != nil {
+		t.Error("a function's definition:", changed, err)
+	}
+	if changed, err := template.TrustBuilder(Types, func() (string, error) { return "", errors.New("no identity is needed") }); changed || err != nil {
+		t.Error("a function's trust:", changed, err)
+	}
+	if want := parse(t, source).resources; !reflect.DeepEqual(template.resources, want) {
+		t.Error(template.resources)
+	}
+}
+
+func TestADefinitionKeepsItsValues(t *testing.T) {
+	source := `{"StartAt":"Build","States":{"Build":{"Type":"Task","Resource":"`
+	const more = `","TimeoutSeconds":12345678901234567890,"Next":"Data","Parameters":{"ProjectName":"`
+	const end = `","Next":{"States":{"B":{"InputPath":"$.a[?(@.b==c)]"}},"Result":{"value.$":"$.a[?(@.b==c)]"},"Task":{"Type":"Task","Resource":"arn:aws:states:::codebuild:startBuild"}}}},"Data":{"Type":"Pass","End":true}}}`
+	template := parse(t, flow(`"DefinitionString":{"Fn::Join":["",[`+quoted(source)+`,{"Fn::Sub":"arn:${AWS::Partition}:states:::codebuild:startBuild"},`+quoted(more)+`,{"Ref":"First"},"-",{"Ref":"Second"},`+quoted(end)+`]]}`))
+	if changed, err := template.AdaptStateMachines(Types, openBuilds); !changed || err != nil {
+		t.Fatal(changed, err)
+	}
+	got := filled(t, at(template.resources["Flow"], "Properties", "DefinitionString"), map[string]string{"First": "one", "Second": "two"})
+	machine := decoded(t, []byte(got))
+	input := at(machine, "States", "Build", "Parameters", "MessageBody", "Input")
+	for name, got := range map[string][2]any{
+		"the task": {at(machine, "States", "Build", "Resource"), sendAndWait}, "both values": {at(input, "ProjectName"), "one-two"},
+		"a path in the parameters": {at(input, "Next", "Result", "value.$"), "$.a[?(@.b=='c')]"},
+		"a parameter named States": {at(input, "Next", "States", "B", "InputPath"), "$.a[?(@.b==c)]"},
+		"a parameter named Task":   {at(input, "Next", "Task", "Resource"), "arn:aws:states:::codebuild:startBuild"},
+	} {
+		if got[0] != got[1] {
+			t.Errorf("%s: %v", name, got[0])
+		}
+	}
+	if !strings.Contains(got, `"TimeoutSeconds":12345678901234567890`) {
+		t.Error("a number changed:", got)
 	}
 }
 
