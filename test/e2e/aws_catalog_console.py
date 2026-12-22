@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import sys
 import tempfile
@@ -195,6 +196,45 @@ def check_appstream_app_block_create(page, team, create_action):
         page.remove_listener('request', observe)
 
 
+def check_mq_configurations(context, team):
+    # The console manages brokers. Exercise configuration JSON through
+    # the shipped Scalar client in the same browser, then read it with boto3.
+    for method, operation in (('get', 'ListConfigurations'), ('post', 'CreateConfiguration')):
+        reference = context.new_page()
+        errors = []
+        reference.on('pageerror', lambda error: errors.append(type(error).__name__))
+        try:
+            assert reference.goto(team.endpoint + '/_simulator/docs/catalog.html?api=mq').status == 200
+            reference.get_by_text(operation, exact=True).first.click()
+            path = '/v1/configurations'
+            reference.get_by_role('button', name=f'Test Request ({method} {path})', exact=True).click()
+            dialog = reference.get_by_role('dialog').filter(
+                has=reference.get_by_role('button', name='Close Client', exact=True))
+            checkbox = dialog.get_by_role('checkbox', name='Include X-Simulator-Service in request', exact=True)
+            checkbox.check()
+            fields = {'name': 'console-config', 'engineType': 'ACTIVEMQ', 'engineVersion': '5.18'}
+            if method == 'post':
+                dialog.get_by_role('textbox').fill(json.dumps(fields))
+            with reference.expect_response(lambda r: r.url == team.endpoint + path and r.request.method == method.upper()) as pending:
+                dialog.get_by_role('button', name=re.compile(f'^Send {method} request to ')).click()
+            response = pending.value
+            req = response.request
+            assert response.status == 200 and req.redirected_from is None and req.redirected_to is None
+            assert req.header_value('x-simulator-service') == 'mq'
+            assert req.header_value('cookie') and not req.header_value('authorization') and not req.header_value('x-simulator-token')
+            if method == 'post':
+                assert req.post_data_json == fields
+                assert response.json()['name'] == 'console-config'
+            else:
+                assert [row['name'] for row in response.json()['configurations']] == ['sdk-config']
+            rendered = dialog.locator('.response-section-content-body').filter(
+                has=reference.get_by_role('link', name='Download Response Body', exact=True))
+            expect(rendered).to_contain_text('console-config' if method == 'post' else 'sdk-config')
+            assert not errors
+        finally:
+            reference.close()
+
+
 def run():
     REPORTS.mkdir(parents=True, exist_ok=True)
     axe_path = Path(os.environ['AXE_SCRIPT'])
@@ -300,16 +340,26 @@ def run():
                 # must send and read them as SDKs do.
                 broker = team.client('mq')
                 broker.create_configuration(Name='sdk-config', EngineType='ACTIVEMQ', EngineVersion='5.18')
+                from mq_broker import wait_for
+                created = broker.create_broker(BrokerName='sdk-broker', EngineType='ACTIVEMQ', EngineVersion='5.17.6',
+                    HostInstanceType='mq.t3.micro', DeploymentMode='SINGLE_INSTANCE', PubliclyAccessible=False,
+                    SubnetIds=['subnet-0123456789abcdef0'],
+                    Users=[{'Username': 'admin1', 'Password': secrets.token_urlsafe(16)}])
+                broker_id = created['BrokerId']
+                wait_for(broker, broker_id, 'RUNNING')
+                broker.update_broker(BrokerId=broker_id, EngineVersion='5.17.7')
                 page.get_by_role('button', name=re.compile('^Catalog service')).click()
                 page.get_by_role('option', name=re.compile('^Amazon MQ')).click()
-                expect(page.get_by_role('link', name='sdk-config')).to_be_visible()
-                open_create()
-                field('Name').fill('console-config')
-                field('EngineType').click()
-                page.get_by_role('option', name='ACTIVEMQ', exact=True).click()
-                field('EngineVersion').fill('5.18')
-                page.get_by_role('button', name='Create', exact=True).click()
-                expect(page.get_by_role('link', name='console-config')).to_be_visible()
+                row = page.get_by_role('row').filter(has=page.get_by_text('sdk-broker', exact=True))
+                expect(row).to_contain_text('RUNNING')
+                row.get_by_role('radio').click()
+                expect(page.get_by_text(created['BrokerArn'], exact=False).first).to_be_visible()
+                expect(page.get_by_text('Pending until reboot: engine 5.17.7', exact=True)).to_be_visible()
+                page.get_by_role('button', name='Reboot broker', exact=True).click()
+                expect(page.get_by_text('Reboot accepted', exact=True)).to_be_visible()
+                assert wait_for(broker, broker_id, 'RUNNING')['EngineVersion'] == '5.17.7'
+                broker.delete_broker(BrokerId=broker_id)
+                check_mq_configurations(context, team)
                 configurations = broker.list_configurations()['Configurations']
                 assert sorted(c['Name'] for c in configurations) == ['console-config', 'sdk-config'], configurations
                 for configuration in configurations:
