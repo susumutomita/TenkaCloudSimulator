@@ -526,6 +526,12 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 			t.Errorf("a message that no stack sent changed a pool: %v %+v", err, f.answers)
 		}
 	}
+	for _, kind := range []string{"DELETE", "delete", ""} {
+		f.answers, f.resources["PoolTenkaMfa"] = nil, strings.Replace(asking, "CREATE_IN_PROGRESS", "DELETE_IN_PROGRESS", 1)
+		if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(m map[string]any) { m["RequestType"] = kind })); err != nil || f.answers[0].Status != "FAILED" || !strings.Contains(f.answers[0].Reason, "unknown request type") || f.called("SetUserPoolMfaConfig") != before {
+			t.Errorf("request type %q changed a pool: %v %+v", kind, err, f.answers)
+		}
+	}
 	f.resources["PoolTenkaMfa"] = asking
 	f.answers = nil
 	if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(r map[string]any) { r["RequestType"], r["PhysicalResourceId"] = "Delete", "p" })); err != nil || len(f.answers) != 1 || f.answers[0].Status != "SUCCESS" || f.answers[0].PhysicalResourceId != "p" || f.called("SetUserPoolMfaConfig") != before {

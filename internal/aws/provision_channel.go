@@ -220,6 +220,10 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		// The policy ends with the pool. A pool that stays keeps its MFA.
 		return request.PhysicalResourceId, nil
 	}
+	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS"}[request.RequestType]
+	if status == "" {
+		return "", fmt.Errorf("unknown request type %s", request.RequestType)
+	}
 	var policy struct{ UserPoolId, MfaConfiguration string }
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
 		return "", errors.New("invalid MFA policy")
@@ -230,7 +234,7 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return resource.Type == "AWS::Cognito::UserPool" && resource.Physical == policy.UserPoolId && policy.UserPoolId != ""
 	}
 	asks := func(resource stackResource) bool {
-		return resource.Type == provision.MFAType && resource.Status == strings.ToUpper(request.RequestType)+"_IN_PROGRESS"
+		return resource.Type == provision.MFAType && resource.Status == status
 	}
 	if !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
 		return "", errors.New("the user pool does not belong to a stack that is changing it")

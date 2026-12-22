@@ -450,7 +450,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "0a4599c379f4d7c49816cbffb4a1eab97067e75df08d3f18f657417f679cb6c5",
+      "sha256": "a4c7f46bb79e0d4cf1e9e225bf066eead676b9cf5c2cdba86fae9475d8b4958b",
       "disposition": "modeled",
       "reason": "Answers custom resource requests from the pinned emulator after confirming the change.",
       "models": [
@@ -498,7 +498,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "898336fc6ab5993dd754da6e5a09dd8d883c6384927de00c3346fad715fc656d",
+      "sha256": "bf3c93b2e6a712889ecc1f6d39e5be3c6b1a2533602e521d4c411b8261b50664",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
