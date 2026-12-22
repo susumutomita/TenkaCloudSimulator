@@ -35,6 +35,19 @@ func TestServiceRoutesConfiguration(t *testing.T) {
 	}
 }
 
+// A wildcard covers each service that has a route, and an exact name wins over
+// it wherever it stands.
+func TestAWildcardLeavesNamedServicesAlone(t *testing.T) {
+	for _, flags := range [][]string{{"*=aws-emulator", "states=tenka"}, {"states=tenka", "*=aws-emulator"}} {
+		if r, err := assignRoutes(flags); err != nil || r.external["states"] || !r.enabled("states") || !r.external["dynamodb"] {
+			t.Errorf("%v: %v", flags, err)
+		}
+	}
+	if r, err := assignRoutes([]string{"*=aws-emulator"}); err != nil || !r.external["states"] {
+		t.Errorf("Step Functions is not part of the wildcard: %v", err)
+	}
+}
+
 func TestServiceRoutesS3CanonicalQuery(t *testing.T) {
 	for _, tc := range []struct {
 		url, want string

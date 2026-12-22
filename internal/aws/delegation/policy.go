@@ -57,6 +57,7 @@ var signingNames = map[string]string{
 	"AWS::SecretsManager":         "secretsmanager",
 	"AWS::SQS":                    "sqs",
 	"AWS::SSM":                    "ssm",
+	"AWS::StepFunctions":          "states",
 	"AWS::WAFv2":                  "wafv2",
 }
 
