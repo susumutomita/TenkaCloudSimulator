@@ -56,6 +56,21 @@ add(URL, "parse", (url, base) => {
 });
 add(URL, "canParse", (url, base) => URL.parse(url, base) !== null);
 
+// A bundled AWS SDK writes JSON requests with this method.
+add(TextEncoder.prototype, "encodeInto", function (source, destination) {
+  if (!(destination instanceof Uint8Array)) throw new TypeError('The "dest" argument must be an instance of Uint8Array');
+  const bytes = this.encode(source);
+  let written = Math.min(bytes.length, destination.length);
+  // Do not cut a character: step back to the first byte of the one that does not fit.
+  while ((bytes[written] & 0xc0) === 0x80) written--;
+  destination.set(bytes.subarray(0, written));
+  let read = 0;
+  for (let at = 0; at < written; at++) {
+    if ((bytes[at] & 0xc0) !== 0x80) read += bytes[at] < 0xf0 ? 1 : 2; // Four bytes are a surrogate pair.
+  }
+  return {read, written};
+});
+
 // RSASSA-PKCS1-v1_5 signatures with an unencrypted PEM key, as in the JSON Web
 // Tokens of a GitHub App. DigestInfo prefixes are from RFC 8017, section 9.2.
 const digests = {
