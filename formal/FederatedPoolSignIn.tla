@@ -37,12 +37,14 @@ Trigger ==
   /\ phase' = IF TriggerAllows THEN "allowed" ELSE "refused"
   /\ UNCHANGED <<pending, answer, deliveries, codes, pool, up>>
 
+\* The owner can refuse any change below, or make it and lose the answer.
 Mark ==
   /\ up /\ phase = "allowed" /\ mfa = "ON"
-  /\ phase' = "marked" /\ mark' = TRUE
+  /\ \/ phase' = "marked" /\ mark' = TRUE
+     \/ phase' = "refused" /\ mark' \in BOOLEAN
   /\ UNCHANGED <<pending, answer, deliveries, codes, mfa, up, choice>>
 
-\* The owner can refuse the change. The restoration follows in both cases.
+\* The restoration follows in both cases.
 Lift ==
   /\ up /\ phase = "marked"
   /\ \/ phase' = "lifted" /\ mfa' = "OPTIONAL"
@@ -56,17 +58,19 @@ SignIn ==
 
 Restored == IF mfa = "OPTIONAL" THEN "ON" ELSE mfa
 Restore ==
-  /\ up /\ phase \in {"signed", "failed"}
-  /\ mfa' = Restored
-  /\ phase' = IF phase = "signed" THEN "restored" ELSE "undone"
+  /\ up /\ phase \in {"signed", "failed", "repairing"}
+  /\ \/ mfa' = Restored /\ phase' = IF phase = "signed" THEN "restored" ELSE "undone"
+     \/ mfa' \in {mfa, Restored} /\ phase' = "repairing"
   /\ UNCHANGED <<pending, answer, deliveries, codes, mark, up, choice>>
 
-\* The browser gets the code after the pool is as it was.
+\* The browser gets the code after the pool is as it was. After a failure it
+\* gets none, and the repair repeats both steps.
 Unmark ==
   /\ up /\ phase \in {"restored", "undone"}
-  /\ mark' = FALSE
-  /\ phase' = IF phase = "restored" THEN "done" ELSE "refused"
-  /\ codes' = IF phase = "restored" THEN codes + 1 ELSE codes
+  /\ \/ /\ mark' = FALSE
+        /\ phase' = IF phase = "restored" THEN "done" ELSE "refused"
+        /\ codes' = IF phase = "restored" THEN codes + 1 ELSE codes
+     \/ mark' \in {mark, FALSE} /\ phase' = "repairing" /\ codes' = codes
   /\ UNCHANGED <<pending, answer, deliveries, mfa, up, choice>>
 
 \* Waiting requests and sign-ins in progress live in memory.
@@ -83,8 +87,8 @@ Start == ~up /\ up' = TRUE /\ UNCHANGED <<signin, pool>>
 
 Recover ==
   /\ up /\ phase \in Terminal /\ mark
-  /\ IF mfa # Restored THEN mfa' = Restored /\ mark' = mark
-     ELSE mark' = FALSE /\ mfa' = mfa
+  /\ IF mfa # Restored THEN mfa' \in {mfa, Restored} /\ mark' = mark
+     ELSE mark' \in {mark, FALSE} /\ mfa' = mfa
   /\ UNCHANGED <<signin, up, choice>>
 
 Next == Deliver \/ Verify \/ Trigger \/ Mark \/ Lift \/ SignIn \/ Restore \/ Unmark
@@ -92,7 +96,7 @@ Next == Deliver \/ Verify \/ Trigger \/ Mark \/ Lift \/ SignIn \/ Restore \/ Unm
 
 TypeOK ==
   /\ answer \in Answers /\ deliveries \in 0..2 /\ codes \in 0..2
-  /\ phase \in {"waiting", "taken", "verified", "allowed", "marked", "lifted", "signed", "failed", "restored", "undone"} \cup Terminal
+  /\ phase \in {"waiting", "taken", "verified", "allowed", "marked", "lifted", "signed", "failed", "restored", "undone", "repairing"} \cup Terminal
   /\ mfa \in {"ON", "OPTIONAL", "OFF"} /\ choice \in {"none", "OFF"} /\ {pending, mark, up} \subseteq BOOLEAN
 Granted == mfa = "OPTIONAL" \/ codes > 0
 ValidAnswerOnly == Granted => answer.valid
@@ -101,5 +105,6 @@ TriggerObeyed == Granted => answer.allowed
 OneUse == codes <= 1 /\ (phase \notin {"waiting", "lost"} => ~pending)
 LiftIsMarked == mfa = "OPTIONAL" => mark
 CodeAfterRestore == phase = "done" => mfa # "OPTIONAL"
+RefusedAfterRestore == phase = "refused" => mfa # "OPTIONAL"
 ChoiceStays == choice = "OFF" => mfa = "OFF"
 ======================================================================
