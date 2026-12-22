@@ -6,7 +6,8 @@
 //              provision          create a CloudFormation resource
 //              expose             open an optional route
 //
-// Startup fails unless every decision has exactly one owner. Show the result:
+// Startup fails unless every service and every resource type has exactly one
+// owner. An optional route without a permit stays closed. Show the result:
 //   tenkacloud-simulator --aws-delegation-policy docs/aws-delegation.cedar --print-aws-delegation
 
 // The AWS Emulator handles everything by default.

@@ -38,6 +38,10 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 	}{
 		"print without policy": {[]string{"--print-aws-delegation"}, "requires --aws-delegation-policy"},
 		"both forms":           {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-route", "s3=tenka"}, "cannot be combined"},
+		"empty name":           {[]string{"--aws-delegation-policy=", "--aws-route", "s3=tenka"}, "expected one policy file"},
+		"emptied name":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-delegation-policy="}, "expected one policy file"},
+		"two files":            {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-delegation-policy", writePolicy(t, native)}, "expected one policy file"},
+		"print cannot start":   {[]string{"--aws-delegation-policy", writePolicy(t, strings.Replace(viewers, "cloudfront.viewers", "browser.endpoints", 1)), "--print-aws-delegation"}, "browser endpoints require delegated viewers"},
 		"missing file":         {[]string{"--aws-delegation-policy", filepath.Join(t.TempDir(), "none")}, "delegation policy"},
 		"undecided":            {[]string{"--aws-delegation-policy", writePolicy(t, `permit (principal == Emulator::"aws", action, resource == Service::"s3");`)}, "no emulator may serve"},
 		"without emulator":     {[]string{"--aws-delegation-policy", writePolicy(t, delegated)}, "--aws-emulator-dir"},

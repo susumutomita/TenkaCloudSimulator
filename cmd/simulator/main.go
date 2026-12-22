@@ -61,7 +61,14 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	ssmKeyFile := flags.String("ssm-key-file", "", "Enable Standard SecureString with a private local key file (created once, retain with state)")
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
-	delegationFile := flags.String("aws-delegation-policy", "", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route)")
+	delegationFile := ""
+	flags.Func("aws-delegation-policy", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route)", func(v string) error {
+		if v == "" || delegationFile != "" {
+			return errors.New("expected one policy file")
+		}
+		delegationFile = v
+		return nil
+	})
 	var layerArchives []string
 	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
 	var metadataCAs []string
@@ -124,14 +131,14 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments")
 	}
-	if *printDelegation && *delegationFile == "" {
+	if *printDelegation && delegationFile == "" {
 		return errors.New("--print-aws-delegation requires --aws-delegation-policy")
 	}
-	if *delegationFile != "" {
+	if delegationFile != "" {
 		if len(routeFlags) != 0 {
 			return errors.New("--aws-delegation-policy cannot be combined with --aws-route")
 		}
-		policy, err := aws.LoadDelegation(*delegationFile)
+		policy, err := aws.LoadDelegation(delegationFile)
 		if err != nil {
 			return err
 		}
@@ -142,6 +149,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 		if *printDelegation {
+			if err := aws.CheckServiceRoutes(routeFlags); err != nil {
+				return err
+			}
 			return aws.WriteDelegation(output, policy)
 		}
 	}

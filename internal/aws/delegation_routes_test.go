@@ -2,11 +2,14 @@ package aws
 
 import (
 	"bytes"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -105,8 +108,16 @@ func TestDelegationPolicySelectsNativeOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := NewServiceRoutes(routes, "")
-	if err != nil || !r.enabled("s3") || !r.enabled("cloudformation") || r.external["s3"] || r.browser || r.viewers {
-		t.Fatalf("unexpected route table %+v %v", r, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The wildcard flag has its own list of services.
+	wildcard, err := NewServiceRoutes([]string{"*=tenka"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(r.external, wildcard.external) || r.browser || r.viewers {
+		t.Fatalf("routes %v, want %v", r.external, wildcard.external)
 	}
 }
 
@@ -117,7 +128,25 @@ permit (principal == Emulator::"tenka", action, resource == Operation::"codebuil
 	group := `forbid (principal == Emulator::"aws", action, resource) when { resource is Operation };
 permit (principal == Emulator::"tenka", action == Action::"serve", resource) when { resource is Operation };
 `
+	native := `permit (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision"], resource)`
+	policy, err := LoadDelegation(delegationFile(t, native+";"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := policy.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, row := range rows {
+		if namespace, ok := strings.CutSuffix(row.Resource, "::*"); ok {
+			listed = append(listed, `Service::"`+namespace+`"`)
+		}
+	}
+	other := ` unless { action == Action::"serve" || resource in [` + strings.Join(listed, ", ") + `] };`
 	for name, tc := range map[string]struct{ document, message string }{
+		"unlisted types": {native + `unless { action == Action::"provision" && !(resource in [` + strings.Join(listed, ", ") + `]) };
+permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource)` + other, "tenka serves cloudformation and cannot leave * to aws"},
 		"one operation":       {delegateAll + move("codebuild") + operation, "unsupported split: codebuild"},
 		"group without owner": {delegateAll + group, "unsupported split: codebuild"},
 		"stack resource": {delegateAll + `forbid (principal == Emulator::"aws", action, resource == ResourceType::"AWS::EC2::Instance");
@@ -149,8 +178,40 @@ func TestLoadDelegationRejectsUnusableFiles(t *testing.T) {
 	}
 }
 
+type replacedFile struct {
+	io.Reader
+	stat func() (os.FileInfo, error)
+}
+
+func (f replacedFile) Stat() (os.FileInfo, error) { return f.stat() }
+
+func TestPolicyThatChangesDuringTheReadIsRefused(t *testing.T) {
+	path := delegationFile(t, delegateAll+move("ssm"))
+	stat := func(path string) func() (os.FileInfo, error) {
+		return func() (os.FileInfo, error) { return os.Stat(path) }
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, file := range map[string]replacedFile{
+		"cut short": {strings.NewReader(delegateAll), stat(path)},
+		"replaced":  {strings.NewReader(delegateAll + move("ssm")), stat(delegationFile(t, delegateAll+move("ssm")))},
+		"removed":   {strings.NewReader(delegateAll + move("ssm")), stat(path + ".gone")},
+		"broken":    {iotest.ErrReader(io.ErrUnexpectedEOF), stat(path)},
+	} {
+		if document, err := readUnchanged(info, file); err == nil {
+			t.Errorf("%s: accepted %q", name, document)
+		}
+	}
+	if document, err := readUnchanged(info, replacedFile{strings.NewReader(delegateAll + move("ssm")), stat(path)}); err != nil || string(document) != delegateAll+move("ssm") {
+		t.Errorf("unchanged: %q %v", document, err)
+	}
+}
+
 func TestWriteDelegationListsOwners(t *testing.T) {
-	policy, err := LoadDelegation(delegationFile(t, delegateAll+move("ssm")))
+	policy, err := LoadDelegation(delegationFile(t, delegateAll+move("ssm")+
+		`permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"cloudfront.viewers");`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,13 +223,13 @@ func TestWriteDelegationListsOwners(t *testing.T) {
 	for _, line := range strings.Split(output.String(), "\n") {
 		lines[strings.Join(strings.Fields(line), " ")] = true
 	}
-	for _, want := range []string{"serve ssm tenka", "serve dynamodb aws", "serve codebuild:CreateProject aws", "provision AWS::EC2::* aws"} {
+	for _, want := range []string{"serve ssm tenka", "serve dynamodb aws", "serve codebuild:CreateProject aws", "provision AWS::EC2::* aws", "provision * aws", "expose cloudfront.viewers aws"} {
 		if !lines[want] {
 			t.Errorf("missing %q in\n%s", want, output.String())
 		}
 	}
-	if strings.Contains(output.String(), "expose") {
-		t.Error("listed an optional route that is off")
+	if strings.Count(output.String(), "expose") != 1 {
+		t.Errorf("want only the route that is on\n%s", output.String())
 	}
 }
 

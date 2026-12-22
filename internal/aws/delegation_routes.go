@@ -45,18 +45,38 @@ func LoadDelegation(path string) (*delegation.Policy, error) {
 		return nil, fmt.Errorf("delegation policy: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("delegation policy %s is not a regular file", path)
+		return nil, fmt.Errorf("delegation policy %q is not a regular file", path)
 	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("delegation policy: %w", err)
 	}
 	defer file.Close()
-	document, err := io.ReadAll(io.LimitReader(file, delegation.MaxPolicyBytes+1))
+	document, err := readUnchanged(info, file)
 	if err != nil {
-		return nil, fmt.Errorf("delegation policy: %w", err)
+		return nil, fmt.Errorf("delegation policy %q: %w", path, err)
 	}
 	return delegation.Parse(path, document, delegationUniverse())
+}
+
+// readUnchanged returns up to one byte more than a policy may hold. A policy
+// that is cut short can still be valid and name other owners.
+func readUnchanged(info os.FileInfo, file interface {
+	io.Reader
+	Stat() (os.FileInfo, error)
+}) ([]byte, error) {
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	document, err := io.ReadAll(io.LimitReader(file, delegation.MaxPolicyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(info, opened) || int64(len(document)) != min(opened.Size(), delegation.MaxPolicyBytes+1) {
+		return nil, errors.New("the file changed while it was read")
+	}
+	return document, nil
 }
 
 // DelegationRoutes converts resolved decisions to route assignments. They
@@ -75,7 +95,8 @@ func DelegationRoutes(p *delegation.Policy) ([]string, error) {
 		switch {
 		case row.Action == delegation.Provision && row.Owner != stacks && (row.Owner != delegation.Tenka || !slices.Contains(provision.Types, row.Resource)):
 			// The owner of a stack creates every resource in it, except the
-			// types Tenka can prepare for the AWS Emulator.
+			// types Tenka can prepare for the AWS Emulator. The optional routes
+			// that move single resources have their own expose rows.
 			return nil, fmt.Errorf("%s serves cloudformation and cannot leave %s to %s. Tenka can provision %s", stacks, row.Resource, row.Owner, strings.Join(provision.Types, ", "))
 		case row.Action == delegation.Expose, row.Action == delegation.Serve && !strings.Contains(row.Resource, ":"):
 			routes = append(routes, row.Resource+"="+routeBackends[row.Owner])

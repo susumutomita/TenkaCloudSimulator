@@ -2,8 +2,9 @@
 EXTENDS Naturals, FiniteSets
 \* Startup admission of one delegation policy, then one routed request.
 \* "service" stands for CodeBuild, "operation" for its project group,
-\* "stacks" for CloudFormation and "resource" for a type in its stacks.
-\* "prepared" means Tenka can prepare that type for the AWS Emulator.
+\* "stacks" for CloudFormation and "resource" for the types in its stacks,
+\* whether the policy names them or not.
+\* "prepared" means Tenka can prepare them for the AWS Emulator.
 VARIABLES permits, prepared, feature, implementer, known, stage, routes, exposed, served
 vars == <<permits, prepared, feature, implementer, known, stage, routes, exposed, served>>
 Owners == {"aws", "tenka"}

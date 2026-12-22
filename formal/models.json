@@ -75485,7 +75485,7 @@
         "StackOwner",
         "FeatureOptIn"
       ],
-      "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport.",
+      "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport.",
       "source_scope": [
         "cmd/simulator/delegation_test.go",
         "cmd/simulator/main.go",
