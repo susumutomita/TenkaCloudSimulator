@@ -228,7 +228,9 @@ Amazon Elastic Kubernetes Service は、クラスター、マネージド型ノ�
 
 Amazon Comprehend Medical は、5種類の非同期分析ジョブ（EntitiesDetectionV2、PHIDetection、ICD10CMInference、RxNormInference、SNOMEDCTInference）の Start、Describe、List だけをチームごとの SQLite の専用テーブルにリージョン別に保存する。臨床言語モデルを持たないため、開始したジョブは理由を Message に記録した FAILED として保存し、S3 の読み書き、ロールの引き受け、出力やマニフェストの作成は行わない。実行中のジョブが存在しないため Stop は常に拒否し、DetectEntitiesV2、DetectPHI、InferICD10CM などの同期抽出は HTTP 501 のままにする。Start は comprehendmedical の操作と DataAccessRoleArn への iam:PassRole を状態を読む前に評価し、ClientRequestToken の再送は同じジョブを返す。エンドポイントのないリージョンへの要求は拒否する。抽出結果を一切返さないため Issue #167 の一部にとどまる。[仕様](../aws-comprehend-medical.md)
 
-AWS の各サービスをどちらのエミュレーターが担当するかは、起動時に `--aws-delegation-policy` で渡す Cedar ポリシーでも指定できる。起動時に全サービス、個別に経路を選べる操作、CloudFormation のリソースの種類を評価し、担当がちょうど1つに決まらない場合はリスナーを開かずに終了する。未知のサービス名や、どの要求にも当てはまらない文がある場合も同じである。任意の経路は、許可を書くまで閉じたままにする。リソースの種類の名前は一覧と照合せず、評価結果の表示で確かめる。評価結果は既存の `--aws-route` と同じ経路表に変換するため、要求ごとの認証と転送の処理は変わらない。`--aws-route` とは併用できない。[仕様](../aws-service-routing.md#name-the-owners-in-a-policy-file) `AWS::StepFunctions::StateMachine` を Tenka に割り当てると、ステートマシンから始まる CodeBuild のビルドを Tenka が実行する。該当する Task は、SQS のメッセージを送ってタスクトークンを待つ形に置き換える。Tenka はメッセージの送信者とロールの権限を確認してからビルドを1回だけ始め、終わりをタスクトークンで返す。実行履歴とタスクトークンは AWS Emulator が持つ。
+AWS の各サービスをどちらのエミュレーターが担当するかは、起動時に `--aws-delegation-policy` で渡す Cedar ポリシーでも指定できる。起動時に全サービス、個別に経路を選べる操作、CloudFormation のリソースの種類を評価し、担当がちょうど1つに決まらない場合はリスナーを開かずに終了する。未知のサービス名や、どの要求にも当てはまらない文がある場合も同じである。任意の経路は、許可を書くまで閉じたままにする。リソースの種類の名前は一覧と照合せず、評価結果の表示で確かめる。評価結果は既存の `--aws-route` と同じ経路表に変換するため、要求ごとの認証と転送の処理は変わらない。`--aws-route` とは併用できない。[仕様](../aws-service-routing.md#name-the-owners-in-a-policy-file)
+
+`AWS::StepFunctions::StateMachine` を Tenka に割り当てると、ステートマシンから始まる CodeBuild のビルドを Tenka が実行する。該当する Task は、SQS のメッセージを送ってタスクトークンを待つ形に置き換える。Tenka はメッセージの送信者とロールの権限を確認してからビルドを 1 回だけ始め、終わりをタスクトークンで返す。実行履歴とタスクトークンは AWS Emulator が持つ。
 
 [CloudFormation のリソース委譲](../aws-service-routing.md#cloudformation-resource-providers) は使い捨ての環境で明示的に有効にする。変更セットの ARN とスタックの ARN を照合する。委譲先が作成した物理リソースに対してログ設定を登録し、読み戻してから完了を返す。CloudFront 用の Web ACL を Tenka が管理する構成では、ルールとログ設定を同じ所有者に置く。管理 API の検証範囲にリクエストの遮断は含まない。 一覧取得では対象リージョンの委譲スタックがすべて確定し、1 回の応答で各 ARN と名前が一意に一致した場合に限り、それぞれの出力を対応するスタックに加える。
 
@@ -564,7 +566,9 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 ### AWS 署名サービス別の接続先
 
-[サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。既定ではローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。 委譲したサービスの要求は、操作の種類を問わず転送する。操作、引数、エラーの判定は委譲先が行い、S3 のオブジェクトはメモリーにためずに中継する。Tenka が内容を読むのは、一部の操作を補う `cloudformation`、`cognito-idp`、`sts`、`wafv2` だけである。この4つは、操作名を書ける場所が2か所あると確認をすり抜けられるため、クエリのない `/` への POST に限る。
+[サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。既定ではローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
+
+委譲したサービスの要求は、操作の種類を問わず転送する。操作、引数、エラーの判定は委譲先が行い、S3 のオブジェクトはメモリにためずに中継する。Tenka が内容を読むのは、一部の操作を補う `cloudformation`、`cognito-idp`、`sts`、`wafv2` だけである。この 4 つは、操作名を書ける場所が 2 か所あると確認をすり抜けられるため、クエリのない `/` への POST に限る。
 
 委譲先の CloudFormation が S3 のテンプレートから他サービスを直接呼ぶ場合、[専用ビルド手順](../../tools/aws-emulator-provider/)で同じ AWS Emulator プロセスに IAM の管理ポリシー、ソフトウェア MFA 設定、版とハッシュを固定した公開 Lambda レイヤーを追加できる。このビルドは任意で、通常の Go バイナリにビルドツールや追加プロセスへの依存を加えない。SDK 署名、スタック、作成したリソースの所有者は変更しない。
 
