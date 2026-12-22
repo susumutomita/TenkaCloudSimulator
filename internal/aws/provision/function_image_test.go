@@ -162,6 +162,25 @@ func TestAConditionChoosesTheImage(t *testing.T) {
 	}
 }
 
+func TestAConditionalImageKeepsValuesOfOtherConditions(t *testing.T) {
+	template := parseTemplate(t, functionTemplate(`{"Code":{"Fn::If":["Image",{"ImageUri":"a:1"},{"S3Bucket":"code"}]},"Architectures":{"Fn::If":["Image",{"Ref":"AWS::NoValue"},["arm64"]]},
+		"Layers":{"Fn::If":["Large",["big:1"],["small:1"]]}}`))
+	found, err := template.ImageFunctions(Types, template.Values(map[string]string{"Mode": "image"}, nil))
+	if err != nil || len(found) != 1 || found[0].Architecture != "x86_64" {
+		t.Fatalf("an image without an architecture of its own: %+v, %v", found, err)
+	}
+	found[0].StandIn("layer:1")
+	properties := fields(fields(template.resources["Tides"])["Properties"])
+	if got, _ := json.Marshal(properties["Layers"]); string(got) != `{"Fn::If":["Image",["layer:1"],{"Fn::If":["Large",["big:1"],["small:1"]]}]}` {
+		t.Errorf("layers under another condition: %s", got)
+	}
+	for _, name := range []string{"PackageType", "ImageConfig"} {
+		if value, ok := properties[name]; ok {
+			t.Errorf("the function had no %s, and got %v", name, value)
+		}
+	}
+}
+
 // resolve gives every Fn::If its first or its second value.
 func resolve(value any, first bool) any {
 	if arguments := conditional(fields(value)); arguments != nil {
