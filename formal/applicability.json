@@ -1501,6 +1501,13 @@
       "models": []
     },
     {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "a990c5498654117d594e5c704239a79da413a2b09225ffb37e5973816c56df89",
+      "disposition": "test-support",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "models": []
+    },
+    {
       "path": "test/lambda/node-compat.test.mjs",
       "sha256": "9aaa810dcd37e8a427abc768f59815ace49f387d299ae73b1c9e18389da3c3e4",
       "disposition": "test-support",
