@@ -97,7 +97,18 @@ func TestRoutedRoleCompositeReads(t *testing.T) {
 		return held && err == nil
 	}
 	denied := func(query string) bool { return deniedIn(p.region, query) }
-	if denied("Action=ListStacks") || denied("Action=DescribeStackResources&PhysicalResourceId=groupB") {
+	// Until a stack is complete, each such ID can belong to it. This also withholds
+	// the resources and the operations of other stacks.
+	for _, query := range []string{"Action=DescribeStackResources&PhysicalResourceId=groupA", "Action=DescribeStackResources&PhysicalResourceId=groupB", "Action=DescribeEvents&OperationId=one"} {
+		if !denied(query) {
+			t.Fatal("a part of an unfinished stack was shown", query)
+		}
+	}
+	if denied("Action=DescribeStackResources&StackName=stackB") || denied("Action=DescribeEvents&StackName=stackB") {
+		t.Fatal("a named stack was withheld")
+	}
+	p.created = "2026-01-01T00:00:00Z"
+	if denied("Action=ListStacks") || denied("Action=DescribeStackResources&PhysicalResourceId=groupB") || denied("Action=DescribeEvents&OperationId=one") {
 		t.Fatal("unrelated reads blocked")
 	}
 	p.failed = true

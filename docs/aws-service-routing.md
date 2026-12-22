@@ -599,10 +599,13 @@ pools, this call fails with `Throttling`, the stack stays, and the next call tri
 again. An answer about another stack, an incomplete list and an error without a
 known code are not complete, either. If this never changes, delete the stack.
 Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
-`DeleteStack` only. A limit of the client or of this wait never starts a rollback. While Tenka
-works on such a stack, other requests for CloudFormation, user pools and global
-web ACLs wait. They fail with `Retry later` after 25 seconds, or end when their
-client leaves.
+`DeleteStack` only. A limit of the client or of this wait never starts a rollback.
+While Tenka works on such a stack, other requests for CloudFormation, user pools
+and global web ACLs wait. They fail with `Retry later` after 25 seconds, or end
+when their client leaves.
+A logging configuration or global Web ACL cannot have the logical ID of an
+[extra resource](#fill-gaps-in-emulator-stacks) in the same stack, such as
+`<logical ID>TenkaMfa` or `<logical ID>TenkaTags`.
 Use one writer per exercise. WAF provides no conditional update token for
 logging configurations.
 
@@ -666,6 +669,9 @@ only to their owner. Missing or conflicting records, pending cleanup and
 pagination fail the aggregate read. Individual DescribeStacks calls remain
 available by name or ID. Use a named stack with DescribeChangeSet, GetTemplate,
 DescribeStackResources, ListStackResources and DescribeStackEvents.
+DescribeStackResources with a PhysicalResourceId and DescribeEvents with an
+OperationId fail while a composite stack in the region is not complete, because
+the ID can belong to that stack.
 The resource group uses backend-issued identities for mutations. Unsupported
 policies, references and updates fail. A provisioning error initiates cleanup
 of owned resources. Template retention policies still apply to the delegated

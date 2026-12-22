@@ -2,11 +2,14 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -86,11 +89,12 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 			if held.failed || held.running {
 				return true
 			}
-		case "DescribeStackResources":
-			for _, id := range held.physical {
-				if id != "" && id == fields.Get("PhysicalResourceId") {
-					return true
-				}
+		case "DescribeStackResources", "DescribeEvents":
+			// These IDs name no stack. Before this one is complete, nobody knows
+			// whether they belong to it.
+			id := cmp.Or(fields.Get("PhysicalResourceId"), fields.Get("OperationId"))
+			if id != "" && (held.created == "" || slices.Contains(slices.Collect(maps.Values(held.physical)), id)) {
+				return true
 			}
 		}
 	}
@@ -186,6 +190,12 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		delegates, err := routedDelegates(rest)
 		if err != nil {
 			return reject("Invalid delegated resources.")
+		}
+		// Tenka can have added a resource to the delegated part.
+		for _, leaf := range slices.Concat(leaves, edge) {
+			if _, taken := delegates[leaf.LogicalID]; taken {
+				return reject("The logical ID " + leaf.LogicalID + " is reserved. Rename the resource.")
+			}
 		}
 		p = &routedPlan{region: region, name: stack, change: change, template: template, poolMFA: pools, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string)}
 		if direct && fields.Has("ClientRequestToken") {

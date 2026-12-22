@@ -707,6 +707,30 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 	if w := operatorCall(t, routes, change(acl, group, logging, strings.Replace(testRole, testInsights, "arn:aws:iam::aws:policy/NoSuchPolicy", 1))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "NoSuchPolicy") || len(f.stack) != 0 {
 		t.Errorf("a policy that nobody has was accepted: %d %s", w.Code, w.Body)
 	}
+	// A composite stack holds the resources that it takes out of the template by
+	// their names, too. So those must differ from every name that Tenka adds.
+	const scale = `"Scale":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"MaxCapacity":2,"Tags":[{"Key":"a","Value":"b"}]}}`
+	global := strings.Replace(acl, `"REGIONAL"`, `"CLOUDFRONT","Name":"global"`, 1)
+	for id, source := range map[string]string{provision.MFASuffix: testPool, provision.TagsSuffix: scale} {
+		id = map[bool]string{true: "Pool", false: "Scale"}[source == testPool] + id
+		for name, test := range map[string]struct {
+			resources []string
+			edge      bool
+		}{
+			"logging": {[]string{acl, group, strings.Replace(logging, `"Logging"`, `"`+id+`"`, 1), source}, false}, "a global web ACL": {[]string{strings.Replace(global, `"Acl"`, `"`+id+`"`, 1), source}, true},
+		} {
+			routes.stacks.edge = test.edge
+			if w := operatorCall(t, routes, change(test.resources...)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "logical ID "+id+" is reserved") || len(f.stack) != 0 {
+				t.Errorf("%s with the name %s was accepted: %d %s", name, id, w.Code, w.Body)
+			}
+		}
+	}
+	routes.stacks.edge = true
+	if w := operatorCall(t, routes, change(global, testPool, scale)); w.Code != http.StatusOK || len(routes.stacks.plans) != 1 {
+		t.Errorf("distinct names: %d %s", w.Code, w.Body)
+	}
+	routes.stacks.edge, f.stack = false, nil
+	clear(routes.stacks.plans)
 	// The caller's own template is within the limit.
 	padded := func(size int) []string {
 		return []string{acl, group, logging, testRole, testPool, `"Large":{"Type":"AWS::SSM::Parameter","Properties":{"Type":"String","Value":"` + strings.Repeat("x", size) + `"}}`}

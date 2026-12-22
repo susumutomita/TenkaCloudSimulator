@@ -263,6 +263,61 @@ func surviveCallsWithoutAnAnswer(t *testing.T, operation, template string, cut b
 	}
 }
 
+// The ID of a resource or of an operation names no stack. While a composite stack
+// is not complete, a question with one could show a part of it.
+func TestAnIDShowsNoUnfinishedStack(t *testing.T) {
+	backend, emulator := slowEmulator(t)
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: &routedStacks{edge: true, plans: map[string]*routedPlan{}}}
+	asRole := roleCaller(t, routes)
+	operator := func(form url.Values) *httptest.ResponseRecorder { return operatorCall(t, routes, form) }
+	callers := map[string]func(url.Values) *httptest.ResponseRecorder{"the operator": operator, "a role": func(form url.Values) *httptest.ResponseRecorder {
+		return asRole(t.Context(), "cloudformation", "", form.Encode())
+	}}
+	question := func(id string) url.Values {
+		return url.Values{"Action": {"DescribeStackResources"}, "Version": {"2010-05-15"}, "PhysicalResourceId": {id}}
+	}
+	events := url.Values{"Action": {"DescribeEvents"}, "Version": {"2010-05-15"}, "OperationId": {"one"}}
+	change := url.Values{"Action": {"CreateChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"Survey"}, "ChangeSetName": {"Provision"}, "ChangeSetType": {"CREATE"}, "TemplateBody": {edgeTemplate}}
+	withheld := func(when string) {
+		t.Helper()
+		for name, ask := range callers {
+			for _, id := range []string{"aws-waf-logs-training", "another"} {
+				if w := ask(question(id)); w.Code < 400 || backend.called("DescribeStackResources") != 0 {
+					t.Errorf("%s, %s asked for %s: %d %s", when, name, id, w.Code, w.Body)
+				}
+			}
+			if w := ask(events); w.Code < 400 || backend.called("DescribeEvents") != 0 {
+				t.Errorf("%s, %s asked for an operation: %d %s", when, name, w.Code, w.Body)
+			}
+		}
+	}
+	if w := operator(change); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	withheld("before the change set")
+	execute := cfnFields("ExecuteChangeSet", "Survey")
+	execute.Set("ChangeSetName", "Provision")
+	short, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	routes.Forward(httptest.NewRecorder(), operatorRequest(short, "cloudformation", "", execute.Encode()))
+	withheld("in progress")
+	backend.set("CREATE_COMPLETE")
+	for range 2 { // The backend can be busy for one call.
+		operator(cfnFields("DescribeStacks", "Survey"))
+	}
+	for name, ask := range callers {
+		inventory := backend.called("DescribeStackResources")
+		if w := ask(question("aws-waf-logs-training")); w.Code < 400 || backend.called("DescribeStackResources") != inventory {
+			t.Errorf("%s asked for a resource of the stack: %d %s", name, w.Code, w.Body)
+		}
+		for _, form := range []url.Values{question("another"), events} {
+			if w := ask(form); w.Code != http.StatusOK {
+				t.Errorf("%s asked for %v: %d %s", name, form, w.Code, w.Body)
+			}
+		}
+	}
+}
+
 // Nobody may add a client to a pool before its MFA policy is set.
 func TestAPoolStackInProgressTakesNoClient(t *testing.T) {
 	backend, emulator := slowEmulator(t)

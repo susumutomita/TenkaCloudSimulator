@@ -281,14 +281,17 @@ func TestRoutedStackOwnership(t *testing.T) {
 		}
 	}
 	s.plans["one"].physical = map[string]string{"Bucket": "tracked"}
-	for _, id := range []string{"tracked", "other"} {
-		f := cfnFields("DescribeStackResources", "")
-		f.Del("StackName")
-		f.Set("PhysicalResourceId", id)
-		w := httptest.NewRecorder()
-		handled := s.serve(t.Context(), w, nil, "us-east-1", []byte(f.Encode()))
-		if handled != (id == "tracked") || handled && w.Code != 400 {
-			t.Errorf("incorrect physical ID routing for %q", id)
+	for _, created := range []string{"", "2026-01-01T00:00:00Z"} {
+		s.plans["one"].created = created
+		for _, id := range []string{"tracked", "other"} {
+			f := cfnFields("DescribeStackResources", "")
+			f.Del("StackName")
+			f.Set("PhysicalResourceId", id)
+			w := httptest.NewRecorder()
+			handled := s.serve(t.Context(), w, nil, "us-east-1", []byte(f.Encode()))
+			if handled != (id == "tracked" || created == "") || handled && w.Code != 400 {
+				t.Errorf("incorrect physical ID routing for %q, created %q", id, created)
+			}
 		}
 	}
 }
