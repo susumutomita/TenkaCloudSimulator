@@ -402,7 +402,20 @@ func TestDeploymentHeaders(t *testing.T) {
 	if headers, err := d.Headers(""); err == nil {
 		t.Errorf("one of two spellings was chosen: %v", headers)
 	}
-	d.SystemMetadata = map[string]string{"grants": "all"}
+	for name, wrong := range map[string][2]map[string]string{
+		"a space in a name": {nil, {"bad key": "v"}}, "a colon in a name": {nil, {"a:b": "v"}}, "a name of another alphabet": {nil, {"é": "v"}}, "no name": {nil, {"": "v"}},
+		"a line break": {nil, {"a": "b\r\nc: d"}}, "a control character": {nil, {"a": "\x00"}}, "a line break at the end": {{"cache-control": "no-cache\n"}, nil}, "another alphabet": {{"content-disposition": "é"}, nil},
+	} {
+		d.SystemMetadata, d.UserMetadata = wrong[0], wrong[1]
+		if headers, err := d.Headers(""); err == nil {
+			t.Errorf("%s: %q", name, headers)
+		}
+	}
+	d.SystemMetadata, d.UserMetadata = map[string]string{"cache-control": ""}, map[string]string{"a_b.c-1": "x\ty ~"}
+	if headers, err := d.Headers(""); err != nil || headers.Get("X-Amz-Meta-A_b.c-1") != "x\ty ~" {
+		t.Errorf("%q %v", headers, err)
+	}
+	d.UserMetadata, d.SystemMetadata = nil, map[string]string{"grants": "all"}
 	if _, err := d.Headers("index.html"); err == nil || err.Error() != "BucketDeployment failed: SystemMetadata: unsupported key" {
 		t.Errorf("unsupported metadata: %v", err)
 	}

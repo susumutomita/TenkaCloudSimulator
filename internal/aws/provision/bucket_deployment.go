@@ -25,8 +25,11 @@ import (
 // in memory.
 const MaxDeployment = 512 << 20
 
-// deploys names the work in the text of a failure.
-const deploys = "BucketDeployment"
+// Parts of the text of a failure.
+const (
+	deploys          = "BucketDeployment"
+	unsupportedValue = "a value has a character other than printable ASCII"
+)
 
 var errTooLarge = NewFault(deploys, "SourceObjectKeys", "the files exceed 512 MiB")
 
@@ -523,6 +526,13 @@ var systemHeaders = map[string]string{
 	"sse": "X-Amz-Server-Side-Encryption", "sse-kms-key-id": "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id",
 }
 
+// A header has a token of HTTP as its name. The AWS CLI sends only ASCII in a
+// value, and HTTP allows no control character but the tab.
+var (
+	headerName  = regexp.MustCompile("^[0-9A-Za-z!#$%&'*+.^_`|~-]+$")
+	headerValue = regexp.MustCompile(`^[\t -~]*$`)
+)
+
 // Headers returns the headers that store a file with its metadata.
 func (d BucketDeployment) Headers(name string) (http.Header, error) {
 	headers := http.Header{}
@@ -535,6 +545,9 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 		if header == "" {
 			return nil, NewFault(deploys, "SystemMetadata", "unsupported key")
 		}
+		if !headerValue.MatchString(value) {
+			return nil, NewFault(deploys, "SystemMetadata", unsupportedValue)
+		}
 		// Two spellings of one key would leave its value to the order of the map.
 		if seen[header] {
 			return nil, NewFault(deploys, "SystemMetadata", "repeated key")
@@ -543,6 +556,12 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 		headers.Set(header, value)
 	}
 	for key, value := range d.UserMetadata {
+		if !headerName.MatchString(key) {
+			return nil, NewFault(deploys, "UserMetadata", "a key is not a name that HTTP allows")
+		}
+		if !headerValue.MatchString(value) {
+			return nil, NewFault(deploys, "UserMetadata", unsupportedValue)
+		}
 		header := http.CanonicalHeaderKey("X-Amz-Meta-" + key)
 		if seen[header] {
 			return nil, NewFault(deploys, "UserMetadata", "repeated key")
