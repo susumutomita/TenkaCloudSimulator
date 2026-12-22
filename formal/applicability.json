@@ -199,7 +199,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "90c9a64a783fa6c97ee5f1da8c8ec839a741c47daa50c6c3115fecf58c9e85c4",
+      "sha256": "21872a2959994036141e0d8b77418392845a041f578cda4d92dc97ac0aed2186",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
