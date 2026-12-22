@@ -166,9 +166,9 @@
     },
     {
       "path": "internal/aws/catalog/forecast_import.go",
-      "sha256": "c4ad74734d7605d7e428109d57c244d905db511fb5a4afaf23543119fafe1590",
+      "sha256": "8bf390d10d3fe52d324954613c88eba00779734a2e2a8044b8c43df659f16aed",
       "disposition": "modeled",
-      "reason": "Computes the statistics from exact sums and rounds each result once. States, transitions and authorization are unchanged.",
+      "reason": "Computes each statistic as the nearest float64 of its exact value and drops the sign of zero. States, transitions and authorization are unchanged.",
       "models": [
         {
           "id": "ForecastDatasetImports",
@@ -188,7 +188,7 @@
     },
     {
       "path": "internal/aws/catalog/forecast_import_test.go",
-      "sha256": "a59b6be84f8d65fccdd5118fb9a44091bf8e3937b68698414a3c2b8db3d1e407",
+      "sha256": "eeecd5edfe4f73821023e92182d76d5c8ce9b6968f376f531e36431052e89894",
       "disposition": "modeled",
       "reason": "Checks the statistics against rational arithmetic in both row orders and that a failed import keeps the dataset's bytes and rows.",
       "models": [
