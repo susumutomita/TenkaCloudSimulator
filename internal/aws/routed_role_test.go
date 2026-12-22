@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,20 +42,27 @@ func TestRoutedRoleIssuer(t *testing.T) {
 	defer issuer.Close()
 	router := &ServiceRoutes{roles: state, external: map[string]bool{"sts": true}, emulator: &localEmulator{host: issuer.Listener.Addr().String(), transport: issuer.Client().Transport.(*http.Transport)}}
 	defer router.Close()
-	for _, invalid := range []func(r *http.Request){
-		func(r *http.Request) { r.Header.Set("X-Amz-Security-Token", "unissued") },
-		func(r *http.Request) { r.Header.Set("Cookie", "browser=yes") },
-		func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "operator") },
-		func(r *http.Request) { r.TLS = nil },
-		func(r *http.Request) { r.Host = "unrelated.invalid" },
-		func(r *http.Request) { r.Host = "127.0.0.1:invalid" },
-		func(r *http.Request) { r.Host = "127.0.0.1:0" },
+	for name, tc := range map[string]struct {
+		change func(r *http.Request)
+		status int
+	}{
+		"unissued token":  {func(r *http.Request) { r.Header.Set("X-Amz-Security-Token", "unissued") }, 403},
+		"second token":    {func(r *http.Request) { r.Header.Add("X-Amz-Security-Token", token) }, 400},
+		"cookie":          {func(r *http.Request) { r.Header.Set("Cookie", "browser=yes") }, 400},
+		"local identity":  {func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "operator") }, 400},
+		"another service": {func(r *http.Request) { moveScope(r, "sts", "sns") }, 400},
+		"a Tenka service": {func(r *http.Request) { moveScope(r, "sts", "iam") }, 400},
+		"unsigned token":  {func(r *http.Request) { moveScope(r, ";x-amz-security-token", "") }, 403},
+		"no TLS":          {func(r *http.Request) { r.TLS = nil }, 403},
+		"another host":    {func(r *http.Request) { r.Host = "unrelated.invalid" }, 403},
+		"invalid port":    {func(r *http.Request) { r.Host = "127.0.0.1:invalid" }, 403},
+		"no port":         {func(r *http.Request) { r.Host = "127.0.0.1:0" }, 403},
 	} {
 		check := original.Clone(t.Context())
-		invalid(check)
+		tc.change(check)
 		w := httptest.NewRecorder()
-		if !router.ForwardEmulatorRole(w, check) || w.Code != 403 || count.Load() != 0 {
-			t.Fatal("unbound or mixed identity reached the delegated issuer")
+		if !router.ForwardEmulatorRole(w, check) || w.Code != tc.status || count.Load() != 0 {
+			t.Errorf("%s: %d after %d issuer requests", name, w.Code, count.Load())
 		}
 	}
 	if _, err := parseRequestSignature(original, router); err == nil {
@@ -68,6 +76,10 @@ func TestRoutedRoleIssuer(t *testing.T) {
 	if router.ForwardEmulatorRole(httptest.NewRecorder(), native) {
 		t.Fatal("native role sent to external owner")
 	}
+}
+
+func moveScope(r *http.Request, old, replacement string) {
+	r.Header.Set("Authorization", strings.Replace(r.Header.Get("Authorization"), old, replacement, 1))
 }
 
 func TestRoutedRoleConfiguration(t *testing.T) {

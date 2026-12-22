@@ -98,6 +98,11 @@ func TestARoleSessionIsKnownToTheSimulator(t *testing.T) {
 			t.Errorf("%s: %+v, %v", name, session, err)
 		}
 	}
+	// Without a memory of grants, the answer alone must be complete.
+	status, body = 200, grant("ASIAOTHER04", "synthetic-key", "")
+	if _, err := (&ServiceRoutes{emulator: emulator}).assume(t.Context(), "us-east-1", archiveRole, "AWSCodeBuild-3", time.Hour); err == nil {
+		t.Error("a session without a token")
+	}
 	var none *ServiceRoutes
 	if _, err := none.assume(t.Context(), "us-east-1", archiveRole, "x", time.Hour); err == nil {
 		t.Error("a session without an emulator")

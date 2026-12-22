@@ -239,11 +239,8 @@ func (r *ServiceRoutes) Close() {
 const routeObjectLimit = 16 << 20
 
 func routedLimit(service string) int64 {
-	switch service {
-	case "s3":
+	if service == "s3" {
 		return routeObjectLimit
-	case "lambda":
-		return 384 << 10 // Match the local Lambda request budget.
 	}
 	return 1 << 20
 }
@@ -294,8 +291,9 @@ func routedS3Transfer(method, path string, q url.Values) bool {
 	return false
 }
 
-// Dispatch is authorized by both the signing scope and its wire protocol.
-// S3 is path-style, with an unambiguous, bounded subset of subresources.
+// routedRequest bounds the operator's requests to a service that Tenka serves
+// under a route. Dispatch is authorized by both the signing scope and its wire
+// protocol. S3 is path-style, with an unambiguous subset of subresources.
 func routedRequest(r *http.Request, service string) (string, bool) {
 	if r.URL.IsAbs() || r.URL.RawPath != "" || r.URL.Host != "" || r.URL.ForceQuery || r.URL.Opaque != "" || len(r.URL.RawQuery) > 4096 ||
 		len(r.Header.Values("Cookie")) != 0 || len(r.Header.Values("X-Amz-Security-Token")) != 0 || len(r.Trailer) != 0 {
@@ -307,20 +305,6 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 		}
 	}
 	target := r.Header.Get("X-Amz-Target")
-	if service == "lambda" {
-		media := r.Header.Get("Content-Type")
-		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/invocations") && lambdaSDKPath(r.Method, r.URL.Path) {
-			// Only synchronous, unqualified invocations of a named local function.
-			return "", r.URL.RawQuery == "" && len(r.Header.Values("X-Amz-Target")) == 0 &&
-				len(r.Header.Values("X-Amz-Invocation-Type")) == 0 && len(r.Header.Values("X-Amz-Client-Context")) == 0 &&
-				len(r.Header.Values("X-Amz-Log-Type")) == 0 && len(r.Header.Values("Content-Type")) <= 1 &&
-				(media == "" || media == "application/json" || media == "application/octet-stream" || media == "binary/octet-stream") &&
-				r.ContentLength >= 0 && r.ContentLength <= routedLimit(service)
-		}
-		return "", r.Method == http.MethodGet && r.URL.Path == "/2016-08-19/account-settings" &&
-			r.URL.RawQuery == "" && len(r.Header.Values("X-Amz-Target")) == 0 &&
-			(media == "" || media == "application/json") && r.ContentLength == 0
-	}
 	if service == "s3" {
 		if target != "" || !plainObjectPath.MatchString(r.URL.Path) || strings.Contains(r.URL.Path, "//") {
 			return "", false
@@ -515,64 +499,94 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Local AWS route denied", 403)
 		return true
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, routedLimit(s.service)+1))
-	if err != nil || int64(len(body)) > routedLimit(s.service) {
-		http.Error(w, "Invalid local request", 400)
-		return true
-	}
-	q, valid := routedRequest(r, s.service)
-	if !valid {
-		http.Error(w, "Invalid local request", 400)
-		return true
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	limit := allowTime(w, s.service)
+	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
+	operator := signer{routes.emulator.key, routes.emulator.secret, ""}
+	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {
+		return routes.finish(w, s, nil, func() (*http.Response, error) {
+			return routes.emulator.relay(ctx, r, s, &operator, payload, r.Body, r.ContentLength)
+		})
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(s.service)+1))
+	if err != nil || int64(len(body)) > relayedLimit(s.service) {
+		http.Error(w, "Invalid local request", 400)
+		return true
+	}
 	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
 		return true
 	}
 	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
 		return true
 	}
-	if s.service == "cognito-idp" {
-		if routes.serveSigningCertificate(ctx, w, r.Header.Get("X-Amz-Target"), body) {
-			return true
-		}
-		routes.emulator.pools.RLock()
-		defer routes.emulator.pools.RUnlock()
-	}
-	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
-		routes.stacks.mu.RLock()
-		defer routes.stacks.mu.RUnlock()
-		if !routes.stacks.poolAccess(s.region, r.Header.Values("X-Amz-Target"), body) {
-			http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
-			return true
-		}
-	}
-	if s.service == "cloudformation" && routes.provisioner != nil {
-		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
-		defer done()
-		prepared, err := routes.provisioner.prepare(prepare, signer{routes.emulator.key, routes.emulator.secret, ""}, s.region, body)
-		if err != nil {
-			cfnError(w, err)
-			return true
-		}
-		body = prepared
-		renewed, stop := context.WithTimeout(r.Context(), 25*time.Second)
-		defer stop()
-		ctx = renewed
-	}
-	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
-	if err != nil {
-		http.Error(w, "Local AWS Emulator unavailable", 502)
+	if s.service == "cognito-idp" && routes.serveSigningCertificate(ctx, w, r.Header.Get("X-Amz-Target"), body) {
 		return true
 	}
-	return routes.relayResponse(w, r, resp, s.service, body)
+	leave, ok := routes.enterPools(s, r.Header.Values("X-Amz-Target"), body)
+	defer leave()
+	if !ok {
+		http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
+		return true
+	}
+	body, err = routes.complete(ctx, r, s, operator, body)
+	if err != nil {
+		cfnError(w, err)
+		return true
+	}
+	return routes.finish(w, s, body, func() (*http.Response, error) {
+		return routes.emulator.relay(ctx, r, s, &operator, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+	})
 }
 
-func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, service string, body []byte) bool {
+// enterPools holds a user pool request back while a sign-in changes a pool,
+// and refuses one for a pool that Tenka has not finished.
+func (routes *ServiceRoutes) enterPools(s sdkSignature, targets []string, body []byte) (leave func(), ok bool) {
+	if s.service != "cognito-idp" {
+		return func() {}, true
+	}
+	routes.emulator.pools.RLock()
+	if routes.stacks == nil || !routes.stacks.poolMFA {
+		return routes.emulator.pools.RUnlock, true
+	}
+	routes.stacks.mu.RLock()
+	return func() {
+		routes.stacks.mu.RUnlock()
+		routes.emulator.pools.RUnlock()
+	}, routes.stacks.poolAccess(s.region, targets, body)
+}
+
+// complete returns the request body with what the AWS Emulator needs and the
+// caller cannot know. It is the caller's own body in all other cases.
+func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sdkSignature, caller signer, body []byte) ([]byte, error) {
+	switch {
+	case s.service == "cognito-idp":
+		return adaptAttributes(strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service]), body), nil
+	case s.service == "cloudformation" && routes.provisioner != nil:
+		return routes.provisioner.prepare(ctx, caller, s.region, body)
+	}
+	return body, nil
+}
+
+// finish sends a request to the AWS Emulator and returns its answer.
+func (routes *ServiceRoutes) finish(w http.ResponseWriter, s sdkSignature, body []byte, send func() (*http.Response, error)) bool {
+	resp, err := send()
+	if err != nil {
+		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
+		return true
+	}
+	return routes.relayResponse(w, resp, s.service, body)
+}
+
+func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, resp *http.Response, service string, body []byte) bool {
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != 304 {
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Header.Get("Location") != "" {
 		http.Error(w, "Local AWS Emulator redirect refused", 502)
+		return true
+	}
+	grant := service == "sts" && routes.roles != nil && resp.StatusCode == http.StatusOK && queryAction(body) == "AssumeRole"
+	template := service == "cloudformation" && routes.provisioner != nil && resp.StatusCode == http.StatusOK && queryAction(body) == "GetTemplate"
+	if !grant && !template {
+		copyResponse(w, resp, resp.Body)
 		return true
 	}
 	response, err := io.ReadAll(io.LimitReader(resp.Body, routeObjectLimit+1))
@@ -580,28 +594,24 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Invalid local AWS Emulator response", 502)
 		return true
 	}
-	if service == "sts" && routes.roles != nil && resp.StatusCode == http.StatusOK {
-		if fields, err := url.ParseQuery(string(body)); err == nil && fields.Get("Action") == "AssumeRole" && !routes.roles.remember(response, time.Now()) {
-			http.Error(w, "Invalid local STS grant", 502)
-			return true
-		}
+	if grant && !routes.roles.remember(response, time.Now()) {
+		http.Error(w, "Invalid local STS grant", 502)
+		return true
 	}
-	if service == "cloudformation" && routes.provisioner != nil && resp.StatusCode == http.StatusOK && bytes.Contains(body, []byte("Action=GetTemplate")) {
+	if template {
 		response = restoreTemplate(response)
 		resp.Header.Del("Content-Length")
 	}
-	for k, vs := range resp.Header {
-		lower := strings.ToLower(k)
-		if strings.HasPrefix(lower, "x-amz-") || strings.HasPrefix(lower, "x-amzn-") ||
-			lower == "content-type" || lower == "content-length" || lower == "etag" || lower == "last-modified" || lower == "content-range" {
-			w.Header()[k] = vs
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	if r.Method != "HEAD" {
-		_, _ = w.Write(response)
-	}
+	copyResponse(w, resp, bytes.NewReader(response))
 	return true
+}
+
+func queryAction(body []byte) string {
+	fields, err := url.ParseQuery(string(body))
+	if err != nil {
+		return ""
+	}
+	return fields.Get("Action")
 }
 
 // invoke sends a new request composed by a local service adapter. No caller
@@ -620,11 +630,7 @@ func (e *localEmulator) invoke(ctx context.Context, region, service, method, pat
 		h.Set("X-Amz-Target", target)
 		sig.headers += ";x-amz-target"
 	}
-	return e.send(ctx, sig, method, path, "", h, body)
-}
-
-func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {
-	return e.sendAs(ctx, signer{e.key, e.secret, ""}, s, method, path, query, headers, body)
+	return e.sendAs(ctx, signer{e.key, e.secret, ""}, sig, method, path, "", h, body)
 }
 
 func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {

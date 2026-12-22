@@ -70,21 +70,26 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 	for _, service := range NativeSDKServices {
 		serviceSupported = serviceSupported || service == parts[3]
 	}
-	routed := routes.enabled(parts[3]) && (parts[0] == "TCSIMOPERATOR" || emulatorRole && routes.external[parts[3]])
-	if r.URL.RawQuery != "" && parts[3] != "s3" {
+	forwarded := routes != nil && routes.external[parts[3]] && (parts[0] == "TCSIMOPERATOR" || emulatorRole)
+	routed := forwarded || routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
+	if r.URL.RawQuery != "" && parts[3] != "s3" && !forwarded && serviceSupported {
 		return fail()
 	}
-	if parts[3] == "kms" && !kmsSignedDescribeRequest(r, parts[0]) {
-		return fail()
-	}
-	if !serviceSupported && !routed {
+	if parts[3] == "kms" && !forwarded && !kmsSignedDescribeRequest(r, parts[0]) {
 		return fail()
 	}
 	decoded, err := hex.DecodeString(fields["Signature"])
 	if err != nil || len(decoded) != 32 {
 		return fail()
 	}
-	return sdkSignature{parts[0], parts[1], parts[2], parts[3], strings.Join(parts[1:], "/"), fields["SignedHeaders"], fields["Signature"]}, nil
+	signature := sdkSignature{parts[0], parts[1], parts[2], parts[3], strings.Join(parts[1:], "/"), fields["SignedHeaders"], fields["Signature"]}
+	if emulatorRole && !forwarded || !serviceSupported && !routed {
+		if routes == nil {
+			return fail()
+		}
+		return signature, unserved(parts[3])
+	}
+	return signature, nil
 }
 
 func sdkHMAC(key []byte, value string) []byte {
@@ -95,13 +100,16 @@ func sdkHMAC(key []byte, value string) []byte {
 
 func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now time.Time, routes *ServiceRoutes) error {
 	fail := func() error { return fmt.Errorf("local SigV4 signature verification failed") }
+	if routes != nil && routes.external[s.service] {
+		return verifyRelayed(r, s, secret, now)
+	}
 	handoff := (r.URL.Path == "/_simulator/v1/console-handoffs" || r.URL.Path == "/_simulator/v1/terminal-handoffs") && s.service == "sts"
 	lambdaREST := s.service == "lambda"
 	if secret == "" || r.URL.RawPath != "" || r.URL.User != nil {
 		return fail()
 	}
 	// A native Lambda route keeps the existing function REST paths and limits.
-	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && (!lambdaREST || routes.external[s.service])
+	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && !lambdaREST
 	query := ""
 	nativeS3 := s.service == "s3" && !routed
 	switch {
@@ -196,8 +204,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		}
 	}
 	if routed || nativeS3 {
-		// A bodyless Lambda GET can omit Content-Type. If supplied it must be signed.
-		if s.service != "s3" && !seen["content-type"] && (!lambdaREST || len(r.Header.Values("Content-Type")) != 0) {
+		if s.service != "s3" && !seen["content-type"] {
 			return fail()
 		}
 		for name := range r.Header {
@@ -209,7 +216,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	}
 	// UpdateFunctionCode carries a base64 ZIP; Lambda itself caps that body at 384 KiB.
 	limit := int64(256 << 10)
-	if routed && (routes.external[s.service] || s.service == "s3") {
+	if routed && s.service == "s3" {
 		limit = routedLimit(s.service)
 	} else if lambdaREST {
 		limit = 384 << 10

@@ -88,14 +88,21 @@ func TestAWSSignedServiceRoutes(t *testing.T) {
 	if w := call("sts", nil, 204); w.Header().Get("X-Simulator-AWS-Backend") != "tenka" {
 		t.Fatal("override did not win")
 	}
-	for _, change := range []func(*http.Request){
-		func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "simulator-admin") },
-		func(r *http.Request) { r.Header.Set("Cookie", "unrelated=browser") },
-		func(r *http.Request) { r.Header.Set("X-Amz-Target", "CodeBuild_20161006.ListProjects") },
-		func(r *http.Request) { r.Body = io.NopCloser(strings.NewReader("{}")) },
-		func(r *http.Request) { r.URL.Path = "/__admin/health" },
+	for _, tc := range []struct {
+		change func(*http.Request)
+		want   int
+	}{
+		{func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "simulator-admin") }, 400},
+		{func(r *http.Request) { r.Header.Set("Cookie", "unrelated=browser") }, 400},
+		{func(r *http.Request) { r.URL.Path = "/_simulator/v1/capabilities" }, 400},
+		{func(r *http.Request) { r.Header.Set("X-Amz-Target", "CodeBuild_20161006.ListProjects") }, 403},
+		{func(r *http.Request) { r.Body = io.NopCloser(strings.NewReader("{}")) }, 403},
+		{func(r *http.Request) { r.URL.Path = "/__admin/health" }, 400},
 	} {
-		call("ssm", change, 403)
+		w := call("ssm", tc.change, tc.want)
+		if refused := w.Header().Get("X-Amzn-ErrorType") == "UnsupportedOperation"; refused != (tc.want == 400) {
+			t.Error("a refusal must differ from an authentication failure", w.Body)
+		}
 	}
 	if served.Load() != 1 || sent.Load() != 0 {
 		t.Fatal("rejected call dispatched")

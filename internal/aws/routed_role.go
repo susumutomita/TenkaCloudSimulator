@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -100,7 +102,8 @@ func (g *emulatorRoleGrants) issued(key, token string, now time.Time) bool {
 // handlers, or resource extensions. Retain the signed numeric loopback
 // host, while selecting the actual TLS peer exclusively from configuration.
 func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.Request) bool {
-	if routes == nil || routes.roles == nil || routes.emulator == nil || r.Header.Get("X-Amz-Security-Token") == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
+	token := r.Header.Get("X-Amz-Security-Token")
+	if routes == nil || routes.roles == nil || routes.emulator == nil || token == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
 		return false
 	}
 	deny := func() bool {
@@ -109,13 +112,19 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	ip, port, err := net.SplitHostPort(r.Host)
 	portNum, portErr := strconv.ParseUint(port, 10, 16)
-	if err != nil || ip != "127.0.0.1" || portErr != nil || portNum == 0 || r.TLS == nil ||
-		len(r.Header.Values("X-Amz-Security-Token")) != 1 || len(r.Header.Values("X-Amz-Date")) != 1 || len(r.Header.Values("X-Amz-Target")) > 1 || len(r.Header.Values("Content-Type")) > 1 {
+	if err != nil || ip != "127.0.0.1" || portErr != nil || portNum == 0 || r.TLS == nil {
 		return deny()
 	}
 	sig, err := parseScopedSignature(r, routes, true)
-	if err != nil || !routes.external[sig.service] || !routes.roles.issued(sig.key, r.Header.Get("X-Amz-Security-Token"), time.Now()) {
+	if !routes.roles.issued(sig.key, token, time.Now()) {
 		return deny()
+	}
+	if err == nil {
+		err = relayable(r, sig.service)
+	}
+	if refusal := (Refusal{}); errors.As(err, &refusal) {
+		refusal.Write(w, r)
+		return true
 	}
 	signed := ";" + sig.headers + ";"
 	for _, name := range []string{"x-amz-security-token", "host", "x-amz-date"} {
@@ -123,73 +132,44 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return deny()
 		}
 	}
-	check := r.Clone(r.Context())
-	check.Header.Del("X-Amz-Security-Token")
-	if _, ok := routedRequest(check, sig.service); !ok {
-		return deny()
+	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
+	limit := allowTime(w, sig.service)
+	ctx, cancel := context.WithTimeout(r.Context(), limit)
+	defer cancel()
+	if !slices.Contains([]string{"cloudformation", "cognito-idp", "sts", "wafv2"}, sig.service) {
+		return routes.finish(w, sig, nil, func() (*http.Response, error) {
+			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
+		})
 	}
-	limit := routedLimit(sig.service)
-	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
-	if err != nil || int64(len(body)) > limit {
+	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(sig.service)+1))
+	if err != nil || int64(len(body)) > relayedLimit(sig.service) {
 		return deny()
 	}
 	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
 		return deny()
 	}
-	if sig.service == "cloudformation" && routes.provisioner != nil {
-		caller := routes.roles.signer(sig.key, r.Header.Get("X-Amz-Security-Token"))
+	leave, ok := routes.enterPools(sig, r.Header.Values("X-Amz-Target"), body)
+	defer leave()
+	if !ok {
+		return deny()
+	}
+	var as *signer
+	if caller := routes.roles.signer(sig.key, token); caller.secret != "" {
 		if !caller.verify(r, sig, body, time.Now()) {
 			return deny()
 		}
-		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
-		defer done()
-		prepared, err := routes.provisioner.prepare(prepare, caller, sig.region, body)
+		completed, err := routes.complete(ctx, r, sig, caller, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
-		if !bytes.Equal(prepared, body) {
-			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
-			if err != nil {
-				http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
-				return true
-			}
-			w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-			return routes.relayResponse(w, r, resp, sig.service, prepared)
+		if !bytes.Equal(completed, body) {
+			body, as = completed, &caller
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-	defer cancel()
-	ep := url.URL{Scheme: "https", Host: routes.emulator.host, Path: r.URL.Path, RawQuery: r.URL.RawQuery}
-	request, err := http.NewRequestWithContext(ctx, r.Method, ep.String(), bytes.NewReader(body))
-	if err != nil {
-		return deny()
-	}
-	request.Host = r.Host
-	for name, values := range r.Header {
-		lower := strings.ToLower(name)
-		if strings.HasPrefix(lower, "x-amz-") || lower == "authorization" || lower == "content-type" || lower == "content-md5" || lower == "content-encoding" || lower == "range" || lower == "if-match" || lower == "if-none-match" || lower == "amz-sdk-invocation-id" || lower == "amz-sdk-request" {
-			request.Header[name] = values
-		}
-	}
-	if sig.service == "cognito-idp" {
-		routes.emulator.pools.RLock()
-		defer routes.emulator.pools.RUnlock()
-	}
-	if sig.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
-		routes.stacks.mu.RLock()
-		defer routes.stacks.mu.RUnlock()
-		if !routes.stacks.poolAccess(sig.region, r.Header.Values("X-Amz-Target"), body) {
-			return deny()
-		}
-	}
-	resp, err := routes.emulator.transport.RoundTrip(request)
-	if err != nil {
-		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
-		return true
-	}
-	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-	return routes.relayResponse(w, r, resp, sig.service, body)
+	return routes.finish(w, sig, body, func() (*http.Response, error) {
+		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+	})
 }
 
 // Resource extensions are operator-only. Role calls cannot mutate the
