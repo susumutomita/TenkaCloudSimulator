@@ -76,7 +76,7 @@ func parseDeployment(properties []byte) (provision.BucketDeployment, error) {
 	return d, nil
 }
 
-func (c *provisionChannel) deployBucket(ctx context.Context, region string, request customRequest, status string) (string, map[string]any, error) {
+func (c *provisionChannel) deployBucket(ctx context.Context, region string, request customRequest) (string, map[string]any, error) {
 	parsed, err := parseDeployment(request.ResourceProperties)
 	if err != nil {
 		return "", nil, err
@@ -84,7 +84,7 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	if !lambdaName.MatchString(parsed.TenkaFunction.Name) {
 		return "", nil, about(deploys, "TenkaFunction", errForeign)
 	}
-	if err := c.asks(ctx, region, request, status); err != nil {
+	if err := c.asks(ctx, region, request); err != nil {
 		return "", nil, about(deploys, "StackId", err)
 	}
 	function, err := c.stackFunction(ctx, region, request.StackId, parsed.TenkaFunction.Name)
@@ -586,7 +586,7 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 		return nil // Tenka never tagged this target.
 	}
 	id := strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix)
-	if err := c.asks(ctx, region, request, "DELETE_IN_PROGRESS"); errors.Is(err, errForeign) {
+	if err := c.asks(ctx, region, request); errors.Is(err, errForeign) {
 		return nil // No stack sent this request now.
 	} else if err != nil {
 		return about("UntagResource", "Target", err)
@@ -663,7 +663,7 @@ func (c *provisionChannel) retag(ctx context.Context, region string, request cus
 }
 
 // tagTarget gives a scalable target the tags of its template.
-func (c *provisionChannel) tagTarget(ctx context.Context, region string, request customRequest, status string) (string, error) {
+func (c *provisionChannel) tagTarget(ctx context.Context, region string, request customRequest) (string, error) {
 	var wanted, old targetTags
 	if json.Unmarshal(request.ResourceProperties, &wanted) != nil || len(request.OldResourceProperties) != 0 && json.Unmarshal(request.OldResourceProperties, &old) != nil {
 		return "", provision.NewFault("TagResource", "Tags", "the value has the wrong type")
@@ -672,7 +672,7 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 	if len(physical) > physicalLimit {
 		return "", provision.NewFault("TagResource", "Target", "the ID of the scalable target is too long to have tags")
 	}
-	if err := c.asks(ctx, region, request, status); err != nil {
+	if err := c.asks(ctx, region, request); err != nil {
 		return "", about("TagResource", "Target", err)
 	}
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target); err != nil {

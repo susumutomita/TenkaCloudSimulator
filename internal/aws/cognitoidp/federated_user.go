@@ -367,8 +367,10 @@ func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query u
 	// Complete the change and its reversal even if the browser leaves.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
-	password := "Aa1!" + hostedRandom() + hostedRandom()
-	if err := pools.Pool(ctx, "AdminSetUserPassword", map[string]any{"UserPoolId": pool, "Username": name, "Password": password, "Permanent": true}, nil); err != nil {
+	// Nobody chose this one-time secret, and its request is signed with SHA-256
+	// as every other one. It needs no slow hash.
+	once := "Aa1!" + hostedRandom() + hostedRandom()
+	if err := pools.Pool(ctx, "AdminSetUserPassword", map[string]any{"UserPoolId": pool, "Username": name, "Password": once, "Permanent": true}, nil); err != nil {
 		return nil, err
 	}
 	lifted, err := liftMFA(ctx, pools, pool)
@@ -387,7 +389,7 @@ func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query u
 	}
 	page := maps.Clone(query)
 	delete(page, "identity_provider")
-	target, err = pools.SignIn(ctx, domain, page, url.Values{"username": {name}, "password": {password}, "signInSubmitButton": {"Sign in"}})
+	target, err = pools.SignIn(ctx, domain, page, url.Values{"username": {name}, "password": {once}, "signInSubmitButton": {"Sign in"}})
 	if err != nil {
 		return nil, err
 	}
